@@ -4,18 +4,46 @@
 # What would break without it: each suite would need its own setup steps, and a skipped one would go unnoticed.
 #
 # Settings it reads (all optional):
-#   PYTHON              the Python with requirements-dev.txt installed (default: python3 on PATH)
+#   PYTHON              a Python with requirements-dev.txt installed (default: .venv in this folder,
+#                       created and filled on first run from python3.13 or python3)
 #   ADMIN_DATABASE_URL  a superuser login used only to create roles and databases (default: local socket)
 #   CHECK_DATABASE      name of the throwaway database for the build check (default: portal_check)
 
 set -euo pipefail
 cd "$(dirname "$0")"
 
-PYTHON="${PYTHON:-python3}"
+step() { printf '\n== %s\n' "$1"; }
+
+stop() { printf '\ncheck.sh stopped: %s\n' "$1" >&2; exit 1; }
+
+prepare_python() {
+  # Use PYTHON if given; otherwise make (once) and reuse a private environment in .venv, ignored by git.
+  if [ -n "${PYTHON:-}" ]; then return; fi
+  if [ ! -x .venv/bin/python ]; then
+    local base
+    base="$(command -v python3.13 || command -v python3 || true)"
+    [ -n "$base" ] || stop "Python 3.13 is not installed. Install it, then run ./check.sh again."
+    "$base" -c 'import sys; sys.exit(sys.version_info < (3, 12))' \
+      || stop "Python 3.12 or later is needed; $base is older. Install Python 3.13, then run ./check.sh again."
+    step "First run: creating .venv and installing requirements-dev.txt"
+    "$base" -m venv .venv
+  fi
+  PYTHON=.venv/bin/python
+  if ! "$PYTHON" -c 'import psycopg, fastapi, pytest' 2>/dev/null \
+     || [ requirements-dev.txt -nt .venv/.installed ] || [ requirements.txt -nt .venv/.installed ]; then
+    "$PYTHON" -m pip install --quiet --disable-pip-version-check -r requirements-dev.txt
+    touch .venv/.installed
+  fi
+}
+
+prepare_python
 export ADMIN_DATABASE_URL="${ADMIN_DATABASE_URL:-postgresql:///postgres}"
 CHECK_DATABASE="${CHECK_DATABASE:-portal_check}"
 
-step() { printf '\n== %s\n' "$1"; }
+check_database_server() {
+  "$PYTHON" -c 'import sys, psycopg; psycopg.connect(sys.argv[1], connect_timeout=5).close()' "$ADMIN_DATABASE_URL" 2>/dev/null \
+    || stop "cannot reach PostgreSQL at ADMIN_DATABASE_URL (default: the local socket). Start PostgreSQL 16 or later, for example 'brew services start postgresql@18', then run ./check.sh again."
+}
 
 new_password() { "$PYTHON" -c 'import secrets; print(secrets.token_urlsafe(24))'; }
 
@@ -55,6 +83,7 @@ test_suites() {
   "$PYTHON" -m pytest -q tests
 }
 
+check_database_server
 trap drop_check_database EXIT
 
 database_checks
