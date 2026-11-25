@@ -180,6 +180,13 @@ def db_primary_key(conn, table):
                            WHERE i.indrelid = %s::regclass AND i.indisprimary""", [f"public.{table}"]).fetchone()["attname"]
 
 
+def test_the_table_owner_sees_nothing_without_portal_ops(customer_table, b_has_rows, owner_conn):
+    """FORCE in action: even portal_owner, which owns the table, reads no rows
+    unless it explicitly acts as portal_ops."""
+    rows = owner_conn.execute(sql.SQL("SELECT * FROM {}").format(sql.Identifier(customer_table))).fetchall()
+    assert rows == [], f"{customer_table}: the owner reads rows directly, so row-level security is not forced"
+
+
 def test_no_customer_set_returns_zero_rows_and_no_error(customer_table, b_has_rows, app_conn):
     rows = app_conn.execute(sql.SQL("SELECT * FROM {}").format(sql.Identifier(customer_table))).fetchall()
     assert rows == []
