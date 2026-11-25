@@ -1,4 +1,4 @@
-{#- One order in full: its reference, state, key numbers, the lines ordered and the booking details.
+{#- One order in full: its reference, state, key numbers and the lines ordered.
     Rendered by order_page in app/main.py; another customer's or a missing order gets not_found.html instead.
     Without it an order row would lead nowhere and the drill-in and back transitions could not happen.
 
@@ -6,8 +6,7 @@
       back_href  where the back link goes, "/orders"
       order      dict: title (the reference, which travels in from the list row), status, tone, icon,
                  purchase_order, quantity ("14", all lines added up), amount ("2,426", no sign), date_text (dd/MM/yy),
-                 lines: list of dicts with title (product), meta (reference, "12 at £96"), amount (no sign),
-                 details: list of dicts with label (1 to 3 words) and value, shown as a grouped card -#}
+                 lines: list of dicts with title (product), meta (reference, "12 at £96"), amount (no sign) -#}
 {% extends "base.html" %}
 {% from "_parts.html" import meta_line, back_link %}
 {% block content %}
@@ -41,13 +40,5 @@
 </section>
 {%- endif %}
 
-<section class="section rise" style="--i: 2" aria-labelledby="details-heading">
-  <h2 class="section-label" id="details-heading">Booking</h2>
-  <dl class="card group">
-    {%- for item in order.details %}
-    <div class="group-row"><dt>{{ item.label }}</dt><dd class="tabular">{{ item.value }}</dd></div>
-    {%- endfor %}
-  </dl>
-</section>
 </div>
 {% endblock %}

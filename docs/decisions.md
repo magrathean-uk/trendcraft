@@ -83,3 +83,13 @@ One line per decision, newest last. Date, decision, reason.
 
 - 25/11/26: Custom hostname cut: the demo runs on the default azurewebsites.net addresses; DNS changes on the owner's domain are not part of this build
 - 25/11/26: Use portal tags to locate test and prod registrations; adopt a unique legacy name once.
+- 25/11/26: A section label's count sits in brackets, "Open (4)", in the label's colour; a fainter colour would fail 4.5:1 contrast.
+- 25/11/26: Times are HH:mm everywhere, the staff audit log included; seconds are dropped because the list is ordered by arrival, not by its time text.
+- 25/11/26: The audit list shows the newest 12 rows, on the page and from `/admin/audit-rows` alike (replaces the earlier 30).
+- 25/11/26: The sync's list of changes holds one entry per record with its changed fields grouped, so its count equals the audit line's; entries kept in the old one-line form are not shown and the next sync replaces them.
+- 25/11/26: Reports' summary counts different learners ("22 learners", matching Overview) and its total is labelled Enrolments (27), since one learner can be on two programmes.
+- 25/11/26: The staff page's customer picker is 15px like body text, and 16px only under `pointer: coarse`, where iPhone Safari would otherwise zoom on focus.
+- 25/11/26: The back link's chevron is 12px like every other chevron.
+- 25/11/26: Button pairs sit side by side at every width; the staff page's sync pair stacks below 560px because "Simulate Upstream Change" would wrap.
+- 25/11/26: Hidden How It Works steps are transparent and inert rather than `visibility: hidden`, so the outgoing card fades out and only opacity animates.
+- 25/11/26: Overview lists the three newest orders under the tiles from 1024px, reusing the Orders row; on phones and tablets the tiles link to Orders instead.

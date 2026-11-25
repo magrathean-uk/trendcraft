@@ -95,11 +95,21 @@
     return document.querySelectorAll("[data-popover-for='account-popover']");
   }
 
+  // From the sidebar, the popover opens a small gap above the account button's real top edge, so a button that
+  // wraps the customer name onto two lines is never covered. The phone layout positions it from the top instead.
+  function anchorPopoverAbove(button) {
+    if (!button.classList.contains("account-button-wide")) return;
+    var gap = parseFloat(getComputedStyle(root).getPropertyValue("--s2")) || 0;
+    var bottom = window.innerHeight - button.getBoundingClientRect().top + gap;
+    popover.style.setProperty("--popover-bottom", bottom + "px");
+  }
+
   function setPopoverOpen(open, button) {
     if (!popover) return;
     popover.classList.toggle("is-open", open);
     if (scrim) scrim.classList.toggle("is-open", open);
     if (open) popover.removeAttribute("inert"); else popover.setAttribute("inert", "");
+    if (open && button) anchorPopoverAbove(button);
     popoverButtons().forEach(function (each) { each.setAttribute("aria-expanded", open ? "true" : "false"); });
     if (open) {
       openedBy = button || null;
@@ -203,11 +213,16 @@
     return Math.round(seconds / 86400) + " days ago";
   }
 
+  // A changed age is replaced with a short fade, the same way a sync replaces the whole stamp.
   function refreshAges() {
     if (document.hidden) return;
     document.querySelectorAll("time.age[datetime]").forEach(function (time) {
       var text = describeAge(time.getAttribute("datetime"));
-      if (text && time.textContent !== text) time.textContent = text;
+      if (!text || time.textContent === text) return;
+      var fresh = time.cloneNode(false);
+      fresh.textContent = text;
+      fresh.classList.add("swap-in");
+      time.replaceWith(fresh);
     });
   }
 
@@ -335,7 +350,9 @@
       if (was.text !== textOf(element)) restartAnimation(element, "live-flash");
       var box = element.getBoundingClientRect();
       var dx = was.box.left - box.left, dy = was.box.top - box.top;
-      if (!travel || (!dx && !dy)) return;
+      if (!dx && !dy) return;
+      // Under reduced motion a row that changed place fades in where it now is (live-arrive is then a fade).
+      if (!travel) { restartAnimation(element, "live-arrive"); return; }
       element.classList.remove("live-moving");
       element.style.transform = "translate(" + dx + "px, " + dy + "px)";
       void element.offsetWidth;

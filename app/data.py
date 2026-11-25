@@ -67,6 +67,11 @@ def read_orders(conn):
            ORDER BY o.ordered_on DESC, o.reference""").fetchall()
 
 
+def read_recent_orders(conn):
+    """The three newest orders, for the Overview."""
+    return read_orders(conn)[:3]
+
+
 def read_order(conn, order_id):
     """One order and its lines, or None. Another customer's order and a missing one
     both come back as None: row-level security hides the first."""
@@ -100,6 +105,11 @@ def read_people(conn, kind):
         [kind]).fetchall()
 
 
+def read_enrolled_learner_count(conn):
+    """How many different learners are enrolled on any programme (one person on two programmes counts once)."""
+    return conn.execute("SELECT count(DISTINCT person_id) AS learners FROM enrolments").fetchone()["learners"]
+
+
 def read_programme_reports(conn):
     """Attendance, completion and scores per programme, worked out from the enrolments."""
     return conn.execute(
@@ -123,7 +133,8 @@ def read_programme_reports(conn):
 
 def read_overview_page(conn):
     return {"customer": read_customer(conn), "contact": read_point_of_contact(conn),
-            "stamp": read_sync_stamp(conn), "metrics": read_overview_metrics(conn)}
+            "stamp": read_sync_stamp(conn), "metrics": read_overview_metrics(conn),
+            "recent_orders": read_recent_orders(conn)}
 
 
 def read_orders_page(conn):
@@ -144,7 +155,8 @@ def read_people_page(conn):
 
 
 def read_reports_page(conn):
-    return {"customer": read_customer(conn), "programmes": read_programme_reports(conn)}
+    return {"customer": read_customer(conn), "programmes": read_programme_reports(conn),
+            "learners": read_enrolled_learner_count(conn)}
 
 
 def read_contact_page(conn):

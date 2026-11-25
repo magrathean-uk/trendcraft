@@ -105,6 +105,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .button:hover::after { opacity: 1; }
   .footer-link:hover { text-decoration: underline; }
   .back-link:hover span { text-decoration: underline; }
+  .section-link:hover { text-decoration: underline; }
 }
 
 /* ---------- Shell ---------- */
@@ -224,7 +225,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 }
 .account-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .account-name { font-weight: var(--fw-semibold); }
-.account-customer { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text-2); }
+.account-customer { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text-2); text-wrap: balance; }
 .account-chevron { color: var(--text-2); }
 
 .account-button-compact {
@@ -297,6 +298,16 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   align-items: center;
   min-height: var(--hit);
 }
+/* The target is at least 44px wide even for a short word, without widening the link and spacing the footer unevenly. */
+.footer-link::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: max(100%, var(--hit));
+  transform: translateX(-50%);
+}
 .footer-sep { color: var(--text-3); }
 
 /* ---------- Page header ---------- */
@@ -331,8 +342,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
+  gap: var(--s1);
   min-height: var(--hit);
-  margin: calc(var(--s3) * -1) 0 0 calc(var(--s2) * -1);
+  margin: calc(var(--s3) * -1) 0 0 calc(var(--s1) * -1); /* the 12px chevron's stroke lines up with the page edge */
   padding-right: var(--s2);
   color: var(--accent);
 }
@@ -368,7 +380,22 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   font-weight: var(--fw-medium);
   color: var(--text-2);
 }
-.section-count { color: var(--text-2); }
+.section-count { color: var(--text-2); font-weight: var(--fw-medium); }
+/* A link at the end of a section label (Overview's "All Orders"): a full 44px target that keeps the label 18px tall. */
+.section-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  margin: calc((var(--lh-label) - var(--hit)) / 2) 0 calc((var(--lh-label) - var(--hit)) / 2) auto;
+  color: var(--accent);
+}
+/* Overview's recent orders appear from desktop width, where there is room under the tiles. */
+.recent-orders { display: none; }
+@media (min-width: 1024px) {
+  .recent-orders { display: block; }
+}
+.section-count::before { content: "("; }
+.section-count::after { content: ")"; }
 
 /* Metric tiles */
 .tiles {
@@ -485,7 +512,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   align-items: center;
   gap: var(--s3);
   min-height: var(--row-min-h);
-  padding: var(--s3) var(--s3) var(--s3) var(--s4);
+  padding: var(--s3) var(--s4);
 }
 .row-glyph { align-self: flex-start; margin-top: calc((var(--lh-row) - var(--icon-sm)) / 2); }
 .row-main { display: flex; flex-direction: column; gap: var(--s1); flex: 1; min-width: 0; }
@@ -576,7 +603,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   background: var(--tint-accent);
   color: var(--accent);
 }
-.state-text { max-width: 30rem; color: var(--text-2); }
+.state-text { max-width: var(--detail-max); color: var(--text-2); }
 
 .empty { display: flex; flex-direction: column; gap: var(--s1); }
 .empty-title { display: flex; align-items: center; gap: var(--s2); font-weight: var(--fw-semibold); }
@@ -630,7 +657,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     position: fixed;
     top: auto;
     right: auto;
-    bottom: calc(var(--s3) + var(--row-min-h) + var(--s2));
+    /* app.js sets --popover-bottom from the account button's real top edge when it opens, so a two-line button
+       never sits under the popover; the fallback is the one-line button. */
+    bottom: var(--popover-bottom, calc(var(--s3) + var(--row-min-h) + var(--s2)));
     left: var(--s3);
     transform-origin: bottom left;
   }
@@ -800,24 +829,26 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   font-weight: var(--fw-semibold);
   font-variant-numeric: tabular-nums;
 }
-.meta-item { overflow-wrap: anywhere; }
+/* Each fact is one unit: a line breaks between facts, never inside "Object 9846…6925" or a date range.
+   A fact longer than the whole line still wraps inside itself rather than overflow. */
+.meta-item { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 
 .badge {
   display: inline-flex;
   align-items: center;
-  padding: 0 var(--s2);
-  border: var(--hairline-w) solid currentColor;
+  padding: var(--s1) var(--s3);
+  border: var(--control-border-w) solid var(--border-neutral);
   border-radius: var(--radius);
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
   font-weight: var(--fw-semibold);
 }
 .badge[hidden] { display: none; }
-.badge.tone-accent { background: var(--tint-accent); }
-.badge.tone-success { background: var(--tint-success); }
-.badge.tone-warning { background: var(--tint-warning); }
-.badge.tone-danger { background: var(--tint-danger); }
-.badge.tone-neutral { background: var(--tint-neutral); }
+.badge.tone-accent { background: var(--tint-accent); border-color: var(--border-accent); }
+.badge.tone-success { background: var(--tint-success); border-color: var(--border-success); }
+.badge.tone-warning { background: var(--tint-warning); border-color: var(--border-warning); }
+.badge.tone-danger { background: var(--tint-danger); border-color: var(--border-danger); }
+.badge.tone-neutral { background: var(--tint-neutral); border-color: var(--border-neutral); }
 
 /* Grouped card rows that hold a title and a caption, and plain label and value rows */
 .group-row-stack { align-items: flex-start; }
@@ -854,20 +885,20 @@ li.group-row { list-style: none; }
 .button-secondary.button-quiet {
   margin-top: 0;
   background: var(--tint-danger);
-  border-color: currentColor;
+  border-color: var(--border-danger);
   color: var(--danger);
 }
 .button-quiet::after { background: var(--tint-danger); }
 
 .button-pair {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--s2);
 }
 .button-pair .button { width: 100%; min-height: var(--button-h); margin-top: 0; }
 .button-pair form { display: flex; }
-@media (min-width: 560px) {
-  .button-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 559px) {
+  .sync-actions { grid-template-columns: minmax(0, 1fr); }
 }
 .button-row { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .button-row .button { margin-top: 0; }
@@ -917,7 +948,11 @@ li.group-row { list-style: none; }
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-size: var(--fs-input);
+  font-size: var(--fs-body);
+}
+/* Touch screens: 16px, because iPhone Safari zooms the whole page when a smaller field takes focus. */
+@media (pointer: coarse) {
+  .select { font-size: var(--fs-input); }
 }
 
 /* System pages: icon tile tones, a facts card and a row of actions under the sentence */
@@ -941,8 +976,10 @@ li.group-row { list-style: none; }
 @media (min-width: 768px) {
   .count-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-.count-grid .stat { min-width: 0; }
+/* Each stat spans three shared rows (label, value, note), so values in one row line up when a label wraps. */
+.count-grid .stat { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: var(--s1); min-width: 0; }
 .count-grid .stat-label { overflow-wrap: anywhere; }
+.count-grid .stat-value { align-self: end; }
 .count-note { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text-2); }
 .count-note.tone-accent { color: var(--accent); }
 
@@ -1194,7 +1231,9 @@ li.group-row { list-style: none; }
 /* With JavaScript: one step at a time. Every step sits in the same grid cell, so the card never changes height. */
 .js .journey-steps { display: grid; }
 .js .journey-step { grid-area: 1 / 1; }
-.js .journey-step:not(.is-current) { opacity: 0; visibility: hidden; }
+/* Hidden steps fade out rather than vanish: opacity only (visibility would switch off on the first frame).
+   app.js marks them inert, so they are out of the keyboard order and the accessibility tree. */
+.js .journey-step:not(.is-current) { opacity: 0; pointer-events: none; }
 .js .journey-stop:not(.is-lit) .journey-node-fill { opacity: 0; }
 .js .journey-stop:not(.is-lit) .journey-line-fill { transform: scaleX(0); }
 .js .journey-controls { display: grid; }

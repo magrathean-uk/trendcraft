@@ -91,7 +91,8 @@
     animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
   }
   /* When the whole page is sliding, its contents do not move a second time. */
-  :root.vt-slide .rise { animation: none; }
+  :root.vt-slide .rise,
+  :root.vt-slide .greeting-name { animation: none; }
 
   .greeting-name { animation: fade-in var(--dur-swap) var(--ease-out) backwards; }
 

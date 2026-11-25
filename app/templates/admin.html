@@ -10,10 +10,12 @@
     Context it expects, on top of base.html's:
       sync       dict: upstream and applied ("Snapshot 2"), pending (upstream not yet applied), updated (None, or iso,
                  time_text, age_text), counts (list: key, label, total, changes_text, changed),
-                 changes (list: key, kind "new", "changed" or "removed", subject, detail, and old and new when changed)
+                 changes (list, one per record: key, kind "new", "changed" or "removed", subject ("Order SO-UEMPW3"),
+                 detail ("Added", "Removed"), and fields when changed (list: label, old, new))
       pending    list of user dicts: key, user_id, title (object ID shortened), tenant, first_seen, last_seen, is_staff
       members    list of user dicts as pending, plus customer (name)
       customers  list of dicts: id, name (choices for Assign)
+      audit_limit how many audit rows the list keeps (the newest), the same number /admin/audit-rows sends
       audit      list of audit row dicts, newest first: key, event (title), icon, tone, outcome, time_text, date_text,
                  where_parts (address, and the ID asked for), who_parts (tenant, object, customer; empty for the timer),
                  classification (for "detail not found": another customer's record, unknown ID or own record),
@@ -79,7 +81,7 @@
   <h2 class="section-label" id="counts-heading">Last Sync</h2>
   <ul class="card count-grid" data-live="sync-counts">
     {%- for count in sync.counts %}
-    <li class="stat" data-key="{{ count.key }}"><span class="stat-label">{{ count.label }}</span><span class="stat-value tabular">{{ count.total }}</span>{% if count.changed %}<span class="count-note tone-accent">{{ count.changes_text }}</span>{% endif %}</li>
+    <li class="stat" data-key="{{ count.key }}"><span class="stat-label">{{ count.label }}</span><span class="stat-value tabular"><span data-roll>{{ count.total }}</span></span>{% if count.changed %}<span class="count-note tone-accent">{{ count.changes_text }}</span>{% endif %}</li>
     {%- else %}
     <li class="stat"><span class="count-note">No sync has run yet.</span></li>
     {%- endfor %}
@@ -94,7 +96,9 @@
       <span class="row-main">
         <span class="row-title">{{ change.subject }}</span>
         {%- if change.kind == "changed" %}
-        <span class="row-meta change-values">{{ change.detail }}<span class="change-old">{{ change.old }}</span><svg class="icon icon-xs" aria-label="to"><use href="#i-arrow-right"/></svg><span class="change-new tone-accent">{{ change.new }}</span></span>
+        {%- for field in change.fields %}
+        <span class="row-meta change-values">{{ field.label }}<span class="change-old">{{ field.old }}</span><svg class="icon icon-xs" aria-label="to"><use href="#i-arrow-right"/></svg><span class="change-new tone-accent">{{ field.new }}</span></span>
+        {%- endfor %}
         {%- else %}
         <span class="row-meta {{ 'tone-success' if change.kind == 'new' else 'tone-danger' }}">{{ change.detail }}</span>
         {%- endif %}
@@ -161,12 +165,12 @@
 
 <section class="section rise" style="--i: 5" aria-labelledby="audit-heading">
   <h2 class="section-label" id="audit-heading">Audit Log</h2>
-  <ul class="rows live-list" data-live="audit" data-audit-list data-audit-limit="30">
+  <ul class="rows live-list" data-live="audit" data-audit-list data-audit-limit="{{ audit_limit }}">
     {%- for row in audit %}
     {{ audit_row(row) }}
     {%- else %}
     <li class="empty">
-      <p class="empty-title"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-history"/></svg><span>No Audit Rows Yet</span></p>
+      <p class="empty-title"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-history"/></svg><span>No Audit Rows</span></p>
       <p class="empty-text">Refusals, unknown addresses, staff actions and syncs are listed here as they happen.</p>
     </li>
     {%- endfor %}

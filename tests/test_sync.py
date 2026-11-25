@@ -63,7 +63,11 @@ def test_simulate_then_sync_applies_exactly_the_three_upstream_changes(staff_use
     totals = {t: c["inserted"] + c["updated"] + c["deleted"] for t, c in after["sync"]["counts"].items()}
     assert totals == {"customers": 0, "account_managers": 0, "people": 0, "products": 0,
                       "orders": 2, "order_lines": 1, "programmes": 0, "enrolments": 1}
-    assert any("status confirmed -> delivered" in line for line in after["sync"]["diff"])
+    changed = [entry for entry in after["sync"]["diff"] if entry["kind"] == "changed" and entry["table"] == "orders"]
+    assert changed and {"field": "status", "old": "confirmed", "new": "delivered"} in changed[0]["fields"]
+    assert len(after["sync"]["diff"]) == sum(totals.values()), "one entry per changed record, as the audit line counts"
+    enrolment = next(entry for entry in after["sync"]["diff"] if entry["table"] == "enrolments")
+    assert enrolment["record"].startswith("Enrolment of ") and len(enrolment["fields"]) > 1
 
 
 def test_reset_restores_snapshot_1_quickly_and_keeps_users_memberships_and_audit(

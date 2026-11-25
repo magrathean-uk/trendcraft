@@ -124,9 +124,38 @@ def take_sync_lock(conn, wait):
     return conn.execute("SELECT pg_try_advisory_xact_lock(%s) AS got", [SYNC_LOCK_ID]).fetchone()["got"]
 
 
-def describe(table, row):
-    label = row.get("reference") or row.get("full_name") or str(row[PRIMARY_KEYS[table]])[:8]
-    return f"{SINGULAR[table]} {label}"
+def names_by_id(rows_by_table):
+    """ID to a readable name for the records others are named after: orders, people and programmes."""
+    names = {}
+    for row in rows_by_table.get("orders", []):
+        names[row["order_id"]] = row["reference"]
+    for row in rows_by_table.get("people", []):
+        names[row["person_id"]] = row["full_name"]
+    for row in rows_by_table.get("programmes", []):
+        names[row["programme_id"]] = row["name"]
+    return names
+
+
+def describe(table, row, names):
+    """A record as the staff page names it: "Order SO-UEMPW3", "Order line on SO-KKWXDD",
+    "Enrolment of Jack Jennings on Safety Refresher 2026"."""
+    if table == "order_lines":
+        return f"Order line on {names.get(row['order_id'], 'an order')}"
+    if table == "enrolments":
+        return f"Enrolment of {names.get(row['person_id'], 'a learner')} on {names.get(row['programme_id'], 'a programme')}"
+    label = row.get("reference") or row.get("full_name") or row.get("name") or str(row[PRIMARY_KEYS[table]])[:8]
+    return f"{SINGULAR[table].capitalize()} {label}"
+
+
+def stored_value(value):
+    """A value as the list of changes keeps it: text (dates as 2026-11-26), or None for nothing."""
+    return None if value is None else str(value)
+
+
+def change_entry(kind, table, row, names, fields=()):
+    """One record in the list of changes, with every field that changed on it grouped together."""
+    return {"kind": kind, "table": table, "record": describe(table, row, names),
+            "fields": [{"field": f, "old": stored_value(old), "new": stored_value(new)} for f, old, new in fields]}
 
 
 def read_existing_rows(conn, table, columns):
@@ -154,10 +183,12 @@ def delete_row(conn, table, key_value):
 def reconcile(conn, snapshot, wait_for_lock=False):
     """Make the customer tables match one upstream snapshot. The connection
     must already be inside a transaction acting as portal_ops. Returns a dict
-    with status "done" or "already running", per-table counts and a short diff."""
+    with status "done" or "already running", per-table counts and a short diff:
+    one entry per new, changed or removed record, its changed fields grouped."""
     if not take_sync_lock(conn, wait_for_lock):
         return {"status": "already running", "counts": {}, "diff": []}
     wanted = rows_from_snapshot(*load_snapshot(snapshot))
+    names = names_by_id(wanted)
     counts, diff, existing_by_table = {}, [], {}
     for table in TABLE_ORDER:
         columns = list(wanted[table][0])
@@ -169,20 +200,22 @@ def reconcile(conn, snapshot, wait_for_lock=False):
             if old is None:
                 insert_row(conn, table, row)
                 counts[table]["inserted"] += 1
-                diff.append(f"new {describe(table, row)}")
+                diff.append(change_entry("new", table, row, names))
                 continue
             changed = [c for c in columns if old[c] != row[c]]
             if changed:
                 update_row(conn, table, row, changed)
                 counts[table]["updated"] += 1
-                diff += [f"{describe(table, row)}: {c} {old[c]} -> {row[c]}" for c in changed]
+                diff.append(change_entry("changed", table, row, names, [(c, old[c], row[c]) for c in changed]))
+    # A removed record is named from what the database held, since it is gone from the snapshot.
+    names = {**names_by_id({t: list(rows.values()) for t, rows in existing_by_table.items()}), **names}
     for table in reversed(TABLE_ORDER):
         wanted_keys = {row[PRIMARY_KEYS[table]] for row in wanted[table]}
         for key_value, old in existing_by_table[table].items():
             if key_value not in wanted_keys:
                 delete_row(conn, table, key_value)
                 counts[table]["deleted"] += 1
-                diff.append(f"removed {describe(table, old)}")
+                diff.append(change_entry("removed", table, old, names))
     diff = diff[:LONGEST_DIFF_KEPT] or ["no changes"]
     conn.execute(
         """UPDATE sync_status SET applied_snapshot = %s, synced_at = now(), counts = %s, diff = %s""",
@@ -206,7 +239,7 @@ def summarise(result):
     if result["status"] != "done":
         return result["status"]
     changes = sum(c["inserted"] + c["updated"] + c["deleted"] for c in result["counts"].values())
-    return f"applied snapshot {result['snapshot']}, {changes} changed rows"
+    return f"applied snapshot {result['snapshot']}, {changes} changed {'row' if changes == 1 else 'rows'}"
 
 
 # ---------------------------------------------------------------------------
