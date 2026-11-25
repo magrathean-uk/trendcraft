@@ -1,4 +1,4 @@
-# What it is for: on every push to main, tests the code, then updates the test environment (database migration and build check, sign-in check, deploy, smoke test) and, only after the owner approves in GitHub, the prod environment the same way.
+# What it is for: on every push to main, tests the code, then updates the test environment (database migration and build check, sign-in check, package build and deploy, smoke test) and, only after the owner approves in GitHub, the prod environment the same way.
 # What uses it: GitHub, automatically, on a push to main.
 # What would break without it: changes would have to be migrated and deployed by hand, and nothing would check that the apps came up.
 #
@@ -125,6 +125,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install Python 3.13
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
       - name: Sign in to Azure
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
@@ -146,10 +150,13 @@ jobs:
           esac
           [[ "$location" == *"/.auth/login/"* ]] || { echo "/ redirected, but not to the sign-in page. Nothing was uploaded." >&2; exit 1; }
           echo "/: redirects to sign-in when unauthenticated."
-      - name: Deploy the committed files as a zip
+      # The packages are installed here, for Linux and Python 3.13, and shipped inside the zip. The web app is set not to
+      # build (SCM_DO_BUILD_DURING_DEPLOYMENT and ENABLE_ORYX_BUILD off), so the upload is quick and nothing is installed on the server.
+      - name: Build the zip (committed files plus the Python packages)
+        run: infra/build-zip.sh "$RUNNER_TEMP/site.zip"
+      - name: Upload the zip
         run: |
           set -euo pipefail
-          git archive --format=zip --output "$RUNNER_TEMP/site.zip" HEAD
           az webapp deploy --resource-group "${PORTAL_PREFIX}-rg" --name "${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}" \
             --src-path "$RUNNER_TEMP/site.zip" --type zip --restart true --output none
       # Set only after the new files are in place: changing a setting restarts the app, so any process that reports
@@ -281,6 +288,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install Python 3.13
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
       - name: Sign in to Azure
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
@@ -302,10 +313,13 @@ jobs:
           esac
           [[ "$location" == *"/.auth/login/"* ]] || { echo "/ redirected, but not to the sign-in page. Nothing was uploaded." >&2; exit 1; }
           echo "/: redirects to sign-in when unauthenticated."
-      - name: Deploy the committed files as a zip
+      # The packages are installed here, for Linux and Python 3.13, and shipped inside the zip. The web app is set not to
+      # build (SCM_DO_BUILD_DURING_DEPLOYMENT and ENABLE_ORYX_BUILD off), so the upload is quick and nothing is installed on the server.
+      - name: Build the zip (committed files plus the Python packages)
+        run: infra/build-zip.sh "$RUNNER_TEMP/site.zip"
+      - name: Upload the zip
         run: |
           set -euo pipefail
-          git archive --format=zip --output "$RUNNER_TEMP/site.zip" HEAD
           az webapp deploy --resource-group "${PORTAL_PREFIX}-rg" --name "${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}" \
             --src-path "$RUNNER_TEMP/site.zip" --type zip --restart true --output none
       # Set only after the new files are in place: changing a setting restarts the app, so any process that reports

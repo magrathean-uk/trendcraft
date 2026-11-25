@@ -85,8 +85,9 @@ create_infrastructure() {
   run az webapp update --resource-group "$RG" --name "$APP" --https-only true --output none
 
   note "6. App settings (the allow-list goes in from a private file and is not shown)"
+  # shellcheck disable=SC2086
   run az webapp config appsettings set --resource-group "$RG" --name "$APP" --output none \
-    --settings SCM_DO_BUILD_DURING_DEPLOYMENT=1 WEBSITES_PORT=8000 ENV=test APP_VERSION=experiment PORTAL_EXPERIMENT=1
+    --settings $APP_SETTINGS_FOR_BUILD_ON_RUNNER ENV=test APP_VERSION=experiment PORTAL_EXPERIMENT=1
   TENANTS_FILE="$WORKDIR/allowed-tenants.json"
   if [ "$DRY_RUN" = 0 ]; then
     jq -n '[{name: "PORTAL_ALLOWED_TENANTS", value: env.PORTAL_ALLOWED_TENANTS, slotSetting: false}]' >"$TENANTS_FILE"
@@ -103,12 +104,17 @@ register_the_app() {
 }
 
 deploy_the_code() {
-  note "8. Deploy the repository as a zip (committed files only)"
+  note "8. Deploy the repository as a zip (committed files plus the packages built here)"
   if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
     note "   Warning: there are uncommitted changes; they will not be deployed."
   fi
   ZIP_FILE="$WORKDIR/site.zip"
-  run git -C "$ROOT" archive --format=zip --output "$ZIP_FILE" HEAD
+  # The packages are installed here and shipped in the zip; the web app does not build.
+  if [ "$DRY_RUN" = 1 ]; then
+    note "DRY-RUN  $HERE/build-zip.sh $ZIP_FILE"
+  else
+    "$HERE/build-zip.sh" "$ZIP_FILE"
+  fi
   run az webapp deploy --resource-group "$RG" --name "$APP" --src-path "$ZIP_FILE" --type zip --restart true --output none
 }
 
