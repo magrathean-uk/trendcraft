@@ -17,25 +17,29 @@ KEY_VAULT_SECRET_NAME="portal-signin-client-secret"
 
 usage() {
   cat <<'USAGE'
-Usage: app-registration.sh [--dry-run] [--rotate-secret] --webapp-rg GROUP --webapp APP [--key-vault VAULT [--secret-name NAME]] <name> <hostname>
+Usage: app-registration.sh [--dry-run] [--rotate-secret] [--registration-key KEY] [--legacy-name NAME] --webapp-rg GROUP --webapp APP [--key-vault VAULT [--secret-name NAME]] <name> <hostname>
 
   <name>          display name of the app registration
   <hostname>      the web app's host name, for the sign-in redirect address
   --webapp-rg/--webapp   the web app that receives the client secret as an app setting
   --key-vault     store the secret in this Key Vault and point the app setting at it
   --secret-name   the vault secret's name when --key-vault is used (default: portal-signin-client-secret)
+  --registration-key stable lower-case key for the registration tag (default: web app name)
+  --legacy-name   old display name to adopt once when no tag exists
   --rotate-secret add a new secret even if the app setting already exists
   --dry-run       print the commands without running anything
 USAGE
   exit 2
 }
 
-WEBAPP_RG="" WEBAPP="" VAULT="" ROTATE=0
+WEBAPP_RG="" WEBAPP="" VAULT="" ROTATE=0 REG_KEY="" LEGACY_NAME=""
 POSITIONAL=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
     --rotate-secret) ROTATE=1 ;;
+    --registration-key) REG_KEY="${2:-}"; shift ;;
+    --legacy-name) LEGACY_NAME="${2:-}"; shift ;;
     --webapp-rg) WEBAPP_RG="${2:-}"; shift ;;
     --webapp) WEBAPP="${2:-}"; shift ;;
     --key-vault) VAULT="${2:-}"; shift ;;
@@ -50,7 +54,12 @@ done
 if [ -z "$WEBAPP_RG" ] || [ -z "$WEBAPP" ]; then usage; fi
 NAME="${POSITIONAL[0]}"
 HOSTNAME_ARG="${POSITIONAL[1]}"
-[[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{2,60}$ ]] || fail "The name may hold letters, digits, dot, underscore and hyphen only."
+[[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._\ \(\)-]{2,60}$ ]] || fail "The display name contains unsupported characters."
+if [ -z "$LEGACY_NAME" ] && [[ "$NAME" =~ ^[a-z0-9-]+$ ]]; then LEGACY_NAME="$NAME"; fi
+REG_KEY="${REG_KEY:-$WEBAPP}"
+[[ "$REG_KEY" =~ ^[a-z0-9-]+$ ]] || fail "The registration key looks wrong."
+[ -z "$LEGACY_NAME" ] || [[ "$LEGACY_NAME" =~ ^[a-z0-9-]+$ ]] || fail "The legacy name looks wrong."
+TAG="portal:${REG_KEY}"
 [[ "$HOSTNAME_ARG" =~ ^[A-Za-z0-9.-]+$ ]] || fail "The host name looks wrong."
 REDIRECT_URI="https://${HOSTNAME_ARG}/.auth/login/aad/callback"
 
@@ -77,18 +86,36 @@ cat >"$RESOURCES_FILE" <<JSON
   {"id":"${EMAIL_ID}","type":"Scope"}]}]
 JSON
 
-# 3. Create the registration, or bring an existing one of the same name back to this shape.
+# 3. Locate by stable tag, adopting a uniquely named legacy registration once.
 note "Creating or updating the app registration '$NAME'"
-capture EXISTING "" az ad app list --query "[?displayName=='${NAME}'].appId" --output tsv
-if [ "$(printf '%s' "$EXISTING" | grep -c .)" -gt 1 ]; then
-  fail "More than one app registration is called '$NAME'. Remove the extras by hand first."
+capture EXISTING "" az ad app list --query "[?contains(tags, '${TAG}')].appId" --output tsv
+[ "$(printf '%s' "$EXISTING" | grep -c . || true)" -le 1 ] || fail "Multiple registrations have the same portal tag."
+if [ -z "$EXISTING" ] && [ -n "$LEGACY_NAME" ]; then
+  capture EXISTING "" az ad app list --query "[?displayName=='${LEGACY_NAME}'].appId" --output tsv
+  [ "$(printf '%s' "$EXISTING" | grep -c . || true)" -le 1 ] || fail "Multiple legacy registrations match."
 fi
 SHARED_FLAGS=(--sign-in-audience AzureADMultipleOrgs --web-redirect-uris "$REDIRECT_URI" --enable-id-token-issuance true --required-resource-accesses "@$RESOURCES_FILE")
 if [ -z "$EXISTING" ]; then
   capture CLIENT_ID "<new-client-id>" az ad app create --display-name "$NAME" "${SHARED_FLAGS[@]}" --query appId --output tsv
 else
   CLIENT_ID="$EXISTING"
-  run az ad app update --id "$CLIENT_ID" "${SHARED_FLAGS[@]}"
+  run az ad app update --id "$CLIENT_ID" --display-name "$NAME" "${SHARED_FLAGS[@]}"
+fi
+# Append the tag without replacing unrelated registration tags.
+capture TAG_PRESENT "" az ad app show --id "$CLIENT_ID" --query "contains(tags, '${TAG}')" --output tsv
+if [ "$TAG_PRESENT" != true ]; then
+  run az ad app update --id "$CLIENT_ID" --add tags "$TAG"
+fi
+run az ad app update --id "$CLIENT_ID" --set "info.privacyStatementUrl=https://${HOSTNAME_ARG}/privacy"
+if [ -n "${PORTAL_PUBLISHER_DOMAIN:-}" ]; then
+  capture PUBLISHER_DOMAIN "<publisher-domain>" az ad app show --id "$CLIENT_ID" --query publisherDomain --output tsv
+  if [ "$DRY_RUN" = 1 ]; then
+    note "Publisher domain would be checked against PORTAL_PUBLISHER_DOMAIN; Microsoft requires changes in Entra admin center."
+  elif [ "$PUBLISHER_DOMAIN" != "$PORTAL_PUBLISHER_DOMAIN" ]; then
+    fail "Publisher domain differs: select the verified domain in the Entra admin center, then re-run."
+  fi
+else
+  note "PORTAL_PUBLISHER_DOMAIN is absent; publisher domain check skipped."
 fi
 
 # 4. The service principal (the tenant's own copy of the app), then admin consent in the home tenant.

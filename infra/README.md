@@ -24,6 +24,10 @@ The pipeline itself is in `.github/workflows/`: `ci.yml` (every pull request and
 
 Needs on the Mac: `az` (signed in as a Global Administrator of the home tenant and Owner of the subscription), `gh` (signed in, able to administer the repository), `jq`, `git`, `curl`, and the project's Python with `psycopg` installed (set `PYTHON` to it).
 
+Custom hostname cut: the demo uses the default azurewebsites.net addresses; owner-domain DNS changes are outside this build.
+
+For test and prod, `sign-in.sh --dry-run <prefix>` previews registration changes; run without `--dry-run` to apply them. Registrations use stable portal tags and adopt uniquely matching old names. `PORTAL_PUBLISHER_DOMAIN`, when set, is checked against the current value; Microsoft requires changes in the Entra admin center.
+
 ## Thursday morning: the sign-in experiment
 
 1. Dry-run everything and read it:
