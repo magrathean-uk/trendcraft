@@ -88,6 +88,7 @@ Replace `HOST` with the address the script printed.
 ## Experiment: not verified until the real run
 
 - Whether `organizations/v2.0` accepts tokens from other tenants, and whether `excludedPaths` matches `/healthz/`.
+- Whether `excludedPaths` honours the trailing wildcard in `/static/*`: `/privacy` must load with its stylesheet while signed out. If the wildcard is ignored, list each static file instead.
 - That App Service finds the gunicorn start command's packages after the server-side build (the documented behaviour; untested here).
 - That `az ad app permission admin-consent` succeeds on the first try (the script retries six times, ten seconds apart).
 
