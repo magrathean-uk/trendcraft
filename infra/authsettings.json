@@ -1,0 +1,42 @@
+{
+  "properties": {
+    "platform": {
+      "enabled": true,
+      "runtimeVersion": "~1"
+    },
+    "globalValidation": {
+      "requireAuthentication": true,
+      "unauthenticatedClientAction": "RedirectToLoginPage",
+      "redirectToProvider": "azureactivedirectory",
+      "excludedPaths": ["/healthz"]
+    },
+    "identityProviders": {
+      "azureActiveDirectory": {
+        "enabled": true,
+        "registration": {
+          "openIdIssuer": "__ISSUER__",
+          "clientId": "__CLIENT_ID__",
+          "clientSecretSettingName": "__SECRET_SETTING_NAME__"
+        },
+        "login": {
+          "loginParameters": ["scope=openid profile email"]
+        }
+      }
+    },
+    "login": {
+      "tokenStore": {
+        "enabled": true
+      },
+      "preserveUrlFragmentsForLogins": false
+    },
+    "httpSettings": {
+      "requireHttps": true,
+      "routes": {
+        "apiPrefix": "/.auth"
+      },
+      "forwardProxy": {
+        "convention": "NoProxy"
+      }
+    }
+  }
+}
