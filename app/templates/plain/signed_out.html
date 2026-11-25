@@ -1,0 +1,10 @@
+{# What it is for: the temporary unstyled confirmation that the person has signed out.
+   What uses it: signed_out_page in app/main.py; the platform's sign-out sends people here.
+   What would break without it: signing out would end on a blank or unrelated page. #}
+{% extends "plain/base.html" %}
+{% block title %}Signed out{% endblock %}
+{% block main %}
+<h1>You have signed out</h1>
+<p>Your session has ended. Close the browser on a shared computer.</p>
+<p><a href="/">Sign in again</a></p>
+{% endblock %}

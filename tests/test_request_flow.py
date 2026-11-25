@@ -1,0 +1,314 @@
+# What it is for: proves the request flow end to end through HTTP: refusal, "not yet assigned", audit rows after a 404, staff assignment, sync, caching, health and cross-site protection.
+# What uses it: pytest, through ./check.sh, on every commit and pull request.
+# What would break without it: the sign-in gate, the audit trail or the staff actions could quietly stop working before the demo.
+import base64
+import json
+import os
+import threading
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import cli, db, identity
+from app.main import create_app
+from tests.conftest import as_ops, connect
+
+ALLOWED_TENANT = str(uuid.uuid4())
+REFUSED_TENANT = str(uuid.uuid4())
+CHANGED_ORDER = "SO-UEMPW3"  # the order whose status snapshot 2 changes (customer B)
+CUSTOMER_PAGES = ("/", "/orders", "/products", "/people", "/reports", "/contact", "/me")
+SAME_SITE = {"Origin": "http://testserver"}
+
+
+def header_for(tenant_id, object_id, first_name="Tester"):
+    claims = [{"typ": "tid", "val": str(tenant_id)}, {"typ": "oid", "val": str(object_id)},
+              {"typ": "given_name", "val": first_name}]
+    principal = {"auth_typ": "aad", "name_typ": "name", "role_typ": "roles", "claims": claims}
+    return {identity.PRINCIPAL_HEADER: base64.b64encode(json.dumps(principal).encode()).decode()}
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.setenv("PORTAL_ALLOWED_TENANTS", ALLOWED_TENANT)
+    for name in ("PORTAL_NEXT_SESSION", "PORTAL_CONTACT_OVERRIDE", "PORTAL_EXPERIMENT", "PORTAL_LOCAL_IDENTITY"):
+        monkeypatch.delenv(name, raising=False)
+    return TestClient(create_app(), raise_server_exceptions=False)
+
+
+@pytest.fixture
+def new_caller(client):
+    """Factory: headers for a new person from the allowed tenant, already seen once (so they are pending)."""
+    def make(first_name="Tester"):
+        object_id = uuid.uuid4()
+        headers = header_for(ALLOWED_TENANT, object_id, first_name)
+        client.get("/me", headers=headers)
+        return headers, object_id
+    return make
+
+
+def user_id_of(owner_conn, object_id):
+    with as_ops(owner_conn):
+        return owner_conn.execute("SELECT user_id FROM app_users WHERE object_id = %s", [object_id]).fetchone()["user_id"]
+
+
+def make_member(owner_conn, object_id, customer_id):
+    with as_ops(owner_conn):
+        db.assign_user_to_customer(owner_conn, user_id_of(owner_conn, object_id), customer_id)
+
+
+def make_staff(owner_conn, object_id):
+    with as_ops(owner_conn):
+        owner_conn.execute("UPDATE app_users SET is_staff = true WHERE object_id = %s", [object_id])
+
+
+def audit_rows_for(owner_conn, object_id):
+    with as_ops(owner_conn):
+        return owner_conn.execute("SELECT * FROM audit WHERE object_id = %s ORDER BY at", [object_id]).fetchall()
+
+
+def order_by_reference(owner_conn, reference):
+    with as_ops(owner_conn):
+        return owner_conn.execute("SELECT order_id, status FROM orders WHERE reference = %s", [reference]).fetchone()
+
+
+# ---------------------------------------------------------------------------
+# Sign-in gate
+# ---------------------------------------------------------------------------
+
+def test_no_header_is_401_and_a_garbled_one_is_403(client):
+    assert client.get("/").status_code == 401
+    assert client.get("/", headers={identity.PRINCIPAL_HEADER: "garbage!!"}).status_code == 403
+
+
+def test_refused_tenant_gets_the_403_page_and_an_audit_row(client, owner_conn):
+    object_id = uuid.uuid4()
+    reply = client.get("/orders", headers=header_for(REFUSED_TENANT, object_id))
+    assert reply.status_code == 403
+    assert "not available to your organisation" in reply.text
+    rows = audit_rows_for(owner_conn, object_id)
+    assert [(r["event"], r["route"], str(r["tenant_id"])) for r in rows] == [("refused tenant", "/orders", REFUSED_TENANT)]
+    with as_ops(owner_conn):
+        assert owner_conn.execute("SELECT 1 FROM app_users WHERE object_id = %s", [object_id]).fetchone() is None
+
+
+def test_unassigned_user_sees_only_the_unassigned_page_and_is_audited(client, new_caller, owner_conn, customers):
+    headers, object_id = new_caller()
+    order_id = order_by_reference(owner_conn, CHANGED_ORDER)["order_id"]
+    for path in CUSTOMER_PAGES + (f"/orders/{order_id}",):
+        reply = client.get(path, headers=headers)
+        assert reply.status_code == 200, path
+        assert "not yet assigned" in reply.text, path
+        assert CHANGED_ORDER not in reply.text
+    assert client.get("/admin", headers=headers).status_code == 404
+    events = [(r["event"], r["route"]) for r in audit_rows_for(owner_conn, object_id)]
+    assert ("unassigned visit", "/orders") in events
+    assert ("unassigned visit", "/orders/{order_id}") in events
+
+
+def test_hostile_first_name_is_escaped(client, new_caller, owner_conn, customers):
+    headers, object_id = new_caller("<script>x</script>")
+    make_member(owner_conn, object_id, customers["A"])
+    reply = client.get("/", headers=headers)
+    assert reply.status_code == 200
+    assert "<script>x" not in reply.text and "&lt;script&gt;" in reply.text
+
+
+def test_greeting_uses_the_first_name_from_the_sign_in(client, new_caller, owner_conn, customers):
+    headers, object_id = new_caller("Robin")
+    make_member(owner_conn, object_id, customers["A"])
+    assert "Robin" in client.get("/", headers=headers).text
+
+
+def test_who_am_i_shows_masked_ids_only(client, new_caller, owner_conn, customers):
+    headers, object_id = new_caller()
+    make_member(owner_conn, object_id, customers["A"])
+    reply = client.get("/me", headers=headers)
+    assert str(object_id)[:4] in reply.text and str(object_id)[-4:] in reply.text
+    assert str(object_id) not in reply.text and ALLOWED_TENANT not in reply.text
+    assert "customer member" in reply.text
+
+
+# ---------------------------------------------------------------------------
+# Not found and its audit row
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("supplied", ["not-an-id", str(uuid.uuid4())])
+def test_audit_row_exists_after_a_404(client, new_caller, owner_conn, customers, supplied):
+    headers, object_id = new_caller()
+    make_member(owner_conn, object_id, customers["A"])
+    assert client.get(f"/orders/{supplied}", headers=headers).status_code == 404
+    rows = [r for r in audit_rows_for(owner_conn, object_id) if r["event"] == "detail not found"]
+    assert [(r["route"], r["target_id"], r["customer_id"]) for r in rows] == [
+        ("/orders/{order_id}", supplied, customers["A"])]
+
+
+def test_staff_audit_page_classifies_another_customers_record(client, new_caller, owner_conn, customers):
+    headers, object_id = new_caller()
+    make_member(owner_conn, object_id, customers["A"])
+    make_staff(owner_conn, object_id)
+    other = order_by_reference(owner_conn, CHANGED_ORDER)["order_id"]
+    assert client.get(f"/orders/{other}", headers=headers).status_code == 404
+    page = client.get("/admin", headers=headers)
+    assert page.status_code == 200
+    assert "another customer&#39;s record" in page.text or "another customer's record" in page.text
+
+
+def test_live_audit_rows_answer_304_when_nothing_changed(client, new_caller, owner_conn):
+    headers, object_id = new_caller()
+    make_staff(owner_conn, object_id)
+    first = client.get("/admin/audit-rows", headers=headers)
+    assert first.status_code == 200 and first.headers["etag"]
+    assert isinstance(first.json(), list)
+    again = client.get("/admin/audit-rows", headers={**headers, "If-None-Match": first.headers["etag"]})
+    assert again.status_code == 304
+
+
+# ---------------------------------------------------------------------------
+# Staff actions
+# ---------------------------------------------------------------------------
+
+def test_staff_assigns_a_pending_user_then_removes_them(client, new_caller, owner_conn, customers):
+    staff, staff_object = new_caller()
+    make_staff(owner_conn, staff_object)
+    pending, pending_object = new_caller()
+    assert "not yet assigned" in client.get("/", headers=pending).text
+    assert str(pending_object)[-4:] in client.get("/admin", headers=staff).text
+
+    user_id = user_id_of(owner_conn, pending_object)
+    form = {"user_id": str(user_id), "customer_id": str(customers["A"])}
+    reply = client.post("/admin/assign", data=form, headers={**staff, **SAME_SITE}, follow_redirects=False)
+    assert (reply.status_code, reply.headers["location"]) == (303, "/admin")
+    overview = client.get("/", headers=pending)
+    assert overview.status_code == 200 and "Larkspur" in overview.text
+
+    reply = client.post("/admin/remove", data={"user_id": str(user_id)}, headers={**staff, **SAME_SITE},
+                        follow_redirects=False)
+    assert reply.status_code == 303
+    assert "not yet assigned" in client.get("/", headers=pending).text
+    outcomes = [r["outcome"] for r in audit_rows_for(owner_conn, staff_object) if r["event"] == "staff assign"]
+    assert outcomes == ["membership assigned", "membership removed"]
+
+
+def test_cross_site_staff_posts_are_refused_and_change_nothing(client, new_caller, owner_conn):
+    staff, staff_object = new_caller()
+    make_staff(owner_conn, staff_object)
+    for extra in ({}, {"Origin": "https://elsewhere.example.invalid"}, {"Sec-Fetch-Site": "cross-site"},
+                  {"Sec-Fetch-Site": "same-site", "Origin": "https://elsewhere.example.invalid"}):
+        reply = client.post("/admin/simulate-change", headers={**staff, **extra}, follow_redirects=False)
+        assert reply.status_code == 403, extra
+    assert [r for r in audit_rows_for(owner_conn, staff_object) if r["event"] == "simulate change"] == []
+    with as_ops(owner_conn):
+        assert owner_conn.execute("SELECT upstream_snapshot FROM sync_status").fetchone()["upstream_snapshot"] == 1
+    same_origin = client.get("/admin", headers={**staff, "Sec-Fetch-Site": "same-origin"})
+    assert same_origin.status_code == 200
+
+
+def test_simulate_then_sync_changes_the_order_and_stamp_and_reset_puts_them_back(
+        client, new_caller, owner_conn, customers, urls):
+    staff, staff_object = new_caller()
+    make_staff(owner_conn, staff_object)
+    member, member_object = new_caller()
+    make_member(owner_conn, member_object, customers["B"])
+    order_id = order_by_reference(owner_conn, CHANGED_ORDER)["order_id"]
+    with as_ops(owner_conn):
+        owner_conn.execute("UPDATE sync_status SET synced_at = now() - interval '1 hour'")
+    assert "confirmed" in client.get(f"/orders/{order_id}", headers=member).text
+    assert "60 minutes ago" in client.get("/", headers=member).text
+    try:
+        for action in ("/admin/simulate-change", "/admin/sync"):
+            reply = client.post(action, headers={**staff, "Sec-Fetch-Site": "same-origin"}, follow_redirects=False)
+            assert reply.status_code == 303, action
+        assert "delivered" in client.get(f"/orders/{order_id}", headers=member).text
+        assert order_by_reference(owner_conn, CHANGED_ORDER)["status"] == "delivered"
+        assert "just now" in client.get("/", headers=member).text
+        events = [r["event"] for r in audit_rows_for(owner_conn, staff_object) if r["event"] != "unassigned visit"]
+        assert events == ["simulate change", "sync"]
+    finally:
+        cli.reset(urls["owner"])
+    assert order_by_reference(owner_conn, CHANGED_ORDER)["status"] == "confirmed"
+    assert "confirmed" in client.get(f"/orders/{order_id}", headers=member).text  # membership survived the reset
+
+
+# ---------------------------------------------------------------------------
+# Caching, settings, health and the timer
+# ---------------------------------------------------------------------------
+
+def test_signed_in_pages_carry_private_no_store(client, new_caller, owner_conn, customers):
+    headers, object_id = new_caller()
+    make_member(owner_conn, object_id, customers["A"])
+    make_staff(owner_conn, object_id)
+    for path in CUSTOMER_PAGES + ("/admin", "/admin/audit-rows", "/no-such-page"):
+        assert client.get(path, headers=headers).headers.get("cache-control") == "private, no-store", path
+
+
+def test_next_session_and_contact_override_come_from_settings(client, new_caller, owner_conn, customers, monkeypatch):
+    headers, object_id = new_caller()
+    make_member(owner_conn, object_id, customers["A"])
+    assert "Next session" not in client.get("/", headers=headers).text
+    monkeypatch.setenv("PORTAL_NEXT_SESSION", "Tuesday 1 December, 10:00, room 4")
+    monkeypatch.setenv("PORTAL_CONTACT_OVERRIDE", "Sam Example|Programme lead|sam@example.invalid|020 7946 0999")
+    page = client.get("/", headers=headers).text
+    assert "Tuesday 1 December, 10:00, room 4" in page
+    assert "Sam Example" in page and "sam@example.invalid" in page
+    assert "Sam Example" in client.get("/contact", headers=headers).text
+
+
+def test_healthz_is_ok_with_the_exact_body(client, monkeypatch):
+    monkeypatch.setenv("APP_VERSION", "abc1234")
+    for path in ("/healthz", "/healthz/"):
+        reply = client.get(path, follow_redirects=False)
+        assert reply.status_code == 200
+        body = reply.json()
+        assert list(body) == ["status", "sync_age_s", "version"]
+        assert body["status"] == "ok" and body["version"] == "abc1234" and isinstance(body["sync_age_s"], int)
+        assert reply.text.startswith('{"status":"ok",')
+
+
+def test_healthz_is_503_degraded_when_the_database_does_not_exist(client, monkeypatch):
+    bad = os.environ["DATABASE_URL"].replace("dbname=", "dbname=no_such_database_")
+    db.close_pool()
+    monkeypatch.setenv("DATABASE_URL", bad)
+    try:
+        for path in ("/healthz", "/healthz/"):
+            reply = client.get(path, follow_redirects=False)
+            assert reply.status_code == 503
+            assert reply.text == '{"status":"degraded"}'
+    finally:
+        db.close_pool()
+
+
+def test_healthz_is_503_when_the_last_sync_is_over_two_hours_old(client, owner_conn):
+    with as_ops(owner_conn):
+        owner_conn.execute("UPDATE sync_status SET synced_at = now() - interval '3 hours'")
+    try:
+        reply = client.get("/healthz")
+        assert (reply.status_code, reply.text) == (503, '{"status":"degraded"}')
+    finally:
+        with as_ops(owner_conn):
+            owner_conn.execute("UPDATE sync_status SET synced_at = now()")
+
+
+def test_sync_timer_does_not_start_under_the_tests(monkeypatch):
+    monkeypatch.setenv("PORTAL_ALLOWED_TENANTS", ALLOWED_TENANT)
+    with TestClient(create_app()):
+        assert not [t for t in threading.enumerate() if t.name == "sync-timer"]
+
+
+def test_local_shim_serves_the_real_portal_when_env_is_local(monkeypatch):
+    object_id = uuid.uuid4()
+    monkeypatch.setenv("ENV", "local")
+    monkeypatch.setenv("PORTAL_ALLOWED_TENANTS", ALLOWED_TENANT)
+    monkeypatch.setenv("PORTAL_LOCAL_IDENTITY", f"newcomer={ALLOWED_TENANT}:{object_id}:Kit")
+    local = TestClient(create_app(), raise_server_exceptions=False)
+    reply = local.get("/")
+    assert reply.status_code == 200 and "not yet assigned" in reply.text
+    assert "/local/switch/newcomer" in reply.text
+
+
+def test_experiment_mode_is_the_bare_sign_in_app_only(monkeypatch):
+    monkeypatch.setenv("PORTAL_EXPERIMENT", "1")
+    experiment = TestClient(create_app(), raise_server_exceptions=False)
+    paths = {route.path for route in experiment.app.routes}
+    assert paths == {"/healthz", "/healthz/", "/", "/experiment/principal"}
+    assert experiment.get("/healthz").json() == {"status": "ok"}

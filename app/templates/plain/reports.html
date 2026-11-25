@@ -1,0 +1,26 @@
+{# What it is for: the temporary unstyled report of attendance, completion and scores per programme.
+   What uses it: reports_page in app/main.py, until a designed template replaces it.
+   What would break without it: the Reports page would have nothing to render. #}
+{% extends "plain/base.html" %}
+{% block title %}Reports{% endblock %}
+{% block main %}
+<h1>Reports</h1>
+<table>
+  <tr><th>Programme</th><th>Reference</th><th>Runs</th><th>Enrolled</th><th>Completed</th><th>In progress</th><th>Withdrawn</th><th>Attendance</th><th>Average score</th></tr>
+  {% for programme in programmes %}
+  <tr>
+    <td>{{ programme.name }}</td>
+    <td>{{ programme.reference }}</td>
+    <td>{{ programme.starts_on | long_date }} to {{ programme.ends_on | long_date }}</td>
+    <td>{{ programme.enrolled }}</td>
+    <td>{{ programme.completed }}</td>
+    <td>{{ programme.in_progress }}</td>
+    <td>{{ programme.withdrawn }}</td>
+    <td>{{ programme.attendance_pct if programme.attendance_pct is not none else "-" }}%</td>
+    <td>{{ programme.average_score if programme.average_score is not none else "-" }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="9">No programmes yet.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}
