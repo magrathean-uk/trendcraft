@@ -25,16 +25,14 @@
   {%- if contact.email %}<a class="button button-primary press" href="mailto:{{ contact.email }}"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-mail"/></svg><span>Email</span></a>{% endif %}
   {%- if contact.phone %}<a class="button button-secondary press" href="{{ contact.phone_href }}"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-phone"/></svg><span>Call</span></a>{% endif %}
 </div>
-{%- endif %}
 <section class="section rise" style="--i: 1" aria-labelledby="contact-details">
   <h2 class="section-label" id="contact-details">Details</h2>
   <dl class="card group">
-    <div class="group-row"><dt>Name</dt><dd>{{ contact.name }}</dd></div>
-    {%- if contact.role %}<div class="group-row"><dt>Role</dt><dd>{{ contact.role }}</dd></div>{% endif %}
     {%- if contact.email %}<div class="group-row"><dt>Email</dt><dd class="breakable">{{ contact.email }}</dd></div>{% endif %}
     {%- if contact.phone %}<div class="group-row"><dt>Phone</dt><dd class="tabular">{{ contact.phone }}</dd></div>{% endif %}
   </dl>
 </section>
+{%- endif %}
 {%- else %}
 <section class="empty rise" style="--i: 0">
   <p class="empty-title"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-user"/></svg><span>No Contact Yet</span></p>

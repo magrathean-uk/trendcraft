@@ -805,19 +805,19 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .badge {
   display: inline-flex;
   align-items: center;
-  padding: 0 var(--s2);
-  border: var(--hairline-w) solid currentColor;
+  padding: var(--s1) var(--s3);
+  border: var(--control-border-w) solid var(--border-neutral);
   border-radius: var(--radius);
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
   font-weight: var(--fw-semibold);
 }
 .badge[hidden] { display: none; }
-.badge.tone-accent { background: var(--tint-accent); }
-.badge.tone-success { background: var(--tint-success); }
-.badge.tone-warning { background: var(--tint-warning); }
-.badge.tone-danger { background: var(--tint-danger); }
-.badge.tone-neutral { background: var(--tint-neutral); }
+.badge.tone-accent { background: var(--tint-accent); border-color: var(--border-accent); }
+.badge.tone-success { background: var(--tint-success); border-color: var(--border-success); }
+.badge.tone-warning { background: var(--tint-warning); border-color: var(--border-warning); }
+.badge.tone-danger { background: var(--tint-danger); border-color: var(--border-danger); }
+.badge.tone-neutral { background: var(--tint-neutral); border-color: var(--border-neutral); }
 
 /* Grouped card rows that hold a title and a caption, and plain label and value rows */
 .group-row-stack { align-items: flex-start; }

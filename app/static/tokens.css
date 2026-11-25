@@ -33,6 +33,10 @@
   --tint-neutral: color-mix(in srgb, var(--text-2) 10%, transparent);
   --tint-accent-strong: color-mix(in srgb, var(--accent) 17%, transparent);
   --border-accent: color-mix(in srgb, var(--accent) 24%, transparent);
+  --border-success: color-mix(in srgb, var(--success) 24%, transparent);
+  --border-warning: color-mix(in srgb, var(--warning) 24%, transparent);
+  --border-danger: color-mix(in srgb, var(--danger) 24%, transparent);
+  --border-neutral: color-mix(in srgb, var(--text-2) 24%, transparent);
   --border-segment: color-mix(in srgb, var(--accent) 30%, transparent);
   --tint-on-accent: color-mix(in srgb, var(--on-accent) 10%, transparent); /* hover on a filled button */
   --tint-flash: color-mix(in srgb, var(--accent) 10%, transparent); /* a changed row flashes this, then fades */

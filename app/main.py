@@ -387,11 +387,7 @@ def order_detail_values(order):
     return {"title": order["reference"], **look, "purchase_order": order["purchase_order"],
             "quantity": number_text(sum(line["quantity"] for line in order["lines"])),
             "amount": pounds_text(order["total_pence"]), "date_text": short_date(order["ordered_on"]),
-            "lines": lines,
-            "details": [{"label": "Reference", "value": order["reference"]},
-                        {"label": "Purchase Order", "value": order["purchase_order"]},
-                        {"label": "Ordered", "value": short_date(order["ordered_on"])},
-                        {"label": "Status", "value": look["status"]}]}
+            "lines": lines}
 
 
 def product_rows(products):
