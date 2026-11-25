@@ -8,7 +8,15 @@
       "requireAuthentication": true,
       "unauthenticatedClientAction": "RedirectToLoginPage",
       "redirectToProvider": "azureactivedirectory",
-      "excludedPaths": ["/healthz"]
+      "excludedPaths": [
+        "/healthz",
+        "/healthz/",
+        "/privacy",
+        "/how-it-works",
+        "/signed-out",
+        "/favicon.ico",
+        "/static/*"
+      ]
     },
     "identityProviders": {
       "azureActiveDirectory": {
@@ -19,7 +27,9 @@
           "clientSecretSettingName": "__SECRET_SETTING_NAME__"
         },
         "login": {
-          "loginParameters": ["scope=openid profile email"]
+          "loginParameters": [
+            "scope=openid profile email"
+          ]
         }
       }
     },
