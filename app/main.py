@@ -493,10 +493,14 @@ def generic_server_error(request: Request, problem: Exception):
 async def run_sync_timer_while_app_runs(_web):
     """Starts one background thread with the app (not under the tests) and stops it on shutdown."""
     stop = threading.Event()
+    timer = None
     if not running_under_tests():
-        threading.Thread(target=sync_every_half_hour, args=(stop,), name="sync-timer", daemon=True).start()
+        timer = threading.Thread(target=sync_every_half_hour, args=(stop,), name="sync-timer", daemon=True)
+        timer.start()
     yield
     stop.set()
+    if timer is not None:
+        timer.join(timeout=10)  # let a sync in progress finish before its connections are closed
     db.close_pool()
 
 

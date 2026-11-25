@@ -6,6 +6,6 @@
 {% block main %}
 <h1>You are signed in, but not yet assigned</h1>
 <p>Your account has not been linked to a client organisation yet. Staff will do this; then reload this page.</p>
-<p>If staff ask which account is yours: tenant {{ tenant }}, object ID {{ object_id }}.</p>
+<p>If staff ask which account is yours: {{ tenant }}, object ID {{ object_id }}.</p>
 {% if is_staff %}<p><a href="/admin">Admin</a></p>{% endif %}
 {% endblock %}
