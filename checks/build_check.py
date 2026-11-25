@@ -189,8 +189,13 @@ def every_view_uses_the_callers_rights_and_no_materialised_view_exists(conn):
 
 
 def no_portal_role_is_superuser_or_bypasses_row_level_security(conn):
+    """The three portal roles, and every role they are members of, by exact name: the cloud server's own admin login is not ours."""
     return [f"role {name}: is superuser or has BYPASSRLS" for (name,) in rows(conn, """
-        SELECT rolname FROM pg_roles WHERE rolname LIKE 'portal%%' AND (rolsuper OR rolbypassrls) ORDER BY 1""")]
+        WITH RECURSIVE reach(oid) AS (
+            SELECT oid FROM pg_roles WHERE rolname IN ('portal_owner', 'portal_app', 'portal_ops')
+            UNION
+            SELECT m.roleid FROM pg_auth_members m JOIN reach r ON m.member = r.oid)
+        SELECT rolname FROM pg_roles WHERE oid IN (SELECT oid FROM reach) AND (rolsuper OR rolbypassrls) ORDER BY 1""")]
 
 
 def nobody_inherits_portal_ops(conn):

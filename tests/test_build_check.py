@@ -80,6 +80,9 @@ DEFECTS = [
      "table side.audit: policy open (FOR ALL, to portal_app) reaches portal_app but is not the customer policy"),
     ("portal_app given BYPASSRLS", "ALTER ROLE portal_app BYPASSRLS",
      "role portal_app: is superuser or has BYPASSRLS"),
+    ("a role portal_app belongs to has BYPASSRLS",
+     "CREATE ROLE reach_bypass NOLOGIN BYPASSRLS; GRANT reach_bypass TO portal_app WITH INHERIT FALSE, SET FALSE",
+     "role reach_bypass: is superuser or has BYPASSRLS"),
     ("portal_app inherits portal_ops", "GRANT portal_ops TO portal_app WITH INHERIT TRUE",
      "role portal_app: inherits portal_ops"),
     ("single-column foreign key", "ALTER TABLE order_lines ADD CONSTRAINT loose FOREIGN KEY (order_id) REFERENCES orders (order_id)",
@@ -121,3 +124,14 @@ def test_a_correct_view_with_security_invoker_passes(admin_conn):
     finally:
         admin_conn.execute("ROLLBACK")
     assert problems == []
+
+
+def test_a_platform_admin_with_bypassrls_outside_the_portal_roles_passes(admin_conn):
+    """A cloud server's own admin login may hold BYPASSRLS; it is not a portal role and no portal role reaches it."""
+    try:
+        admin_conn.execute("BEGIN")
+        admin_conn.execute("CREATE ROLE portaladmin_like NOLOGIN BYPASSRLS")
+        problems = find_problems(admin_conn)
+    finally:
+        admin_conn.execute("ROLLBACK")
+    assert problems == [], problems
