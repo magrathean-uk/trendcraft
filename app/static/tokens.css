@@ -1,0 +1,119 @@
+/* Design tokens: every raw colour, size, radius, speed, curve and opacity the portal uses, and nothing else.
+   Used by app.css and motion.css, which refer to these names only; checks/design_lint.py fails on raw values anywhere else.
+   Without it every page loses its colours, type scale and motion, and the lint has nothing to enforce. */
+
+:root {
+  color-scheme: light dark;
+
+  /* Colour. light-dark() picks the first value in light mode and the second in dark mode. */
+  --bg: light-dark(#F2F2F7, #000000);
+  --bg-fill: linear-gradient(to bottom, light-dark(#F2F2F7, #0B0B0B) 0%, light-dark(#F2F2F7, #030303) 50%, light-dark(#F2F2F7, #000000) 100%);
+  --surface: light-dark(#FFFFFF, #1C1C1E);
+  --surface-2: light-dark(#F2F2F7, #2C2C2E);
+  --neutral: light-dark(#E5E5EA, #2C2C2E);
+  --hairline: light-dark(rgba(0, 0, 0, .08), rgba(255, 255, 255, .08));
+  --text: light-dark(#000000, #FFFFFF);
+  --text-2: light-dark(rgba(60, 60, 67, .76), rgba(235, 235, 245, .6));
+  --text-3: light-dark(rgba(60, 60, 67, .3), rgba(235, 235, 245, .3));
+  --accent: light-dark(#1C5DBB, #62A3FF);
+  --on-accent: light-dark(#FFFFFF, #000000);
+  --success: light-dark(#086B33, #47E08C);
+  --warning: light-dark(#8C5200, #FFB847);
+  --danger: light-dark(#B81C17, #FF736B);
+  --material: light-dark(rgba(255, 255, 255, .84), rgba(28, 28, 30, .84));
+  --elevated: light-dark(#FFFFFF, #2C2C2E); /* popover: opaque, lifted by the scrim rather than a shadow */
+  --scrim: light-dark(rgba(0, 0, 0, .18), rgba(0, 0, 0, .48));
+  --material-filter: blur(24px) saturate(1.6); /* the one material: the phone tab bar only */
+
+  /* Tints: a hue at 10% over whatever is beneath. Hover and selection use these. */
+  --tint-accent: color-mix(in srgb, var(--accent) 10%, transparent);
+  --tint-success: color-mix(in srgb, var(--success) 10%, transparent);
+  --tint-warning: color-mix(in srgb, var(--warning) 10%, transparent);
+  --tint-danger: color-mix(in srgb, var(--danger) 10%, transparent);
+  --tint-neutral: color-mix(in srgb, var(--text-2) 10%, transparent);
+  --tint-accent-strong: color-mix(in srgb, var(--accent) 17%, transparent);
+  --border-accent: color-mix(in srgb, var(--accent) 24%, transparent);
+  --border-segment: color-mix(in srgb, var(--accent) 30%, transparent);
+  --focus-ring: var(--accent);
+  --roll-mask: linear-gradient(to bottom, transparent 0%, #000000 18%, #000000 82%, transparent 100%); /* softens digits entering and leaving the roll window */
+
+  /* Browser chrome colour (theme-color meta). Must equal the top of the page background. */
+  --chrome-light: #F2F2F7;
+  --chrome-dark: #0B0B0B;
+
+  /* Shape */
+  --radius: 10px;
+  --radius-bar: 5px;
+  --radius-tabbar: 999px; /* the phone tab bar is the only pill */
+  --hairline-w: .5px;
+  --control-border-w: .8px;
+  --focus-w: 2px;
+
+  /* Space: the 4px grid, and nothing else */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+
+  /* Layout sizes */
+  --hit: 44px;
+  --button-h: 48px;
+  --tile-min-h: 78px;
+  --row-min-h: 52px;
+  --sidebar-w: 240px;
+  --content-max: 960px;
+  --detail-max: 640px;
+  --tabbar-h: 60px;
+  --popover-w: 300px;
+  --avatar: 32px;
+  --avatar-lg: 40px;
+  --icon: 20px;
+  --icon-sm: 16px;
+  --icon-xs: 12px;
+  --icon-lg: 24px;
+  --icon-stroke: 1.75;
+  --mark: 28px;
+
+  /* Type: one system font, the compact scale */
+  --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fs-title: 1.75rem;    --lh-title: 2.125rem;    /* 28/34 */
+  --fs-section: 1.25rem;  --lh-section: 1.5625rem; /* 20/25 */
+  --fs-row: .9375rem;     --lh-row: 1.25rem;       /* 15/20 card and row title */
+  --fs-body: .9375rem;    --lh-body: 1.25rem;      /* 15/20 */
+  --fs-label: .8125rem;   --lh-label: 1.125rem;    /* 13/18 */
+  --fs-caption: .75rem;   --lh-caption: 1rem;      /* 12/16, the smallest size used */
+  --fs-metric: 1.375rem;  --lh-metric: 1.75rem;    /* 22/28 */
+  --fs-hero: 1.75rem;     --lh-hero: 2.125rem;     /* 28/34 */
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+
+  /* Motion: the ladder (200 acknowledge, 300 swap, 350 value), 600 showcase, 120 reduced-motion fade */
+  --dur-ack: 200ms;
+  --dur-swap: 300ms;
+  --dur-value: 350ms;
+  --dur-show: 600ms;
+  --dur-reduce: 120ms;
+  --ease-out: cubic-bezier(0, 0, .58, 1);
+  --ease-snappy: cubic-bezier(.22, 1, .36, 1);
+  --stagger: 30ms;
+  --rise: 8px;
+  --pop-rise: 18px;
+  --pop-scale: .985;
+  --parallax: 30%;
+
+  /* Opacity */
+  --o-press: .8;
+  --o-disabled: .55;
+  --o-unselected: .78;
+}
+
+/* A stored choice overrides the system setting; "system" leaves color-scheme as light dark. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+/* On 1x screens a half-pixel line disappears or doubles, so use a full pixel. */
+@media (max-resolution: 1dppx) {
+  :root { --hairline-w: 1px; }
+}

@@ -1,0 +1,58 @@
+{#- The Orders list: every order for the signed-in customer, as one card per row, grouped by state.
+    Rendered by the Orders route (and, until that exists, by tools/design_preview.py).
+    Without it customers could not see or open their orders.
+
+    Context it expects, on top of base.html's:
+      summary   one short line under the title, "12 orders · £27,415 in 2026", or None
+      sections  list of dicts: title ("Open", "Completed"), orders (list of dicts):
+                  href          link to the order detail, "/orders/<id>"
+                  title         programme name
+                  reference     human reference, "R7K3QX"
+                  date_text     order date, dd/MM/yy
+                  quantity      "12"     quantity_unit  "seats"
+                  amount        whole pounds without the sign, "4,860"
+                  status        "Scheduled", "Awaiting PO", "In Progress", "Completed" or "Cancelled"
+                  tone          "accent", "warning", "success" or "neutral" (colours the status)
+                  icon          sprite name for the status glyph
+                An empty list shows the empty state. -#}
+{% extends "base.html" %}
+{% block content %}
+<header class="page-head">
+  <h1 class="page-title">Orders</h1>
+  {%- if summary %}
+  <p class="page-sub tabular"><span>{{ summary }}</span></p>
+  {%- endif %}
+</header>
+
+{%- set ns = namespace(i=0) %}
+{%- for section in sections if section.orders %}
+<section class="section" aria-labelledby="orders-{{ loop.index }}">
+  <h2 class="section-label rise" id="orders-{{ loop.index }}" style="--i: {{ ns.i }}">{{ section.title }} <span class="section-count tabular">{{ section.orders | length }}</span></h2>
+  {%- set ns.i = ns.i + 1 %}
+  <ul class="rows">
+    {%- for order in section.orders %}
+    <li class="rise" style="--i: {{ ns.i }}">
+      <a class="row card press" href="{{ order.href }}">
+        <svg class="icon icon-sm row-glyph tone-{{ order.tone }}" aria-hidden="true"><use href="#i-{{ order.icon }}"/></svg>
+        <span class="row-main">
+          <span class="row-title vt-title" data-vt-title>{{ order.title }}</span>
+          <span class="row-meta tabular">{{ order.reference }}<span class="dot" aria-hidden="true">·</span>{{ order.date_text }}<span class="dot" aria-hidden="true">·</span>{{ order.quantity }} {{ order.quantity_unit }}</span>
+        </span>
+        <span class="row-trail">
+          <span class="amount"><span class="metric-prefix">£</span><span class="amount-value">{{ order.amount }}</span></span>
+          <span class="row-status tone-{{ order.tone }}">{{ order.status }}</span>
+        </span>
+        <svg class="icon icon-xs chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+      </a>
+    </li>
+    {%- set ns.i = ns.i + 1 %}
+    {%- endfor %}
+  </ul>
+</section>
+{%- else %}
+<section class="empty rise" style="--i: 0">
+  <p class="empty-title"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-receipt-text"/></svg><span>No Orders Yet</span></p>
+  <p class="empty-text">Orders appear here once your first booking is confirmed.</p>
+</section>
+{%- endfor %}
+{% endblock %}
