@@ -38,3 +38,13 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: Prod migration and prod deployment stay separate jobs, as specified; each prod release therefore asks for two approvals. GitHub's Azure sign-in is tied to the environment, so both jobs must name it.
 - 25/11/26: Actions are pinned by commit hash; the CI database container matches the Azure major version (18).
 - 25/11/26: CI runs `./check.sh` with nothing preset, exactly as on a fresh clone.
+- 25/11/26: The sign-in experiment app is the bare identity app alone (`PORTAL_EXPERIMENT=1`), because it has no database; the real portal never contains the experiment routes.
+- 25/11/26: Refusal and "not yet assigned" pages are shown in place at whatever address was asked for (403 and 200), so there is nothing to redirect around.
+- 25/11/26: Staff routes check staff first (404 to everyone else), then the cross-site rule (403), so a non-staff caller learns nothing; 405 and validation errors also show the one not-found page.
+- 25/11/26: A staff POST is accepted only with `Sec-Fetch-Site: same-origin` or an Origin whose host equals the Host header; neither header means refused.
+- 25/11/26: The audit "route" is the route pattern; the ID as supplied goes in the target column. Assign and remove share the "staff assign" event with different outcomes.
+- 25/11/26: `PORTAL_CONTACT_OVERRIDE` is written "name|job title|email|phone".
+- 25/11/26: The privacy page names 31 December 2026 as the date everything is deleted; teardown is planned well before it.
+- 25/11/26: The sync timer runs once at start, then every 30 minutes, never under tests; shutdown waits for a running sync before closing the pool.
+- 25/11/26: Order totals are computed as bigint so large quantities cannot overflow.
+- 25/11/26: Public pages (privacy, how it works, signed out, favicon, static files) are excluded from the platform's sign-in redirect alongside `/healthz`.

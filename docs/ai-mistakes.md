@@ -20,3 +20,7 @@ Every real defect an agent introduced while building this, and how it was caught
 | 25/11/26 | Firewall and database commands were first written in an older `az` syntax. | Reading `--help` of the installed `az` before use. | Current syntax. |
 | 25/11/26 | A dry run printed part of a placeholder connection string as a password, and claimed a Key Vault reference had resolved when nothing had been looked up. | Reading the dry-run output as the owner would. | Placeholders masked; the dry run says what it would do, not what happened. |
 | 25/11/26 | CI dry-ran the scripts with a prefix shorter than the scripts accept, so that job would have failed on its first run. | Running the exact CI commands locally. | A valid prefix. |
+| 25/11/26 | Test canaries with six-digit quantities would have overflowed the 32-bit order total into a 500 on the orders list. | Reading the query before running it. | Totals computed as bigint. |
+| 25/11/26 | The sync timer's shutdown closed the connection pool while the start-up sync was still running. | "PoolClosed" in the server log during the local page walk. | Shutdown waits for the timer thread. |
+| 25/11/26 | The not-yet-assigned page read "tenant tenant ...". | Reading the saved HTML from the page walk. | Template wording. |
+| 25/11/26 | The platform sign-in settings excluded only `/healthz`, so the public privacy and How It Works pages would have redirected to sign-in on Azure. | The routes worker noticed while listing public routes. | Public paths added to the exclusion list. |
