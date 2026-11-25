@@ -149,12 +149,22 @@ jobs:
             read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent 'Mozilla/5.0 (smoke test)' "https://${host}/" || true)
             case "$code" in 000 | 5??) sleep 15 ;; *) break ;; esac
           done
+          # A site whose app cannot start (a first deploy, or a broken one) answers 5xx before sign-in runs. Then read the
+          # sign-in settings from Azure instead: on, required, and redirecting to the login page, or nothing is uploaded.
           case "$code" in
-            301 | 302 | 303 | 307 | 308) ;;
+            000 | 5??)
+              auth="$(az rest --method get --output tsv \
+                --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/${PORTAL_PREFIX}-rg/providers/Microsoft.Web/sites/${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}/config/authsettingsV2?api-version=2022-03-01" \
+                --query "[properties.platform.enabled, properties.globalValidation.requireAuthentication, properties.globalValidation.unauthenticatedClientAction]" \
+                | tr '\t\n' '  ')"
+              [ "$auth" = "True True RedirectToLoginPage " ] || [ "$auth" = "true true RedirectToLoginPage " ] \
+                || { echo "The site is not answering and its sign-in settings are not on and required. Nothing was uploaded." >&2; exit 1; }
+              echo "The site is not answering (status $code); its sign-in settings are on, required and redirect to sign-in." ;;
+            301 | 302 | 303 | 307 | 308)
+              [[ "$location" == *"/.auth/login/"* || ( "$location" == "https://login.microsoftonline.com/"*"/oauth2/v2.0/authorize?"* && "$location" == *"redirect_uri=https%3A%2F%2F${host}%2F.auth%2Flogin%2Faad%2Fcallback"* ) ]] || { echo "/ redirected, but not to the sign-in page. Nothing was uploaded." >&2; exit 1; }
+              echo "/: redirects to sign-in when unauthenticated." ;;
             *) echo "/ did not redirect an unauthenticated visitor (status $code). Run infra/sign-in.sh first; nothing was uploaded." >&2; exit 1 ;;
           esac
-          [[ "$location" == *"/.auth/login/"* || ( "$location" == "https://login.microsoftonline.com/"*"/oauth2/v2.0/authorize?"* && "$location" == *"redirect_uri=https%3A%2F%2F${host}%2F.auth%2Flogin%2Faad%2Fcallback"* ) ]] || { echo "/ redirected, but not to the sign-in page. Nothing was uploaded." >&2; exit 1; }
-          echo "/: redirects to sign-in when unauthenticated."
       # The packages are installed here, for Linux and Python 3.13, and shipped inside the zip. The web app is set not to
       # build (SCM_DO_BUILD_DURING_DEPLOYMENT and ENABLE_ORYX_BUILD off), so the upload is quick and nothing is installed on the server.
       - name: Build the zip (committed files plus the Python packages)
@@ -317,12 +327,22 @@ jobs:
             read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent 'Mozilla/5.0 (smoke test)' "https://${host}/" || true)
             case "$code" in 000 | 5??) sleep 15 ;; *) break ;; esac
           done
+          # A site whose app cannot start (a first deploy, or a broken one) answers 5xx before sign-in runs. Then read the
+          # sign-in settings from Azure instead: on, required, and redirecting to the login page, or nothing is uploaded.
           case "$code" in
-            301 | 302 | 303 | 307 | 308) ;;
+            000 | 5??)
+              auth="$(az rest --method get --output tsv \
+                --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/${PORTAL_PREFIX}-rg/providers/Microsoft.Web/sites/${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}/config/authsettingsV2?api-version=2022-03-01" \
+                --query "[properties.platform.enabled, properties.globalValidation.requireAuthentication, properties.globalValidation.unauthenticatedClientAction]" \
+                | tr '\t\n' '  ')"
+              [ "$auth" = "True True RedirectToLoginPage " ] || [ "$auth" = "true true RedirectToLoginPage " ] \
+                || { echo "The site is not answering and its sign-in settings are not on and required. Nothing was uploaded." >&2; exit 1; }
+              echo "The site is not answering (status $code); its sign-in settings are on, required and redirect to sign-in." ;;
+            301 | 302 | 303 | 307 | 308)
+              [[ "$location" == *"/.auth/login/"* || ( "$location" == "https://login.microsoftonline.com/"*"/oauth2/v2.0/authorize?"* && "$location" == *"redirect_uri=https%3A%2F%2F${host}%2F.auth%2Flogin%2Faad%2Fcallback"* ) ]] || { echo "/ redirected, but not to the sign-in page. Nothing was uploaded." >&2; exit 1; }
+              echo "/: redirects to sign-in when unauthenticated." ;;
             *) echo "/ did not redirect an unauthenticated visitor (status $code). Run infra/sign-in.sh first; nothing was uploaded." >&2; exit 1 ;;
           esac
-          [[ "$location" == *"/.auth/login/"* || ( "$location" == "https://login.microsoftonline.com/"*"/oauth2/v2.0/authorize?"* && "$location" == *"redirect_uri=https%3A%2F%2F${host}%2F.auth%2Flogin%2Faad%2Fcallback"* ) ]] || { echo "/ redirected, but not to the sign-in page. Nothing was uploaded." >&2; exit 1; }
-          echo "/: redirects to sign-in when unauthenticated."
       # The packages are installed here, for Linux and Python 3.13, and shipped inside the zip. The web app is set not to
       # build (SCM_DO_BUILD_DURING_DEPLOYMENT and ENABLE_ORYX_BUILD off), so the upload is quick and nothing is installed on the server.
       - name: Build the zip (committed files plus the Python packages)
