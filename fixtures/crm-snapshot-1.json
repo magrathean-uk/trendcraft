@@ -1,0 +1,411 @@
+{
+  "_about": [
+    "What it is for: a fictional CRM export (accounts, contacts, products, orders), standing in for an upstream system.",
+    "What uses it: app/sync.py reads it during reset, sync now and the 30-minute reconcile.",
+    "What would break without it: the portal would have no customer data to show."
+  ],
+  "snapshot": 1,
+  "exported_at": "2026-11-23T06:00:00Z",
+  "accounts": [
+    {
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "AC-EX7R9X",
+      "name": "Larkspur & Vane Logistics",
+      "status": "active",
+      "sector": "Freight and logistics",
+      "city": "Leeds",
+      "client_since": "2023-03-14",
+      "account_manager": {
+        "manager_id": "50ab878d-cc73-4f07-942c-400c2fa35841",
+        "full_name": "Priya Raman",
+        "job_title": "Senior Account Manager",
+        "email": "priya.raman@training.example.invalid",
+        "phone": "020 7946 0381"
+      }
+    },
+    {
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "AC-9MQMC7",
+      "name": "Ferncastle Assurance",
+      "status": "active",
+      "sector": "Insurance",
+      "city": "Bristol",
+      "client_since": "2022-09-05",
+      "account_manager": {
+        "manager_id": "aa8e5fcf-32e5-4a18-a889-4e0215de32c2",
+        "full_name": "Owen Gallagher",
+        "job_title": "Account Director",
+        "email": "owen.gallagher@training.example.invalid",
+        "phone": "020 7946 0527"
+      }
+    },
+    {
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "reference": "AC-VWWWPD",
+      "name": "Brindlemoor Foods",
+      "status": "dormant",
+      "sector": "Food manufacturing",
+      "city": "Norwich",
+      "client_since": "2021-01-18",
+      "account_manager": {
+        "manager_id": "41887b95-a815-4928-80ea-c30df015c4b4",
+        "full_name": "Hannah Okafor",
+        "job_title": "Account Manager",
+        "email": "hannah.okafor@training.example.invalid",
+        "phone": "020 7946 0164"
+      }
+    }
+  ],
+  "contacts": [
+    {
+      "contact_id": "b25fe574-905e-480c-bff3-d212fcec78c8",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-4UJUYN",
+      "full_name": "Gemma Thornbury",
+      "email": "gemma.thornbury@larkspurvane.example.invalid",
+      "job_title": "Head of People"
+    },
+    {
+      "contact_id": "2dbf91d3-04e9-424e-b2e0-536107a74330",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-DPEMWQ",
+      "full_name": "Rashid Kaur-Bell",
+      "email": "rashid.kaurbell@larkspurvane.example.invalid",
+      "job_title": "Learning and Development Lead"
+    },
+    {
+      "contact_id": "809839f6-4310-4772-aadc-4156f73074bd",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-7EQVMC",
+      "full_name": "Fiona MacAllister",
+      "email": "fiona.macallister@ferncastle.example.invalid",
+      "job_title": "HR Business Partner"
+    },
+    {
+      "contact_id": "26c22d6e-3a58-4f3d-b95d-8babcf05df61",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-CUTCHH",
+      "full_name": "Daniel Osei",
+      "email": "daniel.osei@ferncastle.example.invalid",
+      "job_title": "Head of Learning"
+    },
+    {
+      "contact_id": "fcc20794-a5c6-4837-86a8-9c8a39701c27",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-VE7DPV",
+      "full_name": "Laura Pennington",
+      "email": "laura.pennington@ferncastle.example.invalid",
+      "job_title": "Compliance Manager"
+    },
+    {
+      "contact_id": "5726722c-39da-4552-88d1-de13741b101d",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "reference": "PN-JV4CT4",
+      "full_name": "Martin Dyce",
+      "email": "martin.dyce@brindlemoor.example.invalid",
+      "job_title": "Operations Director"
+    }
+  ],
+  "products": [
+    {
+      "product_id": "6b68624c-69b4-4c88-8eda-a119456382e3",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PR-DK9KQT",
+      "name": "Leadership Essentials",
+      "format": "Two-day workshop",
+      "price_gbp": "1850.00"
+    },
+    {
+      "product_id": "b402093e-c086-4ed0-bb78-91b0737586c2",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PR-3CCXEY",
+      "name": "Operational Excellence for Team Leads",
+      "format": "Blended, six weeks",
+      "price_gbp": "3240.00"
+    },
+    {
+      "product_id": "b5fb77ef-c508-45b3-ab07-4368a0104466",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PR-KVMYPE",
+      "name": "Health and Safety Refresher",
+      "format": "E-learning, per seat",
+      "price_gbp": "96.00"
+    },
+    {
+      "product_id": "ea5f0981-aa4f-44a9-ace6-12540143ee17",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PR-3KKJCP",
+      "name": "Coaching Conversations",
+      "format": "Half-day workshop",
+      "price_gbp": "725.00"
+    },
+    {
+      "product_id": "fc0d7a05-f1e6-4f71-9312-131c529e2f07",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PR-3F4ECD",
+      "name": "Regulatory Foundations",
+      "format": "E-learning, per seat",
+      "price_gbp": "148.00"
+    },
+    {
+      "product_id": "e98e3ffb-8aff-4ae7-a599-446f66f8c44d",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PR-M4E43C",
+      "name": "Underwriting Masterclass",
+      "format": "Three-day course",
+      "price_gbp": "2960.00"
+    },
+    {
+      "product_id": "73590516-6738-478f-8b8c-7fc8015fe41a",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PR-9MFMHQ",
+      "name": "Managing Hybrid Teams",
+      "format": "One-day workshop",
+      "price_gbp": "1180.00"
+    },
+    {
+      "product_id": "125b9ca4-6890-48ae-bc0c-8791ad999946",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PR-XXAT9D",
+      "name": "Data Protection in Practice",
+      "format": "E-learning, per seat",
+      "price_gbp": "84.00"
+    },
+    {
+      "product_id": "04a27267-e1bd-4be6-9e34-2f13e354d7b8",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "reference": "PR-FFQNY4",
+      "name": "Food Safety Level 3",
+      "format": "Two-day course, per seat",
+      "price_gbp": "410.00"
+    },
+    {
+      "product_id": "79c9acc8-55d5-4926-a62c-b1f024c150f0",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "reference": "PR-NM9RXD",
+      "name": "Lean Production Basics",
+      "format": "One-day workshop",
+      "price_gbp": "1560.00"
+    },
+    {
+      "product_id": "17715c14-d1c9-4601-84c7-cc611605ff75",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "reference": "PR-U9EJMJ",
+      "name": "Supervisory Skills",
+      "format": "Blended, four weeks",
+      "price_gbp": "1340.00"
+    }
+  ],
+  "orders": [
+    {
+      "order_id": "09f9bedf-9be4-46d2-8c57-74e090682033",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "SO-AAYVVX",
+      "ordered_on": "2026-01-09",
+      "status": "paid",
+      "purchase_order": "PO-46851",
+      "lines": [
+        {
+          "line_id": "d3d534dc-c84c-4690-89ba-5b35fb330494",
+          "product_id": "b5fb77ef-c508-45b3-ab07-4368a0104466",
+          "quantity": 18,
+          "unit_price_gbp": "96.00"
+        },
+        {
+          "line_id": "ebe06462-c76a-49bb-a5dc-9ccde296c3fe",
+          "product_id": "ea5f0981-aa4f-44a9-ace6-12540143ee17",
+          "quantity": 1,
+          "unit_price_gbp": "725.00"
+        }
+      ]
+    },
+    {
+      "order_id": "31c4d8ed-4c4e-430e-a22d-c12f08095a3d",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "SO-M3QYQP",
+      "ordered_on": "2026-02-16",
+      "status": "invoiced",
+      "purchase_order": "PO-93576",
+      "lines": [
+        {
+          "line_id": "097d8b09-c96e-4ff3-982b-090ac8a8d88d",
+          "product_id": "6b68624c-69b4-4c88-8eda-a119456382e3",
+          "quantity": 2,
+          "unit_price_gbp": "1850.00"
+        }
+      ]
+    },
+    {
+      "order_id": "31a33ddd-f609-4602-b3f9-c99af85b1d84",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "SO-UR7HJW",
+      "ordered_on": "2026-04-03",
+      "status": "delivered",
+      "purchase_order": "PO-94666",
+      "lines": [
+        {
+          "line_id": "6a57eb76-b8aa-435e-9293-e23398c5dc2b",
+          "product_id": "b402093e-c086-4ed0-bb78-91b0737586c2",
+          "quantity": 1,
+          "unit_price_gbp": "3240.00"
+        }
+      ]
+    },
+    {
+      "order_id": "ae345262-d9bb-4644-9150-b9558f97f5d3",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "SO-R4TVVT",
+      "ordered_on": "2026-07-21",
+      "status": "confirmed",
+      "purchase_order": "PO-88700",
+      "lines": [
+        {
+          "line_id": "75cae121-e817-471a-b4c4-9da1d89cbd80",
+          "product_id": "ea5f0981-aa4f-44a9-ace6-12540143ee17",
+          "quantity": 3,
+          "unit_price_gbp": "725.00"
+        }
+      ]
+    },
+    {
+      "order_id": "01fe7573-a2eb-4522-931e-6df051e2ba50",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "SO-73EQ97",
+      "ordered_on": "2026-09-30",
+      "status": "confirmed",
+      "purchase_order": "PO-89635",
+      "lines": [
+        {
+          "line_id": "593422a6-aa64-4a6c-86c7-f30e1fff9bf6",
+          "product_id": "6b68624c-69b4-4c88-8eda-a119456382e3",
+          "quantity": 1,
+          "unit_price_gbp": "1850.00"
+        },
+        {
+          "line_id": "64e74fd4-0d39-4f5a-91f8-c40cf00b18d4",
+          "product_id": "b5fb77ef-c508-45b3-ab07-4368a0104466",
+          "quantity": 6,
+          "unit_price_gbp": "96.00"
+        }
+      ]
+    },
+    {
+      "order_id": "3029dc71-4cf2-4de3-bd69-38c379f76384",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "SO-UEJTPW",
+      "ordered_on": "2026-01-27",
+      "status": "paid",
+      "purchase_order": "PO-88178",
+      "lines": [
+        {
+          "line_id": "1beeb2bd-4a50-453b-8426-81c5e4973d7d",
+          "product_id": "fc0d7a05-f1e6-4f71-9312-131c529e2f07",
+          "quantity": 19,
+          "unit_price_gbp": "148.00"
+        }
+      ]
+    },
+    {
+      "order_id": "96c5aa0e-39e2-409c-ae74-a6a0ca922a5a",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "SO-HTNDF9",
+      "ordered_on": "2026-03-11",
+      "status": "paid",
+      "purchase_order": "PO-71599",
+      "lines": [
+        {
+          "line_id": "5d09298a-4c12-4414-9cc8-d11b60e415e9",
+          "product_id": "e98e3ffb-8aff-4ae7-a599-446f66f8c44d",
+          "quantity": 1,
+          "unit_price_gbp": "2960.00"
+        }
+      ]
+    },
+    {
+      "order_id": "c8222fda-2576-44f6-a47f-35e7c5417351",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "SO-7NRT7F",
+      "ordered_on": "2026-04-08",
+      "status": "invoiced",
+      "purchase_order": "PO-43913",
+      "lines": [
+        {
+          "line_id": "6eaeba16-f59c-4a07-a36e-74d18f112c48",
+          "product_id": "73590516-6738-478f-8b8c-7fc8015fe41a",
+          "quantity": 1,
+          "unit_price_gbp": "1180.00"
+        }
+      ]
+    },
+    {
+      "order_id": "2394c818-57fd-4491-865d-65ed32e53351",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "SO-FJ7MRT",
+      "ordered_on": "2026-08-14",
+      "status": "delivered",
+      "purchase_order": "PO-61366",
+      "lines": [
+        {
+          "line_id": "ad76394c-d263-4adf-9e7a-8dd87c43e9e1",
+          "product_id": "125b9ca4-6890-48ae-bc0c-8791ad999946",
+          "quantity": 23,
+          "unit_price_gbp": "84.00"
+        }
+      ]
+    },
+    {
+      "order_id": "71801ad8-228e-4db6-b32e-1700d4d99b91",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "SO-UEMPW3",
+      "ordered_on": "2026-10-02",
+      "status": "confirmed",
+      "purchase_order": "PO-64747",
+      "lines": [
+        {
+          "line_id": "ef914b08-2143-40e1-893f-8abad0386c37",
+          "product_id": "e98e3ffb-8aff-4ae7-a599-446f66f8c44d",
+          "quantity": 2,
+          "unit_price_gbp": "2960.00"
+        }
+      ]
+    },
+    {
+      "order_id": "d6736c98-ecd4-4b5d-9e4a-7cc15e32720d",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "reference": "SO-VMU4YR",
+      "ordered_on": "2025-04-22",
+      "status": "paid",
+      "purchase_order": "PO-97059",
+      "lines": [
+        {
+          "line_id": "38f94088-f3a3-4611-8487-9aa492d192dc",
+          "product_id": "17715c14-d1c9-4601-84c7-cc611605ff75",
+          "quantity": 1,
+          "unit_price_gbp": "1340.00"
+        },
+        {
+          "line_id": "83be8661-36a5-4bac-880c-5aeb8d4348d2",
+          "product_id": "04a27267-e1bd-4be6-9e34-2f13e354d7b8",
+          "quantity": 9,
+          "unit_price_gbp": "410.00"
+        }
+      ]
+    },
+    {
+      "order_id": "ae4149e4-b215-4ac9-9445-9e4725e58412",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "reference": "SO-K3CHUR",
+      "ordered_on": "2025-06-10",
+      "status": "paid",
+      "purchase_order": "PO-42734",
+      "lines": [
+        {
+          "line_id": "3886858d-02ce-490b-b260-0880c7c81290",
+          "product_id": "79c9acc8-55d5-4926-a62c-b1f024c150f0",
+          "quantity": 1,
+          "unit_price_gbp": "1560.00"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,240 @@
+# What it is for: copies the fictional upstream systems (CRM and learning platform fixture files) into the customer tables and records what changed.
+# What uses it: the admin page ("simulate upstream change", "sync now"), the 30-minute timer in app/main.py, and `python -m app.cli reset`.
+# What would break without it: the customer tables would stay empty and the "last updated" stamp would never move.
+
+import json
+import uuid
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+from psycopg.types.json import Jsonb
+
+from app import db
+
+FIXTURES_DIR = Path(__file__).resolve().parent.parent / "fixtures"
+SNAPSHOTS = (1, 2)
+SYNC_LOCK_ID = 7_301_126  # any fixed number; every reconcile takes this advisory lock
+LONGEST_DIFF_KEPT = 40
+
+# Parents before children, so inserts never point at a missing row.
+TABLE_ORDER = ("customers", "account_managers", "people", "products", "orders", "order_lines", "programmes", "enrolments")
+PRIMARY_KEYS = {
+    "customers": "customer_id",
+    "account_managers": "manager_id",
+    "people": "person_id",
+    "products": "product_id",
+    "orders": "order_id",
+    "order_lines": "line_id",
+    "programmes": "programme_id",
+    "enrolments": "enrolment_id",
+}
+SINGULAR = {
+    "customers": "customer", "account_managers": "account manager", "people": "person", "products": "product",
+    "orders": "order", "order_lines": "order line", "programmes": "programme", "enrolments": "enrolment",
+}
+
+
+# ---------------------------------------------------------------------------
+# Reading the fixture files
+# ---------------------------------------------------------------------------
+
+def load_snapshot(number):
+    """Read both upstream exports for one snapshot number."""
+    if number not in SNAPSHOTS:
+        raise ValueError(f"no snapshot {number}")
+    crm = json.loads((FIXTURES_DIR / f"crm-snapshot-{number}.json").read_text())
+    learning = json.loads((FIXTURES_DIR / f"learning-snapshot-{number}.json").read_text())
+    return crm, learning
+
+
+def pounds_to_pence(text):
+    return int(Decimal(text) * 100)
+
+
+def day_or_none(text):
+    return date.fromisoformat(text) if text else None
+
+
+def rows_from_snapshot(crm, learning):
+    """Turn the two exports into rows shaped exactly like the database tables."""
+    U = uuid.UUID
+    rows = {table: [] for table in TABLE_ORDER}
+    for a in crm["accounts"]:
+        rows["customers"].append({
+            "customer_id": U(a["account_id"]), "reference": a["reference"], "name": a["name"], "status": a["status"],
+            "sector": a["sector"], "city": a["city"], "client_since": day_or_none(a["client_since"]),
+        })
+        m = a["account_manager"]
+        rows["account_managers"].append({
+            "manager_id": U(m["manager_id"]), "customer_id": U(a["account_id"]), "full_name": m["full_name"],
+            "job_title": m["job_title"], "email": m["email"], "phone": m["phone"],
+        })
+    for c in crm["contacts"]:
+        rows["people"].append({
+            "person_id": U(c["contact_id"]), "customer_id": U(c["account_id"]), "reference": c["reference"],
+            "full_name": c["full_name"], "email": c["email"], "job_title": c["job_title"], "kind": "contact",
+        })
+    for p in crm["products"]:
+        rows["products"].append({
+            "product_id": U(p["product_id"]), "customer_id": U(p["account_id"]), "reference": p["reference"],
+            "name": p["name"], "format": p["format"], "price_pence": pounds_to_pence(p["price_gbp"]),
+        })
+    for o in crm["orders"]:
+        rows["orders"].append({
+            "order_id": U(o["order_id"]), "customer_id": U(o["account_id"]), "reference": o["reference"],
+            "ordered_on": day_or_none(o["ordered_on"]), "status": o["status"], "purchase_order": o["purchase_order"],
+        })
+        for line in o["lines"]:
+            rows["order_lines"].append({
+                "line_id": U(line["line_id"]), "customer_id": U(o["account_id"]), "order_id": U(o["order_id"]),
+                "product_id": U(line["product_id"]), "quantity": line["quantity"],
+                "unit_price_pence": pounds_to_pence(line["unit_price_gbp"]),
+            })
+    for person in learning["learners"]:
+        rows["people"].append({
+            "person_id": U(person["learner_id"]), "customer_id": U(person["account_id"]), "reference": person["reference"],
+            "full_name": person["full_name"], "email": person["email"], "job_title": person["job_title"], "kind": "learner",
+        })
+    for p in learning["programmes"]:
+        rows["programmes"].append({
+            "programme_id": U(p["programme_id"]), "customer_id": U(p["account_id"]), "product_id": U(p["product_id"]),
+            "reference": p["reference"], "name": p["name"],
+            "starts_on": day_or_none(p["starts_on"]), "ends_on": day_or_none(p["ends_on"]),
+        })
+    for e in learning["enrolments"]:
+        rows["enrolments"].append({
+            "enrolment_id": U(e["enrolment_id"]), "customer_id": U(e["account_id"]), "programme_id": U(e["programme_id"]),
+            "person_id": U(e["learner_id"]), "status": e["completion"], "attendance_pct": e["attendance_pct"],
+            "score": e["grade"], "completed_on": day_or_none(e["completed_on"]),
+        })
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# The reconcile
+# ---------------------------------------------------------------------------
+
+def take_sync_lock(conn, wait):
+    """Take the reconcile lock for this transaction. With wait=False, returns
+    False at once if another reconcile holds it."""
+    if wait:
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", [SYNC_LOCK_ID])
+        return True
+    return conn.execute("SELECT pg_try_advisory_xact_lock(%s) AS got", [SYNC_LOCK_ID]).fetchone()["got"]
+
+
+def describe(table, row):
+    label = row.get("reference") or row.get("full_name") or str(row[PRIMARY_KEYS[table]])[:8]
+    return f"{SINGULAR[table]} {label}"
+
+
+def read_existing_rows(conn, table, columns):
+    key = PRIMARY_KEYS[table]
+    found = conn.execute(f"SELECT {', '.join(columns)} FROM {table}").fetchall()
+    return {row[key]: dict(row) for row in found}
+
+
+def insert_row(conn, table, row):
+    columns = list(row)
+    placeholders = ", ".join(["%s"] * len(columns))
+    conn.execute(f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders})", list(row.values()))
+
+
+def update_row(conn, table, row, changed_columns):
+    key = PRIMARY_KEYS[table]
+    assignments = ", ".join(f"{c} = %s" for c in changed_columns)
+    conn.execute(f"UPDATE {table} SET {assignments} WHERE {key} = %s", [row[c] for c in changed_columns] + [row[key]])
+
+
+def delete_row(conn, table, key_value):
+    conn.execute(f"DELETE FROM {table} WHERE {PRIMARY_KEYS[table]} = %s", [key_value])
+
+
+def reconcile(conn, snapshot, wait_for_lock=False):
+    """Make the customer tables match one upstream snapshot. The connection
+    must already be inside a transaction acting as portal_ops. Returns a dict
+    with status "done" or "already running", per-table counts and a short diff."""
+    if not take_sync_lock(conn, wait_for_lock):
+        return {"status": "already running", "counts": {}, "diff": []}
+    wanted = rows_from_snapshot(*load_snapshot(snapshot))
+    counts, diff, existing_by_table = {}, [], {}
+    for table in TABLE_ORDER:
+        columns = list(wanted[table][0])
+        existing = read_existing_rows(conn, table, columns)
+        existing_by_table[table] = existing
+        counts[table] = {"inserted": 0, "updated": 0, "deleted": 0, "total": len(wanted[table])}
+        for row in wanted[table]:
+            old = existing.get(row[PRIMARY_KEYS[table]])
+            if old is None:
+                insert_row(conn, table, row)
+                counts[table]["inserted"] += 1
+                diff.append(f"new {describe(table, row)}")
+                continue
+            changed = [c for c in columns if old[c] != row[c]]
+            if changed:
+                update_row(conn, table, row, changed)
+                counts[table]["updated"] += 1
+                diff += [f"{describe(table, row)}: {c} {old[c]} -> {row[c]}" for c in changed]
+    for table in reversed(TABLE_ORDER):
+        wanted_keys = {row[PRIMARY_KEYS[table]] for row in wanted[table]}
+        for key_value, old in existing_by_table[table].items():
+            if key_value not in wanted_keys:
+                delete_row(conn, table, key_value)
+                counts[table]["deleted"] += 1
+                diff.append(f"removed {describe(table, old)}")
+    diff = diff[:LONGEST_DIFF_KEPT] or ["no changes"]
+    conn.execute(
+        """UPDATE sync_status SET applied_snapshot = %s, synced_at = now(), counts = %s, diff = %s""",
+        [snapshot, Jsonb(counts), Jsonb(diff)],
+    )
+    return {"status": "done", "snapshot": snapshot, "counts": counts, "diff": diff}
+
+
+def read_upstream_snapshot(conn):
+    return conn.execute("SELECT upstream_snapshot FROM sync_status").fetchone()["upstream_snapshot"]
+
+
+def summarise(result):
+    if result["status"] != "done":
+        return result["status"]
+    changes = sum(c["inserted"] + c["updated"] + c["deleted"] for c in result["counts"].values())
+    return f"applied snapshot {result['snapshot']}, {changes} changed rows"
+
+
+# ---------------------------------------------------------------------------
+# What the admin page, the timer and the reset command call
+# ---------------------------------------------------------------------------
+
+def simulate_upstream_change(user, route="/admin/simulate-change"):
+    """Staff: the upstream systems now hold snapshot 2. Nothing in the customer
+    tables changes until the next sync."""
+    with db.staff_transaction(user) as conn:
+        conn.execute("UPDATE sync_status SET upstream_snapshot = 2")
+    db.write_audit("simulate change", "upstream is snapshot 2", route,
+                   user.tenant_id, user.object_id, user.customer_id)
+
+
+def sync_now(user, route="/admin/sync"):
+    """Staff: apply the current upstream snapshot now."""
+    with db.staff_transaction(user) as conn:
+        result = reconcile(conn, read_upstream_snapshot(conn))
+    db.write_audit("sync", summarise(result), route, user.tenant_id, user.object_id, user.customer_id)
+    return result
+
+
+def run_scheduled_sync():
+    """The body of the 30-minute timer in app/main.py. Safe to call from
+    several processes at once: only one reconcile runs at a time."""
+    with db.ops_transaction() as conn:
+        result = reconcile(conn, read_upstream_snapshot(conn))
+    db.write_audit("sync", summarise(result), "timer")
+    return result
+
+
+def reset_to_first_snapshot(conn):
+    """For `python -m app.cli reset`: upstream back to snapshot 1 and applied.
+    Users, memberships and the audit log are not touched. The connection must
+    already be inside a transaction acting as portal_ops."""
+    conn.execute("UPDATE sync_status SET upstream_snapshot = 1")
+    return reconcile(conn, 1, wait_for_lock=True)

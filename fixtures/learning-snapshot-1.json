@@ -1,0 +1,1050 @@
+{
+  "_about": [
+    "What it is for: a fictional learning-platform export (learners, programmes, enrolments with completion and grades).",
+    "What uses it: app/sync.py reads it during reset, sync now and the 30-minute reconcile.",
+    "What would break without it: the people and reports pages would be empty."
+  ],
+  "snapshot": 1,
+  "exported_at": "2026-11-23T06:05:00Z",
+  "learners": [
+    {
+      "learner_id": "e7c99e14-703c-4848-8b7d-359c924db775",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-XHTHXR",
+      "full_name": "Femi Fairclough",
+      "email": "femi.fairclough@larkspurvane.example.invalid",
+      "job_title": "Quality Technician"
+    },
+    {
+      "learner_id": "59bf1b6f-439a-4336-97c1-145dc71506f5",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-7YHKWW",
+      "full_name": "Jack Jennings",
+      "email": "jack.jennings@larkspurvane.example.invalid",
+      "job_title": "Claims Handler"
+    },
+    {
+      "learner_id": "0ebf0d2c-5197-40e8-81b0-b3347e2b560b",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-74RYKV",
+      "full_name": "Sana Rowley",
+      "email": "sana.rowley@larkspurvane.example.invalid",
+      "job_title": "Planner"
+    },
+    {
+      "learner_id": "ed87c5d2-612a-4d00-898f-9f4ebd51f3fa",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-PU4YJP",
+      "full_name": "Rory Quinn",
+      "email": "rory.quinn@larkspurvane.example.invalid",
+      "job_title": "Shift Supervisor"
+    },
+    {
+      "learner_id": "1f2e5014-041c-4c6e-b665-60c65222cbc6",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-X9F3MV",
+      "full_name": "Eleanor Evans",
+      "email": "eleanor.evans@larkspurvane.example.invalid",
+      "job_title": "Account Executive"
+    },
+    {
+      "learner_id": "15ac7d40-d1fc-4899-8ab6-636fa94dab08",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-RWCFA3",
+      "full_name": "Mo Mahmood",
+      "email": "mo.mahmood@larkspurvane.example.invalid",
+      "job_title": "Analyst"
+    },
+    {
+      "learner_id": "5fff67c6-ef32-4a6f-b948-e75479cd0030",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-P4CY3D",
+      "full_name": "Theo Egan",
+      "email": "theo.egan@larkspurvane.example.invalid",
+      "job_title": "Operations Coordinator"
+    },
+    {
+      "learner_id": "56525f6d-cbc8-45a6-97fe-64009a85e6e5",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-94JMVF",
+      "full_name": "Ned Bradshaw",
+      "email": "ned.bradshaw@larkspurvane.example.invalid",
+      "job_title": "Compliance Officer"
+    },
+    {
+      "learner_id": "10325b71-e53c-462e-aa16-4de33307da69",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-XR7FEV",
+      "full_name": "Ellis Mercer",
+      "email": "ellis.mercer@larkspurvane.example.invalid",
+      "job_title": "Account Executive"
+    },
+    {
+      "learner_id": "35d238c0-7ade-4c78-801e-d64a9fe5f0f3",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-RD4FKK",
+      "full_name": "Megan Forsyth",
+      "email": "megan.forsyth@larkspurvane.example.invalid",
+      "job_title": "Operations Coordinator"
+    },
+    {
+      "learner_id": "173c6c11-1926-4ba7-a0cb-ead1313b8db7",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-JPVMW7",
+      "full_name": "Isla Cole",
+      "email": "isla.cole@larkspurvane.example.invalid",
+      "job_title": "Account Executive"
+    },
+    {
+      "learner_id": "e1d3007a-9b4f-48e4-84fb-fdabdddb7963",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-ENTUQW",
+      "full_name": "Kirsty Vaughan",
+      "email": "kirsty.vaughan@larkspurvane.example.invalid",
+      "job_title": "Underwriter"
+    },
+    {
+      "learner_id": "92107540-4613-4a82-960f-a5dde58ccc4d",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-PWQTF4",
+      "full_name": "Liam Wardle",
+      "email": "liam.wardle@larkspurvane.example.invalid",
+      "job_title": "Quality Technician"
+    },
+    {
+      "learner_id": "0c9c903f-16e8-48b6-90cf-3dee1b08e7e4",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-PWWJAK",
+      "full_name": "Callum Yates",
+      "email": "callum.yates@larkspurvane.example.invalid",
+      "job_title": "Operations Coordinator"
+    },
+    {
+      "learner_id": "a69e1828-f3e0-4043-9cc9-8e3f0e2f3d2e",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-MA3NJU",
+      "full_name": "Grace Gill",
+      "email": "grace.gill@larkspurvane.example.invalid",
+      "job_title": "Planner"
+    },
+    {
+      "learner_id": "fc5c1584-9674-4cda-8385-17a45cac41e2",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-HCQEY4",
+      "full_name": "Oliver Oakes",
+      "email": "oliver.oakes@larkspurvane.example.invalid",
+      "job_title": "Operations Coordinator"
+    },
+    {
+      "learner_id": "87698d47-1416-45db-a391-4f68c36f0b94",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-CWQEWT",
+      "full_name": "Ifan Sutcliffe",
+      "email": "ifan.sutcliffe@larkspurvane.example.invalid",
+      "job_title": "Underwriter"
+    },
+    {
+      "learner_id": "286637a8-762f-4cc3-9797-eb31a57da91c",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-4KRFVK",
+      "full_name": "Vikram Foley",
+      "email": "vikram.foley@larkspurvane.example.invalid",
+      "job_title": "Shift Supervisor"
+    },
+    {
+      "learner_id": "a82ed9e4-6247-4842-aaea-10be9ec44882",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-4QQHCT",
+      "full_name": "Ffion Atherton",
+      "email": "ffion.atherton@larkspurvane.example.invalid",
+      "job_title": "Compliance Officer"
+    },
+    {
+      "learner_id": "dff62d7d-47ba-4ac9-bc88-99802e5915c0",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-CM4NF3",
+      "full_name": "Rhys Iqbal",
+      "email": "rhys.iqbal@larkspurvane.example.invalid",
+      "job_title": "Compliance Officer"
+    },
+    {
+      "learner_id": "3eb72a0d-cadb-4c81-ba78-28f8ce3d5ed5",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-44KHVR",
+      "full_name": "Joel Doyle",
+      "email": "joel.doyle@larkspurvane.example.invalid",
+      "job_title": "Account Executive"
+    },
+    {
+      "learner_id": "3faea02f-48b4-4104-b1cd-3eaad3cf3c66",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "reference": "PN-TQ4YVE",
+      "full_name": "Zara Whitfield",
+      "email": "zara.whitfield@larkspurvane.example.invalid",
+      "job_title": "Shift Supervisor"
+    },
+    {
+      "learner_id": "5d5bb164-b181-452a-8d95-8298da030b68",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-AECHAY",
+      "full_name": "Orla Hartley",
+      "email": "orla.hartley@ferncastle.example.invalid",
+      "job_title": "Underwriter"
+    },
+    {
+      "learner_id": "460a2a91-2a7b-4af4-b0ec-2ba914ef7c8c",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-4VKYFX",
+      "full_name": "Freya Nwosu",
+      "email": "freya.nwosu@ferncastle.example.invalid",
+      "job_title": "Analyst"
+    },
+    {
+      "learner_id": "9b284c6d-6eb1-4c45-b447-46c1ff72e64a",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-4A9XJM",
+      "full_name": "Kiran Kowalski",
+      "email": "kiran.kowalski@ferncastle.example.invalid",
+      "job_title": "Team Leader"
+    },
+    {
+      "learner_id": "a1ddf87f-b6d8-45ef-9cde-38ab3a907aee",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-X7QRMQ",
+      "full_name": "Yasmin Varga",
+      "email": "yasmin.varga@ferncastle.example.invalid",
+      "job_title": "Operations Coordinator"
+    },
+    {
+      "learner_id": "e7df9ddb-1cfe-4d12-86ab-fdd23826f82d",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-AYTHDP",
+      "full_name": "Niamh Nolan",
+      "email": "niamh.nolan@ferncastle.example.invalid",
+      "job_title": "Account Executive"
+    },
+    {
+      "learner_id": "c2575aa9-b871-4ffe-adec-5c3130beeeb5",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-D4NUMC",
+      "full_name": "Imogen Ibrahim",
+      "email": "imogen.ibrahim@ferncastle.example.invalid",
+      "job_title": "Planner"
+    },
+    {
+      "learner_id": "84553b82-d40f-48eb-87ed-834b16412973",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-CFKJDF",
+      "full_name": "Hollie Rafferty",
+      "email": "hollie.rafferty@ferncastle.example.invalid",
+      "job_title": "Operations Coordinator"
+    },
+    {
+      "learner_id": "d5277527-59c2-4cd9-b4bf-e94915333fa4",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-RC9VXW",
+      "full_name": "Tariq Kerr",
+      "email": "tariq.kerr@ferncastle.example.invalid",
+      "job_title": "Line Manager"
+    },
+    {
+      "learner_id": "74db2cf1-a663-4c1e-ba04-a8195dd984a6",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-XD943E",
+      "full_name": "Ruby Cartwright",
+      "email": "ruby.cartwright@ferncastle.example.invalid",
+      "job_title": "Line Manager"
+    },
+    {
+      "learner_id": "fac3d068-2e1f-4119-992a-0ac9ce8f7139",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-TRVQ7J",
+      "full_name": "Jas Thackeray",
+      "email": "jas.thackeray@ferncastle.example.invalid",
+      "job_title": "Analyst"
+    },
+    {
+      "learner_id": "8638844d-1339-4531-9909-4a4bba5b0534",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-73T7DN",
+      "full_name": "Tom Shah",
+      "email": "tom.shah@ferncastle.example.invalid",
+      "job_title": "Quality Technician"
+    },
+    {
+      "learner_id": "a47e3d75-7c10-47e4-94cd-0d33e25a68cb",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-Q7A9WX",
+      "full_name": "Ben Brennan",
+      "email": "ben.brennan@ferncastle.example.invalid",
+      "job_title": "Line Manager"
+    },
+    {
+      "learner_id": "b81f501e-0e15-4dc9-8d21-d5446c10875f",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-3HQJDJ",
+      "full_name": "Maya Ahmed",
+      "email": "maya.ahmed@ferncastle.example.invalid",
+      "job_title": "Quality Technician"
+    },
+    {
+      "learner_id": "4e3b63a7-c202-4e48-bea6-4b1a42f28273",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-XARPWA",
+      "full_name": "Gareth Pryce",
+      "email": "gareth.pryce@ferncastle.example.invalid",
+      "job_title": "Account Executive"
+    },
+    {
+      "learner_id": "753e8001-47d1-4e06-be7c-28da2c5afcac",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-M9PJWK",
+      "full_name": "Dev Dalton",
+      "email": "dev.dalton@ferncastle.example.invalid",
+      "job_title": "Compliance Officer"
+    },
+    {
+      "learner_id": "348bb134-de6f-4f78-8f71-8809c025fea6",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-RRFAJW",
+      "full_name": "Seren Dunmore",
+      "email": "seren.dunmore@ferncastle.example.invalid",
+      "job_title": "Line Manager"
+    },
+    {
+      "learner_id": "647a9462-cea5-4faa-97d5-a610c2eedf52",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-A7HE4M",
+      "full_name": "Uma Tierney",
+      "email": "uma.tierney@ferncastle.example.invalid",
+      "job_title": "Customer Service Adviser"
+    },
+    {
+      "learner_id": "ea03a4fa-12b8-4f73-88e3-dca75562f1ae",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-3YJWUF",
+      "full_name": "Harry Hughes",
+      "email": "harry.hughes@ferncastle.example.invalid",
+      "job_title": "Operations Coordinator"
+    },
+    {
+      "learner_id": "2aca3160-d43b-485e-b4ef-28583ae3bf65",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "reference": "PN-HFV9X9",
+      "full_name": "Nathan Greaves",
+      "email": "nathan.greaves@ferncastle.example.invalid",
+      "job_title": "Shift Supervisor"
+    },
+    {
+      "learner_id": "3cf9ebb1-550e-4ffa-91e9-daa069f71c43",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "reference": "PN-WT4TUD",
+      "full_name": "Lucy Lowe",
+      "email": "lucy.lowe@brindlemoor.example.invalid",
+      "job_title": "Team Leader"
+    },
+    {
+      "learner_id": "15662bd7-71a8-4c69-a4f9-bc9530554288",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "reference": "PN-V3P7AK",
+      "full_name": "Hamza Bhatt",
+      "email": "hamza.bhatt@brindlemoor.example.invalid",
+      "job_title": "Quality Technician"
+    },
+    {
+      "learner_id": "3ea6a47d-3d87-455c-ae06-92defa6cfd5b",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "reference": "PN-QWXHJU",
+      "full_name": "Sophie Jowett",
+      "email": "sophie.jowett@brindlemoor.example.invalid",
+      "job_title": "Analyst"
+    },
+    {
+      "learner_id": "83c04eb1-0c8c-4cb2-b9d1-388e6e3db591",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "reference": "PN-XMMWEC",
+      "full_name": "Chloe Chaudhry",
+      "email": "chloe.chaudhry@brindlemoor.example.invalid",
+      "job_title": "Underwriter"
+    },
+    {
+      "learner_id": "e72f2408-78fc-465b-9de6-d379acac90d5",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "reference": "PN-CF7NJP",
+      "full_name": "Poppy Price",
+      "email": "poppy.price@brindlemoor.example.invalid",
+      "job_title": "Claims Handler"
+    },
+    {
+      "learner_id": "edc86319-1b42-4ba3-81af-40d12363b137",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "reference": "PN-3HETEH",
+      "full_name": "Abi Lindqvist",
+      "email": "abi.lindqvist@brindlemoor.example.invalid",
+      "job_title": "Operations Coordinator"
+    },
+    {
+      "learner_id": "02af697e-a46e-480c-99a2-b7b4e213ef29",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "reference": "PN-7FPM4W",
+      "full_name": "Leah Ellison",
+      "email": "leah.ellison@brindlemoor.example.invalid",
+      "job_title": "Customer Service Adviser"
+    },
+    {
+      "learner_id": "1c6de7f3-9836-40e6-ac28-8d84c93aa481",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "reference": "PN-KUFNDF",
+      "full_name": "Will Underwood",
+      "email": "will.underwood@brindlemoor.example.invalid",
+      "job_title": "Analyst"
+    },
+    {
+      "learner_id": "f5c288ba-d919-4cee-891e-79b034dfa957",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "reference": "PN-9VJDKT",
+      "full_name": "Aisha Ashworth",
+      "email": "aisha.ashworth@brindlemoor.example.invalid",
+      "job_title": "Planner"
+    }
+  ],
+  "programmes": [
+    {
+      "programme_id": "cc391c7d-1ffd-41ed-9714-b47c42d93819",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "product_id": "b402093e-c086-4ed0-bb78-91b0737586c2",
+      "reference": "PG-7VXXX4",
+      "name": "Team Leader Pathway, spring cohort",
+      "starts_on": "2026-03-02",
+      "ends_on": "2026-06-26"
+    },
+    {
+      "programme_id": "a4c7b49e-8dbb-47a0-891b-424a4e0f7805",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "product_id": "b5fb77ef-c508-45b3-ab07-4368a0104466",
+      "reference": "PG-VNMAQR",
+      "name": "Safety Refresher 2026",
+      "starts_on": "2026-01-12",
+      "ends_on": "2026-12-18"
+    },
+    {
+      "programme_id": "94b34ab1-ae79-49f1-ba6c-47fa6de374e7",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "product_id": "fc0d7a05-f1e6-4f71-9312-131c529e2f07",
+      "reference": "PG-M9YQ3C",
+      "name": "Regulatory Readiness 2026",
+      "starts_on": "2026-02-02",
+      "ends_on": "2026-11-27"
+    },
+    {
+      "programme_id": "9dafe20e-a1f3-418b-a123-aaf08bbb26c5",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "product_id": "73590516-6738-478f-8b8c-7fc8015fe41a",
+      "reference": "PG-R99EFW",
+      "name": "Hybrid Leadership Cohort",
+      "starts_on": "2026-04-20",
+      "ends_on": "2026-07-17"
+    },
+    {
+      "programme_id": "bc8319f9-769b-4a64-9fbb-e63925f9c582",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "product_id": "17715c14-d1c9-4601-84c7-cc611605ff75",
+      "reference": "PG-7UTNN3",
+      "name": "Line Supervisor Programme",
+      "starts_on": "2025-05-06",
+      "ends_on": "2025-08-29"
+    }
+  ],
+  "enrolments": [
+    {
+      "enrolment_id": "a17e0929-f7d0-4f8d-b16b-94532fe21bce",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "cc391c7d-1ffd-41ed-9714-b47c42d93819",
+      "learner_id": "e7c99e14-703c-4848-8b7d-359c924db775",
+      "completion": "completed",
+      "attendance_pct": 93,
+      "grade": 91,
+      "completed_on": "2026-06-26"
+    },
+    {
+      "enrolment_id": "5901900c-2bad-4c3a-a373-ac1af5e17dba",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "a4c7b49e-8dbb-47a0-891b-424a4e0f7805",
+      "learner_id": "e7c99e14-703c-4848-8b7d-359c924db775",
+      "completion": "completed",
+      "attendance_pct": 83,
+      "grade": 95,
+      "completed_on": "2026-06-21"
+    },
+    {
+      "enrolment_id": "33845e0a-2bdb-43f0-aa0b-9007fb6d0353",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "a4c7b49e-8dbb-47a0-891b-424a4e0f7805",
+      "learner_id": "59bf1b6f-439a-4336-97c1-145dc71506f5",
+      "completion": "in progress",
+      "attendance_pct": 83,
+      "grade": null,
+      "completed_on": null
+    },
+    {
+      "enrolment_id": "65accb65-471a-4ac5-abf0-b419a89866cd",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "cc391c7d-1ffd-41ed-9714-b47c42d93819",
+      "learner_id": "0ebf0d2c-5197-40e8-81b0-b3347e2b560b",
+      "completion": "completed",
+      "attendance_pct": 66,
+      "grade": 95,
+      "completed_on": "2026-06-26"
+    },
+    {
+      "enrolment_id": "7b61f844-9ecd-453e-99aa-53255d13b2b1",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "a4c7b49e-8dbb-47a0-891b-424a4e0f7805",
+      "learner_id": "ed87c5d2-612a-4d00-898f-9f4ebd51f3fa",
+      "completion": "in progress",
+      "attendance_pct": 90,
+      "grade": null,
+      "completed_on": null
+    },
+    {
+      "enrolment_id": "0877829c-1e4b-4830-8c1b-36858111044d",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "cc391c7d-1ffd-41ed-9714-b47c42d93819",
+      "learner_id": "1f2e5014-041c-4c6e-b665-60c65222cbc6",
+      "completion": "completed",
+      "attendance_pct": 77,
+      "grade": 75,
+      "completed_on": "2026-06-26"
+    },
+    {
+      "enrolment_id": "4d3282e4-35fd-4dc3-8ac2-a8cc3fa71c30",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "a4c7b49e-8dbb-47a0-891b-424a4e0f7805",
+      "learner_id": "15ac7d40-d1fc-4899-8ab6-636fa94dab08",
+      "completion": "completed",
+      "attendance_pct": 78,
+      "grade": 50,
+      "completed_on": "2026-08-26"
+    },
+    {
+      "enrolment_id": "a0f95f25-8def-482b-aea5-61af193c55bc",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "cc391c7d-1ffd-41ed-9714-b47c42d93819",
+      "learner_id": "15ac7d40-d1fc-4899-8ab6-636fa94dab08",
+      "completion": "completed",
+      "attendance_pct": 85,
+      "grade": 58,
+      "completed_on": "2026-06-26"
+    },
+    {
+      "enrolment_id": "3d8d0f9d-fbfd-42f1-8c8d-494bc05f05ae",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "cc391c7d-1ffd-41ed-9714-b47c42d93819",
+      "learner_id": "5fff67c6-ef32-4a6f-b948-e75479cd0030",
+      "completion": "completed",
+      "attendance_pct": 81,
+      "grade": 61,
+      "completed_on": "2026-06-26"
+    },
+    {
+      "enrolment_id": "0fbd6750-5ccb-4680-ab85-66af7235c756",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "a4c7b49e-8dbb-47a0-891b-424a4e0f7805",
+      "learner_id": "56525f6d-cbc8-45a6-97fe-64009a85e6e5",
+      "completion": "in progress",
+      "attendance_pct": 89,
+      "grade": null,
+      "completed_on": null
+    },
+    {
+      "enrolment_id": "10e57041-c1f1-4a8b-83eb-5ea1a933dda3",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "cc391c7d-1ffd-41ed-9714-b47c42d93819",
+      "learner_id": "10325b71-e53c-462e-aa16-4de33307da69",
+      "completion": "withdrawn",
+      "attendance_pct": 40,
+      "grade": null,
+      "completed_on": null
+    },
+    {
+      "enrolment_id": "e891b421-2911-4175-80fd-425e21ec602e",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "a4c7b49e-8dbb-47a0-891b-424a4e0f7805",
+      "learner_id": "35d238c0-7ade-4c78-801e-d64a9fe5f0f3",
+      "completion": "completed",
+      "attendance_pct": 71,
+      "grade": 82,
+      "completed_on": "2026-09-28"
+    },
+    {
+      "enrolment_id": "6332b4ae-c358-4b3d-a6ba-acde79c0e9a3",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "cc391c7d-1ffd-41ed-9714-b47c42d93819",
+      "learner_id": "173c6c11-1926-4ba7-a0cb-ead1313b8db7",
+      "completion": "completed",
+      "attendance_pct": 74,
+      "grade": 67,
+      "completed_on": "2026-06-26"
+    },
+    {
+      "enrolment_id": "b626f6ae-e404-4227-ba25-d12fea000994",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "a4c7b49e-8dbb-47a0-891b-424a4e0f7805",
+      "learner_id": "173c6c11-1926-4ba7-a0cb-ead1313b8db7",
+      "completion": "completed",
+      "attendance_pct": 94,
+      "grade": 85,
+      "completed_on": "2026-10-16"
+    },
+    {
+      "enrolment_id": "1766ad9e-acfd-45d6-b69b-abf156c45548",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "a4c7b49e-8dbb-47a0-891b-424a4e0f7805",
+      "learner_id": "e1d3007a-9b4f-48e4-84fb-fdabdddb7963",
+      "completion": "completed",
+      "attendance_pct": 99,
+      "grade": 52,
+      "completed_on": "2026-06-21"
+    },
+    {
+      "enrolment_id": "27c96dbe-217d-4679-8385-dae4208c262c",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "cc391c7d-1ffd-41ed-9714-b47c42d93819",
+      "learner_id": "92107540-4613-4a82-960f-a5dde58ccc4d",
+      "completion": "completed",
+      "attendance_pct": 76,
+      "grade": 72,
+      "completed_on": "2026-06-26"
+    },
+    {
+      "enrolment_id": "6f1cc6ca-c291-41a3-924a-71a42ca46f50",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "a4c7b49e-8dbb-47a0-891b-424a4e0f7805",
+      "learner_id": "0c9c903f-16e8-48b6-90cf-3dee1b08e7e4",
+      "completion": "completed",
+      "attendance_pct": 65,
+      "grade": 49,
+      "completed_on": "2026-06-16"
+    },
+    {
+      "enrolment_id": "26f480fa-a4ab-4c1c-8ed1-9d558cd34186",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "cc391c7d-1ffd-41ed-9714-b47c42d93819",
+      "learner_id": "a69e1828-f3e0-4043-9cc9-8e3f0e2f3d2e",
+      "completion": "completed",
+      "attendance_pct": 92,
+      "grade": 85,
+      "completed_on": "2026-06-26"
+    },
+    {
+      "enrolment_id": "c9749cff-10a0-4b3e-aa3f-0c21076e73c4",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "a4c7b49e-8dbb-47a0-891b-424a4e0f7805",
+      "learner_id": "fc5c1584-9674-4cda-8385-17a45cac41e2",
+      "completion": "completed",
+      "attendance_pct": 73,
+      "grade": 74,
+      "completed_on": "2026-08-15"
+    },
+    {
+      "enrolment_id": "937d203e-1f69-4692-8310-b06cbf0e2654",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "cc391c7d-1ffd-41ed-9714-b47c42d93819",
+      "learner_id": "fc5c1584-9674-4cda-8385-17a45cac41e2",
+      "completion": "completed",
+      "attendance_pct": 63,
+      "grade": 74,
+      "completed_on": "2026-06-26"
+    },
+    {
+      "enrolment_id": "aee52c56-40c8-48c3-a296-cc83f4ccebf7",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "cc391c7d-1ffd-41ed-9714-b47c42d93819",
+      "learner_id": "87698d47-1416-45db-a391-4f68c36f0b94",
+      "completion": "completed",
+      "attendance_pct": 89,
+      "grade": 50,
+      "completed_on": "2026-06-26"
+    },
+    {
+      "enrolment_id": "3093ceca-f82b-41da-9ed7-9369457afab3",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "a4c7b49e-8dbb-47a0-891b-424a4e0f7805",
+      "learner_id": "286637a8-762f-4cc3-9797-eb31a57da91c",
+      "completion": "in progress",
+      "attendance_pct": 84,
+      "grade": null,
+      "completed_on": null
+    },
+    {
+      "enrolment_id": "be12ea3a-d57c-49df-874a-a61ccaaf5f29",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "cc391c7d-1ffd-41ed-9714-b47c42d93819",
+      "learner_id": "a82ed9e4-6247-4842-aaea-10be9ec44882",
+      "completion": "completed",
+      "attendance_pct": 78,
+      "grade": 56,
+      "completed_on": "2026-06-26"
+    },
+    {
+      "enrolment_id": "864ccecb-fb0d-4e03-947f-1cf2b4c3bca6",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "a4c7b49e-8dbb-47a0-891b-424a4e0f7805",
+      "learner_id": "dff62d7d-47ba-4ac9-bc88-99802e5915c0",
+      "completion": "in progress",
+      "attendance_pct": 86,
+      "grade": null,
+      "completed_on": null
+    },
+    {
+      "enrolment_id": "e6904b4f-f845-4c9a-a54e-68340e413eae",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "cc391c7d-1ffd-41ed-9714-b47c42d93819",
+      "learner_id": "3eb72a0d-cadb-4c81-ba78-28f8ce3d5ed5",
+      "completion": "completed",
+      "attendance_pct": 65,
+      "grade": 89,
+      "completed_on": "2026-06-26"
+    },
+    {
+      "enrolment_id": "4f10dfa3-5717-45d9-bb6e-964fb3f620d6",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "a4c7b49e-8dbb-47a0-891b-424a4e0f7805",
+      "learner_id": "3eb72a0d-cadb-4c81-ba78-28f8ce3d5ed5",
+      "completion": "in progress",
+      "attendance_pct": 93,
+      "grade": null,
+      "completed_on": null
+    },
+    {
+      "enrolment_id": "7e1da053-5cb0-47a2-aaf9-0c894107711d",
+      "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
+      "programme_id": "a4c7b49e-8dbb-47a0-891b-424a4e0f7805",
+      "learner_id": "3faea02f-48b4-4104-b1cd-3eaad3cf3c66",
+      "completion": "in progress",
+      "attendance_pct": 72,
+      "grade": null,
+      "completed_on": null
+    },
+    {
+      "enrolment_id": "378ad60f-5035-493a-af1c-711c627f39e1",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "94b34ab1-ae79-49f1-ba6c-47fa6de374e7",
+      "learner_id": "5d5bb164-b181-452a-8d95-8298da030b68",
+      "completion": "withdrawn",
+      "attendance_pct": 40,
+      "grade": null,
+      "completed_on": null
+    },
+    {
+      "enrolment_id": "be59e9e5-2e17-4a7b-be26-55b7633243ed",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "9dafe20e-a1f3-418b-a123-aaf08bbb26c5",
+      "learner_id": "5d5bb164-b181-452a-8d95-8298da030b68",
+      "completion": "completed",
+      "attendance_pct": 85,
+      "grade": 67,
+      "completed_on": "2026-07-17"
+    },
+    {
+      "enrolment_id": "a5bded76-97bd-49bc-a088-66547b95ddd1",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "9dafe20e-a1f3-418b-a123-aaf08bbb26c5",
+      "learner_id": "460a2a91-2a7b-4af4-b0ec-2ba914ef7c8c",
+      "completion": "completed",
+      "attendance_pct": 90,
+      "grade": 72,
+      "completed_on": "2026-07-17"
+    },
+    {
+      "enrolment_id": "b4cb62c8-9f48-4b82-b333-57c164313d58",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "94b34ab1-ae79-49f1-ba6c-47fa6de374e7",
+      "learner_id": "9b284c6d-6eb1-4c45-b447-46c1ff72e64a",
+      "completion": "in progress",
+      "attendance_pct": 84,
+      "grade": null,
+      "completed_on": null
+    },
+    {
+      "enrolment_id": "aea0ae01-3641-415a-9787-ac0725f12841",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "9dafe20e-a1f3-418b-a123-aaf08bbb26c5",
+      "learner_id": "a1ddf87f-b6d8-45ef-9cde-38ab3a907aee",
+      "completion": "completed",
+      "attendance_pct": 96,
+      "grade": 90,
+      "completed_on": "2026-07-17"
+    },
+    {
+      "enrolment_id": "0a67a813-43d5-4f1d-9055-516eeb73f47f",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "94b34ab1-ae79-49f1-ba6c-47fa6de374e7",
+      "learner_id": "e7df9ddb-1cfe-4d12-86ab-fdd23826f82d",
+      "completion": "completed",
+      "attendance_pct": 97,
+      "grade": 53,
+      "completed_on": "2026-07-12"
+    },
+    {
+      "enrolment_id": "973443d0-b666-473b-95cc-eb2bf0384dec",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "9dafe20e-a1f3-418b-a123-aaf08bbb26c5",
+      "learner_id": "c2575aa9-b871-4ffe-adec-5c3130beeeb5",
+      "completion": "completed",
+      "attendance_pct": 72,
+      "grade": 48,
+      "completed_on": "2026-07-17"
+    },
+    {
+      "enrolment_id": "c0c31893-91db-41a0-a64b-366ea5141407",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "94b34ab1-ae79-49f1-ba6c-47fa6de374e7",
+      "learner_id": "c2575aa9-b871-4ffe-adec-5c3130beeeb5",
+      "completion": "withdrawn",
+      "attendance_pct": 66,
+      "grade": null,
+      "completed_on": null
+    },
+    {
+      "enrolment_id": "14bd9bae-e87b-462f-96e9-6d8b6d40360c",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "94b34ab1-ae79-49f1-ba6c-47fa6de374e7",
+      "learner_id": "84553b82-d40f-48eb-87ed-834b16412973",
+      "completion": "completed",
+      "attendance_pct": 98,
+      "grade": 74,
+      "completed_on": "2026-06-11"
+    },
+    {
+      "enrolment_id": "082683e8-caf4-42cf-bced-d5556815fcf3",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "9dafe20e-a1f3-418b-a123-aaf08bbb26c5",
+      "learner_id": "d5277527-59c2-4cd9-b4bf-e94915333fa4",
+      "completion": "completed",
+      "attendance_pct": 99,
+      "grade": 49,
+      "completed_on": "2026-07-17"
+    },
+    {
+      "enrolment_id": "bd7687b1-2bc3-48db-a60b-cae733855ca9",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "94b34ab1-ae79-49f1-ba6c-47fa6de374e7",
+      "learner_id": "74db2cf1-a663-4c1e-ba04-a8195dd984a6",
+      "completion": "in progress",
+      "attendance_pct": 68,
+      "grade": null,
+      "completed_on": null
+    },
+    {
+      "enrolment_id": "e5676ce4-b94a-4d0d-b82b-24a8dc00c149",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "9dafe20e-a1f3-418b-a123-aaf08bbb26c5",
+      "learner_id": "fac3d068-2e1f-4119-992a-0ac9ce8f7139",
+      "completion": "withdrawn",
+      "attendance_pct": 50,
+      "grade": null,
+      "completed_on": null
+    },
+    {
+      "enrolment_id": "cc81e1df-7fd1-4d33-b4d8-c76346a1c238",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "94b34ab1-ae79-49f1-ba6c-47fa6de374e7",
+      "learner_id": "8638844d-1339-4531-9909-4a4bba5b0534",
+      "completion": "in progress",
+      "attendance_pct": 78,
+      "grade": null,
+      "completed_on": null
+    },
+    {
+      "enrolment_id": "df2df808-7bfd-42b9-8b0c-df51082e58c4",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "9dafe20e-a1f3-418b-a123-aaf08bbb26c5",
+      "learner_id": "8638844d-1339-4531-9909-4a4bba5b0534",
+      "completion": "completed",
+      "attendance_pct": 71,
+      "grade": 66,
+      "completed_on": "2026-07-17"
+    },
+    {
+      "enrolment_id": "163afcb1-23a2-4271-b6b4-715ccad078ad",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "9dafe20e-a1f3-418b-a123-aaf08bbb26c5",
+      "learner_id": "a47e3d75-7c10-47e4-94cd-0d33e25a68cb",
+      "completion": "completed",
+      "attendance_pct": 84,
+      "grade": 78,
+      "completed_on": "2026-07-17"
+    },
+    {
+      "enrolment_id": "b3531def-b1da-481d-bc7c-d5c142834e53",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "94b34ab1-ae79-49f1-ba6c-47fa6de374e7",
+      "learner_id": "b81f501e-0e15-4dc9-8d21-d5446c10875f",
+      "completion": "completed",
+      "attendance_pct": 90,
+      "grade": 78,
+      "completed_on": "2026-10-13"
+    },
+    {
+      "enrolment_id": "3baccb67-2679-4521-b936-1eb710cdf5c0",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "9dafe20e-a1f3-418b-a123-aaf08bbb26c5",
+      "learner_id": "4e3b63a7-c202-4e48-bea6-4b1a42f28273",
+      "completion": "completed",
+      "attendance_pct": 68,
+      "grade": 83,
+      "completed_on": "2026-07-17"
+    },
+    {
+      "enrolment_id": "972e8cdc-e213-44fb-8388-b9425c8a3fd2",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "94b34ab1-ae79-49f1-ba6c-47fa6de374e7",
+      "learner_id": "753e8001-47d1-4e06-be7c-28da2c5afcac",
+      "completion": "in progress",
+      "attendance_pct": 84,
+      "grade": null,
+      "completed_on": null
+    },
+    {
+      "enrolment_id": "ba9bced6-1f8a-472d-96c1-2732a3254a9a",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "9dafe20e-a1f3-418b-a123-aaf08bbb26c5",
+      "learner_id": "348bb134-de6f-4f78-8f71-8809c025fea6",
+      "completion": "completed",
+      "attendance_pct": 95,
+      "grade": 65,
+      "completed_on": "2026-07-17"
+    },
+    {
+      "enrolment_id": "d501b508-e689-47bf-885b-b0e08c9511ad",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "94b34ab1-ae79-49f1-ba6c-47fa6de374e7",
+      "learner_id": "348bb134-de6f-4f78-8f71-8809c025fea6",
+      "completion": "completed",
+      "attendance_pct": 89,
+      "grade": 78,
+      "completed_on": "2026-10-14"
+    },
+    {
+      "enrolment_id": "9c4fa467-1886-4420-af20-88452a7ed436",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "94b34ab1-ae79-49f1-ba6c-47fa6de374e7",
+      "learner_id": "647a9462-cea5-4faa-97d5-a610c2eedf52",
+      "completion": "in progress",
+      "attendance_pct": 79,
+      "grade": null,
+      "completed_on": null
+    },
+    {
+      "enrolment_id": "54bf772f-f129-42bb-9a8d-46193b5c9d41",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "9dafe20e-a1f3-418b-a123-aaf08bbb26c5",
+      "learner_id": "ea03a4fa-12b8-4f73-88e3-dca75562f1ae",
+      "completion": "completed",
+      "attendance_pct": 95,
+      "grade": 76,
+      "completed_on": "2026-07-17"
+    },
+    {
+      "enrolment_id": "e1159f5a-011e-472f-a667-e17fbbc9b754",
+      "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
+      "programme_id": "94b34ab1-ae79-49f1-ba6c-47fa6de374e7",
+      "learner_id": "2aca3160-d43b-485e-b4ef-28583ae3bf65",
+      "completion": "completed",
+      "attendance_pct": 80,
+      "grade": 72,
+      "completed_on": "2026-07-21"
+    },
+    {
+      "enrolment_id": "6de44a28-bb3e-4980-98c6-8a1ce4e6d299",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "programme_id": "bc8319f9-769b-4a64-9fbb-e63925f9c582",
+      "learner_id": "3cf9ebb1-550e-4ffa-91e9-daa069f71c43",
+      "completion": "completed",
+      "attendance_pct": 79,
+      "grade": 94,
+      "completed_on": "2025-08-29"
+    },
+    {
+      "enrolment_id": "d1e43fde-ce95-4b9b-8a2e-3de504700ef2",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "programme_id": "bc8319f9-769b-4a64-9fbb-e63925f9c582",
+      "learner_id": "15662bd7-71a8-4c69-a4f9-bc9530554288",
+      "completion": "completed",
+      "attendance_pct": 74,
+      "grade": 78,
+      "completed_on": "2025-08-29"
+    },
+    {
+      "enrolment_id": "04d99098-d2d2-425b-a06d-eb163cf8f2d1",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "programme_id": "bc8319f9-769b-4a64-9fbb-e63925f9c582",
+      "learner_id": "3ea6a47d-3d87-455c-ae06-92defa6cfd5b",
+      "completion": "completed",
+      "attendance_pct": 78,
+      "grade": 96,
+      "completed_on": "2025-08-29"
+    },
+    {
+      "enrolment_id": "329e641c-469a-413c-95d2-e29a55e45bdd",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "programme_id": "bc8319f9-769b-4a64-9fbb-e63925f9c582",
+      "learner_id": "83c04eb1-0c8c-4cb2-b9d1-388e6e3db591",
+      "completion": "completed",
+      "attendance_pct": 94,
+      "grade": 60,
+      "completed_on": "2025-08-29"
+    },
+    {
+      "enrolment_id": "7d09c2d3-9278-4440-b942-c3f171ead499",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "programme_id": "bc8319f9-769b-4a64-9fbb-e63925f9c582",
+      "learner_id": "e72f2408-78fc-465b-9de6-d379acac90d5",
+      "completion": "completed",
+      "attendance_pct": 98,
+      "grade": 48,
+      "completed_on": "2025-08-29"
+    },
+    {
+      "enrolment_id": "b2518419-5dbb-49a3-91ba-1c6f35c456e1",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "programme_id": "bc8319f9-769b-4a64-9fbb-e63925f9c582",
+      "learner_id": "edc86319-1b42-4ba3-81af-40d12363b137",
+      "completion": "completed",
+      "attendance_pct": 72,
+      "grade": 83,
+      "completed_on": "2025-08-29"
+    },
+    {
+      "enrolment_id": "bd1f4feb-95d9-486c-8354-2e3468d4e120",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "programme_id": "bc8319f9-769b-4a64-9fbb-e63925f9c582",
+      "learner_id": "02af697e-a46e-480c-99a2-b7b4e213ef29",
+      "completion": "completed",
+      "attendance_pct": 95,
+      "grade": 62,
+      "completed_on": "2025-08-29"
+    },
+    {
+      "enrolment_id": "4747ef5b-0d4a-4178-bc57-33d7ff146580",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "programme_id": "bc8319f9-769b-4a64-9fbb-e63925f9c582",
+      "learner_id": "1c6de7f3-9836-40e6-ac28-8d84c93aa481",
+      "completion": "completed",
+      "attendance_pct": 72,
+      "grade": 50,
+      "completed_on": "2025-08-29"
+    },
+    {
+      "enrolment_id": "e29d350c-19b9-4d73-b7a2-cd85670e9b58",
+      "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
+      "programme_id": "bc8319f9-769b-4a64-9fbb-e63925f9c582",
+      "learner_id": "f5c288ba-d919-4cee-891e-79b034dfa957",
+      "completion": "withdrawn",
+      "attendance_pct": 60,
+      "grade": null,
+      "completed_on": null
+    }
+  ]
+}
