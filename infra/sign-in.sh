@@ -82,6 +82,8 @@ sign_in_for() {
     --body "@$auth_file"
   note "   Restarting ${app}: the platform applied new sign-in settings only after a restart (experiment, 25 November 2026)."
   run az webapp restart --resource-group "$PORTAL_RG" --name "$app" --output none
+  note "4. ${app} must be able to read its sign-in secret from the vault (the role above can take minutes to work)"
+  wait_for_vault_reference "$app" "$SECRET_SETTING" "@Microsoft.KeyVault(VaultName=${PORTAL_VAULT};SecretName=${secret_name})"
   note "   Everything except the public paths in authsettings.json now redirects to Microsoft sign-in. PORTAL_ALLOWED_TENANTS is separate and is not touched here."
 }
 

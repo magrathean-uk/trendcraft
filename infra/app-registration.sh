@@ -96,13 +96,32 @@ if [ -z "$EXISTING" ] && [ -n "$LEGACY_NAME" ]; then
 fi
 SHARED_FLAGS=(--sign-in-audience AzureADMultipleOrgs --web-redirect-uris "$REDIRECT_URI" --enable-id-token-issuance true --required-resource-accesses "@$RESOURCES_FILE")
 if [ -z "$EXISTING" ]; then
-  capture CLIENT_ID "<new-client-id>" az ad app create --display-name "$NAME" "${SHARED_FLAGS[@]}" --query appId --output tsv
+  # One Graph call creates the registration with its tag already on it. If the run stops right after, the next run
+  # finds it by the tag instead of making a second one (az ad app create cannot set tags in the same call).
+  jq -n --arg name "$NAME" --arg tag "$TAG" --arg redirect "$REDIRECT_URI" --arg privacy "https://${HOSTNAME_ARG}/privacy" \
+    --slurpfile resources "$RESOURCES_FILE" '{
+      displayName: $name,
+      signInAudience: "AzureADMultipleOrgs",
+      tags: [$tag],
+      web: {redirectUris: [$redirect], implicitGrantSettings: {enableIdTokenIssuance: true}},
+      requiredResourceAccess: $resources[0],
+      info: {privacyStatementUrl: $privacy}}' >"$WORKDIR/new-application.json"
+  if [ "$DRY_RUN" = 1 ]; then
+    note "   Body of the create call (no secret in it):"
+    sed 's/^/   | /' "$WORKDIR/new-application.json" | hide_ids
+  fi
+  capture CLIENT_ID "<new-client-id>" az rest --method post --resource https://graph.microsoft.com --headers Content-Type=application/json \
+    --url "https://graph.microsoft.com/v1.0/applications" --body "@$WORKDIR/new-application.json" --query appId --output tsv
 else
   CLIENT_ID="$EXISTING"
   run az ad app update --id "$CLIENT_ID" --display-name "$NAME" "${SHARED_FLAGS[@]}"
 fi
-# Append the tag without replacing unrelated registration tags.
-capture TAG_PRESENT "" az ad app show --id "$CLIENT_ID" --query "contains(tags, '${TAG}')" --output tsv
+# A registration found by its legacy name gets the tag here, without replacing unrelated registration tags.
+# A new registration already carries it from the create call.
+TAG_PRESENT=true
+if [ -n "$EXISTING" ]; then
+  capture TAG_PRESENT "" az ad app show --id "$CLIENT_ID" --query "contains(tags, '${TAG}')" --output tsv
+fi
 if [ "$TAG_PRESENT" != true ]; then
   # az ad app update --add fails while the list is empty, so write the whole list through Graph instead.
   capture APP_OBJECT_ID "<object-id>" az ad app show --id "$CLIENT_ID" --query id --output tsv
@@ -164,8 +183,30 @@ done
 
 # 5. The client secret goes straight into the app setting (or Key Vault), never to the screen or to a command line.
 capture HAVE_SECRET "" az webapp config appsettings list --resource-group "$WEBAPP_RG" --name "$WEBAPP" --query "[?name=='${SECRET_SETTING}'].name" --output tsv
+EXPECTED_REFERENCE="@Microsoft.KeyVault(VaultName=${VAULT};SecretName=${KEY_VAULT_SECRET_NAME})"
+
+# With --key-vault, an existing setting is kept only if it is exactly the reference to our vault secret and that secret
+# exists. A plain secret or a reference to anything else stops the script. The value is compared, never shown.
+check_existing_secret_setting() {
+  local current found
+  capture current "$EXPECTED_REFERENCE" az webapp config appsettings list --resource-group "$WEBAPP_RG" --name "$WEBAPP" \
+    --query "[?name=='${SECRET_SETTING}'].value | [0]" --output tsv
+  if [ "$current" != "$EXPECTED_REFERENCE" ]; then
+    unset current
+    fail "${SECRET_SETTING} on ${WEBAPP} is not the Key Vault reference to '${KEY_VAULT_SECRET_NAME}' in '${VAULT}'. Run again with --rotate-secret to store a new secret in the vault and point the setting at it."
+  fi
+  unset current
+  capture found "$KEY_VAULT_SECRET_NAME" az keyvault secret list --vault-name "$VAULT" --query "[?name=='${KEY_VAULT_SECRET_NAME}'].name" --output tsv
+  [ -n "$found" ] || fail "The vault '${VAULT}' has no secret '${KEY_VAULT_SECRET_NAME}' for the setting to read. Run again with --rotate-secret."
+}
+
 if [ -n "$HAVE_SECRET" ] && [ "$ROTATE" = 0 ]; then
-  note "The secret setting already exists; leaving it alone (use --rotate-secret to replace it)"
+  if [ -n "$VAULT" ]; then
+    check_existing_secret_setting
+    note "The secret setting already points at the vault secret '${KEY_VAULT_SECRET_NAME}'; leaving it alone (use --rotate-secret to replace it)"
+  else
+    note "The secret setting already exists; leaving it alone (use --rotate-secret to replace it)"
+  fi
 else
   note "Creating a client secret and storing it"
   capture SECRET "<secret-not-shown>" az ad app credential reset --id "$CLIENT_ID" --append --display-name "portal-signin-$(date -u +%Y%m%d)" --years 1 --query password --output tsv
@@ -174,7 +215,7 @@ else
     SECRET_FILE="$WORKDIR/secret.txt"
     if [ "$DRY_RUN" = 0 ]; then printf '%s' "$SECRET" >"$SECRET_FILE"; fi
     run az keyvault secret set --vault-name "$VAULT" --name "$KEY_VAULT_SECRET_NAME" --file "$SECRET_FILE" --output none
-    SETTING_VALUE="@Microsoft.KeyVault(VaultName=${VAULT};SecretName=${KEY_VAULT_SECRET_NAME})"
+    SETTING_VALUE="$EXPECTED_REFERENCE"
   fi
   SETTING_FILE="$WORKDIR/secret-setting.json"
   escaped="${SETTING_VALUE//\\/\\\\}"

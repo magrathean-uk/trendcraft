@@ -8,7 +8,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/lib.sh"
 
 PYTHON="${PYTHON:-python3}"
-APP_SETTINGS_FOR_ALL="SCM_DO_BUILD_DURING_DEPLOYMENT=1 WEBSITES_PORT=8000 APP_VERSION=initial"
+# APP_VERSION is not here: the pipeline sets it on every deploy, and a re-run must not reset it (see create_web_app).
+APP_SETTINGS_FOR_ALL="SCM_DO_BUILD_DURING_DEPLOYMENT=1 WEBSITES_PORT=8000"
 
 usage() {
   cat <<'USAGE'
@@ -53,7 +54,7 @@ if [ "$DRY_RUN" = 0 ]; then
 fi
 
 # The short-lived firewall rule for this machine is removed however the script ends (helpers are in lib.sh).
-trap 'remove_temporary_firewall_rule; rm -rf "$WORKDIR"' EXIT
+trap 'remove_temporary_firewall_rule || true; rm -rf "$WORKDIR"' EXIT
 
 # ---------------------------------------------------------------------------
 # Shared pieces
@@ -150,6 +151,8 @@ create_web_app() {
   capture FOUND "" az webapp list --resource-group "$PORTAL_RG" --query "[?name=='${app}'].name" --output tsv
   if [ -z "$FOUND" ]; then
     run az webapp create --resource-group "$PORTAL_RG" --plan "$PORTAL_PLAN" --name "$app" --runtime "PYTHON:3.13" --output none
+    # Only a brand-new app gets the placeholder version; after that the deploy pipeline owns APP_VERSION.
+    run az webapp config appsettings set --resource-group "$PORTAL_RG" --name "$app" --settings APP_VERSION=initial --output none
   fi
   run az webapp config set --resource-group "$PORTAL_RG" --name "$app" --always-on true --startup-file "$STARTUP_COMMAND" \
     --ftps-state Disabled --min-tls-version 1.2 --output none
@@ -168,23 +171,25 @@ create_web_app() {
 }
 
 create_database_server() {
-  local env="$1" server admin_password
+  local env="$1" server admin_password password_file="$WORKDIR/admin-password.txt"
   server="$(server_name_for "$env")"
   note "   PostgreSQL server ${server} (Burstable B1ms, version ${PG_VERSION}, 32 GiB, public access)"
   read_secret ADMIN_URL "${env}-admin-url"
-  if [ "$DRY_RUN" = 1 ]; then
-    admin_password="<admin-password>"
-  else
+  # The admin password goes to az in a private file ("@file"), never on the command line, where other programs could read it.
+  if [ "$DRY_RUN" = 0 ]; then
     admin_password="${ADMIN_URL#*://"${ADMIN_LOGIN}":}"
     admin_password="${admin_password%%@*}"
+    printf '%s' "$admin_password" >"$password_file"
+    unset admin_password
   fi
   capture FOUND "" az postgres flexible-server list --resource-group "$PORTAL_RG" --query "[?name=='${server}'].name" --output tsv
   if [ -z "$FOUND" ]; then
     run az postgres flexible-server create --resource-group "$PORTAL_RG" --name "$server" --location "$LOCATION" \
       --tier Burstable --sku-name Standard_B1ms --version "$PG_VERSION" --storage-size 32 \
       --storage-auto-grow Disabled --backup-retention 7 --zonal-resiliency Disabled \
-      --admin-user "$ADMIN_LOGIN" --admin-password "$admin_password" \
+      --admin-user "$ADMIN_LOGIN" --admin-password "@${password_file}" \
       --public-access None --tags purpose=portal --yes --output none
+    rm -f "$password_file"
     note "   Removing the empty sample database the service adds (the real one is made by the bootstrap)."
     run az postgres flexible-server db delete --resource-group "$PORTAL_RG" --server-name "$server" --name flexibleserverdb --yes
   fi
@@ -221,6 +226,35 @@ sync_firewall_rules() {
       *) run az postgres flexible-server firewall-rule delete --resource-group "$PORTAL_RG" --server-name "$server" --name "$rule" --yes ;;
     esac
   done
+  check_no_other_firewall_rules "$server"
+}
+
+# Every rule on the server must be one of the scripts' own. A rule open to every address (start 0.0.0.0, which is also
+# what "allow Azure services" makes) stops the script; any other rule it did not make is listed, not deleted.
+check_no_other_firewall_rules() {
+  local server="$1" all name start unknown=""
+  capture all "" az postgres flexible-server firewall-rule list --resource-group "$PORTAL_RG" --server-name "$server" \
+    --query "[].[name, startIpAddress]" --output tsv
+  if [ "$DRY_RUN" = 1 ]; then
+    note "   (A real run then stops on any rule starting at 0.0.0.0 and lists any rule these scripts did not make.)"
+    return 0
+  fi
+  while IFS=$'\t' read -r name start; do
+    [ -n "$name" ] || continue
+    if [ "$start" = "0.0.0.0" ]; then
+      fail "Firewall rule '${name}' on ${server} starts at 0.0.0.0, so it lets in Azure services or every address. Delete it (az postgres flexible-server firewall-rule delete --resource-group ${PORTAL_RG} --server-name ${server} --name ${name} --yes) and run this script again."
+    fi
+    case "$name" in
+      webapp-*) ;;
+      "$TEMP_RULE_NAME") note "   Note: '${name}' is this machine's temporary rule (left by an interrupted run, or another run is in progress); the database bootstrap below replaces and removes it." ;;
+      ci-*) note "   Note: '${name}' belongs to a pipeline run. Its run removes it; if no deploy is running, it is stale and can be deleted." ;;
+      *) unknown+=" ${name}" ;;
+    esac
+  done <<<"$all"
+  if [ -n "$unknown" ]; then
+    printf 'WARNING: %s has firewall rules these scripts did not make, left in place:%s\n' "$server" "$unknown" >&2
+    printf '         Check them in the portal or delete each with: az postgres flexible-server firewall-rule delete --resource-group %s --server-name %s --name <rule> --yes\n' "$PORTAL_RG" "$server" >&2
+  fi
 }
 
 # Roles and the database, created as the server admin from this machine through a short-lived firewall rule.
@@ -252,21 +286,16 @@ give_app_its_database_url() {
   run az role assignment create --assignee-object-id "$principal" --assignee-principal-type ServicePrincipal \
     --role "Key Vault Secrets User" --scope "$secret_scope" --output none
   run az webapp config appsettings set --resource-group "$PORTAL_RG" --name "$app" --output none \
-    --settings "DATABASE_URL=@Microsoft.KeyVault(SecretUri=https://${PORTAL_VAULT}.vault.azure.net/secrets/${secret_name}/)"
+    --settings "DATABASE_URL=$(database_url_reference "$env")"
 }
 
-# Reports whether the app can actually read the Key Vault reference. It can take a few minutes after the role is assigned.
-report_vault_reference_status() {
-  local env="$1" app status
+database_url_reference() { printf '@Microsoft.KeyVault(SecretUri=https://%s.vault.azure.net/secrets/%s-app-url/)' "$PORTAL_VAULT" "$1"; }
+
+# The app must actually be able to read its DATABASE_URL from the vault before the script reports success.
+check_vault_reference() {
+  local env="$1" app
   app="$(app_name_for "$env")"
-  capture status "Resolved" az rest --method get --output tsv \
-    --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/${PORTAL_RG}/providers/Microsoft.Web/sites/${app}/config/configreferences/appsettings?api-version=2022-03-01" \
-    --query "value[?name=='DATABASE_URL'].properties.status | [0]"
-  if [ "$DRY_RUN" = 1 ]; then
-    note "   (A real run prints whether the reference reads Resolved.)"
-    return 0
-  fi
-  note "   ${app}: Key Vault reference status for DATABASE_URL is '${status:-unknown}' (it should read Resolved; if not, wait two minutes and run this script again)"
+  wait_for_vault_reference "$app" DATABASE_URL "$(database_url_reference "$env")"
 }
 
 build_one_environment() {
@@ -286,7 +315,7 @@ build_one_environment() {
   bootstrap_database "$env"
   note "10. ${env} web app reads its own DATABASE_URL from the vault"
   give_app_its_database_url "$env"
-  report_vault_reference_status "$env"
+  check_vault_reference "$env"
 }
 
 # ---------------------------------------------------------------------------

@@ -1,9 +1,8 @@
 # Shared helpers for the infra scripts: dry-run mode, quiet az calls, and hiding of IDs in any error text.
-# Sourced by every script in this folder (app-registration, experiment, environments, monitoring, github-setup, teardown, demo-accounts-cleanup); it is not run on its own.
+# Sourced by every script in this folder (app-registration, experiment, environments, sign-in, monitoring, github-setup, database-command, teardown, demo-accounts-cleanup); it is not run on its own.
 # Without it each script would repeat this code, and one of them could forget to hide account or tenant IDs.
 
 # shellcheck shell=bash
-# shellcheck disable=SC2034
 # shellcheck disable=SC2034
 
 # Settings: error text only, no colour, no telemetry. Output formats are set per command.
@@ -180,20 +179,39 @@ capture_my_address() {
 }
 
 # A short-lived firewall rule for this machine, so a script here can reach one database server. Removed again however the script ends.
-# Scripts that use it must set: trap 'remove_temporary_firewall_rule; rm -rf "$WORKDIR"' EXIT
+# Scripts that use it must set: trap 'remove_temporary_firewall_rule || true; rm -rf "$WORKDIR"' EXIT
+# TEMP_RULE_SERVER names the server whose rule must be removed. It is set before the rule is created, so an interrupted
+# create is still cleaned up, and never in a dry run, so a dry run cannot delete a real rule on its way out.
+TEMP_RULE_NAME="setup-from-this-machine"
 TEMP_RULE_SERVER=""
 open_database_for_this_machine() {
   local server="$1" my_address
   capture_my_address my_address
+  if [ "$DRY_RUN" = 0 ]; then
+    TEMP_RULE_SERVER="$server"
+  fi
   run az postgres flexible-server firewall-rule create --resource-group "$PORTAL_RG" --server-name "$server" \
-    --name setup-from-this-machine --start-ip-address "$my_address" --end-ip-address "$my_address" --output none
-  TEMP_RULE_SERVER="$server"
+    --name "$TEMP_RULE_NAME" --start-ip-address "$my_address" --end-ip-address "$my_address" --output none
 }
 
+# Removes this machine's rule if one may exist. A failure is reported with the command to finish it by hand, never hidden.
 remove_temporary_firewall_rule() {
-  if [ -n "$TEMP_RULE_SERVER" ]; then
-    az postgres flexible-server firewall-rule delete --resource-group "$PORTAL_RG" --server-name "$TEMP_RULE_SERVER" --name setup-from-this-machine --yes >/dev/null 2>&1 || true
-    TEMP_RULE_SERVER=""
+  if [ "$DRY_RUN" = 1 ] || [ -z "$TEMP_RULE_SERVER" ]; then
+    return 0
+  fi
+  local server="$TEMP_RULE_SERVER" found
+  TEMP_RULE_SERVER=""
+  # An interrupted create may never have reached Azure, so look first. If the lookup itself fails, try the delete anyway.
+  found="$(az postgres flexible-server firewall-rule list --resource-group "$PORTAL_RG" --server-name "$server" \
+    --query "[?name=='${TEMP_RULE_NAME}'].name" --output tsv 2>/dev/null)" || found="unknown"
+  if [ -z "$found" ]; then
+    return 0
+  fi
+  if ! az postgres flexible-server firewall-rule delete --resource-group "$PORTAL_RG" --server-name "$server" \
+    --name "$TEMP_RULE_NAME" --yes --output none 2> >(hide_ids >&2); then
+    printf 'WARNING: could not remove the temporary firewall rule %s on %s. Remove it by hand:\n' "$TEMP_RULE_NAME" "$server" >&2
+    printf '  az postgres flexible-server firewall-rule delete --resource-group %s --server-name %s --name %s --yes\n' "$PORTAL_RG" "$server" "$TEMP_RULE_NAME" >&2
+    return 1
   fi
 }
 
@@ -201,9 +219,9 @@ remove_temporary_firewall_rule() {
 close_database_for_this_machine() {
   local server="$1"
   if [ "$DRY_RUN" = 1 ]; then
-    run az postgres flexible-server firewall-rule delete --resource-group "$PORTAL_RG" --server-name "$server" --name setup-from-this-machine --yes
+    run az postgres flexible-server firewall-rule delete --resource-group "$PORTAL_RG" --server-name "$server" --name "$TEMP_RULE_NAME" --yes
   else
-    remove_temporary_firewall_rule
+    remove_temporary_firewall_rule || fail "The temporary firewall rule is still open (see above)."
   fi
 }
 
@@ -215,11 +233,39 @@ wait_for_database() {
   fi
   local attempt
   for attempt in $(seq 1 18); do
-    if "${PYTHON:-python3}" -c 'import sys, psycopg; psycopg.connect(sys.argv[1], connect_timeout=8).close()' "$1" 2>/dev/null; then
+    # The connection string goes to Python in the environment, not on its command line, where other programs could read it.
+    if PORTAL_PROBE_URL="$1" "${PYTHON:-python3}" -c 'import os, psycopg; psycopg.connect(os.environ["PORTAL_PROBE_URL"], connect_timeout=8).close()' 2>/dev/null; then
       return 0
     fi
     note "   Waiting for the database firewall rule to take effect (attempt $attempt of 18)"
     sleep 10
   done
   fail "The database did not accept a connection from this machine."
+}
+
+# Waits until the web app can read a Key Vault reference setting, and stops the script if it never can.
+# A role assignment can take minutes to work, and App Service only fetches the secret again when the app's
+# settings change, so each retry writes the same reference again. Usage: wait_for_vault_reference APP SETTING REFERENCE
+wait_for_vault_reference() {
+  local app="$1" setting="$2" reference="$3" status attempt file="$WORKDIR/reference-${1}-${2}.json"
+  if [ "$DRY_RUN" = 1 ]; then
+    printf 'DRY-RUN  %s\n' "(wait up to three minutes until ${app}'s ${setting} reads Resolved; stop if it never does)"
+    return 0
+  fi
+  jq -n --arg name "$setting" --arg value "$reference" '[{name: $name, value: $value, slotSetting: false}]' >"$file"
+  for attempt in 1 2 3 4 5 6; do
+    capture status "" az rest --method get --output tsv \
+      --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/${PORTAL_RG}/providers/Microsoft.Web/sites/${app}/config/configreferences/appsettings/${setting}?api-version=2022-03-01" \
+      --query properties.status
+    if [ "$status" = "Resolved" ]; then
+      note "   ${app}: the Key Vault reference ${setting} reads Resolved."
+      return 0
+    fi
+    note "   ${app}: ${setting} reads '${status:-unknown}', not Resolved (attempt ${attempt} of 6)"
+    if [ "$attempt" -lt 6 ]; then
+      sleep 30
+      run az webapp config appsettings set --resource-group "$PORTAL_RG" --name "$app" --settings "@$file" --output none
+    fi
+  done
+  fail "${app} still cannot read ${setting} from the Key Vault. Check the app's role on that secret, then run this script again."
 }

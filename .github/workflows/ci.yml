@@ -69,12 +69,30 @@ jobs:
         run: shellcheck -x --source-path=SCRIPTDIR infra/*.sh check.sh
       - name: Template and settings files are valid JSON
         run: jq empty infra/monitoring.json infra/authsettings.json
+      # Stand-in az, gh and curl come first on PATH and write down every call; a dry run must make none.
       - name: Every script dry-runs without touching anything
         run: |
+          set -euo pipefail
+          stubs="$RUNNER_TEMP/stubs"; calls="$RUNNER_TEMP/calls.log"
+          mkdir -p "$stubs"; : > "$calls"
+          for tool in az gh curl; do
+            printf '#!/bin/sh\necho "%s $*" >> "%s"\nexit 1\n' "$tool" "$calls" > "$stubs/$tool"
+            chmod +x "$stubs/$tool"
+          done
+          export PATH="$stubs:$PATH"
           infra/environments.sh --dry-run cidry > /dev/null
           infra/monitoring.sh --dry-run cidry > /dev/null
           infra/github-setup.sh --dry-run cidry example-owner/example-repo > /dev/null
+          infra/github-setup.sh --dry-run --only test cidry example-owner/example-repo > /dev/null
           infra/sign-in.sh --dry-run cidry > /dev/null
           infra/database-command.sh --dry-run cidry test migrate > /dev/null
+          infra/database-command.sh --dry-run cidry prod migrate > /dev/null
           infra/teardown.sh --environments cidry > /dev/null
           infra/demo-accounts-cleanup.sh one@example.invalid two@example.invalid > /dev/null
+          if [ -s "$calls" ]; then echo "A dry run called a real tool:" >&2; cat "$calls" >&2; exit 1; fi
+      - name: A monitoring dry run never prints the real alert address
+        run: |
+          out="$(PORTAL_ALERT_EMAIL=real-address@example.invalid infra/monitoring.sh --dry-run cidry)"
+          ! grep -q real-address@example.invalid <<<"$out"
+      - name: No secret is passed on a command line
+        run: "! grep -nE -- '--admin-password \"\\$|sys\\.argv' infra/*.sh"
