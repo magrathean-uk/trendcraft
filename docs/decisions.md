@@ -67,3 +67,6 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: The sign-in experiment and both environments are built on Wednesday evening rather than Thursday, so Thursday is for verification; about £2 more, inside the £15 budget.
 - 25/11/26: Allow-list: test holds the owner's tenant only; prod holds the owner's tenant plus the rehearsal tenant if one exists. App registration display name "Client Portal" with the portal's own icon as its logo.
 - 25/11/26: Azure region is UK West, not UK South: on 25 November 2026 this subscription was refused any App Service plan in UK South and North Europe (quota 0, even the free tier), while UK West allowed B1. List prices are identical. `PORTAL_LOCATION` overrides it.
+- 25/11/26: Smoke tests and manual checks send a browser user agent to `/`: App Service sign-in redirects browsers (302) and answers every other client with 401.
+- 25/11/26: The sign-in scripts restart the web app after applying the sign-in settings; in the experiment the platform enforced them only after a restart.
+- 25/11/26: The environments script switches public network access on after creating each database server (with no firewall rules yet), because `az` 2.90 creates the server private despite `--public-access None`.

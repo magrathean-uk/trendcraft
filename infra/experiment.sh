@@ -125,6 +125,8 @@ apply_sign_in_settings() {
   run az rest --method put --output none \
     --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/${RG}/providers/Microsoft.Web/sites/${APP}/config/authsettingsv2?api-version=2022-03-01" \
     --body "@$AUTH_FILE"
+  note "   Restarting the app: the platform applied new sign-in settings only after a restart (experiment, 25 November 2026)."
+  run az webapp restart --resource-group "$RG" --name "$APP" --output none
 }
 
 if [ "$AUTH_ONLY" = 0 ]; then

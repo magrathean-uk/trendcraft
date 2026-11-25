@@ -79,7 +79,9 @@ sign_in_for() {
   run az rest --method put --output none \
     --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/${PORTAL_RG}/providers/Microsoft.Web/sites/${app}/config/authsettingsv2?api-version=2022-03-01" \
     --body "@$auth_file"
-  note "   Everything except /healthz now redirects to Microsoft sign-in. PORTAL_ALLOWED_TENANTS is separate and is not touched here."
+  note "   Restarting ${app}: the platform applied new sign-in settings only after a restart (experiment, 25 November 2026)."
+  run az webapp restart --resource-group "$PORTAL_RG" --name "$app" --output none
+  note "   Everything except the public paths in authsettings.json now redirects to Microsoft sign-in. PORTAL_ALLOWED_TENANTS is separate and is not touched here."
 }
 
 for environment in "${ENVIRONMENTS[@]}"; do

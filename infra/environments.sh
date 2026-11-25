@@ -188,6 +188,13 @@ create_database_server() {
     note "   Removing the empty sample database the service adds (the real one is made by the bootstrap)."
     run az postgres flexible-server db delete --resource-group "$PORTAL_RG" --server-name "$server" --name flexibleserverdb --yes
   fi
+  # "--public-access None" is documented as public mode with no rules, but az 2.90 creates the server private.
+  # Public mode with no rules lets nobody in until the per-address firewall rules below exist.
+  capture ACCESS "Enabled" az postgres flexible-server show --resource-group "$PORTAL_RG" --name "$server" --query network.publicNetworkAccess --output tsv
+  if [ "$ACCESS" != "Enabled" ]; then
+    note "   Switching on public access (no firewall rules yet, so nothing can connect)."
+    run az postgres flexible-server update --resource-group "$PORTAL_RG" --name "$server" --public-access Enabled --yes --output none
+  fi
 }
 
 # One firewall rule per address the web app may call from. Rules this script made earlier for addresses that are no longer listed are removed.

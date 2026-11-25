@@ -76,7 +76,7 @@ Replace `HOST` with the address the script printed.
    `curl -s -o /dev/null -D - https://HOST/.auth/login/aad | tr -d '\r' | sed -n 's/^[Ll]ocation:.*[?&]scope=\([^&]*\).*/\1/p'`
    Expect `openid%20profile%20email` (or with `+`). Anything else: fix `loginParameters` in `authsettings.json` and re-run with `--auth-only`.
 2. **Health check is open.** `curl -s -o /dev/null -w '%{http_code}\n' https://HOST/healthz` and the same for `https://HOST/healthz/`. Both must print `200`, not a redirect. If `/healthz/` redirects to the login page, add `"/healthz/"` to `excludedPaths` in `authsettings.json` and re-apply (the app itself serves both paths).
-3. **Unauthenticated page redirects.** `curl -s -o /dev/null -w '%{http_code}\n' https://HOST/` prints `302`.
+3. **Unauthenticated page redirects.** `curl -s -o /dev/null -w '%{http_code}\n' -A 'Mozilla/5.0' https://HOST/` prints `302`. Without a browser user agent the platform answers `401` instead of redirecting (seen in the experiment on 25 November 2026).
 4. **Home tenant sign-in.** Sign in at `https://HOST/` as a home-tenant account. The page shows the tenant label, masked object ID, first name, "Tenant allowed: yes" and the list of claim types. Look for the mapped and short names of tenant ID and object ID.
 5. **Second tenant.** Sign in from the rehearsal tenant with a native user. Expected: signed in, "Tenant allowed: no" unless its ID is on the list. If the platform rejects the token on issuer, run step 4 of "Order" (switch to `common`) and try again. Record which issuer worked. If it still fails after two hours, stop and tell G.
 6. **login_hint.** `curl -s -o /dev/null -D - 'https://HOST/.auth/login/aad?login_hint=demo.user%40example.invalid' | tr -d '\r' | grep -i '^location:' | grep -o 'login_hint=[^&]*'` shows whether the platform passes it on. Then open the same address in a private window: is the username box pre-filled? If so the format for the QR code is `https://HOST/.auth/login/aad?login_hint=<url-encoded user name>`. It only pre-fills; the passcode is still typed.
@@ -85,12 +85,18 @@ Replace `HOST` with the address the script printed.
    The helper replaces every UUID, name, email and opaque value with invented ones, keeps claim types and structure, and lists on stderr which claim types it replaced. Read the file before committing it. The tests pick up every `tests/fixtures/principal_*.json` with no code change.
 8. **Permissions.** `az ad app show --id <client id> --query "requiredResourceAccess[].resourceAccess[].id"` lists three IDs only. (`app-registration.sh` checks this itself.)
 
-## Experiment: not verified until the real run
+## Experiment results (25 November 2026, UK West)
 
-- Whether `organizations/v2.0` accepts tokens from other tenants, and whether `excludedPaths` matches `/healthz/`.
-- Whether `excludedPaths` honours the trailing wildcard in `/static/*`: `/privacy` must load with its stylesheet while signed out. If the wildcard is ignored, list each static file instead.
-- That App Service finds the gunicorn start command's packages after the server-side build (the documented behaviour; untested here).
-- That `az ad app permission admin-consent` succeeds on the first try (the script retries six times, ten seconds apart).
+Verified by the lead without signing in:
+- The requested scope at `/.auth/login/aad` is exactly `openid+profile+email`.
+- `/healthz` and `/healthz/` return 200 without sign-in; the app serves both.
+- Every excluded path reaches the app without sign-in, and the trailing wildcard works: `/static/app.css` is let through while `/staticx` and `/privacy/x` are stopped.
+- A browser (any `Mozilla/...` user agent) is redirected to Microsoft sign-in with 302; any other client gets 401. Smoke tests and checks therefore send a browser user agent.
+- `login_hint` is passed on and pre-fills the username box on Microsoft's sign-in page. QR code format: `https://HOST/.auth/login/aad?login_hint=<url-encoded user name>`. The passcode is still typed.
+- The sign-in settings took effect only after an app restart; `experiment.sh --auth-only` and `sign-in.sh` restart the app after applying them.
+- The first start after the server-side build exceeded the deployment's 10-minute wait, and the app came up two minutes later on its own. A failed `az webapp deploy` is not proof the app is down: check `/healthz`.
+
+Still needs a person signing in (the owner): home-tenant sign-in shows the parsed identity, a demo account with a Temporary Access Pass sees no consent prompt, the real header capture, and other-tenant behaviour of the `organizations` issuer (needs a second tenant).
 
 ---
 

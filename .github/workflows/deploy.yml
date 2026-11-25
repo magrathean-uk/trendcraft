@@ -154,7 +154,8 @@ jobs:
           jq -e --arg v "$version" '.status == "ok" and (.sync_age_s | type == "number") and .version == $v' "$RUNNER_TEMP/health.json" > /dev/null \
             || { echo "/healthz answered 200 but its body is not the documented one." >&2; exit 1; }
           echo "/healthz: 200 with the documented body."
-          read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 "https://${host}/")
+          # The platform redirects browsers to sign-in and answers 401 to anything else, so look like a browser.
+          read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent 'Mozilla/5.0 (smoke test)' "https://${host}/")
           case "$code" in
             301 | 302 | 303 | 307 | 308) ;;
             *) echo "/ did not redirect an unauthenticated visitor (status $code)." >&2; exit 1 ;;
@@ -283,7 +284,8 @@ jobs:
           jq -e --arg v "$version" '.status == "ok" and (.sync_age_s | type == "number") and .version == $v' "$RUNNER_TEMP/health.json" > /dev/null \
             || { echo "/healthz answered 200 but its body is not the documented one." >&2; exit 1; }
           echo "/healthz: 200 with the documented body."
-          read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 "https://${host}/")
+          # The platform redirects browsers to sign-in and answers 401 to anything else, so look like a browser.
+          read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent 'Mozilla/5.0 (smoke test)' "https://${host}/")
           case "$code" in
             301 | 302 | 303 | 307 | 308) ;;
             *) echo "/ did not redirect an unauthenticated visitor (status $code)." >&2; exit 1 ;;
