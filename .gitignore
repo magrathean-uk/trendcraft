@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+.env.*
+*.local.*
+.pytest_cache/
+artifacts/
+screenshots/
+print/
+.DS_Store
