@@ -48,7 +48,7 @@ show_command() {
 # Standard output is thrown away (some az commands print every app setting, secrets included).
 run() {
   if [ "$DRY_RUN" = 1 ]; then
-    printf 'DRY-RUN  %s\n' "$(show_command "$@")"
+    printf 'DRY-RUN  %s\n' "$(show_command "$@" | hide_ids)"
     return 0
   fi
   "$@" >/dev/null 2> >(hide_ids >&2)
@@ -61,7 +61,7 @@ capture() {
   local variable="$1" placeholder="$2"
   shift 2
   if [ "$DRY_RUN" = 1 ]; then
-    printf 'DRY-RUN  %s\n' "$(show_command "$@")"
+    printf 'DRY-RUN  %s\n' "$(show_command "$@" | hide_ids)"
     printf -v "$variable" '%s' "$placeholder"
     return 0
   fi

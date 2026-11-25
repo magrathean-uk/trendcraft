@@ -80,3 +80,6 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: Remove asks once more inline (the label becomes Confirm) instead of a dialog.
 - 25/11/26: The 500 page is a designed template; bare HTML remains only as a fallback if templating itself fails.
 - 25/11/26: Dates everywhere are dd/MM/yy; tenants show their last four characters, object IDs their first and last four.
+
+- 25/11/26: Custom hostname cut: the demo runs on the default azurewebsites.net addresses; DNS changes on the owner's domain are not part of this build
+- 25/11/26: Use portal tags to locate test and prod registrations; adopt a unique legacy name once.

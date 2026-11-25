@@ -51,16 +51,17 @@ need_tool jq
 need_az_login
 
 sign_in_for() {
-  local env="$1" app registration host secret_name vault_id principal client_id auth_file dry_flag=()
+  local env="$1" app registration display_name host secret_name vault_id principal client_id auth_file dry_flag=()
   app="$(app_name_for "$env")"
   registration="${PREFIX}-${env}-signin"
+  if [ "$env" = prod ]; then display_name="Client Portal"; else display_name="Client Portal (Test)"; fi
   secret_name="${env}-signin-client-secret"
   if [ "$DRY_RUN" = 1 ]; then dry_flag=(--dry-run); fi
 
   note "1. App registration '${registration}' (work accounts from any organisation, openid profile email only, admin consent)"
   capture host "${app}.azurewebsites.net" az webapp show --resource-group "$PORTAL_RG" --name "$app" --query defaultHostName --output tsv
   INFRA_NESTED=1 "$HERE/app-registration.sh" "${dry_flag[@]}" --webapp-rg "$PORTAL_RG" --webapp "$app" \
-    --key-vault "$PORTAL_VAULT" --secret-name "$secret_name" "$registration" "$host"
+    --key-vault "$PORTAL_VAULT" --secret-name "$secret_name" --registration-key "${PREFIX}-${env}" --legacy-name "$registration" "$display_name" "$host"
 
   note "2. ${app} may read its own sign-in secret '${secret_name}' from the vault"
   capture vault_id "/subscriptions/<subscription-id>/resourceGroups/${PORTAL_RG}/providers/Microsoft.KeyVault/vaults/${PORTAL_VAULT}" \
@@ -70,8 +71,8 @@ sign_in_for() {
     --role "Key Vault Secrets User" --scope "${vault_id}/secrets/${secret_name}" --output none
 
   note "3. Sign-in settings for ${app} (authsettingsV2), issuer: ${ISSUER_URL}"
-  capture client_id "<client-id>" az ad app list --query "[?displayName=='${registration}'].appId | [0]" --output tsv
-  [ -n "$client_id" ] || fail "No app registration called '${registration}' was found."
+  capture client_id "<client-id>" az ad app list --query "[?contains(tags, 'portal:${PREFIX}-${env}')].appId" --output tsv
+  [ "$(printf '%s' "$client_id" | grep -c . || true)" -eq 1 ] || fail "Expected exactly one tagged registration."
   auth_file="$WORKDIR/authsettings-${env}.json"
   jq --arg issuer "$ISSUER_URL" --arg client "$client_id" --arg secret "$SECRET_SETTING" \
     'walk(if type == "string" then gsub("__ISSUER__"; $issuer) | gsub("__CLIENT_ID__"; $client) | gsub("__SECRET_SETTING_NAME__"; $secret) else . end)' \
