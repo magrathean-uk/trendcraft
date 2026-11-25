@@ -167,7 +167,14 @@ capture_my_address() {
     printf -v "$variable" '%s' "203.0.113.99"
     return 0
   fi
-  found="$(curl -4 -s --max-time 20 https://api.ipify.org)" || fail "Could not find this machine's public address."
+  # Several lookup services, because some networks block one or another.
+  local service
+  found=""
+  for service in https://api.ipify.org https://ifconfig.me/ip https://checkip.amazonaws.com https://icanhazip.com; do
+    found="$(curl -4 -s --max-time 10 "$service" | tr -d '[:space:]')" && [ -n "$found" ] && break
+    found=""
+  done
+  [ -n "$found" ] || fail "Could not find this machine's public address."
   [[ "$found" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || fail "The address lookup returned something unexpected."
   printf -v "$variable" '%s' "$found"
 }
