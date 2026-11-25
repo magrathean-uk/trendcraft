@@ -1,0 +1,76 @@
+# What it is for: runs every check and test suite against a real PostgreSQL on each pull request and each push to a branch, and dry-runs the infrastructure scripts.
+# What uses it: GitHub, automatically; deploy.yml also calls it before anything is deployed.
+# What would break without it: a change that drops a security policy could reach the main branch without anyone being told.
+name: CI
+
+on:
+  pull_request:
+  push:
+    # main is tested by deploy.yml, which calls this same file before it deploys.
+    branches-ignore: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Checks and tests (./check.sh)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        # Same major version as the Azure servers (the newest one offered in UK South when they were built).
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # A throwaway database on this runner. The superuser login is used only to create the roles and databases.
+      ADMIN_DATABASE_URL: postgresql://postgres:ci-only-password@localhost:5432/postgres
+    steps:
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Python 3.13
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Run every check and test suite, exactly as on a laptop (check.sh makes its own .venv)
+        run: ./check.sh
+
+  infra-scripts:
+    name: Infrastructure scripts (shellcheck and dry runs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Shellcheck
+        run: shellcheck -x --source-path=SCRIPTDIR infra/*.sh check.sh
+      - name: Template and settings files are valid JSON
+        run: jq empty infra/monitoring.json infra/authsettings.json
+      - name: Every script dry-runs without touching anything
+        run: |
+          infra/environments.sh --dry-run cidry > /dev/null
+          infra/monitoring.sh --dry-run cidry > /dev/null
+          infra/github-setup.sh --dry-run cidry example-owner/example-repo > /dev/null
+          infra/sign-in.sh --dry-run cidry > /dev/null
+          infra/database-command.sh --dry-run cidry test migrate > /dev/null
+          infra/teardown.sh --environments cidry > /dev/null
+          infra/demo-accounts-cleanup.sh one@example.invalid two@example.invalid > /dev/null

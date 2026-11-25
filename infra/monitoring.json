@@ -1,0 +1,153 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "What it is for: Application Insights (for availability tests only), one Standard availability test per web app against /healthz, one action group that emails the owner, and one alert rule per test. What uses it: infra/monitoring.sh. What would break without it: nobody would be told when a web app stops answering."
+  },
+  "parameters": {
+    "prefix": { "type": "string" },
+    "location": { "type": "string" },
+    "alertEmail": { "type": "securestring" },
+    "environments": {
+      "type": "array",
+      "metadata": { "description": "One entry per web app: { name: test|prod, host: its azurewebsites.net host name }" }
+    }
+  },
+  "variables": {
+    "workspaceName": "[format('{0}-law', parameters('prefix'))]",
+    "insightsName": "[format('{0}-ai', parameters('prefix'))]",
+    "actionGroupName": "[format('{0}-alerts', parameters('prefix'))]",
+    "insightsId": "[resourceId('Microsoft.Insights/components', variables('insightsName'))]",
+    "locations": [
+      { "Id": "emea-ru-msa-edge" },
+      { "Id": "emea-se-sto-edge" },
+      { "Id": "emea-gb-db3-azr" },
+      { "Id": "emea-nl-ams-azr" },
+      { "Id": "emea-fr-pra-edge" }
+    ]
+  },
+  "resources": [
+    {
+      "type": "Microsoft.OperationalInsights/workspaces",
+      "apiVersion": "2023-09-01",
+      "name": "[variables('workspaceName')]",
+      "location": "[parameters('location')]",
+      "tags": { "purpose": "portal" },
+      "properties": {
+        "sku": { "name": "PerGB2018" },
+        "retentionInDays": 30,
+        "workspaceCapping": { "dailyQuotaGb": 0.1 }
+      }
+    },
+    {
+      "type": "Microsoft.Insights/components",
+      "apiVersion": "2020-02-02",
+      "name": "[variables('insightsName')]",
+      "location": "[parameters('location')]",
+      "kind": "web",
+      "tags": { "purpose": "portal" },
+      "dependsOn": [ "[resourceId('Microsoft.OperationalInsights/workspaces', variables('workspaceName'))]" ],
+      "properties": {
+        "Application_Type": "web",
+        "IngestionMode": "LogAnalytics",
+        "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', variables('workspaceName'))]",
+        "RetentionInDays": 30,
+        "DisableIpMasking": false
+      }
+    },
+    {
+      "type": "Microsoft.Insights/actionGroups",
+      "apiVersion": "2023-01-01",
+      "name": "[variables('actionGroupName')]",
+      "location": "Global",
+      "tags": { "purpose": "portal" },
+      "properties": {
+        "groupShortName": "portal",
+        "enabled": true,
+        "emailReceivers": [
+          {
+            "name": "owner",
+            "emailAddress": "[parameters('alertEmail')]",
+            "useCommonAlertSchema": true
+          }
+        ]
+      }
+    },
+    {
+      "copy": { "name": "healthTests", "count": "[length(parameters('environments'))]" },
+      "type": "Microsoft.Insights/webtests",
+      "apiVersion": "2022-06-15",
+      "name": "[format('{0}-{1}-healthz', parameters('prefix'), parameters('environments')[copyIndex()].name)]",
+      "location": "[parameters('location')]",
+      "tags": {
+        "purpose": "portal",
+        "[format('hidden-link:{0}', variables('insightsId'))]": "Resource"
+      },
+      "dependsOn": [ "[variables('insightsId')]" ],
+      "properties": {
+        "SyntheticMonitorId": "[format('{0}-{1}-healthz', parameters('prefix'), parameters('environments')[copyIndex()].name)]",
+        "Name": "[format('{0}-{1}-healthz', parameters('prefix'), parameters('environments')[copyIndex()].name)]",
+        "Description": "Standard test: GET /healthz must answer 200 with status ok. Redirects are not followed.",
+        "Kind": "standard",
+        "Enabled": true,
+        "Frequency": 900,
+        "Timeout": 30,
+        "RetryEnabled": true,
+        "Locations": "[variables('locations')]",
+        "Request": {
+          "RequestUrl": "[format('https://{0}/healthz', parameters('environments')[copyIndex()].host)]",
+          "HttpVerb": "GET",
+          "FollowRedirects": false,
+          "ParseDependentRequests": false
+        },
+        "ValidationRules": {
+          "ExpectedHttpStatusCode": 200,
+          "IgnoreHttpStatusCode": false,
+          "SSLCheck": true,
+          "SSLCertRemainingLifetimeCheck": 7,
+          "ContentValidation": {
+            "ContentMatch": "\"status\":\"ok\"",
+            "IgnoreCase": false,
+            "PassIfTextFound": true
+          }
+        }
+      }
+    },
+    {
+      "copy": { "name": "healthAlerts", "count": "[length(parameters('environments'))]" },
+      "type": "Microsoft.Insights/metricAlerts",
+      "apiVersion": "2018-03-01",
+      "name": "[format('{0}-{1}-down', parameters('prefix'), parameters('environments')[copyIndex()].name)]",
+      "location": "global",
+      "tags": {
+        "purpose": "portal",
+        "[format('hidden-link:{0}', variables('insightsId'))]": "Resource",
+        "[format('hidden-link:{0}', resourceId('Microsoft.Insights/webtests', format('{0}-{1}-healthz', parameters('prefix'), parameters('environments')[copyIndex()].name)))]": "Resource"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Insights/webtests', format('{0}-{1}-healthz', parameters('prefix'), parameters('environments')[copyIndex()].name))]",
+        "[resourceId('Microsoft.Insights/actionGroups', variables('actionGroupName'))]"
+      ],
+      "properties": {
+        "description": "[format('The {0} web app failed its health check from at least one location.', parameters('environments')[copyIndex()].name)]",
+        "severity": 1,
+        "enabled": true,
+        "scopes": [
+          "[resourceId('Microsoft.Insights/webtests', format('{0}-{1}-healthz', parameters('prefix'), parameters('environments')[copyIndex()].name))]",
+          "[variables('insightsId')]"
+        ],
+        "evaluationFrequency": "PT1M",
+        "windowSize": "PT5M",
+        "criteria": {
+          "odata.type": "Microsoft.Azure.Monitor.WebtestLocationAvailabilityCriteria",
+          "webTestId": "[resourceId('Microsoft.Insights/webtests', format('{0}-{1}-healthz', parameters('prefix'), parameters('environments')[copyIndex()].name))]",
+          "componentId": "[variables('insightsId')]",
+          "failedLocationCount": 1
+        },
+        "actions": [
+          { "actionGroupId": "[resourceId('Microsoft.Insights/actionGroups', variables('actionGroupName'))]" }
+        ]
+      }
+    }
+  ]
+}

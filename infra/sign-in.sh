@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Turns on Microsoft sign-in for the test and prod web apps: one Entra app registration per app, its client secret in the Key Vault, and the authsettingsV2 body from authsettings.json.
+# Run by hand after environments.sh (infra/README.md gives the order). Safe to run twice. Uses the issuer the sign-in experiment proved works.
+# Without it the two apps would answer everyone without asking who they are, because App Service authentication would be off.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$HERE/lib.sh"
+
+SECRET_SETTING="MICROSOFT_PROVIDER_AUTHENTICATION_SECRET"
+
+usage() {
+  cat <<'USAGE'
+Usage: sign-in.sh [--dry-run] [--only test|prod] [--issuer organizations|common] <prefix>
+
+  <prefix>     the same prefix environments.sh was run with
+  --issuer     the sign-in issuer to write into the settings (default: organizations; use what the Thursday experiment proved)
+  --only       set up one app
+  --dry-run    print the commands without running anything
+
+Needs az signed in as a Global Administrator of the home tenant (it grants admin consent for openid, profile and email only).
+Each app's client secret is stored in the Key Vault as '<env>-signin-client-secret'; the app may read that one secret and nothing else added here.
+Safe to run twice: the client secret is made once and kept.
+USAGE
+  exit 2
+}
+
+ONLY="" PREFIX="" ISSUER_CHOICE="organizations"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY_RUN=1 ;;
+    --only) ONLY="${2:-}"; shift; check_environment_name "$ONLY" ;;
+    --issuer) ISSUER_CHOICE="${2:-}"; shift ;;
+    -h | --help) usage ;;
+    -*) fail "Unknown option $1" ;;
+    *) [ -z "$PREFIX" ] || usage; PREFIX="$1" ;;
+  esac
+  shift
+done
+[ -n "$PREFIX" ] || usage
+case "$ISSUER_CHOICE" in
+  organizations | common) ISSUER_URL="https://login.microsoftonline.com/${ISSUER_CHOICE}/v2.0" ;;
+  *) fail "--issuer must be 'organizations' or 'common'." ;;
+esac
+check_prefix "$PREFIX"
+set_environment_names "$PREFIX"
+if [ -n "$ONLY" ]; then ENVIRONMENTS=("$ONLY"); else ENVIRONMENTS=(test prod); fi
+
+need_tool az
+need_tool jq
+need_az_login
+
+sign_in_for() {
+  local env="$1" app registration host secret_name vault_id principal client_id auth_file dry_flag=()
+  app="$(app_name_for "$env")"
+  registration="${PREFIX}-${env}-signin"
+  secret_name="${env}-signin-client-secret"
+  if [ "$DRY_RUN" = 1 ]; then dry_flag=(--dry-run); fi
+
+  note "1. App registration '${registration}' (work accounts from any organisation, openid profile email only, admin consent)"
+  capture host "${app}.azurewebsites.net" az webapp show --resource-group "$PORTAL_RG" --name "$app" --query defaultHostName --output tsv
+  INFRA_NESTED=1 "$HERE/app-registration.sh" "${dry_flag[@]}" --webapp-rg "$PORTAL_RG" --webapp "$app" \
+    --key-vault "$PORTAL_VAULT" --secret-name "$secret_name" "$registration" "$host"
+
+  note "2. ${app} may read its own sign-in secret '${secret_name}' from the vault"
+  capture vault_id "/subscriptions/<subscription-id>/resourceGroups/${PORTAL_RG}/providers/Microsoft.KeyVault/vaults/${PORTAL_VAULT}" \
+    az keyvault show --resource-group "$PORTAL_RG" --name "$PORTAL_VAULT" --query id --output tsv
+  capture principal "<app-identity-id>" az webapp identity show --resource-group "$PORTAL_RG" --name "$app" --query principalId --output tsv
+  run az role assignment create --assignee-object-id "$principal" --assignee-principal-type ServicePrincipal \
+    --role "Key Vault Secrets User" --scope "${vault_id}/secrets/${secret_name}" --output none
+
+  note "3. Sign-in settings for ${app} (authsettingsV2), issuer: ${ISSUER_URL}"
+  capture client_id "<client-id>" az ad app list --query "[?displayName=='${registration}'].appId | [0]" --output tsv
+  [ -n "$client_id" ] || fail "No app registration called '${registration}' was found."
+  auth_file="$WORKDIR/authsettings-${env}.json"
+  jq --arg issuer "$ISSUER_URL" --arg client "$client_id" --arg secret "$SECRET_SETTING" \
+    'walk(if type == "string" then gsub("__ISSUER__"; $issuer) | gsub("__CLIENT_ID__"; $client) | gsub("__SECRET_SETTING_NAME__"; $secret) else . end)' \
+    "$HERE/authsettings.json" >"$auth_file"
+  run az rest --method put --output none \
+    --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/${PORTAL_RG}/providers/Microsoft.Web/sites/${app}/config/authsettingsv2?api-version=2022-03-01" \
+    --body "@$auth_file"
+  note "   Everything except /healthz now redirects to Microsoft sign-in. PORTAL_ALLOWED_TENANTS is separate and is not touched here."
+}
+
+for environment in "${ENVIRONMENTS[@]}"; do
+  note ""
+  note "=== Sign-in: ${environment} ==="
+  sign_in_for "$environment"
+done
+
+note ""
+note "Next: the Thursday checks in infra/README.md apply to these apps too (scope, /healthz, redirect)."
+dry_run_footer

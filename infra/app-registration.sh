@@ -17,12 +17,13 @@ KEY_VAULT_SECRET_NAME="portal-signin-client-secret"
 
 usage() {
   cat <<'USAGE'
-Usage: app-registration.sh [--dry-run] [--rotate-secret] --webapp-rg GROUP --webapp APP [--key-vault VAULT] <name> <hostname>
+Usage: app-registration.sh [--dry-run] [--rotate-secret] --webapp-rg GROUP --webapp APP [--key-vault VAULT [--secret-name NAME]] <name> <hostname>
 
   <name>          display name of the app registration
   <hostname>      the web app's host name, for the sign-in redirect address
   --webapp-rg/--webapp   the web app that receives the client secret as an app setting
   --key-vault     store the secret in this Key Vault and point the app setting at it
+  --secret-name   the vault secret's name when --key-vault is used (default: portal-signin-client-secret)
   --rotate-secret add a new secret even if the app setting already exists
   --dry-run       print the commands without running anything
 USAGE
@@ -38,6 +39,7 @@ while [ $# -gt 0 ]; do
     --webapp-rg) WEBAPP_RG="${2:-}"; shift ;;
     --webapp) WEBAPP="${2:-}"; shift ;;
     --key-vault) VAULT="${2:-}"; shift ;;
+    --secret-name) KEY_VAULT_SECRET_NAME="${2:-}"; shift ;;
     -h | --help) usage ;;
     -*) fail "Unknown option $1" ;;
     *) POSITIONAL+=("$1") ;;
