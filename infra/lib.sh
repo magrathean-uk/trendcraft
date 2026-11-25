@@ -1,8 +1,10 @@
 # Shared helpers for the infra scripts: dry-run mode, quiet az calls, and hiding of IDs in any error text.
-# Sourced by app-registration.sh, experiment.sh and teardown.sh; it is not run on its own.
+# Sourced by every script in this folder (app-registration, experiment, environments, monitoring, github-setup, teardown, demo-accounts-cleanup); it is not run on its own.
 # Without it each script would repeat this code, and one of them could forget to hide account or tenant IDs.
 
 # shellcheck shell=bash
+# shellcheck disable=SC2034
+# shellcheck disable=SC2034
 
 # Settings: error text only, no colour, no telemetry. Output formats are set per command.
 export AZURE_CORE_ONLY_SHOW_ERRORS=true
@@ -98,4 +100,118 @@ dry_run_footer() {
     note ""
     note "Dry run: nothing was run, nothing was changed."
   fi
+}
+
+# ---------------------------------------------------------------------------
+# Added for the two real environments (test and prod). The experiment scripts ignore everything below.
+# ---------------------------------------------------------------------------
+
+LOCATION="uksouth"
+DATABASE_NAME="portal"
+ADMIN_LOGIN="portaladmin"
+# One worker; trust forwarded headers so redirects stay https; port 8000 is what App Service expects from Python apps.
+STARTUP_COMMAND="gunicorn --worker-class uvicorn_worker.UvicornWorker --workers 1 --bind 0.0.0.0:8000 --forwarded-allow-ips='*' --timeout 120 app.main:app"
+
+# Resource names for the real environments, all built from the short prefix.
+# shellcheck disable=SC2034
+set_environment_names() {
+  PREFIX="$1"
+  PORTAL_RG="$1-rg"
+  PORTAL_PLAN="$1-plan"
+  PORTAL_VAULT="$1-kv"
+  PORTAL_INSIGHTS="$1-ai"
+  PORTAL_WORKSPACE="$1-law"
+  PORTAL_ACTION_GROUP="$1-alerts"
+  PORTAL_BUDGET="$1-portal-budget"
+  PORTAL_FIREWALL_ROLE="$1 portal database firewall"
+}
+
+check_environment_name() {
+  case "$1" in
+    test | prod) ;;
+    *) fail "The environment must be 'test' or 'prod'." ;;
+  esac
+}
+
+app_name_for() { printf '%s-%s' "$PREFIX" "$1"; }
+server_name_for() { printf '%s-%s-pg' "$PREFIX" "$1"; }
+identity_name_for() { printf '%s-%s-deploy' "$PREFIX" "$1"; }
+
+# A random password with upper case, lower case and digits (Azure's complexity rule) and nothing that needs escaping in a URL.
+new_password() {
+  python3 -c 'import secrets, string
+letters = string.ascii_letters + string.digits
+while True:
+    password = "".join(secrets.choice(letters) for _ in range(32))
+    if any(c.islower() for c in password) and any(c.isupper() for c in password) and any(c.isdigit() for c in password):
+        print(password)
+        break'
+}
+
+# Registers a resource provider only if it is not registered yet.
+ensure_provider() {
+  local state
+  capture state "Registered" az provider show --namespace "$1" --query registrationState --output tsv
+  if [ "$state" != "Registered" ]; then
+    run az provider register --namespace "$1" --wait
+  fi
+}
+
+# This machine's public IPv4 address, for temporary firewall rules. Never printed.
+# Usage: capture_my_address VARIABLE
+capture_my_address() {
+  local variable="$1" found
+  if [ "$DRY_RUN" = 1 ]; then
+    printf 'DRY-RUN  %s\n' "curl -4 -s https://api.ipify.org"
+    printf -v "$variable" '%s' "203.0.113.99"
+    return 0
+  fi
+  found="$(curl -4 -s --max-time 20 https://api.ipify.org)" || fail "Could not find this machine's public address."
+  [[ "$found" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || fail "The address lookup returned something unexpected."
+  printf -v "$variable" '%s' "$found"
+}
+
+# A short-lived firewall rule for this machine, so a script here can reach one database server. Removed again however the script ends.
+# Scripts that use it must set: trap 'remove_temporary_firewall_rule; rm -rf "$WORKDIR"' EXIT
+TEMP_RULE_SERVER=""
+open_database_for_this_machine() {
+  local server="$1" my_address
+  capture_my_address my_address
+  run az postgres flexible-server firewall-rule create --resource-group "$PORTAL_RG" --server-name "$server" \
+    --name setup-from-this-machine --start-ip-address "$my_address" --end-ip-address "$my_address" --output none
+  TEMP_RULE_SERVER="$server"
+}
+
+remove_temporary_firewall_rule() {
+  if [ -n "$TEMP_RULE_SERVER" ]; then
+    az postgres flexible-server firewall-rule delete --resource-group "$PORTAL_RG" --server-name "$TEMP_RULE_SERVER" --name setup-from-this-machine --yes >/dev/null 2>&1 || true
+    TEMP_RULE_SERVER=""
+  fi
+}
+
+# The normal way to remove the rule once the work is done. In a dry run it only prints the command.
+close_database_for_this_machine() {
+  local server="$1"
+  if [ "$DRY_RUN" = 1 ]; then
+    run az postgres flexible-server firewall-rule delete --resource-group "$PORTAL_RG" --server-name "$server" --name setup-from-this-machine --yes
+  else
+    remove_temporary_firewall_rule
+  fi
+}
+
+# A new firewall rule can take up to a minute to start working. Usage: wait_for_database CONNECTION_URL
+wait_for_database() {
+  if [ "$DRY_RUN" = 1 ]; then
+    printf 'DRY-RUN  %s\n' "(wait up to three minutes until the login connects)"
+    return 0
+  fi
+  local attempt
+  for attempt in $(seq 1 18); do
+    if "${PYTHON:-python3}" -c 'import sys, psycopg; psycopg.connect(sys.argv[1], connect_timeout=8).close()' "$1" 2>/dev/null; then
+      return 0
+    fi
+    note "   Waiting for the database firewall rule to take effect (attempt $attempt of 18)"
+    sleep 10
+  done
+  fail "The database did not accept a connection from this machine."
 }

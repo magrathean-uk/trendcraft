@@ -8,10 +8,8 @@ ROOT="$(cd "$HERE/.." && pwd)"
 # shellcheck source=lib.sh
 source "$HERE/lib.sh"
 
-LOCATION="uksouth"
+# LOCATION and STARTUP_COMMAND come from lib.sh, so the experiment and the real apps start the same way.
 SECRET_SETTING="MICROSOFT_PROVIDER_AUTHENTICATION_SECRET"
-# One worker; trust forwarded headers so redirects stay https; port 8000 is what App Service expects from Python apps.
-STARTUP_COMMAND="gunicorn --worker-class uvicorn_worker.UvicornWorker --workers 1 --bind 0.0.0.0:8000 --forwarded-allow-ips='*' --timeout 120 app.main:app"
 
 usage() {
   cat <<'USAGE'

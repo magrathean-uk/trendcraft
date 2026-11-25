@@ -1,0 +1,308 @@
+#!/usr/bin/env bash
+# Builds the two real environments on Azure: one resource group holding the app plan, a web app and a PostgreSQL server for test and for prod, and one Key Vault.
+# Run by hand on Thursday evening (dry-run first); infra/README.md gives the order. Safe to run twice. teardown.sh --environments removes everything it makes.
+# Without it there is nowhere to deploy the portal, and the database passwords would have to be made and pasted by hand.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$HERE/lib.sh"
+
+PYTHON="${PYTHON:-python3}"
+APP_SETTINGS_FOR_ALL="SCM_DO_BUILD_DURING_DEPLOYMENT=1 WEBSITES_PORT=8000 APP_VERSION=initial"
+
+usage() {
+  cat <<'USAGE'
+Usage: environments.sh [--dry-run] [--only test|prod] <prefix>
+
+  <prefix>       short name (3 to 15 characters) used to name every resource
+  --only         build one environment (the shared plan and Key Vault are still checked)
+  --dry-run      print the commands without running anything
+
+Optional, read from your environment and never printed or written to a file in the repository:
+  PORTAL_ALLOWED_TENANTS   comma-separated tenant IDs; set on each web app when present
+  PYTHON                   a Python with psycopg installed, used for the database bootstrap (default: python3)
+
+Safe to run twice: every step checks first. Passwords are made once, kept in the Key Vault, and reused.
+USAGE
+  exit 2
+}
+
+ONLY="" PREFIX=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY_RUN=1 ;;
+    --only) ONLY="${2:-}"; shift; check_environment_name "$ONLY" ;;
+    -h | --help) usage ;;
+    -*) fail "Unknown option $1" ;;
+    *) [ -z "$PREFIX" ] || usage; PREFIX="$1" ;;
+  esac
+  shift
+done
+[ -n "$PREFIX" ] || usage
+check_prefix "$PREFIX"
+set_environment_names "$PREFIX"
+if [ -n "$ONLY" ]; then ENVIRONMENTS=("$ONLY"); else ENVIRONMENTS=(test prod); fi
+
+need_tool az
+need_tool jq
+need_tool curl
+need_tool python3
+need_az_login
+if [ "$DRY_RUN" = 0 ]; then
+  "$PYTHON" -c 'import psycopg' 2>/dev/null || fail "PYTHON must be a Python with psycopg installed (the project's venv)."
+fi
+
+# The short-lived firewall rule for this machine is removed however the script ends (helpers are in lib.sh).
+trap 'remove_temporary_firewall_rule; rm -rf "$WORKDIR"' EXIT
+
+# ---------------------------------------------------------------------------
+# Shared pieces
+# ---------------------------------------------------------------------------
+
+register_providers() {
+  note "1. Resource providers (registered only if they are not already)"
+  local provider
+  for provider in Microsoft.Web Microsoft.DBforPostgreSQL Microsoft.AlertsManagement Microsoft.KeyVault Microsoft.Insights Microsoft.OperationalInsights Microsoft.ManagedIdentity Microsoft.Consumption; do
+    ensure_provider "$provider"
+  done
+}
+
+create_group_plan_and_vault() {
+  note "2. Resource group (UK South, tagged purpose=portal)"
+  run az group create --name "$PORTAL_RG" --location "$LOCATION" --tags purpose=portal --output none
+
+  note "3. App Service plan (Linux, B1; both web apps share it)"
+  capture FOUND "" az appservice plan list --resource-group "$PORTAL_RG" --query "[?name=='${PORTAL_PLAN}'].name" --output tsv
+  if [ -z "$FOUND" ]; then
+    run az appservice plan create --resource-group "$PORTAL_RG" --name "$PORTAL_PLAN" --location "$LOCATION" --is-linux --sku B1 --output none
+  fi
+
+  note "4. Key Vault (role-based access; it holds the database connection strings)"
+  capture FOUND "" az keyvault list --resource-group "$PORTAL_RG" --query "[?name=='${PORTAL_VAULT}'].name" --output tsv
+  if [ -z "$FOUND" ]; then
+    run az keyvault create --resource-group "$PORTAL_RG" --name "$PORTAL_VAULT" --location "$LOCATION" \
+      --enable-rbac-authorization true --retention-days 7 --tags purpose=portal --output none
+  fi
+  capture VAULT_ID "/subscriptions/<subscription-id>/resourceGroups/${PORTAL_RG}/providers/Microsoft.KeyVault/vaults/${PORTAL_VAULT}" \
+    az keyvault show --resource-group "$PORTAL_RG" --name "$PORTAL_VAULT" --query id --output tsv
+
+  note "   You (the person running this) may manage secrets in the vault; the web apps get far less, below."
+  capture MY_OBJECT_ID "<your-object-id>" az ad signed-in-user show --query id --output tsv
+  run az role assignment create --assignee-object-id "$MY_OBJECT_ID" --assignee-principal-type User \
+    --role "Key Vault Secrets Officer" --scope "$VAULT_ID" --output none
+  wait_for_vault_access
+}
+
+# A new role assignment can take a minute or two to work; try the vault until it answers.
+wait_for_vault_access() {
+  if [ "$DRY_RUN" = 1 ]; then
+    printf 'DRY-RUN  %s\n' "(wait up to two minutes until: az keyvault secret list --vault-name $PORTAL_VAULT)"
+    return 0
+  fi
+  local attempt
+  for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    if az keyvault secret list --vault-name "$PORTAL_VAULT" --maxresults 1 --output none 2>/dev/null; then
+      return 0
+    fi
+    note "   Waiting for the vault permission to take effect (attempt $attempt of 12)"
+    sleep 10
+  done
+  fail "The vault still refuses access. Check the role assignment and run this script again."
+}
+
+# ---------------------------------------------------------------------------
+# One environment
+# ---------------------------------------------------------------------------
+
+# Makes the three connection strings for this environment once and keeps them in the vault. Nothing is printed.
+store_database_urls_once() {
+  local env="$1" host="$2" login secret_name user database password url
+  for login in admin owner app; do
+    secret_name="${env}-${login}-url"
+    case "$login" in
+      admin) user="$ADMIN_LOGIN" database="postgres" ;;
+      owner) user="portal_owner" database="$DATABASE_NAME" ;;
+      app) user="portal_app" database="$DATABASE_NAME" ;;
+    esac
+    capture FOUND "" az keyvault secret list --vault-name "$PORTAL_VAULT" --query "[?name=='${secret_name}'].name" --output tsv
+    if [ -n "$FOUND" ]; then
+      continue
+    fi
+    if [ "$DRY_RUN" = 0 ]; then
+      password="$(new_password)"
+      url="postgresql://${user}:${password}@${host}:5432/${database}?sslmode=require"
+      printf '%s' "$url" >"$WORKDIR/secret.txt"
+    fi
+    run az keyvault secret set --vault-name "$PORTAL_VAULT" --name "$secret_name" --file "$WORKDIR/secret.txt" --output none
+    note "   Made the ${login} connection string for ${env}: random password, stored in the vault as '${secret_name}', not shown."
+  done
+}
+
+# Reads one stored connection string into a variable. Usage: read_secret VARIABLE secret-name
+read_secret() {
+  capture "$1" "postgresql://user:password@host:5432/db" az keyvault secret show --vault-name "$PORTAL_VAULT" --name "$2" --query value --output tsv
+}
+
+create_web_app() {
+  local env="$1" app
+  app="$(app_name_for "$env")"
+  note "   Web app ${app} (Python 3.13)"
+  capture FOUND "" az webapp list --resource-group "$PORTAL_RG" --query "[?name=='${app}'].name" --output tsv
+  if [ -z "$FOUND" ]; then
+    run az webapp create --resource-group "$PORTAL_RG" --plan "$PORTAL_PLAN" --name "$app" --runtime "PYTHON:3.13" --output none
+  fi
+  run az webapp config set --resource-group "$PORTAL_RG" --name "$app" --always-on true --startup-file "$STARTUP_COMMAND" \
+    --ftps-state Disabled --min-tls-version 1.2 --output none
+  run az webapp update --resource-group "$PORTAL_RG" --name "$app" --https-only true --output none
+  run az webapp identity assign --resource-group "$PORTAL_RG" --name "$app" --output none
+  # shellcheck disable=SC2086
+  run az webapp config appsettings set --resource-group "$PORTAL_RG" --name "$app" --output none \
+    --settings $APP_SETTINGS_FOR_ALL ENV="$env"
+  if [ -n "${PORTAL_ALLOWED_TENANTS:-}" ]; then
+    jq -n '[{name: "PORTAL_ALLOWED_TENANTS", value: env.PORTAL_ALLOWED_TENANTS, slotSetting: false}]' >"$WORKDIR/tenants-${env}.json"
+    run az webapp config appsettings set --resource-group "$PORTAL_RG" --name "$app" --settings "@$WORKDIR/tenants-${env}.json" --output none
+    note "   (PORTAL_ALLOWED_TENANTS set from your environment; not shown)"
+  else
+    note "   PORTAL_ALLOWED_TENANTS is not set in your environment, so it was left alone. Set it before anyone signs in (README, step 5)."
+  fi
+}
+
+create_database_server() {
+  local env="$1" server admin_password
+  server="$(server_name_for "$env")"
+  note "   PostgreSQL server ${server} (Burstable B1ms, version ${PG_VERSION}, 32 GiB, public access)"
+  read_secret ADMIN_URL "${env}-admin-url"
+  if [ "$DRY_RUN" = 1 ]; then
+    admin_password="<admin-password>"
+  else
+    admin_password="${ADMIN_URL#*://"${ADMIN_LOGIN}":}"
+    admin_password="${admin_password%%@*}"
+  fi
+  capture FOUND "" az postgres flexible-server list --resource-group "$PORTAL_RG" --query "[?name=='${server}'].name" --output tsv
+  if [ -z "$FOUND" ]; then
+    run az postgres flexible-server create --resource-group "$PORTAL_RG" --name "$server" --location "$LOCATION" \
+      --tier Burstable --sku-name Standard_B1ms --version "$PG_VERSION" --storage-size 32 \
+      --storage-auto-grow Disabled --backup-retention 7 --zonal-resiliency Disabled \
+      --admin-user "$ADMIN_LOGIN" --admin-password "$admin_password" \
+      --public-access None --tags purpose=portal --yes --output none
+    note "   Removing the empty sample database the service adds (the real one is made by the bootstrap)."
+    run az postgres flexible-server db delete --resource-group "$PORTAL_RG" --server-name "$server" --name flexibleserverdb --yes
+  fi
+}
+
+# One firewall rule per address the web app may call from. Rules this script made earlier for addresses that are no longer listed are removed.
+sync_firewall_rules() {
+  local env="$1" app server addresses ip wanted existing rule
+  app="$(app_name_for "$env")"
+  server="$(server_name_for "$env")"
+  capture addresses "203.0.113.10,203.0.113.11" az webapp show --resource-group "$PORTAL_RG" --name "$app" --query possibleOutboundIpAddresses --output tsv
+  if [ "$DRY_RUN" = 1 ]; then
+    note "   (A dry run uses two example addresses; a real run reads the app's own list.)"
+  fi
+  wanted=""
+  for ip in ${addresses//,/ }; do
+    rule="webapp-${ip//./-}"
+    wanted+=" $rule"
+    run az postgres flexible-server firewall-rule create --resource-group "$PORTAL_RG" --server-name "$server" \
+      --name "$rule" --start-ip-address "$ip" --end-ip-address "$ip" --output none
+  done
+  capture existing "" az postgres flexible-server firewall-rule list --resource-group "$PORTAL_RG" --server-name "$server" \
+    --query "[?starts_with(name, 'webapp-')].name" --output tsv
+  for rule in $existing; do
+    case " $wanted " in
+      *" $rule "*) ;;
+      *) run az postgres flexible-server firewall-rule delete --resource-group "$PORTAL_RG" --server-name "$server" --name "$rule" --yes ;;
+    esac
+  done
+}
+
+# Roles and the database, created as the server admin from this machine through a short-lived firewall rule.
+bootstrap_database() {
+  local env="$1" server
+  server="$(server_name_for "$env")"
+  note "   Database bootstrap: roles portal_owner, portal_app, portal_ops and the database (see README: Database bootstrap on Azure)"
+  open_database_for_this_machine "$server"
+  read_secret ADMIN_URL "${env}-admin-url"
+  read_secret OWNER_URL "${env}-owner-url"
+  read_secret APP_URL "${env}-app-url"
+  note "   (The connection strings travel in this script's environment only; they are not printed.)"
+  (
+    export ADMIN_DATABASE_URL="$ADMIN_URL" OWNER_DATABASE_URL="$OWNER_URL" DATABASE_URL="$APP_URL"
+    wait_for_database "$ADMIN_URL"
+    run "$PYTHON" "$HERE/azure_bootstrap.py"
+  )
+  close_database_for_this_machine "$server"
+}
+
+# The app may read exactly one secret: its own DATABASE_URL. It gets no role on the vault as a whole.
+give_app_its_database_url() {
+  local env="$1" app secret_name principal secret_scope
+  app="$(app_name_for "$env")"
+  secret_name="${env}-app-url"
+  capture principal "<app-identity-id>" az webapp identity show --resource-group "$PORTAL_RG" --name "$app" --query principalId --output tsv
+  secret_scope="${VAULT_ID}/secrets/${secret_name}"
+  note "   ${app}'s identity may read the secret '${secret_name}' and nothing else in the vault"
+  run az role assignment create --assignee-object-id "$principal" --assignee-principal-type ServicePrincipal \
+    --role "Key Vault Secrets User" --scope "$secret_scope" --output none
+  run az webapp config appsettings set --resource-group "$PORTAL_RG" --name "$app" --output none \
+    --settings "DATABASE_URL=@Microsoft.KeyVault(SecretUri=https://${PORTAL_VAULT}.vault.azure.net/secrets/${secret_name}/)"
+}
+
+# Reports whether the app can actually read the Key Vault reference. It can take a few minutes after the role is assigned.
+report_vault_reference_status() {
+  local env="$1" app status
+  app="$(app_name_for "$env")"
+  capture status "Resolved" az rest --method get --output tsv \
+    --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/${PORTAL_RG}/providers/Microsoft.Web/sites/${app}/config/configreferences/appsettings?api-version=2022-03-01" \
+    --query "value[?name=='DATABASE_URL'].properties.status | [0]"
+  if [ "$DRY_RUN" = 1 ]; then
+    note "   (A real run prints whether the reference reads Resolved.)"
+    return 0
+  fi
+  note "   ${app}: Key Vault reference status for DATABASE_URL is '${status:-unknown}' (it should read Resolved; if not, wait two minutes and run this script again)"
+}
+
+build_one_environment() {
+  local env="$1" server
+  server="$(server_name_for "$env")"
+  note ""
+  note "=== Environment: ${env} ==="
+  note "5. Database connection strings for ${env} (made once, kept in the vault)"
+  store_database_urls_once "$env" "${server}.postgres.database.azure.com"
+  note "6. Web app for ${env}"
+  create_web_app "$env"
+  note "7. Database server for ${env}"
+  create_database_server "$env"
+  note "8. Database firewall for ${env}: one rule per address the web app can call from"
+  sync_firewall_rules "$env"
+  note "9. Database roles and database for ${env}"
+  bootstrap_database "$env"
+  note "10. ${env} web app reads its own DATABASE_URL from the vault"
+  give_app_its_database_url "$env"
+  report_vault_reference_status "$env"
+}
+
+# ---------------------------------------------------------------------------
+
+register_providers
+create_group_plan_and_vault
+
+note ""
+note "Looking up the newest PostgreSQL major version offered in UK South (16 or later)"
+capture PG_VERSION "18" az rest --method get --output tsv \
+  --url "https://management.azure.com/subscriptions/{subscriptionId}/providers/Microsoft.DBforPostgreSQL/locations/${LOCATION}/capabilities?api-version=2024-08-01" \
+  --query "value[0].supportedServerVersions[].name"
+if [ "$DRY_RUN" = 0 ]; then
+  PG_VERSION="$(printf '%s\n' "$PG_VERSION" | sort -n | tail -n 1)"
+  [[ "$PG_VERSION" =~ ^[0-9]+$ ]] && [ "$PG_VERSION" -ge 16 ] || fail "Could not find a PostgreSQL version of 16 or later offered in UK South."
+  note "   Using version ${PG_VERSION}. The CI service container must use the same major version."
+fi
+
+for environment in "${ENVIRONMENTS[@]}"; do
+  build_one_environment "$environment"
+done
+
+note ""
+note "Web apps:   https://$(app_name_for test).azurewebsites.net  and  https://$(app_name_for prod).azurewebsites.net  (nothing is deployed yet)"
+note "Next: infra/monitoring.sh, then infra/github-setup.sh, then merge to main (README, order for Thursday evening)."
+dry_run_footer
