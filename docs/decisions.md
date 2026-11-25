@@ -93,3 +93,4 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: Button pairs sit side by side at every width; the staff page's sync pair stacks below 560px because "Simulate Upstream Change" would wrap.
 - 25/11/26: Hidden How It Works steps are transparent and inert rather than `visibility: hidden`, so the outgoing card fades out and only opacity animates.
 - 25/11/26: Overview lists the three newest orders under the tiles from 1024px, reusing the Orders row; on phones and tablets the tiles link to Orders instead.
+- 25/11/26: Staff page user rows show one fact per line (customer, tenant, first or last seen), so nothing wraps around a separator at phone width; side by side on desktop, Last Sync uses three columns so each change note stays on one line.

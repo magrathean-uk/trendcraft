@@ -1257,6 +1257,8 @@ html:not(.js) .journey-controls { display: none; }
 .sync-actions { padding: 0 var(--s4) var(--s4); }
 
 @media (min-width: 1024px) {
+  /* Side by side, Last Sync is half width: three columns keep each change note ("1 new, 1 changed") on one line. */
+  .admin-pair .count-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .admin-pair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

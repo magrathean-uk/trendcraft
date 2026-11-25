@@ -119,7 +119,8 @@
       <span class="row-tile tone-warning" aria-hidden="true"><svg class="icon icon-sm"><use href="#i-user-round-x"/></svg></span>
       <span class="row-main">
         <span class="row-title-line"><span class="row-title tabular">{{ person.title }}</span>{% if person.is_staff %}<span class="badge tone-accent">Staff</span>{% endif %}</span>
-        {{ meta_line(["Tenant " ~ person.tenant, "First seen " ~ person.first_seen]) }}
+        {{ meta_line(["Tenant " ~ person.tenant]) }}
+        {{ meta_line(["First seen " ~ person.first_seen]) }}
       </span>
       <form class="assign" method="post" action="/admin/assign" data-live-form>
         <input type="hidden" name="user_id" value="{{ person.user_id }}">
@@ -146,7 +147,8 @@
       <span class="row-tile tone-success" aria-hidden="true"><svg class="icon icon-sm"><use href="#i-user-check"/></svg></span>
       <span class="row-main">
         <span class="row-title-line"><span class="row-title tabular">{{ person.title }}</span>{% if person.is_staff %}<span class="badge tone-accent">Staff</span>{% endif %}</span>
-        {{ meta_line([person.customer, "Tenant " ~ person.tenant]) }}
+        {{ meta_line([person.customer]) }}
+        {{ meta_line(["Tenant " ~ person.tenant]) }}
         {{ meta_line(["Last seen " ~ person.last_seen]) }}
       </span>
       <form class="remove" method="post" action="/admin/remove" data-live-form data-confirm>
