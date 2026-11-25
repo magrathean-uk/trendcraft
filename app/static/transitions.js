@@ -4,6 +4,10 @@
 (function () {
   "use strict";
 
+  // Marks the page as scripted before the first paint, so styles that depend on app.js (one How It Works step at a
+  // time, charts waiting until they are seen) apply from the first frame instead of after a jump.
+  document.documentElement.classList.add("js");
+
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var lastClickedHref = null;
 
@@ -16,9 +20,14 @@
     return path.split("/").filter(Boolean);
   }
 
+  // Pages that sit one level under the Overview although their address does not say so.
+  var parentOf = { "/contact": "/", "/me": "/" };
+
   // Same section and one level deeper is a drill-in; one level shallower is back; anything else is a tab switch.
   function directionBetween(fromPath, toPath) {
     if (!fromPath || !toPath) return "swap";
+    if (parentOf[toPath] === fromPath) return "forward";
+    if (parentOf[fromPath] === toPath) return "back";
     var from = segmentsOf(fromPath), to = segmentsOf(toPath);
     if (from.length && to.length && from[0] === to[0]) {
       if (to.length > from.length) return "forward";
@@ -43,7 +52,7 @@
   }
 
   function nameTitle(element) {
-    if (element && !reduceMotion.matches) element.style.viewTransitionName = "order-title";
+    if (element && !reduceMotion.matches) element.style.viewTransitionName = "hero-title";
   }
 
   function clearTitleNames() {

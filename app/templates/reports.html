@@ -1,0 +1,131 @@
+{#- Reports: attendance, completion and scores per programme, as totals, two charts and a list of programmes.
+    Rendered by reports_page in app/main.py. The charts are drawn here on the server as SVG, so they are complete
+    without JavaScript; app.js only adds the first-time draw-in and the pointer readout.
+    Without it the Reports tab would lead nowhere.
+
+    Context it expects, on top of base.html's:
+      summary     "27 learners enrolled", or None when there are no programmes
+      totals      list of three dicts: label, value (formatted number), unit ("%" or "")
+      scale       the grid values for the bar chart, [100, 75, 50, 25, 0]
+      programmes  list of dicts, in start-date order:
+                    name, reference, dates_text ("12/01/26 to 18/12/26"), learners_text ("14 learners"),
+                    attendance and score (whole percent, or None), enrolled, completed, in_progress, withdrawn
+                    (formatted numbers), completed_share, in_progress_share, withdrawn_share (percent of enrolled,
+                    for the stacked bar), completion_text ("7 of 14"), state (dict: label, tone), index -#}
+{% extends "base.html" %}
+{% from "_parts.html" import meta_line %}
+{% block content %}
+<header class="page-head">
+  <h1 class="page-title">Reports</h1>
+  {%- if summary %}
+  <p class="page-sub tabular"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chart-column"/></svg><span>{{ summary }}</span></p>
+  {%- endif %}
+</header>
+
+{%- if programmes %}
+<section class="card stats rise" style="--i: 0" aria-label="Totals">
+  {%- for total in totals %}
+  <div class="stat"><span class="stat-label">{{ total.label }}</span><span class="stat-value stat-value-lg"><span data-roll>{{ total.value }}</span>{% if total.unit %}<span class="metric-unit">{{ total.unit }}</span>{% endif %}</span></div>
+  {%- endfor %}
+</section>
+
+<div class="chart-pair">
+<section class="card chart-card rise" style="--i: 1" aria-labelledby="chart-scores-title">
+  <div class="chart-head">
+    <h2 class="card-title" id="chart-scores-title">Attendance and Score</h2>
+    <ul class="legend" aria-hidden="true">
+      <li><span class="swatch series-attendance"></span>Attendance</li>
+      <li><span class="swatch series-score"></span>Average Score</li>
+    </ul>
+  </div>
+  <div class="chart" data-chart>
+    <div class="chart-plot" data-chart-plot>
+      <svg class="chart-grid" aria-hidden="true">
+        {%- for value in scale %}
+        <line class="{{ 'chart-baseline' if value == 0 else 'chart-gridline' }}" x1="0" x2="100%" y1="{{ 100 - value }}%" y2="{{ 100 - value }}%"/>
+        <text class="chart-axis" x="-8" y="{{ 100 - value }}%">{{ value }}%</text>
+        {%- endfor %}
+      </svg>
+      <div class="chart-columns" style="--count: {{ programmes | length }}">
+        {%- for programme in programmes %}
+        <div class="chart-column" data-readout-title="{{ programme.name }}" data-readout-text="Attendance {{ programme.attendance if programme.attendance is not none else '-' }}% · Score {{ programme.score if programme.score is not none else '-' }}%">
+          {%- for series, value in (("attendance", programme.attendance), ("score", programme.score)) %}
+          <svg class="chart-bar series-{{ series }}" style="--i: {{ programme.index * 2 + loop.index0 }}" aria-hidden="true">
+            {%- if value %}<rect x="0" y="{{ 100 - value }}%" width="100%" height="{{ value }}%" rx="5"/>{% endif %}
+          </svg>
+          {%- endfor %}
+        </div>
+        {%- endfor %}
+      </div>
+      <div class="chart-rule" data-chart-rule aria-hidden="true"></div>
+      <div class="chart-readout" data-chart-readout aria-hidden="true"><span class="chart-readout-title"></span><span class="chart-readout-text tabular"></span></div>
+    </div>
+    <div class="chart-labels" style="--count: {{ programmes | length }}" aria-hidden="true">
+      {%- for programme in programmes %}<span>{{ programme.name }}</span>{% endfor %}
+    </div>
+  </div>
+  <div class="visually-hidden">
+  <table>
+    <caption>Attendance and average score per programme</caption>
+    <tr><th scope="col">Programme</th><th scope="col">Attendance</th><th scope="col">Average Score</th></tr>
+    {%- for programme in programmes %}
+    <tr><th scope="row">{{ programme.name }}</th><td>{{ programme.attendance if programme.attendance is not none else "-" }}%</td><td>{{ programme.score if programme.score is not none else "-" }}%</td></tr>
+    {%- endfor %}
+  </table>
+  </div>
+</section>
+
+<section class="card chart-card rise" style="--i: 2" aria-labelledby="chart-completion-title">
+  <div class="chart-head">
+    <h2 class="card-title" id="chart-completion-title">Completion</h2>
+    <ul class="legend" aria-hidden="true">
+      <li><span class="swatch series-completed"></span>Completed</li>
+      <li><span class="swatch series-progress"></span>In Progress</li>
+      <li><span class="swatch series-withdrawn"></span>Withdrawn</li>
+    </ul>
+  </div>
+  <ul class="stack-list" data-chart>
+    {%- for programme in programmes %}
+    <li class="stack-row">
+      <span class="stack-text">
+        <span class="row-title">{{ programme.name }}</span>
+        <span class="row-meta tabular">{{ programme.completion_text }} completed{% if programme.withdrawn != "0" %}<span class="dot" aria-hidden="true">·</span>{{ programme.withdrawn }} withdrawn{% endif %}</span>
+      </span>
+      <svg class="stack" style="--i: {{ programme.index }}" aria-hidden="true">
+        {%- set ns = namespace(x=0) %}
+        {%- for series, width in (("completed", programme.completed_share), ("progress", programme.in_progress_share), ("withdrawn", programme.withdrawn_share)) if width %}
+        <rect class="series-{{ series }}" x="{{ ns.x }}%" y="0" width="{{ width }}%" height="100%" rx="5"/>
+        {%- set ns.x = ns.x + width %}
+        {%- endfor %}
+      </svg>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+</div>
+
+<section class="section" aria-labelledby="programmes-heading">
+  <h2 class="section-label rise" id="programmes-heading" style="--i: 3">Programmes <span class="section-count tabular">{{ programmes | length }}</span></h2>
+  <ul class="rows">
+    {%- for programme in programmes %}
+    <li class="row card rise" style="--i: {{ 4 + loop.index0 }}">
+      <span class="row-tile tone-{{ programme.state.tone }}" aria-hidden="true"><svg class="icon icon-sm"><use href="#i-graduation-cap"/></svg></span>
+      <span class="row-main">
+        <span class="row-title">{{ programme.name }}</span>
+        {{ meta_line([programme.reference, programme.dates_text]) }}
+      </span>
+      <span class="row-trail">
+        <span class="row-value tabular">{{ programme.learners_text }}</span>
+        <span class="row-status tone-{{ programme.state.tone }}">{{ programme.state.label }}</span>
+      </span>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- else %}
+<section class="empty rise" style="--i: 0">
+  <p class="empty-title"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chart-column"/></svg><span>No Programmes Yet</span></p>
+  <p class="empty-text">Reports appear here once your first programme has learners enrolled.</p>
+</section>
+{%- endif %}
+{% endblock %}

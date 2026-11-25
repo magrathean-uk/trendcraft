@@ -9,6 +9,7 @@
 #      sets the customer for that transaction; the page's queries run inside it.
 #   4. No membership: the "signed in, not yet assigned" page and an audit row. Nothing else is reachable.
 #   5. Audit rows are written only after the transaction has ended, so a rolled-back request keeps them.
+import datetime
 import hashlib
 import html
 import json
@@ -16,6 +17,7 @@ import logging
 import os
 import sys
 import threading
+import zoneinfo
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -38,7 +40,7 @@ TEMPLATES = Jinja2Templates(directory=str(APP_DIR / "templates"))
 
 SYNC_INTERVAL_SECONDS = 30 * 60
 HEALTHY_SYNC_AGE_SECONDS = 2 * 60 * 60
-DELETION_DATE = "31 December 2026"
+DELETION_DAY = datetime.date(2026, 12, 31)  # everything stored is deleted by this date (shown on /privacy)
 PLATFORM_SIGN_OUT = "/.auth/logout?post_logout_redirect_uri=/signed-out"
 
 
@@ -183,26 +185,45 @@ def refuse_cross_site_request(request):
 
 
 # ---------------------------------------------------------------------------
-# Rendering
+# Rendering. Every page goes through render_page with a template name and plain
+# display values. Everything a template shows is formatted here first (dates as
+# dd/MM/yy, pounds, tabular numbers, IDs shortened), so templates only lay it out.
 # ---------------------------------------------------------------------------
 
+UK_TIME = zoneinfo.ZoneInfo("Europe/London")
+THEMES = ("light", "dark", "system")
+ENVIRONMENT_NAMES = {"local": "Local", "test": "Test", "prod": "Production"}
+AUDIT_ROWS_SHOWN = 30
+
+
 def render_page(request, template, status=200, **values):
-    """Every HTML page goes through here: the template, the footer values, and no caching."""
-    values.update(footer_values())
+    """Every HTML page goes through here: the template, the shell values, and no caching."""
+    values.update(shell_values(request))
     return TEMPLATES.TemplateResponse(request, template, values, status_code=status, headers=NO_STORE)
 
 
-def footer_values():
-    """What every page footer shows. Nothing here depends on who is asking."""
+def shell_values(request):
+    """What the shell around every page needs: the theme and the footer. Nothing here depends on who is asking."""
     shim_users = list(identity.local_users()) if identity.shim_is_enabled() else []
-    return {"environment": environment_name(), "version": app_version(),
+    theme = request.cookies.get("theme", "system")
+    return {"theme": theme if theme in THEMES else "system",
+            "environment_name": ENVIRONMENT_NAMES.get(environment_name(), environment_name().title()),
+            "app_version": app_version(),
             "sign_out_url": "/signed-out" if shim_users else PLATFORM_SIGN_OUT, "shim_users": shim_users}
 
 
-def signed_in_values(caller, user, page):
-    """What every signed-in page shows in its header."""
-    return {"signed_in": True, "is_staff": user.is_staff, "customer": page["customer"],
-            "first_name": caller.first_name}
+def signed_in_values(caller, user, customer, active_nav, page_title):
+    """The shell values for a signed-in person: which tab is lit, the page title and the account panel."""
+    return {"page_title": page_title, "active_nav": active_nav, "user": account_values(caller, user, customer)}
+
+
+def account_values(caller, user, customer):
+    """The account panel ("who am I"): first name, tenant and object ID shortened, customer and role."""
+    first_name = caller.first_name or ""
+    return {"first_name": first_name, "initial": first_name[:1].upper(),
+            "customer_name": customer["name"] if customer else "Not assigned",
+            "tenant_label": tenant_text(caller.tenant_id), "object_id_short": masked(caller.object_id),
+            "role_label": role_of(user).capitalize(), "is_staff": user.is_staff}
 
 
 def role_of(user):
@@ -220,8 +241,10 @@ def contact_override():
     return {"full_name": parts[0], "job_title": parts[1], "email": parts[2], "phone": parts[3]}
 
 
+# ---------- formatting values for screens ----------
+
 def describe_age(seconds):
-    """"12 minutes ago" and so on, for the "Updated" stamp."""
+    """"12 minutes ago" and so on, for the "Updated" stamp. app.js uses the same wording as it ages."""
     if seconds is None:
         return "never"
     if seconds < 90:
@@ -233,28 +256,284 @@ def describe_age(seconds):
     return f"{round(seconds / 86400)} days ago"
 
 
-def pounds(pence):
-    return f"£{(pence or 0) / 100:,.2f}"
+def masked(value):
+    """An ID shortened to its first and last four characters, 7c1e…a04b. Short text is shown as it is."""
+    text = str(value or "")
+    return text if len(text) <= 12 else text[:4] + "…" + text[-4:]
 
 
-def long_date(value):
-    return value.strftime("%-d %B %Y") if value else ""
+def tenant_text(value):
+    """A tenant is shown by its last four characters only, …3c50."""
+    return "…" + str(value)[-4:] if value else "-"
 
 
-def stamp(value):
-    return value.strftime("%-d %B %Y, %H:%M UTC") if value else "never"
+def pounds_text(pence):
+    """Pounds without the sign, which templates draw smaller: 2,426 or 2,426.50."""
+    whole, part = divmod(int(pence or 0), 100)
+    return f"{whole:,}" if part == 0 else f"{whole:,}.{part:02d}"
 
 
-def masked_object(value):
-    return identity.mask_object_id(str(value)) if value else "-"
+def number_text(value):
+    return "-" if value is None else f"{int(value):,}"
 
 
-def masked_tenant(value):
-    return identity.tenant_label(str(value)) if value else "-"
+def short_date(value):
+    """dd/MM/yy."""
+    return value.strftime("%d/%m/%y") if value else "-"
 
 
-TEMPLATES.env.filters.update(pounds=pounds, long_date=long_date, stamp=stamp,
-                             masked_object=masked_object, masked_tenant=masked_tenant)
+def uk_time(value):
+    return value.astimezone(UK_TIME)
+
+
+def short_date_time(value):
+    return uk_time(value).strftime("%d/%m/%y\u00a0%H:%M") if value else "-"  # no break between date and time
+
+
+def time_or_date_text(value):
+    """"14:05" for today (UK time), otherwise "24/11/26 14:05"."""
+    local = uk_time(value)
+    if local.date() == datetime.datetime.now(UK_TIME).date():
+        return local.strftime("%H:%M")
+    return local.strftime("%d/%m/%y\u00a0%H:%M")
+
+
+def updated_values(synced_at, age_seconds):
+    """The "Updated 14:05 · 12 minutes ago" stamp, or None before the first sync."""
+    if synced_at is None:
+        return None
+    return {"iso": synced_at.isoformat(timespec="seconds"), "time_text": time_or_date_text(synced_at),
+            "age_text": describe_age(age_seconds)}
+
+
+def day_part():
+    hour = datetime.datetime.now(UK_TIME).hour
+    if hour < 12:
+        return "morning"
+    return "afternoon" if hour < 18 else "evening"
+
+
+def plural(count, one, many):
+    return f"{count:,} {one if count == 1 else many}"
+
+
+# ---------- page by page ----------
+
+OVERVIEW_TILES = (
+    # label, metric, unit, icon, page that explains it
+    ("Orders", "orders", "", "receipt-text", "/orders"),
+    ("Open Orders", "open_orders", "", "clock", "/orders"),
+    ("Learners", "learners", "", "users-round", "/people"),
+    ("Programmes", "programmes", "", "graduation-cap", "/reports"),
+    ("Completion", "completion_pct", "%", "circle-check", "/reports"),
+    ("Attendance", "attendance_pct", "%", "user-check", "/reports"),
+)
+
+
+def overview_tiles(metrics):
+    tiles = []
+    for label, key, unit, icon, href in OVERVIEW_TILES:
+        value = metrics[key]
+        tiles.append({"label": label, "value": number_text(value), "unit": unit if value is not None else "",
+                      "icon": icon, "href": href})
+    return tiles
+
+
+def contact_values(contact):
+    """The point of contact as the Overview card and the contact page show it, or None."""
+    if not contact or not contact["full_name"]:
+        return None
+    phone = contact["phone"] or ""
+    return {"name": contact["full_name"], "initial": contact["full_name"][:1].upper(), "role": contact["job_title"],
+            "email": contact["email"], "phone": phone, "phone_href": "tel:" + "".join(c for c in phone if c.isdigit()),
+            "href": "/contact"}
+
+
+ORDER_LOOK = {
+    # status: label, tone, icon
+    "confirmed": ("Confirmed", "accent", "calendar-clock"),
+    "delivered": ("Delivered", "accent", "package-check"),
+    "invoiced": ("Invoiced", "warning", "receipt-text"),
+    "paid": ("Paid", "success", "circle-check"),
+    "cancelled": ("Cancelled", "neutral", "circle-x"),
+}
+
+
+def order_look(status):
+    label, tone, icon = ORDER_LOOK.get(status, (status.capitalize(), "neutral", "receipt-text"))
+    return {"status": label, "tone": tone, "icon": icon}
+
+
+def order_row(order):
+    return {"href": f"/orders/{order['order_id']}", "title": order["reference"],
+            "meta": [short_date(order["ordered_on"]), order["purchase_order"], plural(order["lines"], "line", "lines")],
+            "amount": pounds_text(order["total_pence"]), **order_look(order["status"])}
+
+
+def orders_values(orders):
+    open_rows = [order_row(o) for o in orders if o["status"] in data.OPEN_ORDER_STATUSES]
+    closed_rows = [order_row(o) for o in orders if o["status"] not in data.OPEN_ORDER_STATUSES]
+    total = sum(o["total_pence"] for o in orders)
+    summary = f"{plural(len(orders), 'order', 'orders')} · £{pounds_text(total)}" if orders else None
+    return {"summary": summary, "sections": [{"title": "Open", "orders": open_rows},
+                                             {"title": "Closed", "orders": closed_rows}]}
+
+
+def order_detail_values(order):
+    look = order_look(order["status"])
+    lines = [{"title": line["product_name"],
+              "meta": [line["product_reference"], f"{line['quantity']:,} at £{pounds_text(line['unit_price_pence'])}"],
+              "amount": pounds_text(line["line_pence"])} for line in order["lines"]]
+    return {"title": order["reference"], **look, "purchase_order": order["purchase_order"],
+            "quantity": number_text(sum(line["quantity"] for line in order["lines"])),
+            "amount": pounds_text(order["total_pence"]), "date_text": short_date(order["ordered_on"]),
+            "lines": lines,
+            "details": [{"label": "Reference", "value": order["reference"]},
+                        {"label": "Purchase Order", "value": order["purchase_order"]},
+                        {"label": "Ordered", "value": short_date(order["ordered_on"])},
+                        {"label": "Status", "value": look["status"]}]}
+
+
+def product_rows(products):
+    return [{"title": p["name"], "meta": [p["reference"], p["format"]], "amount": pounds_text(p["price_pence"])}
+            for p in products]
+
+
+def person_rows(people):
+    rows = []
+    for p in people:
+        local, _, domain = (p["email"] or "").partition("@")
+        rows.append({"name": p["full_name"], "initial": p["full_name"][:1].upper(), "job_title": p["job_title"],
+                     "email_local": local, "email_domain": domain, "reference": p["reference"]})
+    return rows
+
+
+def programme_state(programme, today):
+    """Running, finished or not started yet, from the programme's dates and today's date."""
+    if programme["starts_on"] and programme["starts_on"] > today:
+        return {"label": "Starts " + short_date(programme["starts_on"]), "tone": "neutral"}
+    if programme["ends_on"] and programme["ends_on"] < today:
+        return {"label": "Finished", "tone": "success"}
+    return {"label": "Running", "tone": "accent"}
+
+
+def share(part, whole):
+    """part as a percentage of whole, rounded to one decimal, for chart widths."""
+    return round(100 * part / whole, 1) if whole else 0
+
+
+def reports_values(programmes):
+    """Everything Reports shows: totals, the two charts (already measured, in percent) and the programme rows."""
+    today = datetime.datetime.now(UK_TIME).date()
+    rows = []
+    for index, g in enumerate(programmes):
+        enrolled = g["enrolled"] or 0
+        rows.append({
+            "name": g["name"], "reference": g["reference"],
+            "dates_text": f"{short_date(g['starts_on'])} to {short_date(g['ends_on'])}",
+            "enrolled": number_text(enrolled), "completed": number_text(g["completed"]),
+            "learners_text": plural(enrolled, "learner", "learners"),
+            "attendance": None if g["attendance_pct"] is None else int(g["attendance_pct"]),
+            "score": None if g["average_score"] is None else int(g["average_score"]),
+            "completed_share": share(g["completed"], enrolled), "in_progress_share": share(g["in_progress"], enrolled),
+            "withdrawn_share": share(g["withdrawn"], enrolled),
+            "completion_text": f"{g['completed']:,} of {enrolled:,}",
+            "in_progress": number_text(g["in_progress"]), "withdrawn": number_text(g["withdrawn"]),
+            "state": programme_state(g, today), "index": index,
+        })
+    enrolled = sum(g["enrolled"] or 0 for g in programmes)
+    completed = sum(g["completed"] or 0 for g in programmes)
+    totals = [{"label": "Programmes", "value": number_text(len(programmes)), "unit": ""},
+              {"label": "Enrolled", "value": number_text(enrolled), "unit": ""},
+              {"label": "Completed", "value": number_text(round(100 * completed / enrolled)) if enrolled else "-",
+               "unit": "%" if enrolled else ""}]
+    return {"programmes": rows, "totals": totals, "scale": [100, 75, 50, 25, 0],
+            "summary": plural(enrolled, "learner enrolled", "learners enrolled") if programmes else None}
+
+
+# ---------- the staff page ----------
+
+AUDIT_LOOK = {
+    # event: label, icon, tone
+    "refused tenant": ("Tenant Refused", "shield-x", "danger"),
+    "unassigned visit": ("Unassigned Visit", "user-round-x", "warning"),
+    "detail not found": ("Detail Not Found", "search-x", "accent"),
+    "staff assign": ("Membership Change", "user-check", "success"),
+    "simulate change": ("Upstream Change", "git-compare-arrows", "accent"),
+    "sync": ("Sync", "refresh-cw", "accent"),
+}
+CLASSIFICATION_TONES = {"another customer's record": "danger", "unknown ID": "warning", "own record": "neutral"}
+
+
+def audit_row_for_screen(row, customer_names):
+    """One audit row as the staff page shows it, IDs shortened. Used by the page and by the live list."""
+    label, icon, tone = AUDIT_LOOK.get(row["event"], (row["event"].capitalize(), "shield", "neutral"))
+    classification = row.get("classification") or ""
+    at = uk_time(row["at"])
+    customer = customer_names.get(row["customer_id"]) or masked(row["customer_id"])
+    # Labels are tied to their values with a no-break space, so a wrap never leaves "Tenant" alone on a line.
+    where = ["Page\u00a0" + row["route"] if row["route"].startswith("/") else row["route"].capitalize()]
+    if row["target_id"]:
+        where.append("ID\u00a0" + masked(row["target_id"]))
+    who = []
+    if row["tenant_id"]:
+        who.append("Tenant\u00a0" + tenant_text(row["tenant_id"]))
+    if row["object_id"]:
+        who.append("Object\u00a0" + masked(row["object_id"]))
+    if row["customer_id"]:
+        who.append(customer)
+    return {"key": str(row["audit_id"]), "event": label, "icon": icon, "tone": tone,
+            "outcome": row["outcome"][:1].upper() + row["outcome"][1:], "time_text": at.strftime("%H:%M:%S"),
+            "date_text": at.strftime("%d/%m/%y"), "where_parts": where, "who_parts": who,
+            "classification": classification.capitalize() if classification else "",
+            "classification_tone": CLASSIFICATION_TONES.get(classification, "neutral")}
+
+
+def user_row(row):
+    return {"key": str(row["user_id"]), "user_id": str(row["user_id"]), "title": masked(row["object_id"]),
+            "tenant": tenant_text(row["tenant_id"]), "first_seen": short_date_time(row["first_seen"]),
+            "last_seen": short_date_time(row["last_seen"]), "customer": row["customer_name"] or "",
+            "is_staff": row["is_staff"]}
+
+
+def sync_values(report):
+    """The sync card: snapshots, the stamp, per-table counts and the list of changes from the last sync."""
+    counts = []
+    for table, count in sorted((report["counts"] or {}).items()):
+        parts = [f"{count[kind]:,} {word}" for kind, word in
+                 (("inserted", "new"), ("updated", "changed"), ("deleted", "removed")) if count.get(kind)]
+        counts.append({"key": table, "label": table.replace("_", " ").title(), "total": number_text(count.get("total")),
+                       "changes_text": ", ".join(parts) or "No change", "changed": bool(parts)})
+    age = None
+    if report["synced_at"] is not None:
+        age = int((datetime.datetime.now(datetime.timezone.utc) - report["synced_at"]).total_seconds())
+    pending = report["upstream_snapshot"] != report["applied_snapshot"]
+    return {"upstream": f"Snapshot {report['upstream_snapshot']}",
+            "applied": f"Snapshot {report['applied_snapshot']}" if report["applied_snapshot"] else "None",
+            "pending": pending, "updated": updated_values(report["synced_at"], age), "counts": counts,
+            "changes": [change_line(text) for text in (report["diff"] or []) if text != "no changes"]}
+
+
+def change_line(text):
+    """One line of the sync's list of changes, split so the screen can show old and new values apart."""
+    if text.startswith("new "):
+        return {"key": text, "kind": "new", "subject": text[4:].capitalize(), "detail": "Added"}
+    if text.startswith("removed "):
+        return {"key": text, "kind": "removed", "subject": text[8:].capitalize(), "detail": "Removed"}
+    subject, _, change = text.partition(": ")
+    field, _, values = change.partition(" ")
+    old, _, new = values.partition(" -> ")
+    return {"key": text, "kind": "changed", "subject": subject.capitalize(),
+            "detail": field.replace("_", " ").capitalize(), "old": old, "new": new}
+
+
+def admin_values(users, customers, audit, report):
+    names = {row["customer_id"]: row["name"] for row in customers}
+    return {"pending": [user_row(row) for row in users if row["customer_id"] is None],
+            "members": [user_row(row) for row in users if row["customer_id"] is not None],
+            "customers": [{"id": str(row["customer_id"]), "name": row["name"]} for row in customers],
+            "audit": [audit_row_for_screen(row, names) for row in audit[:AUDIT_ROWS_SHOWN]],
+            "sync": sync_values(report)}
 
 
 # ---------------------------------------------------------------------------
@@ -274,15 +553,15 @@ def healthz():
 
 
 def privacy_page(request: Request):
-    return render_page(request, "plain/privacy.html", deletion_date=DELETION_DATE)
+    return render_page(request, "privacy.html", page_title="Privacy", deletion_date=short_date(DELETION_DAY))
 
 
 def how_it_works_page(request: Request):
-    return render_page(request, "plain/how_it_works.html")
+    return render_page(request, "how_it_works.html", page_title="How It Works")
 
 
 def signed_out_page(request: Request):
-    return render_page(request, "plain/signed_out.html")
+    return render_page(request, "signed_out.html", page_title="Signed Out")
 
 
 def favicon():
@@ -308,16 +587,18 @@ def switch_local_user(label: str):
 
 def overview_page(request: Request):
     caller, user, page = run_customer_request(request, data.read_overview_page)
+    next_session = os.environ.get("PORTAL_NEXT_SESSION", "").strip()
     return render_page(
-        request, "plain/overview.html", **signed_in_values(caller, user, page),
-        contact=contact_override() or page["contact"], metrics=page["metrics"],
-        synced_at=page["stamp"]["synced_at"], synced_age=describe_age(page["stamp"]["age_seconds"]),
-        next_session=os.environ.get("PORTAL_NEXT_SESSION", "").strip())
+        request, "overview.html", **signed_in_values(caller, user, page["customer"], "overview", "Overview"),
+        day_part=day_part(), updated=updated_values(page["stamp"]["synced_at"], page["stamp"]["age_seconds"]),
+        tiles=overview_tiles(page["metrics"]), contact=contact_values(contact_override() or page["contact"]),
+        next_session={"title": next_session} if next_session else None)
 
 
 def orders_page(request: Request):
     caller, user, page = run_customer_request(request, data.read_orders_page)
-    return render_page(request, "plain/orders.html", **signed_in_values(caller, user, page), orders=page["orders"])
+    return render_page(request, "orders.html", **signed_in_values(caller, user, page["customer"], "orders", "Orders"),
+                       **orders_values(page["orders"]))
 
 
 def order_page(request: Request, order_id: str):
@@ -328,38 +609,46 @@ def order_page(request: Request, order_id: str):
         db.write_audit("detail not found", "not-found page shown", route_of(request),
                        caller.tenant_id, caller.object_id, user.customer_id, order_id)
         raise NotFound()
-    return render_page(request, "plain/order.html", **signed_in_values(caller, user, page), order=page["order"])
+    order = order_detail_values(page["order"])
+    return render_page(request, "order_detail.html",
+                       **signed_in_values(caller, user, page["customer"], "orders", order["title"]),
+                       back_href="/orders", order=order)
 
 
 def products_page(request: Request):
     caller, user, page = run_customer_request(request, data.read_products_page)
-    return render_page(request, "plain/products.html", **signed_in_values(caller, user, page),
-                       products=page["products"])
+    products = page["products"]
+    return render_page(request, "products.html",
+                       **signed_in_values(caller, user, page["customer"], "products", "Products"),
+                       products=product_rows(products),
+                       summary=plural(len(products), "product", "products") if products else None)
 
 
 def people_page(request: Request):
     caller, user, page = run_customer_request(request, data.read_people_page)
-    return render_page(request, "plain/people.html", **signed_in_values(caller, user, page),
-                       contacts=page["contacts"], learners=page["learners"])
+    return render_page(request, "people.html", **signed_in_values(caller, user, page["customer"], "people", "People"),
+                       sections=[{"title": "Contacts", "key": "contacts", "people": person_rows(page["contacts"])},
+                                 {"title": "Learners", "key": "learners", "people": person_rows(page["learners"])}])
 
 
 def reports_page(request: Request):
     caller, user, page = run_customer_request(request, data.read_reports_page)
-    return render_page(request, "plain/reports.html", **signed_in_values(caller, user, page),
-                       programmes=page["programmes"])
+    return render_page(request, "reports.html",
+                       **signed_in_values(caller, user, page["customer"], "reports", "Reports"),
+                       **reports_values(page["programmes"]))
 
 
 def contact_page(request: Request):
     caller, user, page = run_customer_request(request, data.read_contact_page)
-    return render_page(request, "plain/contact.html", **signed_in_values(caller, user, page),
-                       contact=contact_override() or page["contact"])
+    return render_page(request, "contact.html",
+                       **signed_in_values(caller, user, page["customer"], "overview", "Point of Contact"),
+                       back_href="/", contact=contact_values(contact_override() or page["contact"]))
 
 
 def who_am_i_page(request: Request):
     caller, user, page = run_customer_request(request, data.read_who_am_i_page)
-    return render_page(request, "plain/me.html", **signed_in_values(caller, user, page),
-                       tenant=identity.tenant_label(caller.tenant_id),
-                       object_id=identity.mask_object_id(caller.object_id), role=role_of(user))
+    return render_page(request, "me.html", **signed_in_values(caller, user, page["customer"], "overview", "Who Am I"),
+                       back_href="/")
 
 
 # ---------------------------------------------------------------------------
@@ -373,33 +662,24 @@ def admin_page(request: Request):
         customers = data.read_customers_for_staff(conn)
         audit = db.read_audit_for_staff(conn)
         report = sync.read_sync_report_for_staff(conn)
-    names = {row["customer_id"]: row["name"] for row in customers}
-    return render_page(
-        request, "plain/admin.html", signed_in=True, is_staff=True, customer=None, first_name=caller.first_name,
-        pending=[row for row in users if row["customer_id"] is None],
-        members=[row for row in users if row["customer_id"] is not None],
-        customers=customers, audit=audit, customer_names=names, report=report)
+    own_customer = next((row for row in customers if row["customer_id"] == user.customer_id), None)
+    return render_page(request, "admin.html", **signed_in_values(caller, user, own_customer, "admin", "Admin"),
+                       **admin_values(users, customers, audit, report))
 
 
 def audit_rows(request: Request):
     """Staff only: the newest audit rows as JSON, for the admin page to poll. Answers 304 when nothing changed."""
     _caller, user = staff_caller(request)
     with db.staff_transaction(user) as conn:
-        rows = [audit_row_for_screen(row) for row in db.read_audit_for_staff(conn)]
+        audit = db.read_audit_for_staff(conn)
+        names = {row["customer_id"]: row["name"] for row in data.read_customers_for_staff(conn)}
+    rows = [audit_row_for_screen(row, names) for row in audit[:AUDIT_ROWS_SHOWN]]
     body = json.dumps(rows, separators=(",", ":"))
     etag = '"' + hashlib.sha256(body.encode("utf-8")).hexdigest()[:32] + '"'
     headers = dict(NO_STORE, ETag=etag)
     if request.headers.get("if-none-match", "") == etag:
         return Response(status_code=304, headers=headers)
     return Response(body, media_type="application/json", headers=headers)
-
-
-def audit_row_for_screen(row):
-    """One audit row with its IDs masked, ready for the screen."""
-    return {"at": stamp(row["at"]), "event": row["event"], "outcome": row["outcome"], "route": row["route"],
-            "tenant": masked_tenant(row["tenant_id"]), "object": masked_object(row["object_id"]),
-            "customer": masked_object(row["customer_id"]), "target": row["target_id"] or "",
-            "classification": row["classification"] or ""}
 
 
 def assign_user(request: Request, user_id: str = Form(""), customer_id: str = Form("")):
@@ -454,35 +734,39 @@ def sync_now(request: Request):
 def show_sign_in_problem(request: Request, problem: identity.IdentityError):
     """The header is missing or unreadable. The reason goes to the log, never to the page."""
     log.warning("sign-in header refused: %s", problem.reason)
-    return render_page(request, "plain/sign_in_problem.html", status=401 if problem.missing else 403)
+    return render_page(request, "sign_in_problem.html", status=401 if problem.missing else 403,
+                       page_title="Sign-In Problem")
 
 
 def show_refusal(request: Request, _problem):
-    return render_page(request, "plain/refused.html", status=403)
+    return render_page(request, "refused.html", status=403, page_title="Not Available")
 
 
 def show_not_yet_assigned(request: Request, problem: NotYetAssigned):
-    return render_page(request, "plain/not_assigned.html", is_staff=problem.user.is_staff,
-                       tenant=identity.tenant_label(problem.caller.tenant_id),
-                       object_id=identity.mask_object_id(problem.caller.object_id))
+    return render_page(request, "not_assigned.html", page_title="Not Yet Assigned", is_staff=problem.user.is_staff,
+                       tenant=tenant_text(problem.caller.tenant_id), object_id=masked(problem.caller.object_id))
 
 
 def show_not_found(request: Request, _problem):
     """The one not-found page. The same bytes whatever the reason, so nothing can be learnt from it."""
-    return render_page(request, "plain/not_found.html", status=404)
+    return render_page(request, "not_found.html", status=404, page_title="Page Not Found")
 
 
 def show_cross_site_refusal(request: Request, _problem):
     log.warning("cross-site form post refused on %s", request.url.path)
-    return render_page(request, "plain/cross_site.html", status=403)
+    return render_page(request, "cross_site.html", status=403, page_title="Request Refused")
 
 
 def generic_server_error(request: Request, problem: Exception):
-    """Any crash: a plain page with no detail. The error type goes to the server log only."""
+    """Any crash: the designed error page with no detail. The error type goes to the server log only.
+    If even that page cannot be drawn, a bare page with the same words."""
     log.error("unhandled error on %s: %s", request.url.path, type(problem).__name__)
-    return HTMLResponse("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Something went wrong"
-                        "</title></head><body><h1>Something went wrong</h1><p>Please try again in a moment.</p>"
-                        "</body></html>", status_code=500, headers=NO_STORE)
+    try:
+        return render_page(request, "error.html", status=500, page_title="Page Unavailable")
+    except Exception:
+        return HTMLResponse("<!doctype html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><title>Page Unavailable"
+                            "</title></head><body><h1>Page Unavailable</h1><p>The portal could not finish this "
+                            "request, so try again in a moment.</p></body></html>", status_code=500, headers=NO_STORE)
 
 
 # ---------------------------------------------------------------------------

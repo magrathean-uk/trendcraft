@@ -1,15 +1,14 @@
-{#- The one "not found" page, used for every missing, malformed or other customer's address.
-    Rendered by the app's 404 handler (and by tools/design_preview.py for unknown addresses).
+{#- The one "not found" page, used for every missing, malformed or other customer's address, and for staff
+    addresses asked for by anyone who is not staff.
+    Rendered by show_not_found in app/main.py.
     Without it a wrong address would show the framework's bare error text in a different style.
 
-    Context it expects: only base.html's. It must not show anything about the address asked for,
-    so the page is identical whatever was requested. -#}
+    Context it expects: only base.html's, with no user. It must not show anything about the address asked for
+    or about who asked, so the page is byte for byte the same whatever was requested and by whom. -#}
 {% extends "base.html" %}
+{% from "_parts.html" import state %}
 {% block content %}
-<section class="state">
-  <span class="state-icon rise" style="--i: 0" aria-hidden="true"><svg class="icon icon-lg"><use href="#i-search-x"/></svg></span>
-  <h1 class="page-title rise" style="--i: 1">Page Not Found</h1>
-  <p class="state-text rise" style="--i: 2">This address does not match a page you can open.</p>
+{% call state("search-x", "Page Not Found", "This address does not match a page you can open.") %}
   <a class="button button-secondary press rise" style="--i: 3" href="/">Go to Overview</a>
-</section>
+{% endcall %}
 {% endblock %}

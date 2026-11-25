@@ -1,9 +1,0 @@
-{# What it is for: the temporary unstyled page shown when the sign-in information is missing or cannot be read.
-   What uses it: show_sign_in_problem in app/main.py (status 401 or 403).
-   What would break without it: a broken sign-in would show an error instead of a plain message. #}
-{% extends "plain/base.html" %}
-{% block title %}Sign-in problem{% endblock %}
-{% block main %}
-<h1>Sign-in could not be read</h1>
-<p>Please sign in again.</p>
-{% endblock %}

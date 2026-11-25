@@ -1,15 +1,16 @@
 {#- The Overview screen: greeting, customer, freshness stamp, metric tiles, next session and point of contact.
-    Rendered by the Overview route (and, until that exists, by tools/design_preview.py).
+    Rendered by overview_page in app/main.py.
     Without it a signed-in customer would have no landing page.
 
     Context it expects, on top of base.html's:
       day_part      "morning", "afternoon" or "evening" (UK time) for the greeting; the first name comes from user.first_name
       updated       dict: iso (ISO 8601 time of the last sync), time_text ("14:05" today, otherwise "24/11/26 14:05"),
                     age_text ("12 minutes ago"); app.js keeps the age current
-      tiles         list of dicts: label (1 to 3 words), value (final formatted number, "18,640"), unit ("%", or ""),
-                    prefix ("£", or ""), note (one short line), icon (sprite name), href (page that explains it)
-      next_session  None, or dict: when_text ("Thu 03/12/26, 09:30"), title
-      contact       None, or dict: name, role, email, phone, href (the point-of-contact page) -#}
+      tiles         list of dicts: label (1 to 3 words), value (final formatted number, "18,640", or "-"),
+                    unit ("%", or ""), icon (sprite name), href (page that explains it);
+                    optional: prefix ("£"), note (one short line)
+      next_session  None, or dict: title (the PORTAL_NEXT_SESSION text), optional when_text
+      contact       None, or dict: name, initial, role, email, phone, href (the point-of-contact page) -#}
 {% extends "base.html" %}
 {% block content %}
 <header class="page-head">
@@ -46,7 +47,7 @@
   <h2 class="section-label" id="next-heading">Next Session</h2>
   <div class="card info-row">
     <span class="info-icon tone-accent"><svg class="icon" aria-hidden="true"><use href="#i-calendar-clock"/></svg></span>
-    <span class="info-text"><span class="info-title">{{ next_session.title }}</span><span class="info-meta tabular">{{ next_session.when_text }}</span></span>
+    <span class="info-text"><span class="info-title">{{ next_session.title }}</span>{% if next_session.when_text %}<span class="info-meta tabular">{{ next_session.when_text }}</span>{% endif %}</span>
   </div>
 </section>
 {%- endif %}
@@ -55,13 +56,13 @@
 <section class="section rise" style="--i: {{ (tiles | length if tiles else 0) + 1 }}" aria-labelledby="contact-heading">
   <h2 class="section-label" id="contact-heading">Point of Contact</h2>
   <a class="card contact press" href="{{ contact.href }}">
-    <span class="avatar avatar-lg" aria-hidden="true">{{ contact.name[:1] | upper }}</span>
+    <span class="avatar avatar-lg" aria-hidden="true">{{ contact.initial }}</span>
     <span class="info-text">
-      <span class="info-title">{{ contact.name }}</span>
-      <span class="info-meta">{{ contact.role }}</span>
+      <span class="info-title"><span class="vt-title" data-vt-title>{{ contact.name }}</span></span>
+      {%- if contact.role %}<span class="info-meta">{{ contact.role }}</span>{% endif %}
       <span class="contact-lines">
-        <span class="contact-line"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-mail"/></svg><span>{{ contact.email }}</span></span>
-        <span class="contact-line tabular"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-phone"/></svg><span>{{ contact.phone }}</span></span>
+        {%- if contact.email %}<span class="contact-line"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-mail"/></svg><span>{{ contact.email }}</span></span>{% endif %}
+        {%- if contact.phone %}<span class="contact-line tabular"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-phone"/></svg><span>{{ contact.phone }}</span></span>{% endif %}
       </span>
     </span>
     <svg class="icon icon-xs chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>

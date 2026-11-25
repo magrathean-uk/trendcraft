@@ -1,0 +1,44 @@
+{#- People: the customer's contacts and learners. These are invented client records, never the portal's sign-ins.
+    Rendered by people_page in app/main.py.
+    Without it the People tab would lead nowhere.
+
+    Context it expects, on top of base.html's:
+      sections  list of dicts: title ("Contacts", "Learners"), key (for the heading id), people (list of dicts):
+                  name, initial (for the avatar), job_title, reference, email_local and email_domain
+                  (the address split at its @, so a long one wraps there rather than mid-word)
+                A section with nobody in it shows its own empty line. -#}
+{% extends "base.html" %}
+{% from "_parts.html" import meta_line %}
+{% block content %}
+<header class="page-head">
+  <h1 class="page-title">People</h1>
+  <p class="page-sub tabular"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-users"/></svg><span>
+    {%- for section in sections %}{% if not loop.first %}<span class="dot" aria-hidden="true">·</span>{% endif %}{{ section.people | length }} {{ section.title | lower }}{% endfor -%}
+  </span></p>
+</header>
+
+{%- set ns = namespace(i=0) %}
+{%- for section in sections %}
+<section class="section" aria-labelledby="people-{{ section.key }}">
+  <h2 class="section-label rise" id="people-{{ section.key }}" style="--i: {{ ns.i }}">{{ section.title }} <span class="section-count tabular">{{ section.people | length }}</span></h2>
+  {%- set ns.i = ns.i + 1 %}
+  {%- if section.people %}
+  <ul class="card group group-people rise" style="--i: {{ ns.i }}">
+    {%- for person in section.people %}
+    <li class="person">
+      <span class="avatar" aria-hidden="true">{{ person.initial }}</span>
+      <span class="row-main">
+        <span class="row-title">{{ person.name }}</span>
+        {{ meta_line([person.job_title, person.reference]) }}
+        <span class="person-email">{{ person.email_local }}<wbr>@{{ person.email_domain }}</span>
+      </span>
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- set ns.i = ns.i + 1 %}
+  {%- else %}
+  <p class="empty-text section-empty">No {{ section.title | lower }} are recorded for your organisation yet.</p>
+  {%- endif %}
+</section>
+{%- endfor %}
+{% endblock %}

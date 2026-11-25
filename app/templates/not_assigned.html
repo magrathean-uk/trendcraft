@@ -1,0 +1,23 @@
+{#- "Signed in, not yet assigned": an allowed person whose account staff have not linked to a customer yet.
+    Rendered by show_not_yet_assigned in app/main.py for every customer page; the visit is written to the audit log.
+    Without it a new user would get an error instead of being told to wait for staff.
+
+    Context it expects, on top of base.html's (with no user):
+      tenant     the tenant shortened to its last four characters, "…3c50"
+      object_id  the object ID shortened, "3c4d…5e6f"
+      is_staff   True adds a way into the staff page -#}
+{% extends "base.html" %}
+{% from "_parts.html" import state %}
+{% block content %}
+{% call state("user-round-x", "Not Yet Assigned", "You are signed in, but staff have not yet assigned your account to a client organisation.", "warning") %}
+  <dl class="card group state-card rise" style="--i: 3" aria-label="Your account">
+    <div class="group-row"><dt>Tenant</dt><dd class="tabular">{{ tenant }}</dd></div>
+    <div class="group-row"><dt>Object ID</dt><dd class="tabular">{{ object_id }}</dd></div>
+  </dl>
+  <p class="empty-text rise" style="--i: 4">Quote these if staff ask which account is yours.</p>
+  <div class="button-row rise" style="--i: 5">
+    <a class="button button-secondary press" href="/">Check Again</a>
+    {%- if is_staff %}<a class="button button-secondary press" href="/admin">Go to Admin</a>{% endif %}
+  </div>
+{% endcall %}
+{% endblock %}

@@ -1,6 +1,7 @@
-// Small page behaviours: digit roll on metrics, the account popover, the theme control and the "Updated" age.
+// Small page behaviours: digit roll, account popover, theme control, "Updated" age, chart draw-in and readout,
+// the How It Works steps, and the live staff page (background forms, rows that move in place, the polled audit list).
 // Loaded by base.html with defer, so it runs once the page is parsed and before anyone can click.
-// Without it numbers do not roll, the account button does nothing, the theme cannot change and the age goes stale.
+// Without it every page still works as plain HTML and forms, but nothing rolls, draws, steps or updates in place.
 (function () {
   "use strict";
 
@@ -192,15 +193,14 @@
 
   /* ---------- "Updated" age ---------- */
 
+  // The same wording as describe_age in app/main.py, so the age never changes style when it ticks over.
   function describeAge(isoTime) {
-    var minutes = Math.floor((Date.now() - new Date(isoTime).getTime()) / 60000);
-    if (!isFinite(minutes)) return null;
-    if (minutes < 1) return "just now";
-    if (minutes < 60) return minutes === 1 ? "1 minute ago" : minutes + " minutes ago";
-    var hours = Math.floor(minutes / 60);
-    if (hours < 24) return hours === 1 ? "1 hour ago" : hours + " hours ago";
-    var days = Math.floor(hours / 24);
-    return days === 1 ? "yesterday" : days + " days ago";
+    var seconds = (Date.now() - new Date(isoTime).getTime()) / 1000;
+    if (!isFinite(seconds)) return null;
+    if (seconds < 90) return "just now";
+    if (seconds < 90 * 60) return Math.round(seconds / 60) + " minutes ago";
+    if (seconds < 36 * 3600) return Math.round(seconds / 3600) + " hours ago";
+    return Math.round(seconds / 86400) + " days ago";
   }
 
   function refreshAges() {
@@ -214,5 +214,309 @@
   setInterval(refreshAges, 60000);
   document.addEventListener("visibilitychange", refreshAges);
 
+  /* ---------- Tokens the scripts need (speeds live in tokens.css, never here) ---------- */
+
+  function tokenMilliseconds(name) {
+    var value = getComputedStyle(root).getPropertyValue(name).trim();
+    var number = parseFloat(value);
+    if (!isFinite(number)) return 0;
+    return /ms$/.test(value) ? number : number * 1000;
+  }
+
+  /* ---------- Charts: draw in once when first seen, and a readout that follows the pointer ---------- */
+
+  function drawChartsWhenSeen() {
+    var charts = document.querySelectorAll("[data-chart]");
+    if (!charts.length) return;
+    if (!("IntersectionObserver" in window)) {
+      charts.forEach(function (chart) { chart.classList.add("is-seen"); });
+      return;
+    }
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        observer.unobserve(entry.target);
+        entry.target.classList.add("is-seen");
+      });
+    }, { threshold: 0.3 });
+    charts.forEach(function (chart) { observer.observe(chart); });
+  }
+
+  // The rule sits exactly under the pointer and the label names the programme beneath it. Nothing is animated.
+  function followPointer(plot) {
+    var columns = plot.querySelectorAll(".chart-column");
+    var rule = plot.querySelector("[data-chart-rule]");
+    var readout = plot.querySelector("[data-chart-readout]");
+    if (!columns.length || !rule || !readout) return;
+    var title = readout.querySelector(".chart-readout-title");
+    var text = readout.querySelector(".chart-readout-text");
+    function show(event) {
+      var box = plot.getBoundingClientRect();
+      var x = Math.max(0, Math.min(box.width, event.clientX - box.left));
+      var column = columns[Math.min(columns.length - 1, Math.floor(x / (box.width / columns.length)))];
+      title.textContent = column.dataset.readoutTitle;
+      text.textContent = column.dataset.readoutText;
+      var room = box.width - readout.offsetWidth;
+      var left = x + readout.offsetWidth + 8 > box.width ? x - readout.offsetWidth - 8 : x + 8;
+      rule.style.transform = "translateX(" + x + "px)";
+      readout.style.transform = "translateX(" + Math.max(0, Math.min(room, left)) + "px)";
+      plot.classList.add("is-reading");
+    }
+    plot.addEventListener("pointermove", show);
+    plot.addEventListener("pointerdown", show);
+    plot.addEventListener("pointerleave", function () { plot.classList.remove("is-reading"); });
+  }
+
+  /* ---------- How It Works: one step at a time, Next and Back ---------- */
+
+  function setUpJourney(journey) {
+    var stops = journey.querySelectorAll("[data-journey-stop]");
+    var steps = journey.querySelectorAll("[data-journey-step]");
+    var back = journey.querySelector("[data-journey-back]");
+    var next = journey.querySelector("[data-journey-next]");
+    var nextLabel = journey.querySelector("[data-journey-next-label]");
+    var status = journey.querySelector("[data-journey-status]");
+    var controls = journey.querySelector("[data-journey-controls]");
+    var at = 0;
+    if (controls) controls.hidden = false;
+
+    function show(index) {
+      at = Math.max(0, Math.min(steps.length - 1, index));
+      journey.dataset.at = String(at);
+      stops.forEach(function (stop, i) { stop.classList.toggle("is-lit", i <= at); });
+      steps.forEach(function (step, i) {
+        var current = i === at;
+        step.classList.toggle("is-current", current);
+        if (current) step.removeAttribute("inert"); else step.setAttribute("inert", "");
+      });
+      nextLabel.textContent = at === steps.length - 1 ? "Start Again" : "Next";
+      if (status) status.textContent = "Step " + (at + 1) + " of " + steps.length;
+    }
+
+    next.addEventListener("click", function () { show(at === steps.length - 1 ? 0 : at + 1); });
+    back.addEventListener("click", function () { show(at - 1); });
+    document.addEventListener("keydown", function (event) {
+      if (event.target.closest && event.target.closest("input, select, textarea")) return;
+      if (event.key === "ArrowRight") show(at + 1);
+      if (event.key === "ArrowLeft") show(at - 1);
+    });
+    show(0);
+  }
+
+  /* ---------- Staff page: forms in the background, rows that move in place, the live audit list ---------- */
+
+  var liveRegions = "[data-live] > [data-key]";
+
+  function textOf(element) {
+    return element.textContent.replace(/\s+/g, " ").trim();
+  }
+
+  function positionsNow() {
+    var found = new Map();
+    document.querySelectorAll(liveRegions).forEach(function (element) {
+      found.set(element.dataset.key, { box: element.getBoundingClientRect(), text: textOf(element) });
+    });
+    return found;
+  }
+
+  function restartAnimation(element, className) {
+    element.classList.remove(className);
+    void element.offsetWidth; // a fresh start for an animation that ran before
+    element.classList.add(className);
+  }
+
+  // Each kept row starts where it was and travels to where it is now (transform only), so its neighbours make room
+  // smoothly; a new row slides in; a row whose words changed flashes a tint.
+  function animateFrom(before) {
+    var travel = !reduceMotion.matches;
+    document.querySelectorAll(liveRegions).forEach(function (element) {
+      var was = before.get(element.dataset.key);
+      if (!was) { restartAnimation(element, "live-arrive"); return; }
+      if (was.text !== textOf(element)) restartAnimation(element, "live-flash");
+      var box = element.getBoundingClientRect();
+      var dx = was.box.left - box.left, dy = was.box.top - box.top;
+      if (!travel || (!dx && !dy)) return;
+      element.classList.remove("live-moving");
+      element.style.transform = "translate(" + dx + "px, " + dy + "px)";
+      void element.offsetWidth;
+      element.classList.add("live-moving");
+      element.style.transform = "";
+      element.addEventListener("transitionend", function done() {
+        element.classList.remove("live-moving");
+        element.removeEventListener("transitionend", done);
+      });
+    });
+  }
+
+  // Bring this page up to date from a freshly fetched copy of it, region by region, keeping unchanged rows.
+  function updatePageFrom(nextDocument) {
+    var before = positionsNow();
+    nextDocument.querySelectorAll("[data-live]").forEach(function (nextRegion) {
+      var region = document.querySelector("[data-live='" + nextRegion.dataset.live + "']");
+      if (!region) return;
+      var children = Array.prototype.map.call(nextRegion.children, function (nextChild) {
+        var key = nextChild.dataset.key;
+        var kept = key && region.querySelector(":scope > [data-key='" + CSS.escape(key) + "']");
+        return kept && textOf(kept) === textOf(nextChild) ? kept : document.importNode(nextChild, true);
+      });
+      region.replaceChildren.apply(region, children);
+    });
+    nextDocument.querySelectorAll("[data-swap]").forEach(function (nextElement) {
+      var element = document.querySelector("[data-swap='" + nextElement.dataset.swap + "']");
+      if (!element || element.innerHTML === nextElement.innerHTML) return; // the markup, so a new time counts too
+      var fresh = document.importNode(nextElement, true);
+      fresh.classList.add("swap-in");
+      element.replaceWith(fresh);
+    });
+    animateFrom(before);
+    trimAuditList();
+  }
+
+  function setBusy(button, busy) {
+    if (!button) return;
+    button.classList.toggle("is-busy", busy);
+    button.setAttribute("aria-busy", busy ? "true" : "false");
+    var fill = button.querySelector(".activity-fill");
+    if (!fill) return;
+    // The sweep runs again for as long as the work does, and stops with it.
+    // Two identical sweeps take turns: changing the animation's name starts it again without touching the label.
+    fill.onanimationend = busy ? function () { fill.classList.toggle("is-again"); } : null;
+  }
+
+  function pause(milliseconds) {
+    return new Promise(function (resolve) { setTimeout(resolve, milliseconds); });
+  }
+
+  function sendInBackground(form) {
+    var button = form.querySelector("button[type='submit']");
+    var started = performance.now();
+    setBusy(button, true);
+    fetch(form.action, {
+      method: "POST",
+      body: new URLSearchParams(new FormData(form)),
+      headers: { "Accept": "text/html" },
+      credentials: "same-origin"
+    }).then(function (reply) {
+      if (!reply.ok) throw new Error("refused");
+      if (reply.redirected && /\/admin$/.test(new URL(reply.url).pathname)) return reply;
+      return fetch("/admin", { credentials: "same-origin", headers: { "Accept": "text/html" } });
+    }).then(function (reply) {
+      if (!reply.ok) throw new Error("page");
+      return reply.text();
+    }).then(function (html) {
+      var wait = tokenMilliseconds("--busy-min") - (performance.now() - started);
+      return pause(Math.max(0, wait)).then(function () {
+        setBusy(button, false);
+        updatePageFrom(new DOMParser().parseFromString(html, "text/html"));
+      });
+    }).catch(function () {
+      setBusy(button, false);
+      form.submit(); // let the browser show whatever the server says
+    });
+  }
+
+  function disarmAll(except) {
+    document.querySelectorAll("form[data-confirm].is-armed").forEach(function (form) {
+      if (form !== except) form.classList.remove("is-armed");
+    });
+  }
+
+  document.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (!form.matches || !form.matches("form[data-live-form]")) return;
+    event.preventDefault();
+    if (form.matches("[data-confirm]") && !form.classList.contains("is-armed")) {
+      disarmAll(form);
+      form.classList.add("is-armed");
+      return;
+    }
+    form.classList.remove("is-armed");
+    sendInBackground(form);
+  });
+  document.addEventListener("click", function (event) {
+    if (!event.target.closest || !event.target.closest("form[data-confirm]")) disarmAll(null);
+  });
+
+  // The audit list: ask for new rows while the page is visible; new ones slide in at the top.
+  var auditList = document.querySelector("[data-audit-list]");
+  var auditTemplate = document.getElementById("audit-row-template");
+  var auditTag = null;
+
+  function trimAuditList() {
+    if (!auditList) return;
+    var limit = Number(auditList.dataset.auditLimit) || 30;
+    var rows = auditList.querySelectorAll(":scope > [data-key]");
+    for (var i = limit; i < rows.length; i++) rows[i].remove();
+  }
+
+  function auditRowFrom(values) {
+    var row = auditTemplate.content.firstElementChild.cloneNode(true);
+    row.dataset.key = values.key;
+    row.querySelectorAll("[data-field]").forEach(function (field) {
+      field.textContent = values[field.dataset.field] || "";
+    });
+    row.querySelectorAll("[data-field-tone]").forEach(function (field) {
+      field.className = field.className.replace(/\btone-\S+/, "tone-" + (values[field.dataset.fieldTone] || "neutral"));
+    });
+    row.querySelectorAll("[data-parts]").forEach(function (line) {
+      var items = values[line.dataset.parts] || [];
+      line.replaceChildren();
+      items.forEach(function (item, index) {
+        if (index) {
+          var dot = document.createElement("span");
+          dot.className = "dot";
+          dot.setAttribute("aria-hidden", "true");
+          dot.textContent = "·";
+          line.appendChild(dot);
+        }
+        var part = document.createElement("span");
+        part.className = "meta-item";
+        part.textContent = item;
+        line.appendChild(part);
+      });
+      line.hidden = !items.length;
+    });
+    row.querySelectorAll("[data-field-icon]").forEach(function (use) {
+      use.setAttribute("href", "#i-" + values[use.dataset.fieldIcon]);
+    });
+    var badge = row.querySelector("[data-field='classification']");
+    if (badge) badge.hidden = !values.classification;
+    return row;
+  }
+
+  function addNewAuditRows(rows) {
+    var fresh = rows.filter(function (values) {
+      return !auditList.querySelector(":scope > [data-key='" + CSS.escape(values.key) + "']");
+    });
+    if (!fresh.length) return;
+    var before = positionsNow();
+    var empty = auditList.querySelector(":scope > .empty");
+    if (empty) empty.remove();
+    auditList.prepend.apply(auditList, fresh.map(auditRowFrom));
+    animateFrom(before);
+    trimAuditList();
+  }
+
+  function pollAudit() {
+    if (!auditList || !auditTemplate || document.hidden) return;
+    var headers = { "Accept": "application/json" };
+    if (auditTag) headers["If-None-Match"] = auditTag;
+    fetch("/admin/audit-rows", { headers: headers, credentials: "same-origin" }).then(function (reply) {
+      if (reply.status !== 200) return null;
+      auditTag = reply.headers.get("ETag");
+      return reply.json();
+    }).then(function (rows) {
+      if (rows) addNewAuditRows(rows);
+    }).catch(function () { /* the next poll tries again */ });
+  }
+
+  if (auditList && auditTemplate) {
+    setInterval(pollAudit, tokenMilliseconds("--poll"));
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) pollAudit(); });
+  }
+
   rollMetricsWhenSeen();
+  drawChartsWhenSeen();
+  document.querySelectorAll("[data-chart-plot]").forEach(followPointer);
+  document.querySelectorAll("[data-journey]").forEach(setUpJourney);
 })();

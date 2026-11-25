@@ -16,9 +16,17 @@ Everything raw lives in one file, `app/static/tokens.css`. Everything else refer
 | `app/static/app.css` | Layout and components: shell, cards, tiles, rows, popover, states. Names only. |
 | `app/static/motion.css` | Every animation and transition, including page-to-page transitions. Names only. |
 | `app/static/transitions.js` | Runs before first paint and decides whether a navigation drills in, goes back or switches tab. |
-| `app/static/app.js` | Digit roll, account popover, theme control, the live "Updated" age. |
+| `app/static/app.js` | Digit roll, account popover, theme control, "Updated" age, chart draw-in and readout, the How It Works steps, and the live staff page. |
 | `app/templates/_icons.html` | The icon set as an inline SVG sprite. |
+| `app/templates/_parts.html` | Small shared pieces: a line of facts joined by dots, the system-page state, the back link. |
 | `app/templates/base.html` | The shell every page extends; documents the context it expects at the top. |
+| `app/templates/*.html` | One template per page, each documenting at its top the values `app/main.py` passes it. |
+
+Every page the app serves is drawn from these templates: Overview, Orders and an order, Products, People, Reports,
+Point of Contact, Who Am I, Admin, and the system pages (not yet assigned, not available, sign-in problem, request
+refused, signed out, page not found, page unavailable), plus the public Privacy and How It Works pages. Values arrive
+already formatted (dates as dd/MM/yy, pounds split from the sign, IDs shortened to `7c1e…a04b`), so the templates
+only lay them out.
 
 ## Tokens
 
@@ -68,8 +76,9 @@ context: 24 in the tab bar, 20 in lists and the sidebar, 16 beside text, 12 for 
 | Acknowledge | 200ms | ease-out `cubic-bezier(0, 0, .58, 1)` | press, hover tint, sidebar and tab bar selection, popover leaving |
 | Swap | 300ms | ease-out | tab switch and theme crossfades, arrival of tiles and rows, popover arriving, greeting |
 | Value | 350ms | snappy `cubic-bezier(.22, 1, .36, 1)` | drill-in and back slides, the travelling title, digit roll, segmented highlight |
-| Showcase | 600ms | snappy | reserved for a chart drawing in the first time and the "How it works" steps |
+| Showcase | 600ms | snappy | only a chart drawing in the first time it is seen, and the "How it works" steps |
 | Reduced motion | 120ms | ease-out | replaces every change when the visitor asks for less motion |
+| Activity | 1600ms | ease-out | the activity bar's sweep while a staff action runs, as in the app; it holds still under reduced motion |
 
 Where things move:
 
@@ -87,6 +96,17 @@ Where things move:
   speed.
 - **Theme.** The whole page crossfades; the segmented control's highlight slides to the new choice.
 - **Greeting.** The first name fades in with the page.
+- **Reports charts.** Drawn on the server as SVG, so they are complete without JavaScript. The first time a chart
+  scrolls into view its bars grow from the baseline (the stacked completion bars from the left), staggered, at the
+  600ms showcase speed. A 1px rule and a small label follow the pointer over the bar chart with no animation at all.
+  Reports has no line chart: its data has no time series, and a chart of invented points would be decoration.
+- **How It Works.** Five steps. Next lights the next node and draws the connector into it at 600ms while the step
+  card swaps; Back and the arrow keys reverse it. Without JavaScript every step is listed in full.
+- **Staff page.** Forms are sent in the background. The pressed button swaps its label for an activity bar; when the
+  work is done the page updates in place: rows that stay travel to their new places (an assigned person's row leaves
+  Pending and arrives in With Access), new rows slide in at the top, changed rows flash a 10% tint, and the "Updated"
+  stamp is replaced with a short fade. The audit list asks for new rows every five seconds while the page is visible,
+  and they slide in at the top on their own. Without JavaScript the same forms post and the page reloads.
 
 Only `transform` and `opacity` ever animate. Under `prefers-reduced-motion: reduce` every change becomes a 120ms
 opacity fade: nothing moves, nothing loops, nothing snaps, and the digits do not roll.
@@ -128,20 +148,19 @@ It fails, naming the file and line, on:
 - emoji anywhere, and an exclamation mark in visible template text (including `title`, `alt` and `aria-label`);
 - a `theme-color` meta whose colour is not `--chrome-light` or `--chrome-dark` from `tokens.css`
   (the browser cannot read a CSS variable there, so this is the one place a template names a colour);
+- an SVG corner radius (`rx`, `ry`) other than the two radius tokens' values, 5 and 10 (icon drawings excepted);
 - anything in `tokens.css` that is not a token definition.
 
-`tests/test_design_browser.py` adds what a text scan cannot see. It starts the design preview, opens every screen on
-Chromium, WebKit and Firefox at 390, 820 and 1440px in light and dark, and checks: no sideways scroll, no console or
-network error, no layout shift after load, text contrast, every clickable thing responds to the first real click,
-only transform and opacity animate, reduced motion means nothing moves, the dark first paint is dark, and page
-transitions run in both directions.
+`tests/test_design_browser.py` adds what a text scan cannot see. It starts the real app (with `ENV=local`, the local
+identity shim and the throwaway test database), opens every page as a customer, as staff and as nobody on Chromium,
+WebKit and Firefox at 390, 820 and 1440px in light and dark, and checks: no sideways scroll, no console or network
+error, no layout shift after load, text contrast, every clickable thing is at least 44px and responds to the first
+real click, only transform and opacity animate, reduced motion means nothing moves, the dark first paint is dark,
+page transitions run in both directions, the charts and the How It Works steps animate as described, and the staff
+page updates in place. The page sweep runs one browser per thread, so the whole suite takes a few minutes.
 
 ## Seeing it
 
-```sh
-python tools/design_preview.py            # http://127.0.0.1:8010
-```
-
-The preview renders the real templates with invented data. Change theme from the account button. Add `?as=staff` to
-any address for the staff variant, `?as=member` to go back. Products, People, Reports and Admin are not built yet and
-show the not-found page inside the shell.
+Run the portal locally as the README describes ("Run it locally") and switch between the invented users in the
+footer. Change theme from the account button. `./check.sh` saves a screenshot of every page in every engine, width
+and theme to `artifacts/screenshots` (set `DESIGN_SCREENSHOTS` to put them elsewhere).

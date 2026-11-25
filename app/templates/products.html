@@ -1,0 +1,39 @@
+{#- Products: what the customer can book, with its format and price.
+    Rendered by products_page in app/main.py.
+    Without it the Products tab would lead nowhere.
+
+    Context it expects, on top of base.html's:
+      summary   "4 products", or None when there are none
+      products  list of dicts: title (product name), meta (reference, format), amount (pounds without the sign) -#}
+{% extends "base.html" %}
+{% from "_parts.html" import meta_line %}
+{% block content %}
+<header class="page-head">
+  <h1 class="page-title">Products</h1>
+  {%- if summary %}
+  <p class="page-sub tabular"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-graduation-cap"/></svg><span>{{ summary }}</span></p>
+  {%- endif %}
+</header>
+
+{%- if products %}
+<ul class="rows">
+  {%- for product in products %}
+  <li class="row card rise" style="--i: {{ loop.index0 }}">
+    <span class="row-tile tone-accent" aria-hidden="true"><svg class="icon icon-sm"><use href="#i-graduation-cap"/></svg></span>
+    <span class="row-main">
+      <span class="row-title">{{ product.title }}</span>
+      {{ meta_line(product.meta) }}
+    </span>
+    <span class="row-trail">
+      <span class="amount"><span class="metric-prefix">£</span><span class="amount-value">{{ product.amount }}</span></span>
+    </span>
+  </li>
+  {%- endfor %}
+</ul>
+{%- else %}
+<section class="empty rise" style="--i: 0">
+  <p class="empty-title"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-graduation-cap"/></svg><span>No Products Yet</span></p>
+  <p class="empty-text">Products appear here once they are added to your account.</p>
+</section>
+{%- endif %}
+{% endblock %}

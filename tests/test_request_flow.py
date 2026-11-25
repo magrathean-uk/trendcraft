@@ -126,7 +126,7 @@ def test_who_am_i_shows_masked_ids_only(client, new_caller, owner_conn, customer
     reply = client.get("/me", headers=headers)
     assert str(object_id)[:4] in reply.text and str(object_id)[-4:] in reply.text
     assert str(object_id) not in reply.text and ALLOWED_TENANT not in reply.text
-    assert "customer member" in reply.text
+    assert "customer member" in reply.text.lower()
 
 
 # ---------------------------------------------------------------------------
@@ -151,7 +151,7 @@ def test_staff_audit_page_classifies_another_customers_record(client, new_caller
     assert client.get(f"/orders/{other}", headers=headers).status_code == 404
     page = client.get("/admin", headers=headers)
     assert page.status_code == 200
-    assert "another customer&#39;s record" in page.text or "another customer's record" in page.text
+    assert "another customer&#39;s record" in page.text.lower() or "another customer's record" in page.text.lower()
 
 
 def test_live_audit_rows_answer_304_when_nothing_changed(client, new_caller, owner_conn):
@@ -213,13 +213,13 @@ def test_simulate_then_sync_changes_the_order_and_stamp_and_reset_puts_them_back
     order_id = order_by_reference(owner_conn, CHANGED_ORDER)["order_id"]
     with as_ops(owner_conn):
         owner_conn.execute("UPDATE sync_status SET synced_at = now() - interval '1 hour'")
-    assert "confirmed" in client.get(f"/orders/{order_id}", headers=member).text
+    assert "confirmed" in client.get(f"/orders/{order_id}", headers=member).text.lower()
     assert "60 minutes ago" in client.get("/", headers=member).text
     try:
         for action in ("/admin/simulate-change", "/admin/sync"):
             reply = client.post(action, headers={**staff, "Sec-Fetch-Site": "same-origin"}, follow_redirects=False)
             assert reply.status_code == 303, action
-        assert "delivered" in client.get(f"/orders/{order_id}", headers=member).text
+        assert "delivered" in client.get(f"/orders/{order_id}", headers=member).text.lower()
         assert order_by_reference(owner_conn, CHANGED_ORDER)["status"] == "delivered"
         assert "just now" in client.get("/", headers=member).text
         events = [r["event"] for r in audit_rows_for(owner_conn, staff_object) if r["event"] != "unassigned visit"]
@@ -227,7 +227,7 @@ def test_simulate_then_sync_changes_the_order_and_stamp_and_reset_puts_them_back
     finally:
         cli.reset(urls["owner"])
     assert order_by_reference(owner_conn, CHANGED_ORDER)["status"] == "confirmed"
-    assert "confirmed" in client.get(f"/orders/{order_id}", headers=member).text  # membership survived the reset
+    assert "confirmed" in client.get(f"/orders/{order_id}", headers=member).text.lower()  # membership survived the reset
 
 
 # ---------------------------------------------------------------------------
@@ -245,7 +245,7 @@ def test_signed_in_pages_carry_private_no_store(client, new_caller, owner_conn, 
 def test_next_session_and_contact_override_come_from_settings(client, new_caller, owner_conn, customers, monkeypatch):
     headers, object_id = new_caller()
     make_member(owner_conn, object_id, customers["A"])
-    assert "Next session" not in client.get("/", headers=headers).text
+    assert "next session" not in client.get("/", headers=headers).text.lower()
     monkeypatch.setenv("PORTAL_NEXT_SESSION", "Tuesday 1 December, 10:00, room 4")
     monkeypatch.setenv("PORTAL_CONTACT_OVERRIDE", "Sam Example|Programme lead|sam@example.invalid|020 7946 0999")
     page = client.get("/", headers=headers).text

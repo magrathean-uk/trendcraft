@@ -1,0 +1,26 @@
+{#- Small pieces several pages share: a line of short facts joined by dots, a system-page state, a back link.
+    Imported by the page templates with {% from "_parts.html" import ... %}; never rendered on its own.
+    Without it each page would repeat the same markup and drift apart in small ways. -#}
+
+{#- A caption line of short facts, "30/09/26 · PO-89635 · 2 lines". Empty items are skipped. -#}
+{% macro meta_line(items, extra_class="") -%}
+<span class="row-meta tabular {{ extra_class }}">
+  {%- for item in items if item %}{% if not loop.first %}<span class="dot" aria-hidden="true">·</span>{% endif %}<span class="meta-item">{{ item }}</span>{% endfor -%}
+</span>
+{%- endmacro %}
+
+{#- A system page (not found, refused, signed out and the rest): icon, title, one sentence, then the caller's
+    actions. tone colours the icon tile: "accent", "warning", "danger" or "success". -#}
+{% macro state(icon, title, text, tone="accent") -%}
+<section class="state">
+  <span class="state-icon state-{{ tone }} rise" style="--i: 0" aria-hidden="true"><svg class="icon icon-lg"><use href="#i-{{ icon }}"/></svg></span>
+  <h1 class="page-title rise" style="--i: 1">{{ title }}</h1>
+  <p class="state-text rise" style="--i: 2">{{ text }}</p>
+  {{ caller() if caller else "" }}
+</section>
+{%- endmacro %}
+
+{#- The back link at the top of a detail page; its label names the page it returns to. -#}
+{% macro back_link(href, label) -%}
+<a class="back-link press" href="{{ href }}"><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>{{ label }}</span></a>
+{%- endmacro %}

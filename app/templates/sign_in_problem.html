@@ -1,0 +1,10 @@
+{#- The page for a sign-in the portal cannot read (missing or damaged sign-in information).
+    Rendered by show_sign_in_problem in app/main.py (status 401 or 403); the reason goes to the server log only.
+    Without it a broken sign-in would show an error instead of a way forward. -#}
+{% extends "base.html" %}
+{% from "_parts.html" import state %}
+{% block content %}
+{% call state("triangle-alert", "Sign-In Problem", "Your sign-in could not be read, so the portal cannot tell who you are.", "warning") %}
+  <a class="button button-secondary press rise" style="--i: 3" href="/">Sign In Again</a>
+{% endcall %}
+{% endblock %}

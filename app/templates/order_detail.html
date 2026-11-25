@@ -1,29 +1,47 @@
-{#- One order in full: its title, state, key numbers and booking details.
-    Rendered by the order detail route (and, until that exists, by tools/design_preview.py).
-    Without it an order row would lead nowhere and the drill-in and back transitions could not be judged.
+{#- One order in full: its reference, state, key numbers, the lines ordered and the booking details.
+    Rendered by order_page in app/main.py; another customer's or a missing order gets not_found.html instead.
+    Without it an order row would lead nowhere and the drill-in and back transitions could not happen.
 
     Context it expects, on top of base.html's:
       back_href  where the back link goes, "/orders"
-      order      dict: title, reference, status, tone, icon (as in orders.html),
-                 quantity ("12"), quantity_unit ("seats"), amount ("4,860.00", no sign), date_text (dd/MM/yy),
+      order      dict: title (the reference, which travels in from the list row), status, tone, icon,
+                 purchase_order, quantity ("14", all lines added up), amount ("2,426", no sign), date_text (dd/MM/yy),
+                 lines: list of dicts with title (product), meta (reference, "12 at £96"), amount (no sign),
                  details: list of dicts with label (1 to 3 words) and value, shown as a grouped card -#}
 {% extends "base.html" %}
+{% from "_parts.html" import meta_line, back_link %}
 {% block content %}
 <div class="narrow">
 <header class="page-head page-head-detail">
-  <a class="back-link press" href="{{ back_href or '/orders' }}"><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>Orders</span></a>
-  <h1 class="page-title"><span class="vt-title" data-vt-title>{{ order.title }}</span></h1>
-  <p class="page-sub tabular"><svg class="icon icon-sm tone-{{ order.tone }}" aria-hidden="true"><use href="#i-{{ order.icon }}"/></svg><span><span class="tone-{{ order.tone }}">{{ order.status }}</span><span class="dot" aria-hidden="true">·</span>{{ order.reference }}</span></p>
+  {{ back_link(back_href or "/orders", "Orders") }}
+  <h1 class="page-title"><span class="vt-title tabular" data-vt-title>{{ order.title }}</span></h1>
+  <p class="page-sub tabular"><svg class="icon icon-sm tone-{{ order.tone }}" aria-hidden="true"><use href="#i-{{ order.icon }}"/></svg><span><span class="tone-{{ order.tone }}">{{ order.status }}</span><span class="dot" aria-hidden="true">·</span>{{ order.purchase_order }}</span></p>
 </header>
 
 <section class="card stats rise" style="--i: 0" aria-label="Summary">
-  <div class="stat"><span class="stat-label">{{ order.quantity_unit | title }}</span><span class="stat-value" data-roll>{{ order.quantity }}</span></div>
+  <div class="stat"><span class="stat-label">Quantity</span><span class="stat-value" data-roll>{{ order.quantity }}</span></div>
   <div class="stat"><span class="stat-label">Value</span><span class="stat-value"><span class="metric-prefix">£</span><span data-roll>{{ order.amount }}</span></span></div>
   <div class="stat"><span class="stat-label">Ordered</span><span class="stat-value tabular">{{ order.date_text }}</span></div>
 </section>
 
-{%- if order.details %}
-<section class="section rise" style="--i: 1" aria-labelledby="details-heading">
+{%- if order.lines %}
+<section class="section rise" style="--i: 1" aria-labelledby="lines-heading">
+  <h2 class="section-label" id="lines-heading">Lines <span class="section-count tabular">{{ order.lines | length }}</span></h2>
+  <ul class="card group">
+    {%- for line in order.lines %}
+    <li class="group-row group-row-stack">
+      <span class="row-main">
+        <span class="row-title">{{ line.title }}</span>
+        {{ meta_line(line.meta) }}
+      </span>
+      <span class="amount"><span class="metric-prefix">£</span><span class="amount-value">{{ line.amount }}</span></span>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+
+<section class="section rise" style="--i: 2" aria-labelledby="details-heading">
   <h2 class="section-label" id="details-heading">Booking</h2>
   <dl class="card group">
     {%- for item in order.details %}
@@ -31,6 +49,5 @@
     {%- endfor %}
   </dl>
 </section>
-{%- endif %}
 </div>
 {% endblock %}

@@ -32,8 +32,8 @@ body::before {
   background: var(--bg-fill);
 }
 
-h1, h2, p, dl, dd, ul { margin: 0; }
-ul { padding: 0; list-style: none; }
+h1, h2, p, dl, dd, ul, ol { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
 a { color: inherit; text-decoration: none; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
 
@@ -735,3 +735,524 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 }
 .roll-strip { display: flex; flex-direction: column; }
 .roll-strip > span { display: block; height: 1lh; }
+
+/* ---------- Public pages: a slim brand bar instead of navigation ---------- */
+.public-bar {
+  display: flex;
+  align-items: center;
+  margin-bottom: var(--s5);
+}
+.public-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: var(--hit);
+  margin-left: calc(var(--s2) * -1);
+  padding: 0 var(--s2);
+  border-radius: var(--radius);
+}
+
+/* Footer extras: the local test users (ENV=local only) on their own line */
+.footer-break { flex-basis: 100%; height: 0; }
+.footer-note { color: var(--text-2); }
+
+/* ---------- Text helpers ---------- */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.breakable { overflow-wrap: anywhere; }
+.narrow-wide { max-width: var(--content-max); }
+
+/* ---------- Rows: icon tile, title line with badge, trailing value ---------- */
+.row-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  align-self: flex-start;
+  width: var(--tile-icon);
+  height: var(--tile-icon);
+  border-radius: var(--radius);
+  background: var(--tint-neutral);
+}
+.row-tile.tone-accent { background: var(--tint-accent); }
+.row-tile.tone-success { background: var(--tint-success); }
+.row-tile.tone-warning { background: var(--tint-warning); }
+.row-tile.tone-danger { background: var(--tint-danger); }
+
+.row-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s2);
+  row-gap: var(--s1);
+}
+.row-value {
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.meta-item { overflow-wrap: anywhere; }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--s2);
+  border: var(--hairline-w) solid currentColor;
+  border-radius: var(--radius);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+}
+.badge[hidden] { display: none; }
+.badge.tone-accent { background: var(--tint-accent); }
+.badge.tone-success { background: var(--tint-success); }
+.badge.tone-warning { background: var(--tint-warning); }
+.badge.tone-danger { background: var(--tint-danger); }
+.badge.tone-neutral { background: var(--tint-neutral); }
+
+/* Grouped card rows that hold a title and a caption, and plain label and value rows */
+.group-row-stack { align-items: flex-start; }
+.group-row-stack .amount { flex: none; }
+.group-label { color: var(--text); }
+.group-value { color: var(--text-2); text-align: right; }
+li.group-row { list-style: none; }
+
+/* ---------- People: one grouped card per section ---------- */
+.group-people { padding: 0 var(--s4); }
+.person {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  min-height: var(--row-min-h);
+  padding: var(--s3) 0;
+}
+.person + .person { border-top: var(--hairline-w) solid var(--hairline); }
+.person-email {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+}
+.section-empty { padding: 0 var(--s4); }
+
+/* ---------- More buttons: primary fill, equal pairs, busy state ---------- */
+.button { gap: var(--s2); text-align: center; }
+.button-primary {
+  min-height: var(--button-h);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.button-primary::after { background: var(--tint-on-accent); }
+.button-secondary.button-quiet {
+  margin-top: 0;
+  background: var(--tint-danger);
+  border-color: currentColor;
+  color: var(--danger);
+}
+.button-quiet::after { background: var(--tint-danger); }
+
+.button-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s2);
+}
+.button-pair .button { width: 100%; min-height: var(--button-h); margin-top: 0; }
+.button-pair form { display: flex; }
+@media (min-width: 560px) {
+  .button-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.button-row { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.button-row .button { margin-top: 0; }
+
+/* A busy button swaps its label for an activity bar in the same place, so it never changes size. */
+.button-busy { display: inline-grid; }
+.button-busy > .button-label,
+.button-busy > .activity { grid-area: 1 / 1; }
+.button-label { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); }
+.activity {
+  align-self: center;
+  justify-self: center;
+  width: 100%;
+  max-width: calc(var(--hit) * 2);
+  height: var(--activity-h);
+  border-radius: var(--radius-bar);
+  background: var(--track);
+  overflow: hidden;
+  opacity: 0;
+}
+.activity-fill {
+  display: block;
+  width: var(--activity-w);
+  height: 100%;
+  border-radius: var(--radius-bar);
+  background: currentColor;
+}
+.button-busy.is-busy > .button-label { opacity: 0; }
+.button-busy.is-busy > .activity { opacity: 1; }
+.button-busy.is-busy { pointer-events: none; }
+
+/* Remove asks once more before it acts: the label swaps to Confirm in place. */
+.button-label > .confirm-idle,
+.button-label > .confirm-armed { grid-area: 1 / 1; }
+.remove .button-label { display: inline-grid; }
+.confirm-armed { opacity: 0; }
+.is-armed .confirm-idle { opacity: 0; }
+.is-armed .confirm-armed { opacity: 1; }
+
+/* Native select, drawn as a control of the same height as the buttons beside it */
+.select {
+  min-height: var(--hit);
+  min-width: 0;
+  padding: 0 var(--s3);
+  border: var(--control-border-w) solid var(--border-accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-input);
+}
+
+/* System pages: icon tile tones, a facts card and a row of actions under the sentence */
+.state-icon.state-success { background: var(--tint-success); color: var(--success); }
+.state-icon.state-warning { background: var(--tint-warning); color: var(--warning); }
+.state-icon.state-danger { background: var(--tint-danger); color: var(--danger); }
+.state-card { width: 100%; max-width: var(--detail-max); }
+.state .button-row { margin-top: var(--s2); }
+
+/* ---------- Stats: a larger value for page totals ---------- */
+.stat-value-lg {
+  font-size: var(--fs-metric);
+  line-height: var(--lh-metric);
+}
+
+/* ---------- Counts from the last sync: a grid of small stats in one card ---------- */
+.count-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 768px) {
+  .count-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.count-grid .stat { min-width: 0; }
+.count-grid .stat-label { overflow-wrap: anywhere; }
+.count-note { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text-2); }
+.count-note.tone-accent { color: var(--accent); }
+
+/* ---------- Charts (Reports) ---------- */
+.chart-pair { display: grid; gap: var(--s3); margin-top: var(--s3); }
+@media (min-width: 1024px) {
+  .chart-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.chart-card { padding: var(--s4); }
+.chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--s4);
+  row-gap: var(--s2);
+  margin-bottom: var(--s4);
+}
+.card-title {
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-semibold);
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--s3);
+  row-gap: var(--s1);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+}
+.legend li { display: inline-flex; align-items: center; gap: var(--s1); }
+.swatch {
+  width: var(--s3);
+  height: var(--s3);
+  border-radius: var(--radius-bar);
+  background: currentColor;
+}
+.series-attendance { color: var(--series-attendance); }
+.series-score { color: var(--series-score); }
+.series-completed { color: var(--series-completed); }
+.series-progress { color: var(--series-progress); }
+.series-withdrawn { color: var(--series-withdrawn); }
+
+.chart { padding-left: var(--chart-inset); }
+.chart-plot {
+  position: relative;
+  height: var(--chart-plot-h);
+  touch-action: pan-y;
+}
+.chart-grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.chart-gridline {
+  stroke: var(--grid);
+  stroke-width: var(--grid-w);
+  stroke-dasharray: var(--grid-dash);
+}
+.chart-baseline { stroke: var(--ref); stroke-width: var(--grid-w); }
+.chart-axis {
+  fill: currentColor;
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  text-anchor: end;
+  dominant-baseline: middle;
+  font-variant-numeric: tabular-nums;
+}
+.chart-columns {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+}
+.chart-column {
+  display: flex;
+  justify-content: center;
+  gap: var(--s1);
+  height: 100%;
+}
+.chart-bar {
+  display: block;
+  width: min(var(--chart-bar-w), 30%);
+  height: 100%;
+  overflow: visible;
+  fill: currentColor;
+  transform-origin: 50% 100%;
+}
+.chart-labels {
+  display: grid;
+  grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+  gap: var(--s2);
+  margin-top: var(--s2);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+  text-align: center;
+  text-wrap: balance;
+}
+/* The pointer readout: a 1px rule that follows the pointer and a label with the values under it. */
+.chart-rule {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--rule-w);
+  background: var(--ref);
+  opacity: 0;
+  pointer-events: none;
+}
+.chart-readout {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: var(--readout-w);
+  padding: var(--s1) var(--s2);
+  border: var(--hairline-w) solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--elevated);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  opacity: 0;
+  pointer-events: none;
+}
+.chart-readout-title { font-weight: var(--fw-semibold); }
+.chart-readout-text { color: var(--text-2); }
+.chart-plot.is-reading .chart-rule,
+.chart-plot.is-reading .chart-readout { opacity: 1; }
+
+.stack-list { display: flex; flex-direction: column; gap: var(--s4); }
+.stack-row { display: flex; flex-direction: column; gap: var(--s2); }
+.stack-text { display: flex; flex-direction: column; gap: var(--s1); }
+.stack {
+  display: block;
+  width: 100%;
+  height: var(--stack-h);
+  overflow: visible;
+  transform-origin: 0 50%;
+}
+.stack rect {
+  fill: currentColor;
+  stroke: var(--surface);
+  stroke-width: var(--stack-gap);
+}
+
+/* ---------- How it works: the journey ---------- */
+.journey { display: flex; flex-direction: column; gap: var(--s4); }
+.journey-track {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--s2);
+}
+.journey-stop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  text-align: center;
+}
+.journey-node {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--journey-node);
+  height: var(--journey-node);
+  border: var(--hairline-w) solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--accent);
+}
+.journey-node .icon { position: relative; }
+.journey-node-fill {
+  position: absolute;
+  inset: calc(var(--hairline-w) * -1);
+  border: var(--control-border-w) solid var(--border-segment);
+  border-radius: inherit;
+  background: var(--tint-accent-strong);
+}
+.journey-name {
+  display: none;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+  text-wrap: balance;
+}
+@media (min-width: 560px) {
+  .journey-name { display: block; }
+}
+/* The connector from the previous node to this one, drawn between the two node edges. */
+.journey-line {
+  position: absolute;
+  top: calc((var(--journey-node) - var(--journey-line-w)) / 2);
+  right: calc(50% + var(--journey-node) / 2 + var(--s1));
+  left: calc(-50% + var(--journey-node) / 2 + var(--s1) - var(--s2));
+  height: var(--journey-line-w);
+  border-radius: var(--radius-bar);
+  background: var(--track);
+  overflow: hidden;
+}
+.journey-line-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: 0 50%;
+}
+.journey-steps { display: flex; flex-direction: column; gap: var(--s3); }
+.journey-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s4);
+}
+.journey-count {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+}
+.journey-title {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+  font-weight: var(--fw-bold);
+}
+.journey-lead { font-weight: var(--fw-semibold); }
+.journey-detail { color: var(--text-2); }
+.journey-fails {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin-top: var(--s1);
+  padding-top: var(--s3);
+  border-top: var(--hairline-w) solid var(--hairline);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+}
+.journey-fails .icon { margin-top: calc((var(--lh-label) - var(--icon-sm)) / 2); color: var(--danger); }
+
+/* With JavaScript: one step at a time. Every step sits in the same grid cell, so the card never changes height. */
+.js .journey-steps { display: grid; }
+.js .journey-step { grid-area: 1 / 1; }
+.js .journey-step:not(.is-current) { opacity: 0; visibility: hidden; }
+.js .journey-stop:not(.is-lit) .journey-node-fill { opacity: 0; }
+.js .journey-stop:not(.is-lit) .journey-line-fill { transform: scaleX(0); }
+.js .journey-controls { display: grid; }
+html:not(.js) .journey-controls { display: none; }
+.journey-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.journey[data-at="0"] [data-journey-back] { visibility: hidden; }
+
+/* ---------- Admin ---------- */
+.sync-card { display: flex; flex-direction: column; }
+.sync-stats { border-bottom: var(--hairline-w) solid var(--hairline); }
+.sync-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+}
+.sync-note .icon { margin-top: calc((var(--lh-label) - var(--icon-sm)) / 2); }
+.sync-actions { padding: 0 var(--s4) var(--s4); }
+
+@media (min-width: 1024px) {
+  .admin-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--s3);
+    align-items: start;
+  }
+}
+
+.user-row { flex-wrap: wrap; }
+.user-row .row-main { min-width: 0; }
+.assign {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s2);
+  flex-basis: 100%;
+  padding-left: calc(var(--tile-icon) + var(--s3));
+}
+.assign .button { margin-top: 0; }
+.remove { flex: none; }
+.remove .button { margin-top: 0; }
+@media (min-width: 1024px) {
+  .assign { flex-basis: auto; padding-left: 0; }
+}
+
+.change-values { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: var(--s1); }
+.change-old { margin-left: var(--s1); }
+
+/* Live rows: a changed row flashes a 10% tint over itself, then the tint fades. */
+.live-list > .row, [data-live] > [data-key] { position: relative; }
+.live-flash::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--tint-flash);
+  opacity: 0;
+  pointer-events: none;
+}

@@ -1,0 +1,10 @@
+{#- The refusal page for someone who signed in from an organisation that is not set up for the portal.
+    Rendered by show_refusal in app/main.py (status 403); the visit is written to the audit log.
+    Without it a refused person would see an error instead of a plain explanation. -#}
+{% extends "base.html" %}
+{% from "_parts.html" import state %}
+{% block content %}
+{% call state("shield-x", "Not Available", "You are signed in, but this portal is not available to your organisation.", "danger") %}
+  <a class="button button-secondary press rise" style="--i: 3" href="{{ sign_out_url }}">Sign Out</a>
+{% endcall %}
+{% endblock %}

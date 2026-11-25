@@ -1,26 +1,25 @@
-{#- The Orders list: every order for the signed-in customer, as one card per row, grouped by state.
-    Rendered by the Orders route (and, until that exists, by tools/design_preview.py).
+{#- The Orders list: every order for the signed-in customer, one card per row, grouped into open and closed.
+    Rendered by orders_page in app/main.py.
     Without it customers could not see or open their orders.
 
     Context it expects, on top of base.html's:
-      summary   one short line under the title, "12 orders · £27,415 in 2026", or None
-      sections  list of dicts: title ("Open", "Completed"), orders (list of dicts):
+      summary   one short line under the title, "5 orders · £14,005", or None when there are none
+      sections  list of dicts: title ("Open", "Closed"), orders (list of dicts):
                   href          link to the order detail, "/orders/<id>"
-                  title         programme name
-                  reference     human reference, "R7K3QX"
-                  date_text     order date, dd/MM/yy
-                  quantity      "12"     quantity_unit  "seats"
-                  amount        whole pounds without the sign, "4,860"
-                  status        "Scheduled", "Awaiting PO", "In Progress", "Completed" or "Cancelled"
+                  title         the order reference, "SO-73EQ97"
+                  meta          short facts joined by dots: date dd/MM/yy, purchase order, "2 lines"
+                  amount        pounds without the sign, "2,426"
+                  status        "Confirmed", "Delivered", "Invoiced", "Paid" or "Cancelled"
                   tone          "accent", "warning", "success" or "neutral" (colours the status)
                   icon          sprite name for the status glyph
-                An empty list shows the empty state. -#}
+                Sections with no orders are left out; no orders at all shows the empty state. -#}
 {% extends "base.html" %}
+{% from "_parts.html" import meta_line %}
 {% block content %}
 <header class="page-head">
   <h1 class="page-title">Orders</h1>
   {%- if summary %}
-  <p class="page-sub tabular"><span>{{ summary }}</span></p>
+  <p class="page-sub tabular"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-receipt-text"/></svg><span>{{ summary }}</span></p>
   {%- endif %}
 </header>
 
@@ -35,8 +34,8 @@
       <a class="row card press" href="{{ order.href }}">
         <svg class="icon icon-sm row-glyph tone-{{ order.tone }}" aria-hidden="true"><use href="#i-{{ order.icon }}"/></svg>
         <span class="row-main">
-          <span class="row-title vt-title" data-vt-title>{{ order.title }}</span>
-          <span class="row-meta tabular">{{ order.reference }}<span class="dot" aria-hidden="true">·</span>{{ order.date_text }}<span class="dot" aria-hidden="true">·</span>{{ order.quantity }} {{ order.quantity_unit }}</span>
+          <span class="row-title"><span class="vt-title tabular" data-vt-title>{{ order.title }}</span></span>
+          {{ meta_line(order.meta) }}
         </span>
         <span class="row-trail">
           <span class="amount"><span class="metric-prefix">£</span><span class="amount-value">{{ order.amount }}</span></span>
