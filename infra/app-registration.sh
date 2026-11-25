@@ -107,6 +107,23 @@ if [ "$TAG_PRESENT" != true ]; then
   run az ad app update --id "$CLIENT_ID" --add tags "$TAG"
 fi
 run az ad app update --id "$CLIENT_ID" --set "info.privacyStatementUrl=https://${HOSTNAME_ARG}/privacy"
+
+# The portal's icon as the logo on Microsoft's sign-in screens. az rest alters binary bodies, so curl sends
+# the PNG byte for byte; the short-lived Graph token goes to curl through a private file, never the command line.
+LOGO_FILE="$HERE/../app/static/apple-touch-icon.png"
+if [ "$DRY_RUN" = 1 ]; then
+  printf 'DRY-RUN  %s\n' "curl -X PUT https://graph.microsoft.com/v1.0/applications/<object-id>/logo (image/png, apple-touch-icon.png, Graph token from a private file)"
+else
+  capture APP_OBJECT_ID "" az ad app show --id "$CLIENT_ID" --query id --output tsv
+  ( umask 077; printf 'Authorization: Bearer %s\n' "$(az account get-access-token --resource https://graph.microsoft.com --query accessToken --output tsv)" >"$WORKDIR/graph-header" )
+  LOGO_STATUS="$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H @"$WORKDIR/graph-header" -H 'Content-Type: image/png' \
+    --data-binary "@$LOGO_FILE" "https://graph.microsoft.com/v1.0/applications/${APP_OBJECT_ID}/logo")"
+  rm -f "$WORKDIR/graph-header"
+  case "$LOGO_STATUS" in
+    200 | 204) note "Logo uploaded." ;;
+    *) fail "Microsoft Graph refused the logo upload (HTTP $LOGO_STATUS)." ;;
+  esac
+fi
 if [ -n "${PORTAL_PUBLISHER_DOMAIN:-}" ]; then
   capture PUBLISHER_DOMAIN "<publisher-domain>" az ad app show --id "$CLIENT_ID" --query publisherDomain --output tsv
   if [ "$DRY_RUN" = 1 ]; then
