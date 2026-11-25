@@ -223,6 +223,6 @@ The availability tests are the largest item you control: each test costs £7.30 
 - That `az login` for an identity that holds only resource-level roles can see the subscription (see the Reader note above).
 - That a freshly created server accepts `azure_bootstrap.py` unchanged. The local reproduction uses the documented admin attributes, not Azure itself.
 - That the Key Vault references read "Resolved" straight away; `environments.sh` prints each status, and role assignments can take a few minutes.
-- That `/healthz` returns the full documented body (`sync_age_s`, `version`): the bare app on `main` today returns only `{"status":"ok"}`, so the smoke test passes only once the real health check is merged, and it needs the database seeded (step 6) and a recent reconcile.
+- That `/healthz` returns the full documented body (`sync_age_s`, `version`) after deployment: it needs the database seeded (step 6) and a recent reconcile, otherwise it correctly answers 503.
 - Prod approval protection and deployment-branch rules need the repository to be public (or on a paid plan); `github-setup.sh` will stop with GitHub's message if not.
 - Managed identity from the app to the database is the production target and is not built; the app uses a password from Key Vault. Say so in the main README's limits table.

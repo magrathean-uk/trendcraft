@@ -217,7 +217,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 |---|---|
 | `README.md` | What the portal is, how to run it, what it costs and what it does not do yet. |
 | `CONTRIBUTING.md` | Four house rules for anyone changing the code. |
-| `check.sh` | One command that builds a fresh local database and runs the build check and every test suite. |
+| `check.sh` | One command that builds a fresh local database and runs the build check, the design lint and every test suite (`--quick` skips the browser suite). |
 | `requirements.txt` | The exact versions of the Python packages the app needs. |
 | `requirements-dev.txt` | The extra packages only the tests need. |
 | `.gitignore` | Files git should never pick up, such as the local Python environment and settings files. |
@@ -233,7 +233,27 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 | `app/sync.py` | Copies the fixture snapshots into the customer tables and records what changed. |
 | `app/cli.py` | The four operator commands: `bootstrap`, `migrate`, `reset` and `grant-staff`. |
 
-**Page templates (`app/templates/plain/`)**: the current page layouts, one file per page.
+**Designed interface (`app/templates/` and `app/static/`)**: the look and motion carried over from the author's own iOS app. Three screens are designed so far; the rest follow after the design review.
+
+| File | What it is |
+|---|---|
+| `app/templates/base.html` | The designed shell: theme, sidebar, phone tab bar, account panel and footer. |
+| `app/templates/overview.html` | The designed Overview: greeting, stamp, metric tiles, next session and point of contact. |
+| `app/templates/orders.html` | The designed Orders list, one card per order, grouped by state. |
+| `app/templates/order_detail.html` | The designed order page, where the order's title travels in from the list. |
+| `app/templates/not_found.html` | The designed "not found" page. |
+| `app/templates/_icons.html` | Every icon as one inline drawing set (Lucide, ISC licence). |
+| `app/static/tokens.css` | The only file allowed raw colours, sizes, speeds and curves; everything else uses these names. |
+| `app/static/app.css` | Layout and components, built only from token names. |
+| `app/static/motion.css` | Every animation, on three speeds (200, 300 and 350 ms), with reduced motion as a short fade. |
+| `app/static/app.js` | Small behaviours: numbers rolling to their value, the account panel, the theme control. |
+| `app/static/transitions.js` | Page-to-page motion: drill in, go back or switch tab. |
+| `app/static/favicon.svg`, `favicon.png`, `apple-touch-icon.png` | The portal's icon. |
+| `app/static/icons-licence.txt` | The icon set's licence notice. |
+| `tools/design_preview.py` | Serves the designed screens with invented data, for the design review, until the real pages use them. |
+| `docs/design.md` | The design system in words: tokens, motion and the rules the lint enforces. |
+
+**Page templates (`app/templates/plain/`)**: temporary, unstyled layouts the pages use until each designed version replaces it.
 
 | File | What it is |
 |---|---|
@@ -285,6 +305,8 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 | `tests/test_audit.py` | Proves audit rows survive a failed request and that the app can write them but never read them. |
 | `tests/test_sync.py` | Proves the reconcile applies exactly the snapshot 2 changes, runs one at a time, and that reset is quick and keeps users. |
 | `tests/test_identity.py` | Proves the sign-in header reader, the allow-list and the local shim refuse everything they should. |
+| `checks/design_lint.py` | Fails the build if any stylesheet or template outside `tokens.css` uses a raw colour, size, speed or other banned value. |
+| `tests/test_design_browser.py` | Opens the designed screens in Chromium, WebKit and Firefox at three widths in both themes and checks for sideways scroll, errors, layout shift, dead controls and motion rules. |
 | `tests/fixtures/principal_synthetic.json` | An invented sign-in header in the platform's format, for the identity tests. |
 
 **Pipeline (`.github/workflows/`)**

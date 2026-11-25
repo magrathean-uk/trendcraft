@@ -11,7 +11,7 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: Identity IDs must be hyphenated UUIDs (nil refused); the sign-in header is capped at 32768 characters and 300 claims; conflicting duplicate claims, including long against short names, are refused.
 - 25/11/26: Local shim format `label=tenant:object:first;...`, switched by a cookie through a route that exists only when the shim is on; a malformed setting stops the app starting.
 - 25/11/26: A missing sign-in header gives 401 and any other identity failure 403, each with a generic page; the reason code goes to the log only.
-- 25/11/26: The experiment app alone sets PORTAL_EXPERIMENT=1 to show claim types (never values) and return the caller's own header for the test fixture; removed when the real routes land.
+- 25/11/26: The experiment app alone sets PORTAL_EXPERIMENT=1 to show claim types (never values) and return the caller's own header for the test fixture; removed after the Thursday experiment (see the later line on experiment mode).
 - 25/11/26: Infra scripts mask anything UUID-shaped in error output, discard the output of state-changing az calls and pass secrets only through private temporary files.
 - 25/11/26: Teardown deletes only a resource group carrying the experiment or portal tag.
 - 25/11/26: One shared SQL helper `current_customer_id()` (STABLE, SECURITY INVOKER, inlinable) holds the nullif expression; the build check pins its exact body and requires every customer policy to equal exactly `(customer_id = current_customer_id())`, so `... OR true` is caught.

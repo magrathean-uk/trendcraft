@@ -116,4 +116,4 @@ The checks are built so they cannot pass vacuously:
 - the list of tables and the list of web routes are read from the live system at test time, so anything new is tested or fails the build;
 - connection-reuse tests assert they really ran on the same database process, or fail.
 
-Red build: added after the first push.
+Red build: [a CI run on a branch whose only change drops the orders isolation policy](https://github.com/magrathean-uk/client-portal-slice/actions/runs/45652517011) fails at the build check with `table public.orders: has no portal_app policy reading the customer setting for every command`. The branch is never merged.

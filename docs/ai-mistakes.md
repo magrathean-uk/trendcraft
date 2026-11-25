@@ -31,3 +31,7 @@ Every real defect an agent introduced while building this, and how it was caught
 | 25/11/26 | The translucent popover let tiles behind it show through in WebKit. | Screenshot review. | Opaque surface over a scrim. |
 | 25/11/26 | The browser test treated the inner spans of links as separate buttons and clicked them mid-test. | The test crashing with "execution context destroyed". | Inherited pointer cursors are ignored. |
 | 25/11/26 | The popover repeated the role and customer already on the account button; two elements were misaligned by 12 px. | Desktop screenshot review. | Removed the repeat; aligned. |
+| 25/11/26 | The first draft of the guide said the sign-in experiment would prove a visitor cannot forge the sign-in header; no such test exists. | Re-reading the draft against `infra/README.md`. | Replaced by the platform's documented behaviour, cited. |
+| 25/11/26 | The README first claimed every change had an independent review before merge, which nothing in the repository shows. | Re-reading the draft. | It now states only what this log records. |
+| 25/11/26 | The glossary said audit rows can never be changed, but the table owner could. | Re-reading against the grants. | "The portal's logins can add rows but none can change or delete them." |
+| 25/11/26 | A line range in `explain-it.md` pointed past the end of a file. | A script that prints every cited range. | Corrected range. |
