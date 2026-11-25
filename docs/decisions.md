@@ -70,3 +70,13 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: Smoke tests and manual checks send a browser user agent to `/`: App Service sign-in redirects browsers (302) and answers every other client with 401.
 - 25/11/26: The sign-in scripts restart the web app after applying the sign-in settings; in the experiment the platform enforced them only after a restart.
 - 25/11/26: The environments script switches public network access on after creating each database server (with no firewall rules yet), because `az` 2.90 creates the server private despite `--public-access None`.
+- 25/11/26: Reports draws bars only, with no range or programme control: the data has no time series, and with two programmes per customer a control would be filler.
+- 25/11/26: Score and completion bars use the text-strength success colour, so bars keep 3:1 contrast against a white card.
+- 25/11/26: Staff forms work without JavaScript (post and reload); with it they post in the background and update the page in place. No htmx.
+- 25/11/26: The audit list polls every 5 seconds while the page is visible, and shows the newest 30 rows.
+- 25/11/26: The activity bar uses the app's indeterminate-bar sweep (1600 ms, its one permitted loop); a busy button stays busy at least 350 ms so the swap never flickers.
+- 25/11/26: The not-found page has no navigation, so it is byte-identical for every caller, signed in or not.
+- 25/11/26: Point of contact and Who Am I slide in as children of Overview.
+- 25/11/26: Remove asks once more inline (the label becomes Confirm) instead of a dialog.
+- 25/11/26: The 500 page is a designed template; bare HTML remains only as a fallback if templating itself fails.
+- 25/11/26: Dates everywhere are dd/MM/yy; tenants show their last four characters, object IDs their first and last four.
