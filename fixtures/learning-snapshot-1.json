@@ -13,7 +13,7 @@
       "reference": "PN-XHTHXR",
       "full_name": "Femi Fairclough",
       "email": "femi.fairclough@larkspurvane.example.invalid",
-      "job_title": "Quality Technician"
+      "job_title": "Warehouse Operative"
     },
     {
       "learner_id": "59bf1b6f-439a-4336-97c1-145dc71506f5",
@@ -21,7 +21,7 @@
       "reference": "PN-7YHKWW",
       "full_name": "Jack Jennings",
       "email": "jack.jennings@larkspurvane.example.invalid",
-      "job_title": "Claims Handler"
+      "job_title": "Depot Supervisor"
     },
     {
       "learner_id": "0ebf0d2c-5197-40e8-81b0-b3347e2b560b",
@@ -29,7 +29,7 @@
       "reference": "PN-74RYKV",
       "full_name": "Sana Rowley",
       "email": "sana.rowley@larkspurvane.example.invalid",
-      "job_title": "Planner"
+      "job_title": "Transport Planner"
     },
     {
       "learner_id": "ed87c5d2-612a-4d00-898f-9f4ebd51f3fa",
@@ -53,7 +53,7 @@
       "reference": "PN-RWCFA3",
       "full_name": "Mo Mahmood",
       "email": "mo.mahmood@larkspurvane.example.invalid",
-      "job_title": "Analyst"
+      "job_title": "Supply Chain Analyst"
     },
     {
       "learner_id": "5fff67c6-ef32-4a6f-b948-e75479cd0030",
@@ -101,7 +101,7 @@
       "reference": "PN-ENTUQW",
       "full_name": "Kirsty Vaughan",
       "email": "kirsty.vaughan@larkspurvane.example.invalid",
-      "job_title": "Underwriter"
+      "job_title": "Fleet Coordinator"
     },
     {
       "learner_id": "92107540-4613-4a82-960f-a5dde58ccc4d",
@@ -109,7 +109,7 @@
       "reference": "PN-PWQTF4",
       "full_name": "Liam Wardle",
       "email": "liam.wardle@larkspurvane.example.invalid",
-      "job_title": "Quality Technician"
+      "job_title": "Warehouse Operative"
     },
     {
       "learner_id": "0c9c903f-16e8-48b6-90cf-3dee1b08e7e4",
@@ -125,7 +125,7 @@
       "reference": "PN-MA3NJU",
       "full_name": "Grace Gill",
       "email": "grace.gill@larkspurvane.example.invalid",
-      "job_title": "Planner"
+      "job_title": "Transport Planner"
     },
     {
       "learner_id": "fc5c1584-9674-4cda-8385-17a45cac41e2",
@@ -141,7 +141,7 @@
       "reference": "PN-CWQEWT",
       "full_name": "Ifan Sutcliffe",
       "email": "ifan.sutcliffe@larkspurvane.example.invalid",
-      "job_title": "Underwriter"
+      "job_title": "Fleet Coordinator"
     },
     {
       "learner_id": "286637a8-762f-4cc3-9797-eb31a57da91c",
@@ -197,7 +197,7 @@
       "reference": "PN-4VKYFX",
       "full_name": "Freya Nwosu",
       "email": "freya.nwosu@ferncastle.example.invalid",
-      "job_title": "Analyst"
+      "job_title": "Risk Analyst"
     },
     {
       "learner_id": "9b284c6d-6eb1-4c45-b447-46c1ff72e64a",
@@ -229,7 +229,7 @@
       "reference": "PN-D4NUMC",
       "full_name": "Imogen Ibrahim",
       "email": "imogen.ibrahim@ferncastle.example.invalid",
-      "job_title": "Planner"
+      "job_title": "Actuarial Analyst"
     },
     {
       "learner_id": "84553b82-d40f-48eb-87ed-834b16412973",
@@ -261,7 +261,7 @@
       "reference": "PN-TRVQ7J",
       "full_name": "Jas Thackeray",
       "email": "jas.thackeray@ferncastle.example.invalid",
-      "job_title": "Analyst"
+      "job_title": "Risk Analyst"
     },
     {
       "learner_id": "8638844d-1339-4531-9909-4a4bba5b0534",
@@ -269,7 +269,7 @@
       "reference": "PN-73T7DN",
       "full_name": "Tom Shah",
       "email": "tom.shah@ferncastle.example.invalid",
-      "job_title": "Quality Technician"
+      "job_title": "Claims Handler"
     },
     {
       "learner_id": "a47e3d75-7c10-47e4-94cd-0d33e25a68cb",
@@ -285,7 +285,7 @@
       "reference": "PN-3HQJDJ",
       "full_name": "Maya Ahmed",
       "email": "maya.ahmed@ferncastle.example.invalid",
-      "job_title": "Quality Technician"
+      "job_title": "Claims Handler"
     },
     {
       "learner_id": "4e3b63a7-c202-4e48-bea6-4b1a42f28273",
@@ -333,7 +333,7 @@
       "reference": "PN-HFV9X9",
       "full_name": "Nathan Greaves",
       "email": "nathan.greaves@ferncastle.example.invalid",
-      "job_title": "Shift Supervisor"
+      "job_title": "Claims Team Leader"
     },
     {
       "learner_id": "3cf9ebb1-550e-4ffa-91e9-daa069f71c43",
@@ -341,7 +341,7 @@
       "reference": "PN-WT4TUD",
       "full_name": "Lucy Lowe",
       "email": "lucy.lowe@brindlemoor.example.invalid",
-      "job_title": "Team Leader"
+      "job_title": "Production Team Leader"
     },
     {
       "learner_id": "15662bd7-71a8-4c69-a4f9-bc9530554288",
@@ -357,7 +357,7 @@
       "reference": "PN-QWXHJU",
       "full_name": "Sophie Jowett",
       "email": "sophie.jowett@brindlemoor.example.invalid",
-      "job_title": "Analyst"
+      "job_title": "Food Safety Analyst"
     },
     {
       "learner_id": "83c04eb1-0c8c-4cb2-b9d1-388e6e3db591",
@@ -365,7 +365,7 @@
       "reference": "PN-XMMWEC",
       "full_name": "Chloe Chaudhry",
       "email": "chloe.chaudhry@brindlemoor.example.invalid",
-      "job_title": "Underwriter"
+      "job_title": "Production Operative"
     },
     {
       "learner_id": "e72f2408-78fc-465b-9de6-d379acac90d5",
@@ -373,7 +373,7 @@
       "reference": "PN-CF7NJP",
       "full_name": "Poppy Price",
       "email": "poppy.price@brindlemoor.example.invalid",
-      "job_title": "Claims Handler"
+      "job_title": "Hygiene Supervisor"
     },
     {
       "learner_id": "edc86319-1b42-4ba3-81af-40d12363b137",
@@ -397,7 +397,7 @@
       "reference": "PN-KUFNDF",
       "full_name": "Will Underwood",
       "email": "will.underwood@brindlemoor.example.invalid",
-      "job_title": "Analyst"
+      "job_title": "Food Safety Analyst"
     },
     {
       "learner_id": "f5c288ba-d919-4cee-891e-79b034dfa957",
@@ -405,7 +405,7 @@
       "reference": "PN-9VJDKT",
       "full_name": "Aisha Ashworth",
       "email": "aisha.ashworth@brindlemoor.example.invalid",
-      "job_title": "Planner"
+      "job_title": "Production Planner"
     }
   ],
   "programmes": [
@@ -413,9 +413,9 @@
       "programme_id": "cc391c7d-1ffd-41ed-9714-b47c42d93819",
       "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
       "product_id": "b402093e-c086-4ed0-bb78-91b0737586c2",
-      "reference": "PG-7VXXX4",
+      "reference": "PG-7VKD84",
       "name": "Team Leader Pathway, spring cohort",
-      "starts_on": "2026-03-02",
+      "starts_on": "2026-04-13",
       "ends_on": "2026-06-26"
     },
     {

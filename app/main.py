@@ -193,7 +193,7 @@ def refuse_cross_site_request(request):
 UK_TIME = zoneinfo.ZoneInfo("Europe/London")
 THEMES = ("light", "dark", "system")
 ENVIRONMENT_NAMES = {"local": "Local", "test": "Test", "prod": "Production"}
-AUDIT_ROWS_SHOWN = 30
+AUDIT_ROWS_SHOWN = 12
 
 
 def render_page(request, template, status=200, **values):
@@ -426,7 +426,7 @@ def reports_values(programmes):
         enrolled = g["enrolled"] or 0
         rows.append({
             "name": g["name"], "reference": g["reference"],
-            "dates_text": f"{short_date(g['starts_on'])} to {short_date(g['ends_on'])}",
+            "dates_text": f"{short_date(g['starts_on'])}\u00a0to\u00a0{short_date(g['ends_on'])}",  # never breaks
             "enrolled": number_text(enrolled), "completed": number_text(g["completed"]),
             "learners_text": plural(enrolled, "learner", "learners"),
             "attendance": None if g["attendance_pct"] is None else int(g["attendance_pct"]),
@@ -441,10 +441,10 @@ def reports_values(programmes):
     completed = sum(g["completed"] or 0 for g in programmes)
     totals = [{"label": "Programmes", "value": number_text(len(programmes)), "unit": ""},
               {"label": "Enrolled", "value": number_text(enrolled), "unit": ""},
-              {"label": "Completed", "value": number_text(round(100 * completed / enrolled)) if enrolled else "-",
+              {"label": "Completion", "value": number_text(round(100 * completed / enrolled)) if enrolled else "-",
                "unit": "%" if enrolled else ""}]
     return {"programmes": rows, "totals": totals, "scale": [100, 75, 50, 25, 0],
-            "summary": plural(enrolled, "learner enrolled", "learners enrolled") if programmes else None}
+            "summary": plural(enrolled, "enrolment", "enrolments") if programmes else None}
 
 
 # ---------- the staff page ----------
@@ -479,7 +479,7 @@ def audit_row_for_screen(row, customer_names):
     if row["customer_id"]:
         who.append(customer)
     return {"key": str(row["audit_id"]), "event": label, "icon": icon, "tone": tone,
-            "outcome": first_upper(row["outcome"]), "time_text": at.strftime("%H:%M:%S"),
+            "outcome": first_upper(row["outcome"]), "time_text": at.strftime("%H:%M"),
             "date_text": at.strftime("%d/%m/%y"), "where_parts": where, "who_parts": who,
             "classification": first_upper(classification),
             "classification_tone": CLASSIFICATION_TONES.get(classification, "neutral")}
@@ -507,20 +507,27 @@ def sync_values(report):
     return {"upstream": f"Snapshot {report['upstream_snapshot']}",
             "applied": f"Snapshot {report['applied_snapshot']}" if report["applied_snapshot"] else "None",
             "pending": pending, "updated": updated_values(report["synced_at"], age), "counts": counts,
-            "changes": [change_line(text) for text in (report["diff"] or []) if text != "no changes"]}
+            # Entries from before records were grouped were plain text; the next sync replaces them.
+            "changes": [change_for_screen(entry) for entry in (report["diff"] or []) if isinstance(entry, dict)]}
 
 
-def change_line(text):
-    """One line of the sync's list of changes, split so the screen can show old and new values apart."""
-    if text.startswith("new "):
-        return {"key": text, "kind": "new", "subject": first_upper(text[4:]), "detail": "Added"}
-    if text.startswith("removed "):
-        return {"key": text, "kind": "removed", "subject": first_upper(text[8:]), "detail": "Removed"}
-    subject, _, change = text.partition(": ")
-    field, _, values = change.partition(" ")
-    old, _, new = values.partition(" -> ")
-    return {"key": text, "kind": "changed", "subject": first_upper(subject),
-            "detail": first_upper(field.replace("_", " ")), "old": change_value(old), "new": change_value(new)}
+def change_for_screen(entry):
+    """One record from the sync's list of changes: its name, and each changed field with old and new values apart."""
+    kind, table = entry["kind"], entry["table"]
+    fields = [{"label": FIELD_LABELS.get(f["field"], first_upper(f["field"].replace("_", " "))),
+               "old": change_value(table, f["field"], f["old"]), "new": change_value(table, f["field"], f["new"])}
+              for f in entry.get("fields", [])]
+    return {"key": f"{kind} {entry['record']}", "kind": kind, "subject": entry["record"],
+            "detail": {"new": "Added", "removed": "Removed"}.get(kind, ""), "fields": fields}
+
+
+FIELD_LABELS = {
+    "completed_on": "Completed On", "attendance_pct": "Attendance", "purchase_order": "Purchase Order",
+    "ordered_on": "Ordered", "starts_on": "Starts", "ends_on": "Ends", "job_title": "Job Title", "full_name": "Name",
+    "price_pence": "Price", "unit_price_pence": "Unit Price", "client_since": "Client Since",
+}
+# Enrolment states as the Reports legend writes them.
+COMPLETION_LABELS = {"completed": "Completed", "in progress": "In Progress", "withdrawn": "Withdrawn"}
 
 
 def first_upper(text):
@@ -528,10 +535,19 @@ def first_upper(text):
     return text[:1].upper() + text[1:]
 
 
-def change_value(text):
-    """A value from the list of changes as the screen shows it: nothing as "-", ISO dates as dd/MM/yy."""
-    if text in ("", "None"):
+def change_value(table, field, text):
+    """A value from the list of changes as the other pages show it: nothing as "-", statuses with the labels
+    Orders and Reports use, pounds with the sign, ISO dates as dd/MM/yy."""
+    if text in (None, "", "None"):
         return "-"
+    if field == "status" and table == "orders":
+        return order_look(text)["status"]
+    if field == "status":
+        return COMPLETION_LABELS.get(text, first_upper(text))
+    if field.endswith("_pence") and text.isdigit():
+        return "£" + pounds_text(int(text))
+    if field.endswith("_pct"):
+        return f"{text}%"
     try:
         return short_date(datetime.date.fromisoformat(text))
     except ValueError:
@@ -544,6 +560,7 @@ def admin_values(users, customers, audit, report):
             "members": [user_row(row) for row in users if row["customer_id"] is not None],
             "customers": [{"id": str(row["customer_id"]), "name": row["name"]} for row in customers],
             "audit": [audit_row_for_screen(row, names) for row in audit[:AUDIT_ROWS_SHOWN]],
+            "audit_limit": AUDIT_ROWS_SHOWN,
             "sync": sync_values(report)}
 
 
@@ -602,7 +619,8 @@ def overview_page(request: Request):
     return render_page(
         request, "overview.html", **signed_in_values(caller, user, page["customer"], "overview", "Overview"),
         day_part=day_part(), updated=updated_values(page["stamp"]["synced_at"], page["stamp"]["age_seconds"]),
-        tiles=overview_tiles(page["metrics"]), contact=contact_values(contact_override() or page["contact"]),
+        tiles=overview_tiles(page["metrics"]), recent_orders=[order_row(o) for o in page["recent_orders"]],
+        contact=contact_values(contact_override() or page["contact"]),
         next_session={"title": next_session} if next_session else None)
 
 

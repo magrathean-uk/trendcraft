@@ -1,4 +1,4 @@
-{#- Small pieces several pages share: a line of short facts joined by dots, a system-page state, a back link.
+{#- Small pieces several pages share: a line of short facts joined by dots, a system-page state, a back link, an order row.
     Imported by the page templates with {% from "_parts.html" import ... %}; never rendered on its own.
     Without it each page would repeat the same markup and drift apart in small ways. -#}
 
@@ -22,5 +22,25 @@
 
 {#- The back link at the top of a detail page; its label names the page it returns to. -#}
 {% macro back_link(href, label) -%}
-<a class="back-link press" href="{{ href }}"><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>{{ label }}</span></a>
+<a class="back-link press" href="{{ href }}"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>{{ label }}</span></a>
+{%- endmacro %}
+
+
+{#- One order as a row card that opens the order (Orders and the Overview's recent orders). order is a dict from
+    order_row in app/main.py: href, title, meta, amount, status, tone, icon. index staggers its arrival. -#}
+{% macro order_row(order, index) -%}
+<li class="rise" style="--i: {{ index }}">
+  <a class="row card press" href="{{ order.href }}">
+    <svg class="icon icon-sm row-glyph tone-{{ order.tone }}" aria-hidden="true"><use href="#i-{{ order.icon }}"/></svg>
+    <span class="row-main">
+      <span class="row-title"><span class="vt-title tabular" data-vt-title>{{ order.title }}</span></span>
+      {{ meta_line(order.meta) }}
+    </span>
+    <span class="row-trail">
+      <span class="amount"><span class="metric-prefix">£</span><span class="amount-value">{{ order.amount }}</span></span>
+      <span class="row-status tone-{{ order.tone }}">{{ order.status }}</span>
+    </span>
+    <svg class="icon icon-xs chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+  </a>
+</li>
 {%- endmacro %}

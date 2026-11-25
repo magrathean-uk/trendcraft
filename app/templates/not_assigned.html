@@ -9,13 +9,12 @@
 {% extends "base.html" %}
 {% from "_parts.html" import state %}
 {% block content %}
-{% call state("user-round-x", "Not Yet Assigned", "You are signed in, but staff have not yet assigned your account to a client organisation.", "warning") %}
+{% call state("user-round-x", "Not Yet Assigned", "Staff have not yet assigned your account to a client organisation; quote these details if they ask which one is yours.", "warning") %}
   <dl class="card group state-card rise" style="--i: 3" aria-label="Your account">
     <div class="group-row"><dt>Tenant</dt><dd class="tabular">{{ tenant }}</dd></div>
     <div class="group-row"><dt>Object ID</dt><dd class="tabular">{{ object_id }}</dd></div>
   </dl>
-  <p class="empty-text rise" style="--i: 4">Quote these if staff ask which account is yours.</p>
-  <div class="button-row rise" style="--i: 5">
+  <div class="button-row rise" style="--i: 4">
     <a class="button button-secondary press" href="/">Check Again</a>
     {%- if is_staff %}<a class="button button-secondary press" href="/admin">Go to Admin</a>{% endif %}
   </div>

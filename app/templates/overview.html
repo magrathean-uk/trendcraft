@@ -9,9 +9,11 @@
       tiles         list of dicts: label (1 to 3 words), value (final formatted number, "18,640", or "-"),
                     unit ("%", or ""), icon (sprite name), href (page that explains it);
                     optional: prefix ("£"), note (one short line)
+      recent_orders the three newest orders as Orders rows (order_row in app/main.py); shown from desktop width
       next_session  None, or dict: title (the PORTAL_NEXT_SESSION text), optional when_text
       contact       None, or dict: name, initial, role, email, phone, href (the point-of-contact page) -#}
 {% extends "base.html" %}
+{% from "_parts.html" import order_row %}
 {% block content %}
 <header class="page-head">
   <h1 class="page-title greeting">{% if user and user.first_name %}Good {{ day_part or "day" }}, <span class="greeting-name">{{ user.first_name }}</span>{% else %}Overview{% endif %}</h1>
@@ -40,6 +42,17 @@
 </section>
 {%- endif %}
 
+{%- if recent_orders %}
+<section class="section recent-orders" aria-labelledby="recent-heading">
+  <h2 class="section-label rise" id="recent-heading" style="--i: {{ tiles | length if tiles else 0 }}">Recent Orders<a class="section-link press" href="/orders">All Orders</a></h2>
+  <ul class="rows">
+    {%- for order in recent_orders %}
+    {{ order_row(order, (tiles | length if tiles else 0) + loop.index) }}
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+
 {%- if next_session or contact %}
 <div class="pair">
 {%- if next_session %}
@@ -61,8 +74,8 @@
       <span class="info-title"><span class="vt-title" data-vt-title>{{ contact.name }}</span></span>
       {%- if contact.role %}<span class="info-meta">{{ contact.role }}</span>{% endif %}
       <span class="contact-lines">
-        {%- if contact.email %}<span class="contact-line"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-mail"/></svg><span>{{ contact.email }}</span></span>{% endif %}
-        {%- if contact.phone %}<span class="contact-line tabular"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-phone"/></svg><span>{{ contact.phone }}</span></span>{% endif %}
+        {%- if contact.email %}<span class="contact-line"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-mail"/></svg><span>{{ contact.email }}</span></span>{% endif %}
+        {%- if contact.phone %}<span class="contact-line tabular"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-phone"/></svg><span>{{ contact.phone }}</span></span>{% endif %}
       </span>
     </span>
     <svg class="icon icon-xs chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>

@@ -14,7 +14,7 @@
                   icon          sprite name for the status glyph
                 Sections with no orders are left out; no orders at all shows the empty state. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import meta_line %}
+{% from "_parts.html" import order_row %}
 {% block content %}
 <header class="page-head">
   <h1 class="page-title">Orders</h1>
@@ -30,20 +30,7 @@
   {%- set ns.i = ns.i + 1 %}
   <ul class="rows">
     {%- for order in section.orders %}
-    <li class="rise" style="--i: {{ ns.i }}">
-      <a class="row card press" href="{{ order.href }}">
-        <svg class="icon icon-sm row-glyph tone-{{ order.tone }}" aria-hidden="true"><use href="#i-{{ order.icon }}"/></svg>
-        <span class="row-main">
-          <span class="row-title"><span class="vt-title tabular" data-vt-title>{{ order.title }}</span></span>
-          {{ meta_line(order.meta) }}
-        </span>
-        <span class="row-trail">
-          <span class="amount"><span class="metric-prefix">£</span><span class="amount-value">{{ order.amount }}</span></span>
-          <span class="row-status tone-{{ order.tone }}">{{ order.status }}</span>
-        </span>
-        <svg class="icon icon-xs chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-      </a>
-    </li>
+    {{ order_row(order, ns.i) }}
     {%- set ns.i = ns.i + 1 %}
     {%- endfor %}
   </ul>

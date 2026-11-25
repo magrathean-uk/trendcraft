@@ -40,7 +40,9 @@ at 10% over whatever is beneath; hover and the selected sidebar item use the acc
 screen and never animates, and there is one background for every page.
 
 **Shape.** One radius, `--radius: 10px`, on cards, buttons, inputs, icon tiles, avatars and the segmented control.
-`--radius-bar: 5px` is reserved for chart bars. The phone tab bar is the only pill. Cards are flat: surface fill plus a
+`--radius-bar: 5px` is reserved for chart bars. The phone tab bar is the only pill. Badges (Staff, a refusal's
+classification) are 4px by 12px of padding with a 24% tint of their colour as the border, so the 10px corner reads as
+a rounded rectangle, never a capsule. Cards are flat: surface fill plus a
 half-pixel hairline at 8% (a full pixel on 1x screens). There are no shadows. The one translucent material (blur and
 saturation) is used only by the phone tab bar. The account popover is an opaque raised surface; instead of a shadow, a
 scrim dims the page behind it.
@@ -63,11 +65,15 @@ in rem so browser zoom works. The compact scale:
 | Hero metric | 28 / 34 | 700, tabular digits |
 
 Numbers are split from their unit: the value in the metric style, the unit (or the pound sign) smaller and in the
-secondary colour. Dates are dd/MM/yy.
+secondary colour. Dates are dd/MM/yy and times HH:mm, on every page including the staff audit log. A section label's
+count sits in brackets after it, "Open (4)", so it never reads as part of the label.
+
+Form fields (the staff page's customer picker) use the 15px body size, except on touch screens (`pointer: coarse`),
+where they are 16px: below 16px iPhone Safari zooms the whole page when the field takes focus.
 
 **Icons.** One open-licensed line set, [Lucide](https://lucide.dev) v0.460.0 (ISC licence, notice in
 `app/static/icons-licence.txt`), inlined as an SVG sprite and drawn with stroke 1.75 on a 24 grid. One size per
-context: 24 in the tab bar, 20 in lists and the sidebar, 16 beside text, 12 for chevrons. No emoji, no text glyphs.
+context: 24 in the tab bar, 20 in lists and the sidebar, 16 beside text, 12 for chevrons (the back link's included). No emoji, no text glyphs.
 
 ## The motion ladder
 
@@ -101,12 +107,14 @@ Where things move:
   600ms showcase speed. A 1px rule and a small label follow the pointer over the bar chart with no animation at all.
   Reports has no line chart: its data has no time series, and a chart of invented points would be decoration.
 - **How It Works.** Five steps. Next lights the next node and draws the connector into it at 600ms while the step
-  card swaps; Back and the arrow keys reverse it. Without JavaScript every step is listed in full.
+  cards crossfade (the outgoing card fades out rather than vanishing); Back and the arrow keys reverse it. Without JavaScript every step is listed in full.
 - **Staff page.** Forms are sent in the background. The pressed button swaps its label for an activity bar; when the
   work is done the page updates in place: rows that stay travel to their new places (an assigned person's row leaves
   Pending and arrives in With Access), new rows slide in at the top, changed rows flash a 10% tint, and the "Updated"
-  stamp is replaced with a short fade. The audit list asks for new rows every five seconds while the page is visible,
-  and they slide in at the top on their own. Without JavaScript the same forms post and the page reloads.
+  stamp is replaced with a short fade. The audit list keeps the newest 12 rows; it asks for new ones every five
+  seconds while the page is visible, and they slide in at the top on their own. Under reduced motion a row that
+  changes place fades in where it now is. Every "Updated" age (here and on Overview) is replaced with the same short
+  fade when it ticks over, never rewritten in place. The Last Sync counts roll like every other stat value. Without JavaScript the same forms post and the page reloads.
 
 Only `transform` and `opacity` ever animate. Under `prefers-reduced-motion: reduce` every change becomes a 120ms
 opacity fade: nothing moves, nothing loops, nothing snaps, and the digits do not roll.

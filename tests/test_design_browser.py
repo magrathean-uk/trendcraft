@@ -870,6 +870,8 @@ def test_admin_live_updates(portal, browsers, urls, customers, engine):
                                timeout=12000)
         assert "live-arrive" in page.locator("[data-live='audit'] > [data-key]").first.get_attribute("class")
         assert disallowed_animations(page.evaluate("window.__animations")) == []
+        # The newest row is still sliding in when it is first seen; photograph the list at rest.
+        page.wait_for_function(SETTLED, timeout=5000)
         page.screenshot(path=SCREENSHOTS / f"admin-after-sync-1440-light-{engine}.png", full_page=True)
     finally:
         context.close()
