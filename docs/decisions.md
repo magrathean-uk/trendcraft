@@ -62,3 +62,7 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: `check.sh --quick` skips the seven-minute browser suite; the full run is the default and what CI runs.
 - 25/11/26: Deployment jobs run only once the repository variable `DEPLOY_ENABLED` is true, set by `infra/github-setup.sh` after the Azure identities and secrets exist; before that a push to main runs the tests only.
 - 25/11/26: Workflows run on `ubuntu-24.04`, not `ubuntu-latest`: the latest image moved to Ubuntu 26.04, which the pinned Playwright does not support. A fixed image also keeps CI reproducible.
+- 25/11/26: Interface work for the remaining pages starts before the Thursday design review rather than after it; the review's feedback is applied to every page afterwards. The owner's standing rule is that no project step an agent can do waits on his word.
+- 25/11/26: Prod keeps its GitHub required-reviewer gate as a demonstrated control; the build lead approves a prod deployment once the test deployment's smoke test has passed, and the owner may approve instead.
+- 25/11/26: The sign-in experiment and both environments are built on Wednesday evening rather than Thursday, so Thursday is for verification; about £2 more, inside the £15 budget.
+- 25/11/26: Allow-list: test holds the owner's tenant only; prod holds the owner's tenant plus the rehearsal tenant if one exists. App registration display name "Client Portal" with the portal's own icon as its logo.
