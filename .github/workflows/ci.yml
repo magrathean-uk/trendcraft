@@ -38,7 +38,6 @@ jobs:
     env:
       # A throwaway database on this runner. The superuser login is used only to create the roles and databases.
       ADMIN_DATABASE_URL: postgresql://postgres:ci-only-password@localhost:5432/postgres
-      PYTHON: python
     steps:
       - name: Get the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,9 +49,7 @@ jobs:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: requirements*.txt
-      - name: Install the dependencies
-        run: pip install -r requirements-dev.txt
-      - name: Run every check and test suite
+      - name: Run every check and test suite, exactly as on a laptop (check.sh makes its own .venv)
         run: ./check.sh
 
   infra-scripts:
