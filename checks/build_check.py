@@ -8,21 +8,38 @@ import sys
 import psycopg
 from psycopg.rows import tuple_row
 
-# The only tables not keyed on customer. Every other table is a customer table.
-ALLOW_LIST = ("app_users", "membership", "audit", "sync_status")
+# The only tables not keyed on customer, by schema and name. Every other table, in any schema, is a customer table.
+ALLOW_LIST = ("public.app_users", "public.membership", "public.audit", "public.sync_status")
+# Migration bookkeeping: not a customer table either, and portal_app has no access to it at all.
+BOOKKEEPING = ("public.schema_migrations",)
+NOT_CUSTOMER_TABLES = ALLOW_LIST + BOOKKEEPING
 # The exact portal_app policy expression on every customer table.
 CUSTOMER_EXPRESSION = "(customer_id = current_customer_id())"
 # The exact body of the helper that expression calls.
 HELPER_BODY = "SELECT nullif(current_setting('app.customer_id', true), '')::uuid"
-# What portal_app may write: table -> the only privileges allowed, per column where needed.
+# What portal_app may write: table -> privilege -> the only columns allowed (WHOLE_TABLE means every column).
+WHOLE_TABLE = "whole table"
 ALLOWED_WRITES = {
-    "audit": {"INSERT": "all columns"},
-    "app_users": {"INSERT": ("tenant_id", "object_id"), "UPDATE": ("last_seen",)},
+    "public.audit": {"INSERT": WHOLE_TABLE},
+    "public.app_users": {"INSERT": ("tenant_id", "object_id"), "UPDATE": ("last_seen",)},
 }
-WRITE_PRIVILEGES = ("INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
+# Tables portal_app may read only in part: table -> the only columns it may read.
+LIMITED_READS = {
+    "public.audit": (),
+    "public.sync_status": ("upstream_snapshot", "applied_snapshot", "synced_at"),
+}
+COLUMN_PRIVILEGES = ("INSERT", "UPDATE", "REFERENCES")
+WHOLE_TABLE_PRIVILEGES = ("DELETE", "TRUNCATE", "TRIGGER")
+SEQUENCE_WRITE_PRIVILEGES = ("USAGE", "UPDATE")
+KIND_NAMES = {"r": "table", "p": "table", "v": "view", "m": "materialised view", "f": "foreign table", "S": "sequence"}
+COMMAND_NAMES = {"*": "ALL", "r": "SELECT", "a": "INSERT", "w": "UPDATE", "d": "DELETE"}
 
 USER_SCHEMAS = "n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg_toast%%' AND n.nspname NOT LIKE 'pg_temp%%'"
 
+
+# ---------------------------------------------------------------------------
+# Small catalogue helpers
+# ---------------------------------------------------------------------------
 
 def rows(conn, query, params=()):
     """Run a catalogue query and return plain tuples, whatever the connection's row style."""
@@ -34,16 +51,61 @@ def value(conn, query, params=()):
 
 
 def all_tables(conn):
+    """Every ordinary table in every user schema: (oid, schema.name, enabled, forced)."""
     return rows(conn, f"""
-        SELECT c.oid, n.nspname || '.' || c.relname AS name, c.relname, c.relrowsecurity, c.relforcerowsecurity
+        SELECT c.oid, n.nspname || '.' || c.relname, c.relrowsecurity, c.relforcerowsecurity
         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE c.relkind IN ('r', 'p') AND {USER_SCHEMAS}
         ORDER BY 2""")
 
 
-def check_row_level_security(conn):
+def customer_tables(conn):
+    """Every table, in any schema, that is not on the allow-list or the bookkeeping table."""
+    return [(oid, name) for oid, name, *_ in all_tables(conn) if name not in NOT_CUSTOMER_TABLES]
+
+
+def policies_reaching_portal_app(conn, table_oid):
+    """Every policy on this table that applies to portal_app: written for
+    portal_app, for PUBLIC, or for any role portal_app inherits from, however
+    many steps away. pg_has_role(..., 'USAGE') follows exactly the inheritance
+    row-level security follows. Returns (name, command, permissive, roles, USING, WITH CHECK)."""
+    return rows(conn, """
+        SELECT p.polname, p.polcmd, p.polpermissive,
+               (SELECT string_agg(CASE WHEN r = 0 THEN 'PUBLIC' ELSE r::regrole::text END, ', ' ORDER BY 1)
+                FROM unnest(p.polroles) AS r),
+               pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)
+        FROM pg_policy p
+        WHERE p.polrelid = %s
+          AND EXISTS (SELECT 1 FROM unnest(p.polroles) AS r
+                      WHERE r = 0 OR pg_has_role('portal_app', r, 'USAGE'))
+        ORDER BY p.polname""", [table_oid])
+
+
+def is_the_customer_policy(command, permissive, roles, using, check):
+    return (command == "*" and permissive and roles == "portal_app"
+            and using == CUSTOMER_EXPRESSION and check == CUSTOMER_EXPRESSION)
+
+
+def columns_of(conn, relation_oid):
+    return [c for (c,) in rows(conn, """SELECT attname FROM pg_attribute WHERE attrelid = %s
+                                        AND attnum > 0 AND NOT attisdropped ORDER BY attnum""", [relation_oid])]
+
+
+def portal_app_holds_on_column(conn, relation_oid, column, privilege):
+    return value(conn, "SELECT has_column_privilege('portal_app', %s::oid, %s, %s)", [relation_oid, column, privilege])
+
+
+def portal_app_holds_on_whole_relation(conn, relation_oid, privilege):
+    return value(conn, "SELECT has_table_privilege('portal_app', %s::oid, %s)", [relation_oid, privilege])
+
+
+# ---------------------------------------------------------------------------
+# The rules. Each returns a list of problems, each naming the object.
+# ---------------------------------------------------------------------------
+
+def every_table_has_row_level_security_enabled_and_forced(conn):
     problems = []
-    for _oid, name, _rel, enabled, forced in all_tables(conn):
+    for _oid, name, enabled, forced in all_tables(conn):
         if not enabled:
             problems.append(f"table {name}: row-level security is not enabled")
         if not forced:
@@ -51,36 +113,47 @@ def check_row_level_security(conn):
     return problems
 
 
-def check_every_table_has_a_policy(conn):
+def every_table_has_a_policy(conn):
     return [f"table {name}: has no policy" for oid, name, *_ in all_tables(conn)
             if not rows(conn, "SELECT 1 FROM pg_policy WHERE polrelid = %s", [oid])]
 
 
-def check_customer_policies(conn):
-    """Every policy that applies to portal_app (directly or through PUBLIC) on a
-    customer table must use exactly the shared customer expression."""
+def every_customer_table_has_the_customer_policy_for_portal_app(conn):
+    """One policy for portal_app, for every command, whose USING and WITH CHECK
+    are both exactly the shared customer expression."""
     problems = []
-    for policy, name, relname, using, check in rows(conn, f"""
-            SELECT p.polname, n.nspname || '.' || c.relname, c.relname,
-                   pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)
-            FROM pg_policy p
-            JOIN pg_class c ON c.oid = p.polrelid
-            JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE {USER_SCHEMAS}
-              AND (0 = ANY (p.polroles) OR (SELECT oid FROM pg_roles WHERE rolname = 'portal_app') = ANY (p.polroles))
-            ORDER BY 2, 1"""):
-        if relname in ALLOW_LIST:
-            continue
-        for label, expression in (("USING", using), ("WITH CHECK", check)):
-            if expression is not None and expression != CUSTOMER_EXPRESSION:
-                problems.append(f"table {name}: portal_app policy {policy} {label} does not read the customer setting "
-                                f"through current_customer_id(): {expression}")
-            if expression is None and label == "USING" and check != CUSTOMER_EXPRESSION:
-                problems.append(f"table {name}: portal_app policy {policy} has no customer expression")
+    for oid, name in customer_tables(conn):
+        if not any(is_the_customer_policy(*policy[1:]) for policy in policies_reaching_portal_app(conn, oid)):
+            problems.append(f"table {name}: has no portal_app policy reading the customer setting for every command")
     return problems
 
 
-def check_customer_helper(conn):
+def no_other_policy_reaches_portal_app_on_a_customer_table(conn):
+    """Policies add up: any extra policy that applies to portal_app, directly,
+    through PUBLIC or through an inherited role, could only widen what it sees."""
+    problems = []
+    for oid, name in customer_tables(conn):
+        found_the_customer_policy = False
+        for policy, command, permissive, roles, using, check in policies_reaching_portal_app(conn, oid):
+            if is_the_customer_policy(command, permissive, roles, using, check) and not found_the_customer_policy:
+                found_the_customer_policy = True
+                continue
+            problems.append(f"table {name}: policy {policy} (FOR {COMMAND_NAMES[command]}, to {roles}) "
+                            f"reaches portal_app but is not the customer policy")
+    return problems
+
+
+def portal_app_belongs_to_no_role_but_portal_ops(conn):
+    """portal_app's only membership is portal_ops (for SET LOCAL ROLE). Any
+    other role it belongs to would hand it that role's policies and grants."""
+    return [f"role portal_app: is a member of {role}" for (role,) in rows(conn, """
+        SELECT m.roleid::regrole::text FROM pg_auth_members m
+        WHERE m.member = (SELECT oid FROM pg_roles WHERE rolname = 'portal_app')
+          AND m.roleid <> (SELECT oid FROM pg_roles WHERE rolname = 'portal_ops')
+        ORDER BY 1""")]
+
+
+def the_customer_helper_is_the_stable_nullif_function(conn):
     found = rows(conn, """SELECT prosrc, prosecdef, provolatile FROM pg_proc
                           WHERE proname = 'current_customer_id' AND pronamespace = 'public'::regnamespace""")
     if len(found) != 1:
@@ -96,13 +169,13 @@ def check_customer_helper(conn):
     return problems
 
 
-def check_no_security_definer(conn):
+def no_function_runs_with_its_owners_rights(conn):
     return [f"function {name}: is SECURITY DEFINER" for (name,) in rows(conn, f"""
         SELECT p.oid::regprocedure::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE p.prosecdef AND {USER_SCHEMAS} ORDER BY 1""")]
 
 
-def check_views(conn):
+def every_view_uses_the_callers_rights_and_no_materialised_view_exists(conn):
     problems = []
     for name, kind, options in rows(conn, f"""
             SELECT n.nspname || '.' || c.relname, c.relkind, coalesce(c.reloptions, '{{}}')
@@ -115,18 +188,19 @@ def check_views(conn):
     return problems
 
 
-def check_roles(conn):
-    """No portal role is superuser or has BYPASSRLS, and nobody inherits
-    portal_ops: it is reached only by SET LOCAL ROLE."""
-    problems = [f"role {name}: is superuser or has BYPASSRLS" for (name,) in rows(conn, """
+def no_portal_role_is_superuser_or_bypasses_row_level_security(conn):
+    return [f"role {name}: is superuser or has BYPASSRLS" for (name,) in rows(conn, """
         SELECT rolname FROM pg_roles WHERE rolname LIKE 'portal%%' AND (rolsuper OR rolbypassrls) ORDER BY 1""")]
-    problems += [f"role {member}: inherits portal_ops" for (member,) in rows(conn, """
+
+
+def nobody_inherits_portal_ops(conn):
+    """portal_ops is reached only by SET LOCAL ROLE, never held by default."""
+    return [f"role {member}: inherits portal_ops" for (member,) in rows(conn, """
         SELECT m.member::regrole::text FROM pg_auth_members m
         WHERE m.roleid = (SELECT oid FROM pg_roles WHERE rolname = 'portal_ops') AND m.inherit_option ORDER BY 1""")]
-    return problems
 
 
-def check_portal_app_owns_nothing(conn):
+def portal_app_owns_nothing(conn):
     return [f"portal_app owns {kind}: {name}" for kind, name in rows(conn, """
         SELECT d.classid::regclass::text, pg_describe_object(d.classid, d.objid, d.objsubid)
         FROM pg_shdepend d
@@ -136,75 +210,102 @@ def check_portal_app_owns_nothing(conn):
         ORDER BY 2""")]
 
 
-def portal_app_column_privilege(conn, table_oid, column, privilege):
-    return value(conn, "SELECT has_column_privilege('portal_app', %s::oid, %s, %s)", [table_oid, column, privilege])
-
-
-def check_portal_app_writes(conn):
-    """portal_app may INSERT into audit, INSERT the two key columns of
-    app_users and UPDATE last_seen there. Nothing else, and never read audit."""
+def portal_app_writes_only_audit_rows_and_its_own_sign_in(conn):
+    """Across every table, view and sequence in every schema (inherited grants
+    included): portal_app may INSERT into public.audit, INSERT the two key
+    columns of public.app_users and UPDATE last_seen there. Nothing else."""
     problems = []
-    for oid, name, relname, *_ in all_tables(conn):
-        allowed = ALLOWED_WRITES.get(relname, {})
-        for privilege in WRITE_PRIVILEGES:
-            if privilege in ("INSERT", "UPDATE", "REFERENCES"):
-                columns = [c for (c,) in rows(conn, """SELECT attname FROM pg_attribute WHERE attrelid = %s
-                                                       AND attnum > 0 AND NOT attisdropped ORDER BY attnum""", [oid])]
-                held = [c for c in columns if portal_app_column_privilege(conn, oid, c, privilege)]
-                permitted = allowed.get(privilege)
-                extra = [] if permitted == "all columns" else [c for c in held if c not in (permitted or ())]
-                if extra:
-                    problems.append(f"table {name}: portal_app holds {privilege} on {', '.join(extra)}")
-            elif value(conn, "SELECT has_table_privilege('portal_app', %s::oid, %s)", [oid, privilege]):
-                problems.append(f"table {name}: portal_app holds {privilege}")
-        if relname == "audit" and value(conn, "SELECT has_any_column_privilege('portal_app', %s::oid, 'SELECT')", [oid]):
-            problems.append(f"table {name}: portal_app can read the audit log")
+    for oid, name, kind in rows(conn, f"""
+            SELECT c.oid, n.nspname || '.' || c.relname, c.relkind
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S') AND {USER_SCHEMAS} ORDER BY 2"""):
+        label = f"{KIND_NAMES[kind]} {name}"
+        if kind == "S":
+            problems += [f"{label}: portal_app holds {privilege}" for privilege in SEQUENCE_WRITE_PRIVILEGES
+                         if value(conn, "SELECT has_sequence_privilege('portal_app', %s::oid, %s)", [oid, privilege])]
+            continue
+        allowed = ALLOWED_WRITES.get(name, {})
+        for privilege in COLUMN_PRIVILEGES:
+            permitted = allowed.get(privilege, ())
+            if permitted == WHOLE_TABLE:
+                continue
+            if portal_app_holds_on_whole_relation(conn, oid, privilege):
+                problems.append(f"{label}: portal_app holds {privilege} on the whole {KIND_NAMES[kind]}")
+                continue
+            extra = [c for c in columns_of(conn, oid)
+                     if c not in permitted and portal_app_holds_on_column(conn, oid, c, privilege)]
+            if extra:
+                problems.append(f"{label}: portal_app holds {privilege} on {', '.join(extra)}")
+        problems += [f"{label}: portal_app holds {privilege}" for privilege in WHOLE_TABLE_PRIVILEGES
+                     if portal_app_holds_on_whole_relation(conn, oid, privilege)]
     return problems
 
 
-def check_foreign_keys(conn):
-    """A single-column foreign key into a customer table must be customer_id
-    itself pointing at customer_id; anything else must be composite."""
+def portal_app_reads_no_audit_rows_and_only_the_sync_stamp(conn):
+    """The audit log and the sync counts and changes name other customers' records."""
     problems = []
-    for constraint, child, parent, child_column, parent_column, parent_rel in rows(conn, f"""
-            SELECT con.conname, con.conrelid::regclass::text, con.confrelid::regclass::text,
-                   a.attname, pa.attname, pc.relname
+    for name, readable in LIMITED_READS.items():
+        oid = value(conn, "SELECT to_regclass(%s)::oid", [name])
+        if oid is None:
+            problems.append(f"table {name}: missing")
+            continue
+        extra = [c for c in columns_of(conn, oid) if c not in readable and portal_app_holds_on_column(conn, oid, c, "SELECT")]
+        if extra:
+            problems.append(f"table {name}: portal_app can read {', '.join(extra)}")
+    return problems
+
+
+def every_foreign_key_into_a_customer_table_pairs_customer_id(conn):
+    """A foreign key into a customer table must match customer_id to
+    customer_id, so a row can never point at another customer's row. The one
+    single-column exception is customer_id itself pointing at public.customers."""
+    customer_table_names = {name for _oid, name in customer_tables(conn)}
+    problems = []
+    for constraint, child, parent, child_columns, parent_columns in rows(conn, f"""
+            SELECT con.conname, cn.nspname || '.' || cc.relname, n.nspname || '.' || pc.relname,
+                   (SELECT array_agg(a.attname ORDER BY k.i) FROM unnest(con.conkey) WITH ORDINALITY AS k(num, i)
+                    JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.num),
+                   (SELECT array_agg(a.attname ORDER BY k.i) FROM unnest(con.confkey) WITH ORDINALITY AS k(num, i)
+                    JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.num)
             FROM pg_constraint con
-            JOIN pg_class pc ON pc.oid = con.confrelid
-            JOIN pg_namespace n ON n.oid = pc.relnamespace
-            JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = con.conkey[1]
-            JOIN pg_attribute pa ON pa.attrelid = con.confrelid AND pa.attnum = con.confkey[1]
-            WHERE con.contype = 'f' AND cardinality(con.conkey) = 1 AND {USER_SCHEMAS}
+            JOIN pg_class pc ON pc.oid = con.confrelid JOIN pg_namespace n ON n.oid = pc.relnamespace
+            JOIN pg_class cc ON cc.oid = con.conrelid JOIN pg_namespace cn ON cn.oid = cc.relnamespace
+            WHERE con.contype = 'f' AND {USER_SCHEMAS}
             ORDER BY 2, 1"""):
-        if parent_rel in ALLOW_LIST:
+        if parent not in customer_table_names:
             continue
-        if child_column == "customer_id" and parent_column == "customer_id":
+        pairs_customer_id = ("customer_id", "customer_id") in zip(child_columns, parent_columns)
+        if pairs_customer_id and (len(child_columns) > 1 or parent == "public.customers"):
             continue
-        problems.append(f"table {child}: single-column foreign key {constraint} ({child_column}) "
-                        f"points at customer table {parent}; make it (customer_id, {child_column})")
+        problems.append(f"table {child}: foreign key {constraint} points at customer table {parent} "
+                        f"without pairing customer_id on both sides ({', '.join(child_columns)} -> {', '.join(parent_columns)})")
     return problems
 
 
-CHECKS = (
-    check_row_level_security,
-    check_every_table_has_a_policy,
-    check_customer_policies,
-    check_customer_helper,
-    check_no_security_definer,
-    check_views,
-    check_roles,
-    check_portal_app_owns_nothing,
-    check_portal_app_writes,
-    check_foreign_keys,
+RULES = (
+    every_table_has_row_level_security_enabled_and_forced,
+    every_table_has_a_policy,
+    every_customer_table_has_the_customer_policy_for_portal_app,
+    no_other_policy_reaches_portal_app_on_a_customer_table,
+    portal_app_belongs_to_no_role_but_portal_ops,
+    the_customer_helper_is_the_stable_nullif_function,
+    no_function_runs_with_its_owners_rights,
+    every_view_uses_the_callers_rights_and_no_materialised_view_exists,
+    no_portal_role_is_superuser_or_bypasses_row_level_security,
+    nobody_inherits_portal_ops,
+    portal_app_owns_nothing,
+    portal_app_writes_only_audit_rows_and_its_own_sign_in,
+    portal_app_reads_no_audit_rows_and_only_the_sync_stamp,
+    every_foreign_key_into_a_customer_table_pairs_customer_id,
 )
 
 
 def find_problems(conn):
-    """Run every check on an open connection. Returns a list of problems,
+    """Run every rule on an open connection. Returns a list of problems,
     each naming the table or object; empty means the database passes."""
     problems = []
-    for check in CHECKS:
-        problems += check(conn)
+    for rule in RULES:
+        problems += rule(conn)
     return problems
 
 
@@ -218,7 +319,7 @@ def main():
         print(f"build check FAILED: {problem}")
     if problems:
         sys.exit(1)
-    print("build check passed: row-level security, policies, functions, views, ownership, privileges and foreign keys")
+    print(f"build check passed: all {len(RULES)} rules")
 
 
 if __name__ == "__main__":

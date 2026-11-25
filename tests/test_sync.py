@@ -120,3 +120,11 @@ def test_grant_staff_takes_ids_only_from_the_environment(monkeypatch):
     monkeypatch.delenv("PORTAL_STAFF_OBJECT_ID", raising=False)
     with pytest.raises(SystemExit):
         cli.main(["app.cli", "grant-staff", str(uuid.uuid4()), str(uuid.uuid4())])
+
+
+def test_staff_read_the_sync_report_but_portal_app_cannot(owner_conn, app_conn):
+    with as_ops(owner_conn):
+        report = sync.read_sync_report_for_staff(owner_conn)
+    assert report["synced_at"] is not None and set(report["counts"]) == set(sync.TABLE_ORDER) and report["diff"]
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        sync.read_sync_report_for_staff(app_conn)

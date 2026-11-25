@@ -128,10 +128,12 @@ CREATE POLICY audit_ops_insert ON audit FOR INSERT TO portal_ops WITH CHECK (tru
 GRANT INSERT ON audit TO portal_app;
 GRANT SELECT, INSERT ON audit TO portal_ops;
 
--- sync_status: everyone may read the stamp; only portal_ops moves it.
+-- sync_status: portal_app may read only the stamp (the snapshot numbers and the
+-- time), never the counts or the list of changes, which name other customers'
+-- records. Staff read those as portal_ops. Only portal_ops moves the stamp.
 ALTER TABLE sync_status ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sync_status FORCE ROW LEVEL SECURITY;
 CREATE POLICY sync_status_app_read ON sync_status FOR SELECT TO portal_app USING (true);
 CREATE POLICY sync_status_ops_all ON sync_status TO portal_ops USING (true) WITH CHECK (true);
-GRANT SELECT ON sync_status TO portal_app;
+GRANT SELECT (upstream_snapshot, applied_snapshot, synced_at) ON sync_status TO portal_app;
 GRANT SELECT, UPDATE ON sync_status TO portal_ops;

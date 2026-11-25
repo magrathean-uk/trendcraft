@@ -10,10 +10,8 @@ import pytest
 from psycopg import sql
 
 from app import db
-from checks.build_check import ALLOW_LIST
+from checks.build_check import NOT_CUSTOMER_TABLES
 from tests.conftest import as_ops, connect
-
-NOT_CUSTOMER_TABLES = set(ALLOW_LIST) | {"schema_migrations"}
 
 
 def tables_from_catalogue():
@@ -25,7 +23,7 @@ def tables_from_catalogue():
 
 
 def customer_tables_from_catalogue():
-    return [t for t in tables_from_catalogue() if t not in NOT_CUSTOMER_TABLES]
+    return [t for t in tables_from_catalogue() if f"public.{t}" not in NOT_CUSTOMER_TABLES]
 
 
 def pytest_generate_tests(metafunc):
@@ -163,6 +161,32 @@ def test_customer_a_cannot_insert_update_or_delete_customer_bs_rows(customer_tab
     assert granted is False, "the temporary grant outlived its transaction"
 
 
+def test_unqualified_update_and_delete_by_a_touch_only_as_own_rows(customer_table, b_has_rows, admin_conn, customers):
+    """An UPDATE or DELETE with no WHERE clause is filtered only by the policies
+    for that command. A WHERE on customer_id would also apply the SELECT policy
+    and hide a too-open UPDATE or DELETE policy, so this test has none. The SET
+    uses a constant, not a column, for the same reason. Foreign-key checks are
+    paused (session_replication_role) so that deleting A's own parent rows
+    cannot stop the statement before it would reach B's rows. All rolled back."""
+    table = sql.Identifier(customer_table)
+    try:
+        admin_conn.execute("BEGIN")
+        admin_conn.execute(sql.SQL("GRANT UPDATE, DELETE ON {} TO portal_app").format(table))
+        before = fingerprint(admin_conn, customer_table, customers["B"])
+        admin_conn.execute("SET LOCAL session_replication_role = replica")
+        admin_conn.execute("SET LOCAL ROLE portal_app")
+        set_customer(admin_conn, customers["A"])
+        updated = admin_conn.execute(sql.SQL("UPDATE {} SET customer_id = %s").format(table), [customers["A"]]).rowcount
+        deleted = admin_conn.execute(sql.SQL("DELETE FROM {}").format(table)).rowcount
+        admin_conn.execute("RESET ROLE")
+        after = fingerprint(admin_conn, customer_table, customers["B"])
+    finally:
+        admin_conn.execute("ROLLBACK")
+    assert updated == b_has_rows["A"], f"an unqualified UPDATE by A touched {updated} rows in {customer_table}, not only A's"
+    assert deleted == b_has_rows["A"], f"an unqualified DELETE by A removed {deleted} rows in {customer_table}, not only A's"
+    assert after == before, f"B's rows in {customer_table} changed"
+
+
 def assert_refused_by_policy(conn, statement, params):
     conn.execute("SAVEPOINT attempt")
     try:
@@ -235,6 +259,16 @@ def test_portal_app_cannot_set_its_own_staff_flag_or_membership(member_of, custo
                 app_conn.execute(statement)
 
 
+def test_portal_app_reads_the_sync_stamp_but_not_the_counts_or_changes(app_conn):
+    """The counts and the list of changes name other customers' records, so
+    only staff (as portal_ops) may read them."""
+    stamp = app_conn.execute("SELECT upstream_snapshot, applied_snapshot, synced_at FROM sync_status").fetchone()
+    assert stamp["applied_snapshot"] in (1, 2) and stamp["synced_at"] is not None
+    for column in ("counts", "diff"):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            app_conn.execute(f"SELECT {column} FROM sync_status")
+
+
 def test_sync_status_is_readable_but_not_writable(app_conn):
     assert app_conn.execute("SELECT applied_snapshot FROM sync_status").fetchone()["applied_snapshot"] in (1, 2)
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
@@ -272,3 +306,38 @@ def test_unassigned_user_after_a_member_on_the_same_pooled_connection_sees_nothi
         assert orders == []
     finally:
         db.close_pool()
+
+
+def test_the_request_settings_end_with_the_transaction(member_of, customers, app_conn):
+    """The customer and user settings are made with set_config(..., true), so
+    they vanish when the request transaction ends, before any pool reset."""
+    tenant, object_id, _ = member_of(customers["A"])
+    with app_conn.transaction():
+        user = db.identify_user_in_transaction(app_conn, tenant, object_id)
+        assert user.customer_id == customers["A"]
+    leftover = app_conn.execute("""SELECT current_setting('app.customer_id', true) AS customer,
+                                          current_setting('app.user_key', true) AS user_key""").fetchone()
+    assert leftover == {"customer": "", "user_key": ""}, "a request setting outlived its transaction"
+
+
+def test_the_pool_hands_back_plain_portal_app_connections(urls):
+    """portal_app may SET ROLE portal_ops for a whole session (a known limit).
+    The app never does, but if some code did, or set a customer for the whole
+    session, the pool resets the connection on return: the next borrower, on
+    the same backend, is plain portal_app with no customer."""
+    db.close_pool()
+    db.open_pool(urls["app"], max_size=1)
+    try:
+        with db.get_pool().connection() as conn:
+            first_pid = conn.execute("SELECT pg_backend_pid() AS p").fetchone()["p"]
+            conn.execute("SET ROLE portal_ops")
+            conn.execute("SELECT set_config('app.customer_id', %s, false)", [str(uuid.uuid4())])
+            assert conn.execute("SELECT current_user AS u").fetchone()["u"] == "portal_ops"
+        with db.get_pool().connection() as conn:
+            after = conn.execute("""SELECT pg_backend_pid() AS p, current_user AS who,
+                                           current_setting('app.customer_id', true) AS customer""").fetchone()
+    finally:
+        db.close_pool()
+    assert after["p"] == first_pid, "the pool opened a new connection, so this proves nothing about reset"
+    assert after["who"] == "portal_app", f"the pool handed back a connection acting as {after['who']}"
+    assert after["customer"] == "", "the pool handed back a connection with a customer still set"

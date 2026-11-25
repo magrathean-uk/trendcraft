@@ -9,18 +9,28 @@ A role is a database login or permission set.
 | Role | What it is | What it may do |
 |---|---|---|
 | `portal_owner` | Owns the tables. Used only by `migrate`, `reset` and `grant-staff` from an operator's machine or the pipeline. The running app never holds its password. | Change the schema. Even it sees no customer rows unless it deliberately switches to `portal_ops`. |
-| `portal_app` | The web app's login. Owns nothing, is not a superuser and cannot bypass row-level security. | Read customer tables (only the current customer's rows), add audit rows (never read them), record its own sign-in. |
+| `portal_app` | The web app's login. Owns nothing, is not a superuser and cannot bypass row-level security. | Read customer tables (only the current customer's rows), read the sync stamp (never the counts or the list of changes), add audit rows (never read them), record its own sign-in. It belongs to no role except `portal_ops`, and that one without its rights. |
 | `portal_ops` | Cannot log in. `portal_app` and `portal_owner` may switch to it for one transaction at a time, but never get its rights by default. | Read and write every customer's rows. Used by staff pages, the sync job and the reset. |
 
-The switch is always written `SET LOCAL ROLE portal_ops`. "Local" means it ends with the transaction, so a pooled connection can never be handed to the next request still acting as `portal_ops`.
+The switch is always written `SET LOCAL ROLE portal_ops`. "Local" means it ends with the transaction, so a pooled connection is never handed to the next request still acting as `portal_ops`.
+
+### Known limit: a session-wide switch is possible
+
+Because `portal_app` is allowed to switch to `portal_ops` at all, PostgreSQL also lets it switch for the whole session (`SET ROLE portal_ops` outside a transaction). That is how the permission works, not something a policy can forbid. What keeps it safe:
+
+- The app never does it. Every switch in the code is `SET LOCAL ROLE` inside a transaction (`switch_to_ops_role` in `app/db.py`, and the staff and sync paths that call it).
+- The connection pool cleans every connection as it comes back (`reset_connection_on_return` in `app/db.py`): it drops any role and every setting, checks the connection is acting as its own login again, and throws it away if not. A test switches role and sets a customer for a whole session, returns the connection, borrows it again on the same backend and finds plain `portal_app` with no customer.
+- The remaining exposure is code running inside the app process itself, which could do the same switch on purpose. In a production build the staff and sync work would use a separate login that the customer-facing app does not hold.
 
 ## Row-level security and the one policy expression
 
-Every table has row-level security switched on and forced. "Forced" means it applies even to the table's owner. Every customer table has a `customer_id` column and one rule (a policy) for `portal_app`:
+Every table has row-level security switched on and forced. "Forced" means it applies even to the table's owner. Every customer table has a `customer_id` column and exactly one rule (a policy) for `portal_app`, covering reading, adding, changing and deleting alike:
 
 > a row is visible, and may be written, only when its `customer_id` equals `current_customer_id()`.
 
 `current_customer_id()` is one small shared function: it reads the per-transaction setting `app.customer_id` and turns it into an ID. Every customer table uses the same function, so there is exactly one place to get it right, and the build check confirms both that every policy calls it and that its body has not changed.
+
+Policies add up: if any second policy applied to `portal_app` on a customer table, a row would be visible when either one allowed it. That includes a policy written for everyone (`PUBLIC`) and one written for any role `portal_app` belongs to. So the build check also fails on any other policy that reaches `portal_app`, by any of those routes, and on `portal_app` belonging to any role other than `portal_ops`.
 
 ### Why `nullif` matters
 
@@ -57,10 +67,17 @@ So `write_audit` runs after the request transaction has finished, on a separate 
 
 ## The sync and the reset
 
-The upstream CRM and learning platform are fixture files in two snapshots. The reconcile (`app/sync.py`) makes the customer tables match the current snapshot as `portal_ops`, records counts and a short list of changes, and moves the "last updated" stamp. A database advisory lock (a named lock held for the transaction) ensures only one reconcile runs at a time; a second one returns "already running" at once. `python -m app.cli reset` puts snapshot 1 back in well under a second and leaves users, memberships and the audit log alone.
+The upstream CRM and learning platform are fixture files in two snapshots. The reconcile (`app/sync.py`) makes the customer tables match the current snapshot as `portal_ops`, records counts and a short list of changes, and moves the "last updated" stamp. The counts and the list of changes name records from every customer, so `portal_app` may read only the stamp columns of `sync_status` (the snapshot numbers and the time, enough for the "last updated" line and `/healthz`); the staff page reads the rest as `portal_ops` through `read_sync_report_for_staff`. A database advisory lock (a named lock held for the transaction) ensures only one reconcile runs at a time; a second one returns "already running" at once. `python -m app.cli reset` puts snapshot 1 back in well under a second and leaves users, memberships and the audit log alone.
 
 ## How we know it holds
 
-- `checks/build_check.py` reads the database's own catalogue and fails, naming the object, if row-level security is off or not forced anywhere, a table has no policy, a customer policy differs from the shared expression, the shared function has changed, a function runs with its owner's rights (SECURITY DEFINER), a view lacks `security_invoker`, a materialised view exists, `portal_app` owns anything or can write beyond its two tables, a portal role can bypass row-level security, or a single-column foreign key points into a customer table.
-- `tests/test_db_isolation.py` connects as `portal_app` and, for every customer table found in the catalogue at run time, proves customer B has rows and then shows customer A can neither see nor change them, even with write permission temporarily granted.
+- `checks/build_check.py` reads the database's own catalogue and fails, naming the object, if:
+  - row-level security is off or not forced on any table, or a table has no policy at all;
+  - a customer table lacks the one `portal_app` policy that uses the shared expression for every command, or any other policy reaches `portal_app` there (written for it, for `PUBLIC`, or for a role it inherits from);
+  - `portal_app` belongs to any role but `portal_ops`, or anyone inherits `portal_ops`, or a portal role is a superuser or can bypass row-level security;
+  - the shared function has changed, any function runs with its owner's rights (SECURITY DEFINER), a view lacks `security_invoker`, or a materialised view exists;
+  - `portal_app` owns anything, can write to any table, view or sequence in any schema beyond its two permitted writes, or can read the audit log or the sync counts and changes;
+  - a foreign key into a customer table does not match `customer_id` to `customer_id` (the one exception: `customer_id` pointing at `customers`).
+  The allow-list of tables not keyed on customer names each with its schema (`public.app_users` and so on), so a same-named table elsewhere counts as a customer table. Each rule has a deliberately broken copy of the database in `tests/test_build_check.py` that it must catch.
+- `tests/test_db_isolation.py` connects as `portal_app` and, for every customer table found in the catalogue at run time, proves customer B has rows and then shows customer A can neither see nor change them, even with write permission temporarily granted. It also runs an UPDATE and a DELETE with no condition at all as customer A: a condition on `customer_id` would pull in the reading rule and hide a too-generous changing or deleting rule.
 - `./check.sh` runs all of it on a fresh local database.
