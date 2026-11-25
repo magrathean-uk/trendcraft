@@ -9,7 +9,7 @@
 #   ADMIN_DATABASE_URL  a superuser login used only to create roles and databases (default: local socket)
 #   CHECK_DATABASE      name of the throwaway database for the build check (default: portal_check)
 #
-# ./check.sh --quick skips the browser design suite (about seven minutes on three engines).
+# ./check.sh --quick skips the browser design suite (about six minutes on three engines).
 
 set -euo pipefail
 cd "$(dirname "$0")"

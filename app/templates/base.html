@@ -1,24 +1,27 @@
-{#- The page shell every screen extends: theme, sidebar, tab bar, account popover and footer.
-    Used by every page template through {% extends "base.html" %}; the routes never render it directly.
+{#- The page shell every screen extends: theme, sidebar, tab bar, account panel ("who am I") and footer.
+    Used by every page template through {% extends "base.html" %}; render_page in app/main.py fills it.
     Without it no page would have navigation, a theme, the shared motion or the footer.
 
-    Context it expects (all plain values; anything missing falls back as noted):
+    Context it expects (all plain values, already formatted by app/main.py):
       page_title        text for <title>, for example "Orders"; the portal name is added after it
       theme             "light", "dark" or "system" from the theme cookie (default "system")
       active_nav        "overview", "orders", "products", "people", "reports" or "admin"; None highlights nothing
-      user              None when nobody is signed in (no navigation is shown), otherwise a dict:
-                          first_name       first name from the sign-in claims, for display only
+      user              None when nobody is signed in (no navigation; a slim brand bar instead), otherwise a dict:
+                          first_name       first name from the sign-in claims, for display only ("" if none)
+                          initial          its first letter, for the avatar ("" shows a person icon)
                           customer_name    the customer this person belongs to
-                          tenant_label     a readable name for their directory
-                          object_id_short  the object ID already masked to first and last four characters, "7c1e…a04b"
-                          role_label       "Member" or "Staff"
+                          tenant_label     the tenant shortened to its last four characters, "…3c50"
+                          object_id_short  the object ID shortened to first and last four characters, "7c1e…a04b"
+                          role_label       "Customer member", "Staff" or "Staff and customer member"
                           is_staff         True shows the Admin entries
-      environment_name  "Local", "Test" or "Prod" for the footer
+      environment_name  "Local", "Test" or "Production" for the footer
       app_version       short commit sha for the footer
-      sign_out_url      where Sign Out goes (default "/signout")
+      sign_out_url      where Sign Out goes
+      shim_users        local test user labels (ENV=local only); the footer links to each
       portal_name       product name (default "Client Portal") -#}
 {%- set theme = theme if theme in ("light", "dark", "system") else "system" -%}
 {%- set portal_name = portal_name or "Client Portal" -%}
+{%- macro avatar(user) %}{% if user.initial %}{{ user.initial }}{% else %}<svg class="icon icon-sm"><use href="#i-user"/></svg>{% endif %}{% endmacro -%}
 <!doctype html>
 <html lang="en-GB" data-theme="{{ theme }}">
 <head>
@@ -72,17 +75,22 @@
     </ul>
     {%- endif %}
     <button class="account-button account-button-wide press" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="account-popover" data-popover-for="account-popover">
-      <span class="avatar" aria-hidden="true">{{ user.first_name[:1] | upper }}</span>
-      <span class="account-text"><span class="account-name">{{ user.first_name }}</span><span class="account-customer">{{ user.customer_name }}</span></span>
+      <span class="avatar" aria-hidden="true">{{ avatar(user) }}</span>
+      <span class="account-text"><span class="account-name">{{ user.first_name or "Signed In" }}</span><span class="account-customer">{{ user.customer_name }}</span></span>
       <svg class="icon icon-sm account-chevron" aria-hidden="true"><use href="#i-chevrons-up-down"/></svg>
     </button>
   </nav>
   {%- endif %}
 
   <main class="page" id="content">
+    {%- if not user %}
+    <header class="public-bar">
+      <a class="public-brand press" href="/"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 8h12M6 12h8.5M6 16h5"/></svg></span><span class="sidebar-brand-name">{{ portal_name }}</span></a>
+    </header>
+    {%- endif %}
     {%- if user %}
     <button class="account-button account-button-compact press" type="button" aria-label="Account" aria-haspopup="dialog" aria-expanded="false" aria-controls="account-popover" data-popover-for="account-popover">
-      <span class="avatar" aria-hidden="true">{{ user.first_name[:1] | upper }}</span>
+      <span class="avatar" aria-hidden="true">{{ avatar(user) }}</span>
     </button>
     {%- endif %}
     {% block content %}{% endblock %}
@@ -94,6 +102,14 @@
       <a class="footer-link press" href="/privacy">Privacy</a>
       <span class="footer-sep" aria-hidden="true">·</span>
       <a class="footer-link press" href="/how-it-works">How It Works</a>
+      {%- if shim_users %}
+      <span class="footer-break" aria-hidden="true"></span>
+      <span class="footer-note">Local Users</span>
+      {%- for label in shim_users %}
+      <span class="footer-sep" aria-hidden="true">·</span>
+      <a class="footer-link press" href="/local/switch/{{ label }}">{{ label }}</a>
+      {%- endfor %}
+      {%- endif %}
     </footer>
   </main>
 
@@ -115,8 +131,8 @@
 <div class="scrim" aria-hidden="true"></div>
 <div class="popover" id="account-popover" role="dialog" aria-label="Account" inert>
   <div class="popover-head">
-    <span class="avatar avatar-lg" aria-hidden="true">{{ user.first_name[:1] | upper }}</span>
-    <span class="popover-head-text"><span class="popover-name">{{ user.first_name }}</span><span class="popover-sub">{{ user.role_label }}</span></span>
+    <span class="avatar avatar-lg" aria-hidden="true">{{ avatar(user) }}</span>
+    <span class="popover-head-text"><span class="popover-name">{{ user.first_name or "Signed In" }}</span><span class="popover-sub">{{ user.role_label }}</span></span>
   </div>
   <dl class="facts">
     <div class="fact"><dt>Tenant</dt><dd>{{ user.tenant_label }}</dd></div>

@@ -1,0 +1,179 @@
+{#- The staff page: upstream sync with its two actions, pending users to assign, users with access, and the live audit log.
+    Rendered by admin_page in app/main.py, for staff only (everyone else gets not_found.html).
+    Without it staff could not assign people, run a sync or watch the audit log.
+
+    Works as plain forms without JavaScript. With it, app.js sends each form in the background, then brings the page
+    up to date in place: regions marked data-live are matched row by row on data-key (new rows slide in, moved rows
+    travel, changed rows flash), and elements marked data-swap are replaced with a fade. The audit list also polls
+    /admin/audit-rows while the page is visible, and fills new rows from the template at the bottom of this file.
+
+    Context it expects, on top of base.html's:
+      sync       dict: upstream and applied ("Snapshot 2"), pending (upstream not yet applied), updated (None, or iso,
+                 time_text, age_text), counts (list: key, label, total, changes_text, changed),
+                 changes (list: key, kind "new", "changed" or "removed", subject, detail, and old and new when changed)
+      pending    list of user dicts: key, user_id, title (object ID shortened), tenant, first_seen, last_seen, is_staff
+      members    list of user dicts as pending, plus customer (name)
+      customers  list of dicts: id, name (choices for Assign)
+      audit      list of audit row dicts, newest first: key, event (title), icon, tone, outcome, time_text, date_text,
+                 where_parts (address, and the ID asked for), who_parts (tenant, object, customer; empty for the timer),
+                 classification (for "detail not found": another customer's record, unknown ID or own record),
+                 classification_tone -#}
+{% extends "base.html" %}
+{% from "_parts.html" import meta_line %}
+
+{#- Short facts joined by dots, without a wrapper (the audit row's wrapper carries data-parts for app.js). -#}
+{% macro parts(items) -%}
+{%- for item in items %}{% if not loop.first %}<span class="dot" aria-hidden="true">·</span>{% endif %}<span class="meta-item">{{ item }}</span>{% endfor -%}
+{%- endmacro %}
+
+{% macro audit_row(row) -%}
+<li class="row card audit-row" data-key="{{ row.key }}">
+  <span class="row-tile tone-{{ row.tone }}" data-field-tone="tone" aria-hidden="true"><svg class="icon icon-sm"><use data-field-icon="icon" href="#i-{{ row.icon }}"/></svg></span>
+  <span class="row-main">
+    <span class="row-title-line">
+      <span class="row-title" data-field="event">{{ row.event }}</span>
+      <span class="badge tone-{{ row.classification_tone }}" data-field="classification" data-field-tone="classification_tone"{% if not row.classification %} hidden{% endif %}>{{ row.classification }}</span>
+    </span>
+    <span class="row-meta" data-field="outcome">{{ row.outcome }}</span>
+    <span class="row-meta tabular" data-parts="where_parts">{{ parts(row.where_parts) }}</span>
+    <span class="row-meta tabular" data-parts="who_parts"{% if not row.who_parts %} hidden{% endif %}>{{ parts(row.who_parts) }}</span>
+  </span>
+  <span class="row-trail">
+    <span class="row-value tabular" data-field="time_text">{{ row.time_text }}</span>
+    <span class="row-status tone-neutral tabular" data-field="date_text">{{ row.date_text }}</span>
+  </span>
+</li>
+{%- endmacro %}
+
+{% block content %}
+<header class="page-head">
+  <h1 class="page-title">Admin</h1>
+  <p class="page-sub tabular"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-shield"/></svg><span data-swap="admin-summary">{{ members | length }} with access<span class="dot" aria-hidden="true">·</span>{{ pending | length }} pending</span></p>
+</header>
+
+<section class="section rise" style="--i: 0" aria-labelledby="sync-heading">
+  <h2 class="section-label" id="sync-heading">Upstream Sync</h2>
+  <div class="card sync-card">
+    <div class="stats sync-stats">
+      <div class="stat"><span class="stat-label">Upstream</span><span class="stat-value" data-swap="sync-upstream">{{ sync.upstream }}</span></div>
+      <div class="stat"><span class="stat-label">Applied</span><span class="stat-value" data-swap="sync-applied">{{ sync.applied }}</span></div>
+      <div class="stat"><span class="stat-label">Updated</span><span class="stat-value tabular" data-swap="sync-updated">{% if sync.updated %}<time class="age" datetime="{{ sync.updated.iso }}">{{ sync.updated.age_text }}</time>{% else %}Never{% endif %}</span></div>
+    </div>
+    <p class="sync-note" data-swap="sync-note">
+      {%- if sync.pending %}<svg class="icon icon-sm tone-warning" aria-hidden="true"><use href="#i-clock-alert"/></svg><span>Upstream has changes that are not applied yet.</span>
+      {%- else %}<svg class="icon icon-sm tone-success" aria-hidden="true"><use href="#i-circle-check"/></svg><span>The portal matches the upstream systems{% if sync.updated %} as of {{ sync.updated.time_text }}{% endif %}.</span>{% endif -%}
+    </p>
+    <div class="button-pair sync-actions">
+      <form method="post" action="/admin/simulate-change" data-live-form>
+        <button class="button button-secondary button-busy press" type="submit"><span class="button-label">Simulate Upstream Change</span><span class="activity" aria-hidden="true"><span class="activity-fill"></span></span></button>
+      </form>
+      <form method="post" action="/admin/sync" data-live-form>
+        <button class="button button-primary button-busy press" type="submit"><span class="button-label">Sync Now</span><span class="activity" aria-hidden="true"><span class="activity-fill"></span></span></button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<div class="admin-pair">
+<section class="section rise" style="--i: 1" aria-labelledby="counts-heading">
+  <h2 class="section-label" id="counts-heading">Last Sync</h2>
+  <ul class="card count-grid" data-live="sync-counts">
+    {%- for count in sync.counts %}
+    <li class="stat" data-key="{{ count.key }}"><span class="stat-label">{{ count.label }}</span><span class="stat-value tabular">{{ count.total }}</span>{% if count.changed %}<span class="count-note tone-accent">{{ count.changes_text }}</span>{% endif %}</li>
+    {%- else %}
+    <li class="stat"><span class="count-note">No sync has run yet.</span></li>
+    {%- endfor %}
+  </ul>
+</section>
+
+<section class="section rise" style="--i: 2" aria-labelledby="changes-heading">
+  <h2 class="section-label" id="changes-heading">Changes <span class="section-count tabular" data-swap="changes-count">{{ sync.changes | length }}</span></h2>
+  <ul class="card group" data-live="sync-changes">
+    {%- for change in sync.changes %}
+    <li class="group-row group-row-stack" data-key="{{ change.key }}">
+      <span class="row-main">
+        <span class="row-title">{{ change.subject }}</span>
+        {%- if change.kind == "changed" %}
+        <span class="row-meta change-values">{{ change.detail }}<span class="change-old">{{ change.old }}</span><svg class="icon icon-xs" aria-label="to"><use href="#i-arrow-right"/></svg><span class="change-new tone-accent">{{ change.new }}</span></span>
+        {%- else %}
+        <span class="row-meta {{ 'tone-success' if change.kind == 'new' else 'tone-danger' }}">{{ change.detail }}</span>
+        {%- endif %}
+      </span>
+    </li>
+    {%- else %}
+    <li class="group-row"><span class="group-label">The last sync changed nothing.</span></li>
+    {%- endfor %}
+  </ul>
+</section>
+</div>
+
+<section class="section rise" style="--i: 3" aria-labelledby="pending-heading">
+  <h2 class="section-label" id="pending-heading">Pending <span class="section-count tabular" data-swap="pending-count">{{ pending | length }}</span></h2>
+  <ul class="rows" data-live="pending">
+    {%- for person in pending %}
+    <li class="row card user-row" data-key="{{ person.key }}">
+      <span class="row-tile tone-warning" aria-hidden="true"><svg class="icon icon-sm"><use href="#i-user-round-x"/></svg></span>
+      <span class="row-main">
+        <span class="row-title-line"><span class="row-title tabular">{{ person.title }}</span>{% if person.is_staff %}<span class="badge tone-accent">Staff</span>{% endif %}</span>
+        {{ meta_line(["Tenant " ~ person.tenant, "First seen " ~ person.first_seen]) }}
+      </span>
+      <form class="assign" method="post" action="/admin/assign" data-live-form>
+        <input type="hidden" name="user_id" value="{{ person.user_id }}">
+        <select class="select" name="customer_id" aria-label="Customer for {{ person.title }}">
+          {%- for customer in customers %}<option value="{{ customer.id }}">{{ customer.name }}</option>{% endfor %}
+        </select>
+        <button class="button button-primary button-busy press" type="submit"><span class="button-label">Assign</span><span class="activity" aria-hidden="true"><span class="activity-fill"></span></span></button>
+      </form>
+    </li>
+    {%- else %}
+    <li class="empty">
+      <p class="empty-title"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-user-check"/></svg><span>No Pending Users</span></p>
+      <p class="empty-text">People appear here after their first sign-in, until staff assign them.</p>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+
+<section class="section rise" style="--i: 4" aria-labelledby="users-heading">
+  <h2 class="section-label" id="users-heading">With Access <span class="section-count tabular" data-swap="members-count">{{ members | length }}</span></h2>
+  <ul class="rows" data-live="members">
+    {%- for person in members %}
+    <li class="row card user-row" data-key="{{ person.key }}">
+      <span class="row-tile tone-success" aria-hidden="true"><svg class="icon icon-sm"><use href="#i-user-check"/></svg></span>
+      <span class="row-main">
+        <span class="row-title-line"><span class="row-title tabular">{{ person.title }}</span>{% if person.is_staff %}<span class="badge tone-accent">Staff</span>{% endif %}</span>
+        {{ meta_line([person.customer, "Tenant " ~ person.tenant]) }}
+        {{ meta_line(["Last seen " ~ person.last_seen]) }}
+      </span>
+      <form class="remove" method="post" action="/admin/remove" data-live-form data-confirm>
+        <input type="hidden" name="user_id" value="{{ person.user_id }}">
+        <button class="button button-secondary button-quiet button-busy press" type="submit" aria-label="Remove access for {{ person.title }}"><span class="button-label"><span class="confirm-idle">Remove</span><span class="confirm-armed">Confirm</span></span><span class="activity" aria-hidden="true"><span class="activity-fill"></span></span></button>
+      </form>
+    </li>
+    {%- else %}
+    <li class="empty">
+      <p class="empty-title"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-users"/></svg><span>Nobody Has Access</span></p>
+      <p class="empty-text">Assign a pending user to give them access to one client organisation.</p>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+
+<section class="section rise" style="--i: 5" aria-labelledby="audit-heading">
+  <h2 class="section-label" id="audit-heading">Audit Log</h2>
+  <ul class="rows live-list" data-live="audit" data-audit-list data-audit-limit="30">
+    {%- for row in audit %}
+    {{ audit_row(row) }}
+    {%- else %}
+    <li class="empty">
+      <p class="empty-title"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-history"/></svg><span>No Audit Rows Yet</span></p>
+      <p class="empty-text">Refusals, unknown addresses, staff actions and syncs are listed here as they happen.</p>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+
+<template id="audit-row-template">
+{{ audit_row({"key": "", "event": "", "icon": "shield", "tone": "neutral", "outcome": "", "where_parts": [], "who_parts": [], "classification": "", "classification_tone": "neutral", "time_text": "", "date_text": ""}) }}
+</template>
+{% endblock %}

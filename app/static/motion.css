@@ -16,7 +16,7 @@
 ::view-transition-group(page) { overflow: clip; }
 ::view-transition-group(sidebar),
 ::view-transition-group(tabbar) { z-index: 2; }
-::view-transition-group(order-title) { z-index: 3; }
+::view-transition-group(hero-title) { z-index: 3; }
 ::view-transition-group(scrim) { z-index: 4; }
 ::view-transition-group(popover) { z-index: 5; }
 ::view-transition-group(theme-thumb) { z-index: 6; }
@@ -72,12 +72,12 @@
   }
 
   /* The clicked row's title travels into the detail header (and back). */
-  ::view-transition-group(order-title) {
+  ::view-transition-group(hero-title) {
     animation-duration: var(--dur-value);
     animation-timing-function: var(--ease-snappy);
   }
-  ::view-transition-old(order-title) { animation: var(--dur-value) var(--ease-out) both hand-over-out; }
-  ::view-transition-new(order-title) { animation: var(--dur-value) var(--ease-out) both hand-over-in; }
+  ::view-transition-old(hero-title) { animation: var(--dur-value) var(--ease-out) both hand-over-out; }
+  ::view-transition-new(hero-title) { animation: var(--dur-value) var(--ease-out) both hand-over-in; }
 
   /* The theme control's highlight slides at value speed while the page crossfades. */
   ::view-transition-group(theme-thumb) {
@@ -148,4 +148,67 @@
     opacity: 0;
   }
   .popover.is-open { opacity: 1; }
+}
+
+/* ---------- Charts, the How It Works journey, and the live staff page ---------- */
+@keyframes grow-up { from { transform: scaleY(0); } }
+@keyframes grow-right { from { transform: scaleX(0); } }
+@keyframes live-arrive { from { opacity: 0; transform: translateY(var(--slide-in)); } }
+@keyframes flash { 0%, 40% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes activity-sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@keyframes activity-sweep-again { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+
+/* A chart waits, already in its first frame, until it is first seen; app.js then adds .is-seen.
+   Without JavaScript there is no .js class, so the chart simply draws in on load. */
+.js [data-chart]:not(.is-seen) .chart-bar,
+.js [data-chart]:not(.is-seen) .stack { animation-play-state: paused; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Bars grow from the baseline once, at the 600ms showcase speed, staggered. */
+  .chart-bar {
+    animation: grow-up var(--dur-show) var(--ease-snappy) backwards;
+    animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
+  }
+  .stack {
+    animation: grow-right var(--dur-show) var(--ease-snappy) backwards;
+    animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
+  }
+
+  /* Journey: Next lights the node and draws the connector into it at the showcase speed; the card swaps. */
+  .journey-node-fill { transition: opacity var(--dur-show) var(--ease-out); }
+  .journey-line-fill { transition: transform var(--dur-show) var(--ease-snappy); }
+  .js .journey-step { transition: opacity var(--dur-swap) var(--ease-out), transform var(--dur-swap) var(--ease-out); }
+  .js .journey-step:not(.is-current) { transform: translateY(var(--rise)); }
+
+  /* Live staff page: neighbours travel to their new places, new rows slide in, changed rows flash. */
+  .live-moving { z-index: 1; transition: transform var(--dur-value) var(--ease-snappy); }
+  .live-arrive { animation: live-arrive var(--dur-value) var(--ease-snappy) backwards; }
+  .live-flash::before { animation: flash var(--dur-value) var(--ease-out) both; }
+  .swap-in { animation: fade-in var(--dur-reduce) var(--ease-out) backwards; }
+
+  /* A busy button swaps its label for the activity bar; Remove swaps to Confirm. */
+  .button-busy > .button-label,
+  .button-busy > .activity,
+  .confirm-idle,
+  .confirm-armed { transition: opacity var(--dur-ack) var(--ease-out); }
+  .is-busy .activity-fill { animation: activity-sweep var(--dur-activity) var(--ease-out); }
+  .is-busy .activity-fill.is-again { animation-name: activity-sweep-again; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chart-bar, .stack { animation: fade-in var(--dur-reduce) var(--ease-out) backwards; }
+
+  .journey-node-fill,
+  .journey-line-fill,
+  .js .journey-step { transition: opacity var(--dur-reduce) var(--ease-out); }
+  .js .journey-stop:not(.is-lit) .journey-line-fill { transform: none; opacity: 0; }
+
+  .live-arrive, .swap-in { animation: fade-in var(--dur-reduce) var(--ease-out) backwards; }
+  .live-flash::before { animation: flash var(--dur-reduce) var(--ease-out) both; }
+
+  .button-busy > .button-label,
+  .button-busy > .activity,
+  .confirm-idle,
+  .confirm-armed { transition: opacity var(--dur-reduce) var(--ease-out); }
+  .activity-fill { width: var(--activity-still-w); }
 }

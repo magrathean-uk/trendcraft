@@ -1,9 +1,0 @@
-{# What it is for: the temporary unstyled refusal page for a sign-in from an organisation that is not set up.
-   What uses it: show_refusal in app/main.py (status 403).
-   What would break without it: a refused person would see an error instead of a plain explanation. #}
-{% extends "plain/base.html" %}
-{% block title %}Not available{% endblock %}
-{% block main %}
-<h1>This portal is not available to your organisation</h1>
-<p>You signed in successfully, but your organisation is not set up to use this portal.</p>
-{% endblock %}

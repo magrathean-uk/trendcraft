@@ -1,9 +1,0 @@
-{# What it is for: the temporary unstyled page shown when a staff form arrives from another site.
-   What uses it: show_cross_site_refusal in app/main.py (status 403).
-   What would break without it: a refused cross-site post would show an error instead of a plain message. #}
-{% extends "plain/base.html" %}
-{% block title %}Request refused{% endblock %}
-{% block main %}
-<h1>Request refused</h1>
-<p>That form did not come from this portal. Go back to the admin page and try again.</p>
-{% endblock %}

@@ -1,0 +1,12 @@
+{#- The page for an unexpected failure: no detail, one sentence, one way back.
+    Rendered by generic_server_error in app/main.py (status 500); the error itself goes to the server log only.
+    Without it a crash would show a bare page in a different style.
+
+    Context it expects: only base.html's, with no user. -#}
+{% extends "base.html" %}
+{% from "_parts.html" import state %}
+{% block content %}
+{% call state("triangle-alert", "Page Unavailable", "The portal could not finish this request, so try again in a moment.", "danger") %}
+  <a class="button button-secondary press rise" style="--i: 3" href="/">Go to Overview</a>
+{% endcall %}
+{% endblock %}

@@ -233,48 +233,39 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 | `app/sync.py` | Copies the fixture snapshots into the customer tables and records what changed. |
 | `app/cli.py` | The four operator commands: `bootstrap`, `migrate`, `reset` and `grant-staff`. |
 
-**Designed interface (`app/templates/` and `app/static/`)**: the look and motion carried over from the author's own iOS app. Three screens are designed so far; the rest follow after the design review.
+**Interface (`app/templates/` and `app/static/`)**: every page, drawn in the look and motion carried over from the author's own iOS app. Each template lists at its top the values `app/main.py` passes it, already formatted.
 
 | File | What it is |
 |---|---|
-| `app/templates/base.html` | The designed shell: theme, sidebar, phone tab bar, account panel and footer. |
-| `app/templates/overview.html` | The designed Overview: greeting, stamp, metric tiles, next session and point of contact. |
-| `app/templates/orders.html` | The designed Orders list, one card per order, grouped by state. |
-| `app/templates/order_detail.html` | The designed order page, where the order's title travels in from the list. |
-| `app/templates/not_found.html` | The designed "not found" page. |
+| `app/templates/base.html` | The shell every page shares: theme, sidebar, phone tab bar, account panel ("who am I") and the footer with environment, version, privacy and "How it works". |
+| `app/templates/_parts.html` | Small shared pieces: a line of facts joined by dots, the system-page layout, the back link. |
 | `app/templates/_icons.html` | Every icon as one inline drawing set (Lucide, ISC licence). |
+| `app/templates/overview.html` | The customer's home page: greeting, "Updated" stamp, headline numbers, next session and point of contact. |
+| `app/templates/orders.html` | The customer's orders, one card each, open ones first. |
+| `app/templates/order_detail.html` | One order and its lines; the order's reference travels in from the list. |
+| `app/templates/products.html` | The customer's products, with format and price. |
+| `app/templates/people.html` | The customer's contacts and learners (invented records, never sign-ins). |
+| `app/templates/reports.html` | Attendance, completion and scores per programme, with two charts drawn on the server. |
+| `app/templates/contact.html` | The point of contact, opened from the Overview card. |
+| `app/templates/me.html` | "Who am I" as a page: shortened IDs, customer and role. |
+| `app/templates/admin.html` | The staff page: upstream sync and its two actions, pending users, users with access and the live audit log. |
+| `app/templates/not_assigned.html` | "Signed in, not yet assigned." |
+| `app/templates/refused.html` | The refusal page for an organisation not on the allow-list. |
+| `app/templates/not_found.html` | The one "not found" page, the same for every reason. |
+| `app/templates/sign_in_problem.html` | Shown when the sign-in header is missing or unreadable. |
+| `app/templates/cross_site.html` | Shown when a staff form arrives from another website. |
+| `app/templates/error.html` | Shown after an unexpected failure, with no detail. |
+| `app/templates/signed_out.html` | Shown after signing out. |
+| `app/templates/privacy.html` | What the portal keeps and the date everything is deleted. |
+| `app/templates/how_it_works.html` | The public "How it works" page: the five steps from signing in to your own rows. |
 | `app/static/tokens.css` | The only file allowed raw colours, sizes, speeds and curves; everything else uses these names. |
 | `app/static/app.css` | Layout and components, built only from token names. |
-| `app/static/motion.css` | Every animation, on three speeds (200, 300 and 350 ms), with reduced motion as a short fade. |
-| `app/static/app.js` | Small behaviours: numbers rolling to their value, the account panel, the theme control. |
+| `app/static/motion.css` | Every animation, on three speeds (200, 300 and 350 ms) plus 600 ms for charts and the How It Works steps, with reduced motion as a short fade. |
+| `app/static/app.js` | Small behaviours: numbers rolling to their value, the account panel, the theme control, the charts, the How It Works steps and the live staff page. |
 | `app/static/transitions.js` | Page-to-page motion: drill in, go back or switch tab. |
 | `app/static/favicon.svg`, `favicon.png`, `apple-touch-icon.png` | The portal's icon. |
 | `app/static/icons-licence.txt` | The icon set's licence notice. |
-| `tools/design_preview.py` | Serves the designed screens with invented data, for the design review, until the real pages use them. |
 | `docs/design.md` | The design system in words: tokens, motion and the rules the lint enforces. |
-
-**Page templates (`app/templates/plain/`)**: temporary, unstyled layouts the pages use until each designed version replaces it.
-
-| File | What it is |
-|---|---|
-| `base.html` | The shell every page shares: navigation, footer with environment, version, privacy and "How it works". |
-| `overview.html` | The customer's home page: headline numbers, point of contact and the "last updated" stamp. |
-| `orders.html` | The customer's orders, newest first. |
-| `order.html` | One order and its lines. |
-| `products.html` | The customer's products. |
-| `people.html` | The customer's contacts and learners. |
-| `reports.html` | Attendance, completion and scores per programme. |
-| `contact.html` | The customer's account manager. |
-| `me.html` | "Who am I": the signed-in person's shortened IDs, customer and role. |
-| `admin.html` | The staff page: pending users, assignments, the audit log and the sync report. |
-| `not_assigned.html` | "Signed in, not yet assigned." |
-| `refused.html` | The refusal page for an organisation not on the allow-list. |
-| `not_found.html` | The one "not found" page, the same for every reason. |
-| `sign_in_problem.html` | Shown when the sign-in header is missing or unreadable. |
-| `cross_site.html` | Shown when a staff form arrives from another website. |
-| `signed_out.html` | Shown after signing out. |
-| `privacy.html` | What the portal keeps and the date everything is deleted. |
-| `how_it_works.html` | The public "How it works" page. |
 
 **Database (`migrations/`)**
 
@@ -306,7 +297,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 | `tests/test_sync.py` | Proves the reconcile applies exactly the snapshot 2 changes, runs one at a time, and that reset is quick and keeps users. |
 | `tests/test_identity.py` | Proves the sign-in header reader, the allow-list and the local shim refuse everything they should. |
 | `checks/design_lint.py` | Fails the build if any stylesheet or template outside `tokens.css` uses a raw colour, size, speed or other banned value. |
-| `tests/test_design_browser.py` | Opens the designed screens in Chromium, WebKit and Firefox at three widths in both themes and checks for sideways scroll, errors, layout shift, dead controls and motion rules. |
+| `tests/test_design_browser.py` | Starts the real app and opens every page in Chromium, WebKit and Firefox at three widths in both themes, checking for sideways scroll, errors, layout shift, dead controls and motion rules. |
 | `tests/fixtures/principal_synthetic.json` | An invented sign-in header in the platform's format, for the identity tests. |
 
 **Pipeline (`.github/workflows/`)**

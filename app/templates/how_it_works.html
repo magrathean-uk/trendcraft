@@ -1,0 +1,72 @@
+{#- The public "How it works" page: the journey from signing in to seeing your own rows, in five steps.
+    Rendered by how_it_works_page in app/main.py; public, linked from every footer. The words follow docs/how-it-works.md.
+    Without it a visitor (or the live demo) would have no plain account of how each client's data is kept apart.
+
+    Without JavaScript, or for a screen reader, every step is listed in full. With it, app.js shows one step at a
+    time: Next lights the next node and draws its connector, Back reverses it, and the arrow keys do the same.
+
+    Context it expects: only base.html's, with no user. -#}
+{% extends "base.html" %}
+{%- set steps = [
+  ("log-in", "Sign-In", "You sign in with your work account at Microsoft.",
+   "The portal never sees your password; it is handed a short note of who you are.",
+   "If the note is missing or damaged, you see a sign-in problem page instead."),
+  ("fingerprint", "Identity", "The portal reads two facts it can trust: your organisation and your account.",
+   "Both are long random identifiers that never change. Your organisation must be on the portal's list.",
+   "An organisation not on the list gets a refusal page, and the visit is written to the audit log."),
+  ("user-check", "Membership", "Staff link your account to one client organisation.",
+   "That link is the only thing that opens a client's data to you.",
+   "Until it exists you see a page saying you are not yet assigned, and nothing else."),
+  ("database", "Database Filter", "For each page, the portal tells the database which organisation you belong to.",
+   "The setting lasts for that one request. The database itself, not the website, then filters every table.",
+   "With no organisation set, the database returns no rows at all."),
+  ("rows-3", "Your Rows", "You see your own organisation's orders, people and reports.",
+   "Every other organisation's rows are filtered out before the page is built.",
+   "Another organisation's record shows the same not-found page as one that never existed."),
+] -%}
+{% block content %}
+<div class="narrow narrow-wide">
+<header class="page-head">
+  <h1 class="page-title">How It Works</h1>
+  <p class="page-sub"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-shield"/></svg><span>How the portal keeps each client's data to itself, in five steps.</span></p>
+</header>
+
+<section class="journey" data-journey data-at="0" aria-label="The five steps">
+  <ol class="journey-track" aria-hidden="true">
+    {%- for icon, title, _lead, _detail, _fails in steps %}
+    <li class="journey-stop{% if loop.first %} is-lit{% endif %}" data-journey-stop="{{ loop.index0 }}">
+      {%- if not loop.first %}<span class="journey-line"><span class="journey-line-fill"></span></span>{% endif %}
+      <span class="journey-node"><span class="journey-node-fill"></span><svg class="icon"><use href="#i-{{ icon }}"/></svg></span>
+      <span class="journey-name">{{ title }}</span>
+    </li>
+    {%- endfor %}
+  </ol>
+
+  <ol class="journey-steps">
+    {%- for icon, title, lead, detail, fails in steps %}
+    <li class="card journey-step{% if loop.first %} is-current{% endif %} rise" style="--i: {{ loop.index0 }}" data-journey-step="{{ loop.index0 }}" aria-labelledby="step-{{ loop.index }}-title">
+      <p class="journey-count tabular">Step {{ loop.index }} of {{ steps | length }}</p>
+      <h2 class="journey-title" id="step-{{ loop.index }}-title"><svg class="icon icon-sm tone-accent" aria-hidden="true"><use href="#i-{{ icon }}"/></svg><span>{{ title }}</span></h2>
+      <p class="journey-lead">{{ lead }}</p>
+      <p class="journey-detail">{{ detail }}</p>
+      <p class="journey-fails"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-shield-x"/></svg><span>{{ fails }}</span></p>
+    </li>
+    {%- endfor %}
+  </ol>
+
+  <div class="button-pair journey-controls" data-journey-controls hidden>
+    <button class="button button-secondary press" type="button" data-journey-back><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>Back</span></button>
+    <button class="button button-primary press" type="button" data-journey-next><span data-journey-next-label>Next</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+  </div>
+  <p class="visually-hidden" aria-live="polite" data-journey-status></p>
+</section>
+
+<section class="section rise" style="--i: 5" aria-labelledby="hiw-audit">
+  <h2 class="section-label" id="hiw-audit">Behind the Scenes</h2>
+  <div class="card info-row">
+    <span class="info-icon tone-accent"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg></span>
+    <span class="info-text"><span class="info-title">Every Refusal Is Recorded</span><span class="info-meta">Staff see each refusal, unknown address, staff action and sync in an audit log, with identifiers shortened and no names.</span></span>
+  </div>
+</section>
+</div>
+{% endblock %}
