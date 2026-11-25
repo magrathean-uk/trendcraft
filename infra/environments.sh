@@ -9,7 +9,7 @@ source "$HERE/lib.sh"
 
 PYTHON="${PYTHON:-python3}"
 # APP_VERSION is not here: the pipeline sets it on every deploy, and a re-run must not reset it (see create_web_app).
-APP_SETTINGS_FOR_ALL="SCM_DO_BUILD_DURING_DEPLOYMENT=1 WEBSITES_PORT=8000"
+APP_SETTINGS_FOR_ALL="$APP_SETTINGS_FOR_BUILD_ON_RUNNER"
 
 usage() {
   cat <<'USAGE'

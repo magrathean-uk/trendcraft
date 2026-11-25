@@ -109,8 +109,14 @@ dry_run_footer() {
 LOCATION="${PORTAL_LOCATION:-ukwest}"
 DATABASE_NAME="portal"
 ADMIN_LOGIN="portaladmin"
+# The packages are built on the runner and shipped in the zip (infra/build-zip.sh), so the web app never builds anything.
+# PYTHONPATH puts that folder ahead of the image's own packages, so the shipped gunicorn and uvicorn-worker are the ones used.
+PYTHONPATH_FOR_APP="/home/site/wwwroot/.python_packages/lib/site-packages"
+# These three settings together switch the server-side build off and point Python at the shipped packages.
+APP_SETTINGS_FOR_BUILD_ON_RUNNER="SCM_DO_BUILD_DURING_DEPLOYMENT=false ENABLE_ORYX_BUILD=false PYTHONPATH=$PYTHONPATH_FOR_APP WEBSITES_PORT=8000"
 # One worker; trust forwarded headers so redirects stay https; port 8000 is what App Service expects from Python apps.
-STARTUP_COMMAND="gunicorn --worker-class uvicorn_worker.UvicornWorker --workers 1 --bind 0.0.0.0:8000 --forwarded-allow-ips='*' --timeout 120 app.main:app"
+# "python -m gunicorn" runs the copy found through PYTHONPATH, not the gunicorn program the image puts on its own path.
+STARTUP_COMMAND="python -m gunicorn --worker-class uvicorn_worker.UvicornWorker --workers 1 --bind 0.0.0.0:8000 --forwarded-allow-ips='*' --timeout 120 app.main:app"
 
 # Resource names for the real environments, all built from the short prefix.
 # shellcheck disable=SC2034

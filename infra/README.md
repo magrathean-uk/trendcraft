@@ -49,9 +49,9 @@ Running `experiment.sh` twice is safe: each step checks first or is idempotent. 
 | Resource provider `Microsoft.Web` registration | `experiment.sh`, only if not registered | Free |
 | Resource group, UK West, tagged `purpose=signin-experiment` | `experiment.sh` | Free |
 | App Service plan, Linux, B1 | `experiment.sh` | The only cost |
-| Web app, Python 3.13, Always On, https only, FTP off | `experiment.sh` | In the plan; start command is gunicorn with the `uvicorn-worker` class, one worker, forwarded headers trusted, port 8000 |
-| App settings | `experiment.sh` | `SCM_DO_BUILD_DURING_DEPLOYMENT=1`, `WEBSITES_PORT=8000`, `ENV=test`, `APP_VERSION=experiment`, `PORTAL_EXPERIMENT=1`, `PORTAL_ALLOWED_TENANTS` (from your environment) |
-| Zip deploy of the committed repository | `experiment.sh` | Built on the server (Oryx) from `requirements.txt` |
+| Web app, Python 3.13, Always On, https only, FTP off | `experiment.sh` | In the plan; start command is `python -m gunicorn` with the `uvicorn-worker` class, one worker, forwarded headers trusted, port 8000 |
+| App settings | `experiment.sh` | `SCM_DO_BUILD_DURING_DEPLOYMENT=false`, `ENABLE_ORYX_BUILD=false`, `PYTHONPATH` (the shipped packages), `WEBSITES_PORT=8000`, `ENV=test`, `APP_VERSION=experiment`, `PORTAL_EXPERIMENT=1`, `PORTAL_ALLOWED_TENANTS` (from your environment) |
+| Zip deploy of the committed repository plus its packages | `experiment.sh` (through `build-zip.sh`) | Built on your machine, not on the server: the packages from `requirements.txt` travel inside the zip |
 | Entra app registration, "any organisational directory", ID tokens on, delegated Graph `openid`, `profile`, `email` only, admin consent | `app-registration.sh` | Free. The script checks the three permission IDs against Microsoft Graph and checks afterwards that nothing else (such as `User.Read`) is present |
 | Client secret (one year) in the setting `MICROSOFT_PROVIDER_AUTHENTICATION_SECRET` | `app-registration.sh` | Free. `--key-vault <name>` stores it in Key Vault and points the setting at it instead |
 | `authsettingsV2` | `experiment.sh` | Microsoft provider, `organizations` issuer (or `common`), redirect to login except `/healthz`, token store on, no allowed-tenants setting, login parameter `scope=openid profile email` |
@@ -98,7 +98,7 @@ Verified by the lead without signing in:
 - A browser (any `Mozilla/...` user agent) is redirected to Microsoft sign-in with 302; any other client gets 401. Smoke tests and checks therefore send a browser user agent.
 - `login_hint` is passed on and pre-fills the username box on Microsoft's sign-in page. QR code format: `https://HOST/.auth/login/aad?login_hint=<url-encoded user name>`. The passcode is still typed.
 - The sign-in settings took effect only after an app restart; `experiment.sh --auth-only` and `sign-in.sh` restart the app after applying them.
-- The first start after the server-side build exceeded the deployment's 10-minute wait, and the app came up two minutes later on its own. A failed `az webapp deploy` is not proof the app is down: check `/healthz`.
+- The first start after the server-side build exceeded the deployment's 10-minute wait, and the app came up two minutes later on its own. A failed `az webapp deploy` is not proof the app is down: check `/healthz`. The pipeline no longer builds on the server for this reason (next section).
 
 Still needs a person signing in (the owner): home-tenant sign-in shows the parsed identity, a demo account with a Temporary Access Pass sees no consent prompt, the real header capture, and other-tenant behaviour of the `organizations` issuer (needs a second tenant).
 
@@ -142,7 +142,7 @@ All in one resource group `<prefix>-rg`, UK West, tagged `purpose=portal`.
 |---|---|---|
 | Resource providers `Microsoft.Web`, `DBforPostgreSQL`, `AlertsManagement`, `KeyVault`, `Insights`, `OperationalInsights`, `ManagedIdentity`, `Consumption` | `environments.sh`, `monitoring.sh` | Registered only if not already; free |
 | App Service plan `<prefix>-plan`, Linux B1 | `environments.sh` | One plan, both apps |
-| Web apps `<prefix>-test`, `<prefix>-prod` | `environments.sh` | Python 3.13, Always On, https only, FTP off, TLS 1.2, system-assigned identity (used only to read Key Vault), startup command as in the experiment, `SCM_DO_BUILD_DURING_DEPLOYMENT=1`, `WEBSITES_PORT=8000`, `ENV`, `APP_VERSION=initial` on a new app only (the pipeline sets the real one, and a re-run does not reset it), `PORTAL_ALLOWED_TENANTS` from your shell if exported. `PORTAL_EXPERIMENT` is never set |
+| Web apps `<prefix>-test`, `<prefix>-prod` | `environments.sh` | Python 3.13, Always On, https only, FTP off, TLS 1.2, system-assigned identity (used only to read Key Vault), startup command as in the experiment, `SCM_DO_BUILD_DURING_DEPLOYMENT=false`, `ENABLE_ORYX_BUILD=false`, `PYTHONPATH`, `WEBSITES_PORT=8000`, `ENV`, `APP_VERSION=initial` on a new app only (the pipeline sets the real one, and a re-run does not reset it), `PORTAL_ALLOWED_TENANTS` from your shell if exported. `PORTAL_EXPERIMENT` is never set |
 | PostgreSQL servers `<prefix>-test-pg`, `<prefix>-prod-pg` | `environments.sh` | Flexible Server, Burstable B1ms, newest major version offered in UK West (found at run time; 18 on 25 November 2026), 32 GiB (the smallest), no autogrow, 7 days backup, public access, "allow Azure services" off |
 | Database firewall rules `webapp-<ip>` | `environments.sh` | One per address in that app's `possibleOutboundIpAddresses`; stale ones are removed on re-run. Re-run the script if the plan is ever scaled out. A re-run also stops on any rule starting at `0.0.0.0` (what "allow Azure services" makes) and lists, without deleting, any rule these scripts and the pipeline did not make |
 | Roles `portal_owner`, `portal_app`, `portal_ops` and database `portal` | `azure_bootstrap.py` | See the next section |
@@ -199,7 +199,28 @@ After the hand-over the admin keeps only what PostgreSQL gives the creator of a 
 **`deploy.yml`** runs on every push to `main`. It first calls `ci.yml` on the merged code, then for each environment in turn:
 
 1. **migrate:** signs in to Azure with OIDC, finds the runner's address, adds one firewall rule for it, waits for the rule to take effect, runs `python -m app.cli migrate` as `portal_owner` from the environment secret `OWNER_DATABASE_URL`, then `python -m checks.build_check` against that same migrated database while the rule is still open, and removes the rule in a step that runs `if: always()`.
-2. **deploy:** first checks that `/` redirects an unauthenticated visitor to the sign-in page (platform sign-in answers ahead of the app, so nothing is uploaded if it is off), zip-deploys the committed files, then sets `APP_VERSION` to the 7-character commit hash (the setting change restarts the app, so only a process running the new files can report the new version), then smoke tests: it polls `/healthz` for up to ten minutes until it reports that version, and the answer must also have `status` ok and a numeric `sync_age_s`; `/` must still redirect to sign-in.
+2. **deploy:** first checks that `/` redirects an unauthenticated visitor to the sign-in page (platform sign-in answers ahead of the app, so nothing is uploaded if it is off), builds the zip with `infra/build-zip.sh` (the committed files plus the packages, see below), uploads it with `az webapp deploy --type zip`, then sets `APP_VERSION` to the 7-character commit hash (the setting change restarts the app, so only a process running the new files can report the new version), then smoke tests: it polls `/healthz` for up to ten minutes until it reports that version, and the answer must also have `status` ok and a numeric `sync_age_s`; `/` must still redirect to sign-in.
+
+**The build happens on the runner, not on Azure.** `infra/build-zip.sh` installs `requirements.txt` for 64-bit Linux and Python 3.13 (wheels only, so nothing is compiled) into `.python_packages/lib/site-packages`, and zips that folder next to the committed files. The app settings switch the server-side build off (`SCM_DO_BUILD_DURING_DEPLOYMENT=false`, `ENABLE_ORYX_BUILD=false`), `PYTHONPATH` points at the shipped folder, and the start command is `python -m gunicorn`, so the shipped gunicorn and `uvicorn-worker` are used instead of the copy in the App Service image. The server-side build took about four minutes on B1, which made `az webapp deploy` fail with HTTP 502 and then 504 (gateway timeout) while the app was in fact coming up. The zip is about 15 MB. `experiment.sh` uses the same script, so the experiment and the real apps ship the same way. To build the zip by hand: `infra/build-zip.sh /some/folder/site.zip`.
+
+### Settings to change on the apps that already exist
+
+`environments.sh` writes these on a new app and on a re-run, but the two live apps were made with the old build-on-the-server settings. Change them once, with your own prefix. Nothing here is secret.
+
+```sh
+PREFIX=<prefix>
+START='python -m gunicorn --worker-class uvicorn_worker.UvicornWorker --workers 1 --bind 0.0.0.0:8000 --forwarded-allow-ips='"'"'*'"'"' --timeout 120 app.main:app'
+for ENV in test prod; do
+  az webapp config appsettings set --resource-group "$PREFIX-rg" --name "$PREFIX-$ENV" --output none --settings \
+    SCM_DO_BUILD_DURING_DEPLOYMENT=false ENABLE_ORYX_BUILD=false \
+    PYTHONPATH=/home/site/wwwroot/.python_packages/lib/site-packages
+  az webapp config set --resource-group "$PREFIX-rg" --name "$PREFIX-$ENV" --startup-file "$START" --output none
+done
+```
+
+(`WEBSITES_PORT=8000` stays as it is. The new start command is the same as the old one with `python -m` in front.) Or run `infra/environments.sh <prefix>` again (it is safe to run twice), which sets the same values.
+
+Order matters once: until the first deploy with the new zip, the running app has no shipped packages, so it will not start after these settings take effect. Make the change, then run the deploy straight away (push to `main`, or re-run the last Deploy workflow run). The test app is down for those few minutes; do prod only after test has passed its smoke test.
 
 `test` runs automatically. The `prod` jobs wait for approval, and GitHub asks once per job, so each prod deployment needs two taps. (To make it one, merge the two prod jobs into one job with two steps.)
 
