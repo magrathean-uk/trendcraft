@@ -143,6 +143,7 @@ jobs:
           host="${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}.azurewebsites.net"
           echo "::add-mask::$host"
           # The platform redirects browsers to sign-in and answers 401 to anything else, so look like a browser.
+          # With one provider configured it sends browsers straight to Microsoft's authorise page, with this app's callback as the return address.
           # A restarting site answers 5xx or nothing for a minute or two: wait for a real answer, then judge it.
           for _ in $(seq 1 12); do
             read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent 'Mozilla/5.0 (smoke test)' "https://${host}/" || true)
@@ -152,7 +153,7 @@ jobs:
             301 | 302 | 303 | 307 | 308) ;;
             *) echo "/ did not redirect an unauthenticated visitor (status $code). Run infra/sign-in.sh first; nothing was uploaded." >&2; exit 1 ;;
           esac
-          [[ "$location" == *"/.auth/login/"* ]] || { echo "/ redirected, but not to the sign-in page. Nothing was uploaded." >&2; exit 1; }
+          [[ "$location" == *"/.auth/login/"* || ( "$location" == "https://login.microsoftonline.com/"*"/oauth2/v2.0/authorize?"* && "$location" == *"redirect_uri=https%3A%2F%2F${host}%2F.auth%2Flogin%2Faad%2Fcallback"* ) ]] || { echo "/ redirected, but not to the sign-in page. Nothing was uploaded." >&2; exit 1; }
           echo "/: redirects to sign-in when unauthenticated."
       # The packages are installed here, for Linux and Python 3.13, and shipped inside the zip. The web app is set not to
       # build (SCM_DO_BUILD_DURING_DEPLOYMENT and ENABLE_ORYX_BUILD off), so the upload is quick and nothing is installed on the server.
@@ -197,7 +198,7 @@ jobs:
             301 | 302 | 303 | 307 | 308) ;;
             *) echo "/ did not redirect an unauthenticated visitor (status $code)." >&2; exit 1 ;;
           esac
-          [[ "$location" == *"/.auth/login/"* ]] || { echo "/ redirected, but not to the sign-in page." >&2; exit 1; }
+          [[ "$location" == *"/.auth/login/"* || ( "$location" == "https://login.microsoftonline.com/"*"/oauth2/v2.0/authorize?"* && "$location" == *"redirect_uri=https%3A%2F%2F${host}%2F.auth%2Flogin%2Faad%2Fcallback"* ) ]] || { echo "/ redirected, but not to the sign-in page." >&2; exit 1; }
           echo "/: redirects to sign-in when unauthenticated."
 
   # ---------------------------------------------------------------- prod
@@ -310,6 +311,7 @@ jobs:
           host="${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}.azurewebsites.net"
           echo "::add-mask::$host"
           # The platform redirects browsers to sign-in and answers 401 to anything else, so look like a browser.
+          # With one provider configured it sends browsers straight to Microsoft's authorise page, with this app's callback as the return address.
           # A restarting site answers 5xx or nothing for a minute or two: wait for a real answer, then judge it.
           for _ in $(seq 1 12); do
             read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent 'Mozilla/5.0 (smoke test)' "https://${host}/" || true)
@@ -319,7 +321,7 @@ jobs:
             301 | 302 | 303 | 307 | 308) ;;
             *) echo "/ did not redirect an unauthenticated visitor (status $code). Run infra/sign-in.sh first; nothing was uploaded." >&2; exit 1 ;;
           esac
-          [[ "$location" == *"/.auth/login/"* ]] || { echo "/ redirected, but not to the sign-in page. Nothing was uploaded." >&2; exit 1; }
+          [[ "$location" == *"/.auth/login/"* || ( "$location" == "https://login.microsoftonline.com/"*"/oauth2/v2.0/authorize?"* && "$location" == *"redirect_uri=https%3A%2F%2F${host}%2F.auth%2Flogin%2Faad%2Fcallback"* ) ]] || { echo "/ redirected, but not to the sign-in page. Nothing was uploaded." >&2; exit 1; }
           echo "/: redirects to sign-in when unauthenticated."
       # The packages are installed here, for Linux and Python 3.13, and shipped inside the zip. The web app is set not to
       # build (SCM_DO_BUILD_DURING_DEPLOYMENT and ENABLE_ORYX_BUILD off), so the upload is quick and nothing is installed on the server.
@@ -364,5 +366,5 @@ jobs:
             301 | 302 | 303 | 307 | 308) ;;
             *) echo "/ did not redirect an unauthenticated visitor (status $code)." >&2; exit 1 ;;
           esac
-          [[ "$location" == *"/.auth/login/"* ]] || { echo "/ redirected, but not to the sign-in page." >&2; exit 1; }
+          [[ "$location" == *"/.auth/login/"* || ( "$location" == "https://login.microsoftonline.com/"*"/oauth2/v2.0/authorize?"* && "$location" == *"redirect_uri=https%3A%2F%2F${host}%2F.auth%2Flogin%2Faad%2Fcallback"* ) ]] || { echo "/ redirected, but not to the sign-in page." >&2; exit 1; }
           echo "/: redirects to sign-in when unauthenticated."
