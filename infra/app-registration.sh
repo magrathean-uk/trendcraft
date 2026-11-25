@@ -104,9 +104,18 @@ fi
 # Append the tag without replacing unrelated registration tags.
 capture TAG_PRESENT "" az ad app show --id "$CLIENT_ID" --query "contains(tags, '${TAG}')" --output tsv
 if [ "$TAG_PRESENT" != true ]; then
-  run az ad app update --id "$CLIENT_ID" --add tags "$TAG"
+  # az ad app update --add fails while the list is empty, so write the whole list through Graph instead.
+  capture APP_OBJECT_ID "<object-id>" az ad app show --id "$CLIENT_ID" --query id --output tsv
+  capture CURRENT_TAGS "[]" az ad app show --id "$CLIENT_ID" --query "tags || \`[]\`" --output json
+  printf '%s' "$CURRENT_TAGS" | jq -c --arg tag "$TAG" '{tags: ((. // []) + [$tag] | unique)}' >"$WORKDIR/tags.json"
+  run az rest --method patch --resource https://graph.microsoft.com --headers Content-Type=application/json \
+    --url "https://graph.microsoft.com/v1.0/applications/${APP_OBJECT_ID}" --body "@$WORKDIR/tags.json" --output none
 fi
-run az ad app update --id "$CLIENT_ID" --set "info.privacyStatementUrl=https://${HOSTNAME_ARG}/privacy"
+# az ad app update --set fails while "info" is empty, so the privacy address also goes through Graph.
+capture APP_OBJECT_ID "<object-id>" az ad app show --id "$CLIENT_ID" --query id --output tsv
+jq -n --arg url "https://${HOSTNAME_ARG}/privacy" '{info: {privacyStatementUrl: $url}}' >"$WORKDIR/info.json"
+run az rest --method patch --resource https://graph.microsoft.com --headers Content-Type=application/json \
+  --url "https://graph.microsoft.com/v1.0/applications/${APP_OBJECT_ID}" --body "@$WORKDIR/info.json" --output none
 
 # The portal's icon as the logo on Microsoft's sign-in screens. az rest alters binary bodies, so curl sends
 # the PNG byte for byte; the short-lived Graph token goes to curl through a private file, never the command line.
