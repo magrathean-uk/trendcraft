@@ -418,7 +418,7 @@ def share(part, whole):
     return round(100 * part / whole, 1) if whole else 0
 
 
-def reports_values(programmes):
+def reports_values(programmes, learners):
     """Everything Reports shows: totals, the two charts (already measured, in percent) and the programme rows."""
     today = datetime.datetime.now(UK_TIME).date()
     rows = []
@@ -440,11 +440,11 @@ def reports_values(programmes):
     enrolled = sum(g["enrolled"] or 0 for g in programmes)
     completed = sum(g["completed"] or 0 for g in programmes)
     totals = [{"label": "Programmes", "value": number_text(len(programmes)), "unit": ""},
-              {"label": "Enrolled", "value": number_text(enrolled), "unit": ""},
+              {"label": "Enrolments", "value": number_text(enrolled), "unit": ""},
               {"label": "Completion", "value": number_text(round(100 * completed / enrolled)) if enrolled else "-",
                "unit": "%" if enrolled else ""}]
     return {"programmes": rows, "totals": totals, "scale": [100, 75, 50, 25, 0],
-            "summary": plural(enrolled, "enrolment", "enrolments") if programmes else None}
+            "summary": plural(learners, "learner", "learners") if programmes else None}
 
 
 # ---------- the staff page ----------
@@ -496,7 +496,7 @@ def sync_values(report):
     """The sync card: snapshots, the stamp, per-table counts and the list of changes from the last sync."""
     counts = []
     for table, count in sorted((report["counts"] or {}).items()):
-        parts = [f"{count[kind]:,} {word}" for kind, word in
+        parts = [f"{count[kind]:,}\u00a0{word}" for kind, word in  # "1 new, 1 changed" breaks only after the comma
                  (("inserted", "new"), ("updated", "changed"), ("deleted", "removed")) if count.get(kind)]
         counts.append({"key": table, "label": table.replace("_", " ").title(), "total": number_text(count.get("total")),
                        "changes_text": ", ".join(parts) or "No change", "changed": bool(parts)})
@@ -664,7 +664,7 @@ def reports_page(request: Request):
     caller, user, page = run_customer_request(request, data.read_reports_page)
     return render_page(request, "reports.html",
                        **signed_in_values(caller, user, page["customer"], "reports", "Reports"),
-                       **reports_values(page["programmes"]))
+                       **reports_values(page["programmes"], page["learners"]))
 
 
 def contact_page(request: Request):

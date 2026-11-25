@@ -105,6 +105,11 @@ def read_people(conn, kind):
         [kind]).fetchall()
 
 
+def read_enrolled_learner_count(conn):
+    """How many different learners are enrolled on any programme (one person on two programmes counts once)."""
+    return conn.execute("SELECT count(DISTINCT person_id) AS learners FROM enrolments").fetchone()["learners"]
+
+
 def read_programme_reports(conn):
     """Attendance, completion and scores per programme, worked out from the enrolments."""
     return conn.execute(
@@ -150,7 +155,8 @@ def read_people_page(conn):
 
 
 def read_reports_page(conn):
-    return {"customer": read_customer(conn), "programmes": read_programme_reports(conn)}
+    return {"customer": read_customer(conn), "programmes": read_programme_reports(conn),
+            "learners": read_enrolled_learner_count(conn)}
 
 
 def read_contact_page(conn):
