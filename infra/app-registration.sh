@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# Creates (or updates) the Entra app registration that sign-in uses, and puts its client secret straight into an app setting.
+# Run by hand, or by experiment.sh; see infra/README.md for the order.
+# Without it the web app has nothing to sign people in against, and the permissions would have to be clicked together by hand.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$HERE/lib.sh"
+
+GRAPH_APP_ID="00000003-0000-0000-c000-000000000000"
+# The three Microsoft Graph delegated permissions we ask for. Checked against Graph itself on every real run.
+OPENID_ID="37f7f235-527c-4136-accd-4a02d197296e"
+PROFILE_ID="14dad69e-099b-42c9-810b-d002981feec1"
+EMAIL_ID="64a6cdd6-aab1-4aaf-94b8-3cc8405e90d0"
+SECRET_SETTING="MICROSOFT_PROVIDER_AUTHENTICATION_SECRET"
+KEY_VAULT_SECRET_NAME="portal-signin-client-secret"
+
+usage() {
+  cat <<'USAGE'
+Usage: app-registration.sh [--dry-run] [--rotate-secret] --webapp-rg GROUP --webapp APP [--key-vault VAULT] <name> <hostname>
+
+  <name>          display name of the app registration
+  <hostname>      the web app's host name, for the sign-in redirect address
+  --webapp-rg/--webapp   the web app that receives the client secret as an app setting
+  --key-vault     store the secret in this Key Vault and point the app setting at it
+  --rotate-secret add a new secret even if the app setting already exists
+  --dry-run       print the commands without running anything
+USAGE
+  exit 2
+}
+
+WEBAPP_RG="" WEBAPP="" VAULT="" ROTATE=0
+POSITIONAL=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY_RUN=1 ;;
+    --rotate-secret) ROTATE=1 ;;
+    --webapp-rg) WEBAPP_RG="${2:-}"; shift ;;
+    --webapp) WEBAPP="${2:-}"; shift ;;
+    --key-vault) VAULT="${2:-}"; shift ;;
+    -h | --help) usage ;;
+    -*) fail "Unknown option $1" ;;
+    *) POSITIONAL+=("$1") ;;
+  esac
+  shift
+done
+[ "${#POSITIONAL[@]}" -eq 2 ] || usage
+[ -n "$WEBAPP_RG" ] && [ -n "$WEBAPP" ] || usage
+NAME="${POSITIONAL[0]}"
+HOSTNAME_ARG="${POSITIONAL[1]}"
+[[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{2,60}$ ]] || fail "The name may hold letters, digits, dot, underscore and hyphen only."
+[[ "$HOSTNAME_ARG" =~ ^[A-Za-z0-9.-]+$ ]] || fail "The host name looks wrong."
+REDIRECT_URI="https://${HOSTNAME_ARG}/.auth/login/aad/callback"
+
+need_tool az
+need_az_login
+
+# 1. Make sure the permission IDs are what Microsoft Graph says they are (read-only lookups).
+check_graph_permission_id() {
+  local scope="$1" expected="$2" found
+  capture found "$expected" az ad sp show --id "$GRAPH_APP_ID" --query "oauth2PermissionScopes[?value=='${scope}'].id | [0]" --output tsv
+  [ "$found" = "$expected" ] || fail "Graph permission '$scope' has a different ID from the one in this script. Stop and check."
+}
+note "Checking the Graph permission IDs (openid, profile, email)"
+check_graph_permission_id openid "$OPENID_ID"
+check_graph_permission_id profile "$PROFILE_ID"
+check_graph_permission_id email "$EMAIL_ID"
+
+# 2. The permissions the registration asks for: these three, delegated, and nothing else (no User.Read).
+RESOURCES_FILE="$WORKDIR/required-resource-accesses.json"
+cat >"$RESOURCES_FILE" <<JSON
+[{"resourceAppId":"${GRAPH_APP_ID}","resourceAccess":[
+  {"id":"${OPENID_ID}","type":"Scope"},
+  {"id":"${PROFILE_ID}","type":"Scope"},
+  {"id":"${EMAIL_ID}","type":"Scope"}]}]
+JSON
+
+# 3. Create the registration, or bring an existing one of the same name back to this shape.
+note "Creating or updating the app registration '$NAME'"
+capture EXISTING "" az ad app list --query "[?displayName=='${NAME}'].appId" --output tsv
+if [ "$(printf '%s' "$EXISTING" | grep -c .)" -gt 1 ]; then
+  fail "More than one app registration is called '$NAME'. Remove the extras by hand first."
+fi
+SHARED_FLAGS=(--sign-in-audience AzureADMultipleOrgs --web-redirect-uris "$REDIRECT_URI" --enable-id-token-issuance true --required-resource-accesses "@$RESOURCES_FILE")
+if [ -z "$EXISTING" ]; then
+  capture CLIENT_ID "<new-client-id>" az ad app create --display-name "$NAME" "${SHARED_FLAGS[@]}" --query appId --output tsv
+else
+  CLIENT_ID="$EXISTING"
+  run az ad app update --id "$CLIENT_ID" "${SHARED_FLAGS[@]}"
+fi
+
+# 4. The service principal (the tenant's own copy of the app), then admin consent in the home tenant.
+note "Making sure the service principal exists and granting admin consent"
+capture SP_FOUND "" az ad sp list --filter "appId eq '${CLIENT_ID}'" --query "[].id" --output tsv
+if [ -z "$SP_FOUND" ]; then
+  run az ad sp create --id "$CLIENT_ID"
+fi
+# A new service principal can take a little while to become visible, so consent is retried a few times.
+consent_granted=0
+for attempt in 1 2 3 4 5 6; do
+  if run az ad app permission admin-consent --id "$CLIENT_ID"; then
+    consent_granted=1
+    break
+  fi
+  note "Consent not accepted yet (attempt $attempt of 6); waiting 10 seconds"
+  sleep 10
+done
+[ "$consent_granted" = 1 ] || fail "Admin consent failed. You need to be Global Administrator in the home tenant."
+
+# 5. The client secret goes straight into the app setting (or Key Vault), never to the screen or to a command line.
+capture HAVE_SECRET "" az webapp config appsettings list --resource-group "$WEBAPP_RG" --name "$WEBAPP" --query "[?name=='${SECRET_SETTING}'].name" --output tsv
+if [ -n "$HAVE_SECRET" ] && [ "$ROTATE" = 0 ]; then
+  note "The secret setting already exists; leaving it alone (use --rotate-secret to replace it)"
+else
+  note "Creating a client secret and storing it"
+  capture SECRET "<secret-not-shown>" az ad app credential reset --id "$CLIENT_ID" --append --display-name "portal-signin-$(date -u +%Y%m%d)" --years 1 --query password --output tsv
+  SETTING_VALUE="$SECRET"
+  if [ -n "$VAULT" ]; then
+    SECRET_FILE="$WORKDIR/secret.txt"
+    if [ "$DRY_RUN" = 0 ]; then printf '%s' "$SECRET" >"$SECRET_FILE"; fi
+    run az keyvault secret set --vault-name "$VAULT" --name "$KEY_VAULT_SECRET_NAME" --file "$SECRET_FILE" --output none
+    SETTING_VALUE="@Microsoft.KeyVault(VaultName=${VAULT};SecretName=${KEY_VAULT_SECRET_NAME})"
+  fi
+  SETTING_FILE="$WORKDIR/secret-setting.json"
+  escaped="${SETTING_VALUE//\\/\\\\}"
+  escaped="${escaped//\"/\\\"}"
+  if [ "$DRY_RUN" = 0 ]; then
+    printf '[{"name":"%s","value":"%s","slotSetting":false}]' "$SECRET_SETTING" "$escaped" >"$SETTING_FILE"
+  fi
+  run az webapp config appsettings set --resource-group "$WEBAPP_RG" --name "$WEBAPP" --settings "@$SETTING_FILE" --output none
+  unset SECRET SETTING_VALUE escaped
+fi
+
+# 6. Check the result: exactly three permissions, so no User.Read has crept in.
+note "Checking the registration holds only openid, profile and email"
+capture ACTUAL_IDS "$(printf '%s\n%s\n%s' "$EMAIL_ID" "$OPENID_ID" "$PROFILE_ID")" az ad app show --id "$CLIENT_ID" --query "requiredResourceAccess[].resourceAccess[].id" --output tsv
+EXPECTED_SORTED="$(printf '%s\n%s\n%s\n' "$OPENID_ID" "$PROFILE_ID" "$EMAIL_ID" | sort)"
+ACTUAL_SORTED="$(printf '%s\n' "$ACTUAL_IDS" | sort)"
+[ "$ACTUAL_SORTED" = "$EXPECTED_SORTED" ] || fail "The registration holds permissions other than openid, profile and email."
+
+note "App registration '$NAME' is ready. Redirect address: $REDIRECT_URI"
+dry_run_footer

@@ -1,0 +1,22 @@
+{
+  "auth_typ": "aad",
+  "name_typ": "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name",
+  "role_typ": "http://schemas.microsoft.com/ws/2008/06/identity/claims/role",
+  "claims": [
+    {"typ": "aud", "val": "3b9f1c52-7d44-4e0a-9a61-c2d85f0e7b13"},
+    {"typ": "iss", "val": "https://login.microsoftonline.com/a41d7e90-2c68-4f35-b8d1-5e0c93f27a64/v2.0"},
+    {"typ": "iat", "val": "1790000000"},
+    {"typ": "nbf", "val": "1790000000"},
+    {"typ": "exp", "val": "1790003600"},
+    {"typ": "http://schemas.microsoft.com/claims/authnmethodsreferences", "val": "pwd"},
+    {"typ": "name", "val": "Morgan Example"},
+    {"typ": "http://schemas.microsoft.com/identity/claims/objectidentifier", "val": "e7c05b2a-91d3-4f68-a2b4-0d6f83c1594e"},
+    {"typ": "preferred_username", "val": "morgan.example@example.invalid"},
+    {"typ": "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier", "val": "Qx7Lw-synthetic-subject-0001"},
+    {"typ": "http://schemas.microsoft.com/identity/claims/tenantid", "val": "a41d7e90-2c68-4f35-b8d1-5e0c93f27a64"},
+    {"typ": "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname", "val": "Morgan"},
+    {"typ": "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname", "val": "Example"},
+    {"typ": "uti", "val": "synthetic-token-id-0001"},
+    {"typ": "ver", "val": "2.0"}
+  ]
+}
