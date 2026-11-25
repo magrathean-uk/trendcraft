@@ -94,3 +94,11 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: Hidden How It Works steps are transparent and inert rather than `visibility: hidden`, so the outgoing card fades out and only opacity animates.
 - 25/11/26: Overview lists the three newest orders under the tiles from 1024px, reusing the Orders row; on phones and tablets the tiles link to Orders instead.
 - 25/11/26: Staff page user rows show one fact per line (customer, tenant, first or last seen), so nothing wraps around a separator at phone width; side by side on desktop, Last Sync uses three columns so each change note stays on one line.
+- 25/11/26: Federated credentials use GitHub's subject with numeric IDs (`repo:<owner>@<id>/<repository>@<id>:environment:<env>`), which GitHub now presents; the plain form was refused at the first deploy.
+- 25/11/26: The deploy sets `APP_VERSION` only after the zip upload and polls `/healthz` until it reports the new commit, so a green deploy means the new code is answering.
+- 25/11/26: The first prod migration was run by hand as the agreed bootstrap step; `database-command.sh <prefix> prod migrate` now refuses once the schema exists, so later migrations go only through the approval-gated pipeline job.
+- 25/11/26: New app registrations are created through one Microsoft Graph call carrying their tag, redirect, permissions and privacy address, so an interrupted run cannot leave an untagged registration that a retry would duplicate.
+- 25/11/26: Key Vault references are re-checked until Resolved (six checks, 30 s apart, rewriting the reference to force a refetch); the scripts stop if one never resolves.
+- 25/11/26: The database bootstrap revokes its own temporary grant on the owner role at the end of every run.
+- 25/11/26: Demo-account cleanup treats an already-deleted account as done, so it can be resumed.
+- 25/11/26: CI fails if any dry run calls `az`, `gh` or `curl`, if a monitoring dry run prints the alert address, or if a secret appears on a command line.

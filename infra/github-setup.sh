@@ -106,8 +106,14 @@ create_identity_for() {
     --tags purpose=portal --query clientId --output tsv
   capture PRINCIPAL_ID "<principal-id>" az identity show --resource-group "$PORTAL_RG" --name "$identity" --query principalId --output tsv
   note "   Federated credential: only a workflow job running in the GitHub environment '${env}' of ${REPO} may sign in as it"
+  # GitHub now presents the subject with the owner's and repository's numeric IDs (25 November 2026):
+  # repo:<owner>@<owner id>/<repository>@<repository id>:environment:<env>. The plain form no longer matches.
+  local owner_id repo_id
+  capture owner_id "<owner-id>" gh api "repos/${REPO}" --jq .owner.id
+  capture repo_id "<repo-id>" gh api "repos/${REPO}" --jq .id
   run az identity federated-credential create --resource-group "$PORTAL_RG" --identity-name "$identity" --name "github-${env}" \
-    --issuer "https://token.actions.githubusercontent.com" --subject "repo:${REPO}:environment:${env}" \
+    --issuer "https://token.actions.githubusercontent.com" \
+    --subject "repo:${REPO%%/*}@${owner_id}/${REPO#*/}@${repo_id}:environment:${env}" \
     --audiences "api://AzureADTokenExchange" --output none
 }
 
