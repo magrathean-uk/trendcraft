@@ -1,4 +1,4 @@
-# What it is for: on every push to main, tests the code, then updates the test environment (database migration, deploy, smoke test) and, only after the owner approves in GitHub, the prod environment the same way.
+# What it is for: on every push to main, tests the code, then updates the test environment (database migration and build check, sign-in check, deploy, smoke test) and, only after the owner approves in GitHub, the prod environment the same way.
 # What uses it: GitHub, automatically, on a push to main.
 # What would break without it: changes would have to be migrated and deployed by hand, and nothing would check that the apps came up.
 #
@@ -92,6 +92,11 @@ jobs:
         env:
           OWNER_DATABASE_URL: ${{ secrets.OWNER_DATABASE_URL }}
         run: python -m app.cli migrate
+      # The same catalogue check check.sh runs on a fresh database, here on the real migrated one, while the rule is still open.
+      - name: Build check on the migrated database (as portal_owner)
+        env:
+          OWNER_DATABASE_URL: ${{ secrets.OWNER_DATABASE_URL }}
+        run: python -m checks.build_check
       - name: Close the firewall rule again
         if: ${{ always() && env.RUNNER_ADDRESS != '' }}
         run: |
@@ -107,7 +112,7 @@ jobs:
     name: Deploy to test
     needs: migrate-test
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     environment: test
     permissions:
       contents: read
@@ -126,35 +131,56 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      - name: Set the version shown in the footer and in /healthz
+      # Platform sign-in answers ahead of the app, so this works on the running site before anything new is uploaded.
+      # If sign-in were off, the new code would trust a sign-in header anyone can send; nothing is uploaded then.
+      - name: Check sign-in is on before uploading
         run: |
           set -euo pipefail
-          az webapp config appsettings set --resource-group "${PORTAL_PREFIX}-rg" --name "${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}" \
-            --settings "APP_VERSION=$(git rev-parse --short=7 HEAD)" --output none
+          host="${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}.azurewebsites.net"
+          echo "::add-mask::$host"
+          # The platform redirects browsers to sign-in and answers 401 to anything else, so look like a browser.
+          read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent 'Mozilla/5.0 (smoke test)' "https://${host}/")
+          case "$code" in
+            301 | 302 | 303 | 307 | 308) ;;
+            *) echo "/ did not redirect an unauthenticated visitor (status $code). Run infra/sign-in.sh first; nothing was uploaded." >&2; exit 1 ;;
+          esac
+          [[ "$location" == *"/.auth/login/"* ]] || { echo "/ redirected, but not to the sign-in page. Nothing was uploaded." >&2; exit 1; }
+          echo "/: redirects to sign-in when unauthenticated."
       - name: Deploy the committed files as a zip
         run: |
           set -euo pipefail
           git archive --format=zip --output "$RUNNER_TEMP/site.zip" HEAD
           az webapp deploy --resource-group "${PORTAL_PREFIX}-rg" --name "${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}" \
             --src-path "$RUNNER_TEMP/site.zip" --type zip --restart true --output none
+      # Set only after the new files are in place: changing a setting restarts the app, so any process that reports
+      # this version started after the upload and runs the new code. Set before, the old code could report it.
+      - name: Set the version shown in the footer and in /healthz
+        run: |
+          set -euo pipefail
+          az webapp config appsettings set --resource-group "${PORTAL_PREFIX}-rg" --name "${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}" \
+            --settings "APP_VERSION=$(git rev-parse --short=7 HEAD)" --output none
       - name: Smoke test
         run: |
           set -euo pipefail
           host="${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}.azurewebsites.net"
           echo "::add-mask::$host"
           version="$(git rev-parse --short=7 HEAD)"
-          # The app restarts after a deploy; give it up to five minutes to answer.
-          code=000
-          for _ in $(seq 1 30); do
+          # Wait until /healthz reports this commit, not merely until it first answers: during the restarts the
+          # previous process can still answer 200. Up to ten minutes.
+          code=000 seen=none
+          for _ in $(seq 1 60); do
             code="$(curl -s -o "$RUNNER_TEMP/health.json" -w '%{http_code}' --max-time 20 "https://${host}/healthz" || true)"
-            [ "$code" = 200 ] && break
+            if [ "$code" = 200 ]; then
+              seen="$(jq -r '.version // "none"' "$RUNNER_TEMP/health.json" 2>/dev/null || echo unreadable)"
+              [ "$seen" = "$version" ] && break
+            fi
             sleep 10
           done
-          [ "$code" = 200 ] || { echo "/healthz did not return 200 (last status $code)." >&2; exit 1; }
+          [ "$code" = 200 ] && [ "$seen" = "$version" ] \
+            || { echo "/healthz never reported version $version (last status $code, last version $seen)." >&2; exit 1; }
           jq -e --arg v "$version" '.status == "ok" and (.sync_age_s | type == "number") and .version == $v' "$RUNNER_TEMP/health.json" > /dev/null \
-            || { echo "/healthz answered 200 but its body is not the documented one." >&2; exit 1; }
-          echo "/healthz: 200 with the documented body."
-          # The platform redirects browsers to sign-in and answers 401 to anything else, so look like a browser.
+            || { echo "/healthz reports $version but its body is not the documented one." >&2; exit 1; }
+          echo "/healthz: 200 from version $version with the documented body."
           read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent 'Mozilla/5.0 (smoke test)' "https://${host}/")
           case "$code" in
             301 | 302 | 303 | 307 | 308) ;;
@@ -222,6 +248,11 @@ jobs:
         env:
           OWNER_DATABASE_URL: ${{ secrets.OWNER_DATABASE_URL }}
         run: python -m app.cli migrate
+      # The same catalogue check check.sh runs on a fresh database, here on the real migrated one, while the rule is still open.
+      - name: Build check on the migrated database (as portal_owner)
+        env:
+          OWNER_DATABASE_URL: ${{ secrets.OWNER_DATABASE_URL }}
+        run: python -m checks.build_check
       - name: Close the firewall rule again
         if: ${{ always() && env.RUNNER_ADDRESS != '' }}
         run: |
@@ -237,7 +268,7 @@ jobs:
     name: Deploy to prod
     needs: migrate-prod
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     environment: prod
     permissions:
       contents: read
@@ -256,35 +287,56 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      - name: Set the version shown in the footer and in /healthz
+      # Platform sign-in answers ahead of the app, so this works on the running site before anything new is uploaded.
+      # If sign-in were off, the new code would trust a sign-in header anyone can send; nothing is uploaded then.
+      - name: Check sign-in is on before uploading
         run: |
           set -euo pipefail
-          az webapp config appsettings set --resource-group "${PORTAL_PREFIX}-rg" --name "${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}" \
-            --settings "APP_VERSION=$(git rev-parse --short=7 HEAD)" --output none
+          host="${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}.azurewebsites.net"
+          echo "::add-mask::$host"
+          # The platform redirects browsers to sign-in and answers 401 to anything else, so look like a browser.
+          read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent 'Mozilla/5.0 (smoke test)' "https://${host}/")
+          case "$code" in
+            301 | 302 | 303 | 307 | 308) ;;
+            *) echo "/ did not redirect an unauthenticated visitor (status $code). Run infra/sign-in.sh first; nothing was uploaded." >&2; exit 1 ;;
+          esac
+          [[ "$location" == *"/.auth/login/"* ]] || { echo "/ redirected, but not to the sign-in page. Nothing was uploaded." >&2; exit 1; }
+          echo "/: redirects to sign-in when unauthenticated."
       - name: Deploy the committed files as a zip
         run: |
           set -euo pipefail
           git archive --format=zip --output "$RUNNER_TEMP/site.zip" HEAD
           az webapp deploy --resource-group "${PORTAL_PREFIX}-rg" --name "${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}" \
             --src-path "$RUNNER_TEMP/site.zip" --type zip --restart true --output none
+      # Set only after the new files are in place: changing a setting restarts the app, so any process that reports
+      # this version started after the upload and runs the new code. Set before, the old code could report it.
+      - name: Set the version shown in the footer and in /healthz
+        run: |
+          set -euo pipefail
+          az webapp config appsettings set --resource-group "${PORTAL_PREFIX}-rg" --name "${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}" \
+            --settings "APP_VERSION=$(git rev-parse --short=7 HEAD)" --output none
       - name: Smoke test
         run: |
           set -euo pipefail
           host="${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}.azurewebsites.net"
           echo "::add-mask::$host"
           version="$(git rev-parse --short=7 HEAD)"
-          # The app restarts after a deploy; give it up to five minutes to answer.
-          code=000
-          for _ in $(seq 1 30); do
+          # Wait until /healthz reports this commit, not merely until it first answers: during the restarts the
+          # previous process can still answer 200. Up to ten minutes.
+          code=000 seen=none
+          for _ in $(seq 1 60); do
             code="$(curl -s -o "$RUNNER_TEMP/health.json" -w '%{http_code}' --max-time 20 "https://${host}/healthz" || true)"
-            [ "$code" = 200 ] && break
+            if [ "$code" = 200 ]; then
+              seen="$(jq -r '.version // "none"' "$RUNNER_TEMP/health.json" 2>/dev/null || echo unreadable)"
+              [ "$seen" = "$version" ] && break
+            fi
             sleep 10
           done
-          [ "$code" = 200 ] || { echo "/healthz did not return 200 (last status $code)." >&2; exit 1; }
+          [ "$code" = 200 ] && [ "$seen" = "$version" ] \
+            || { echo "/healthz never reported version $version (last status $code, last version $seen)." >&2; exit 1; }
           jq -e --arg v "$version" '.status == "ok" and (.sync_age_s | type == "number") and .version == $v' "$RUNNER_TEMP/health.json" > /dev/null \
-            || { echo "/healthz answered 200 but its body is not the documented one." >&2; exit 1; }
-          echo "/healthz: 200 with the documented body."
-          # The platform redirects browsers to sign-in and answers 401 to anything else, so look like a browser.
+            || { echo "/healthz reports $version but its body is not the documented one." >&2; exit 1; }
+          echo "/healthz: 200 from version $version with the documented body."
           read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent 'Mozilla/5.0 (smoke test)' "https://${host}/")
           case "$code" in
             301 | 302 | 303 | 307 | 308) ;;

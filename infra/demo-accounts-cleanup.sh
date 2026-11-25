@@ -17,6 +17,7 @@ Usage: demo-accounts-cleanup.sh [--yes] <user-principal-name-1> <user-principal-
 
 Needs az signed in as a Global Administrator of the tenant the accounts live in.
 Refuses to touch the account you are signed in as, and refuses anything but exactly two names.
+An account that no longer exists counts as done, so a run that stopped half way can simply be run again.
 Deleted accounts can be restored from the directory's recycle bin for 30 days.
 USAGE
   exit 2
@@ -46,10 +47,16 @@ need_tool az
 need_az_login
 
 # Looks the account up (its ID is kept in memory and never printed) and refuses the signed-in account.
+# An empty ACCOUNT_ID means the account is already gone: an earlier run deleted it. Any other lookup failure stops the script.
 check_account() {
   local account="$1" signed_in
   note "Account ${account}"
-  capture ACCOUNT_ID "<object-id>" az ad user show --id "$account" --query id --output tsv
+  capture ACCOUNT_ID "<object-id>" az ad user list --filter "userPrincipalName eq '${account}'" --query "[].id" --output tsv
+  if [ -z "$ACCOUNT_ID" ]; then
+    note "   Not in the directory: already deleted by an earlier run (or the name is mistyped; check it). Nothing to do for it."
+    return 0
+  fi
+  [ "$(printf '%s\n' "$ACCOUNT_ID" | grep -c .)" -eq 1 ] || fail "More than one account matched ${account}. Refusing."
   capture signed_in "<your-user-principal-name>" az ad signed-in-user show --query userPrincipalName --output tsv
   if [ "$DRY_RUN" = 0 ] && [ "$(printf '%s' "$signed_in" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$account" | tr '[:upper:]' '[:lower:]')" ]; then
     fail "${account} is the account you are signed in as. Refusing."
@@ -59,6 +66,9 @@ check_account() {
 revoke_and_delete() {
   local account="$1"
   check_account "$account"
+  if [ -z "$ACCOUNT_ID" ]; then
+    return 0
+  fi
   note "   1. Revoke every refresh token and session cookie issued to it"
   run az rest --method post --output none \
     --url "https://graph.microsoft.com/v1.0/users/${ACCOUNT_ID}/revokeSignInSessions"
@@ -66,14 +76,21 @@ revoke_and_delete() {
   run az ad user delete --id "$ACCOUNT_ID"
 }
 
-# Both are checked before anything is changed, so a typo in the second name cannot leave the first half-done.
+# Both are checked before anything is changed, so a typo cannot leave one account deleted and the other untouched.
+# A typo looks like an account that is already gone, so at least one of the two must still exist.
+remaining=0
 for account in "${ACCOUNTS[@]}"; do
   check_account "$account" >/dev/null
+  if [ -n "$ACCOUNT_ID" ]; then remaining=$((remaining + 1)); fi
 done
+if [ "$remaining" = 0 ]; then
+  note "Neither account exists any more: both were already deleted (or both names are mistyped). Nothing to do."
+  exit 0
+fi
 if [ "$DRY_RUN" = 1 ]; then
-  note "A real run first checks that both accounts exist and that neither is the one you are signed in as."
+  note "A real run first checks each account (one already deleted counts as done) and that neither is the one you are signed in as."
 else
-  note "Both accounts exist and neither is yours."
+  note "Checked: ${remaining} of the two accounts still exist, and neither is yours."
 fi
 for account in "${ACCOUNTS[@]}"; do
   revoke_and_delete "$account"

@@ -4,6 +4,7 @@
 #
 # It makes the same end state as app/cli.py bootstrap: portal_owner (login), portal_app (login), portal_ops (no login),
 # portal_app and portal_owner may SET ROLE portal_ops but never inherit it, and the database belongs to portal_owner.
+# The admin may switch to portal_owner only for the hand-over itself; that grant is taken back at the end of every run.
 # Safe to run twice. Read infra/README.md ("Database bootstrap on Azure") for why each statement differs from the local version.
 
 import os
@@ -59,6 +60,17 @@ def let_member_switch_but_not_inherit(conn, role, member):
     conn.execute(sql.SQL("GRANT {} TO {} WITH INHERIT FALSE, SET TRUE").format(sql.Identifier(role), sql.Identifier(member)))
 
 
+def take_back_the_handover_grant(conn, admin):
+    """Removes the SET grant the admin gave itself on portal_owner for the hand-over. It removes only the
+    admin's own grant: the ADMIN OPTION that PostgreSQL gives the role's creator stays, as on any Azure server."""
+    has_grant = conn.execute(
+        "SELECT 1 FROM pg_auth_members WHERE roleid = 'portal_owner'::regrole AND member = %s::regrole AND grantor = %s::regrole",
+        [admin, admin],
+    ).fetchone()
+    if has_grant:
+        conn.execute(sql.SQL("REVOKE portal_owner FROM {}").format(sql.Identifier(admin)))
+
+
 def database_owner(conn, database):
     row = conn.execute(
         "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = %s", [database]
@@ -100,15 +112,18 @@ def bootstrap(admin_url, app_url, owner_url):
             refuse_if_role_has_powers(conn, name, can_log_in)
         let_member_switch_but_not_inherit(conn, "portal_ops", "portal_app")
         let_member_switch_but_not_inherit(conn, "portal_ops", "portal_owner")
-        # The admin must be able to switch to portal_owner to hand the database over to it.
-        let_member_switch_but_not_inherit(conn, "portal_owner", conn.execute("SELECT current_user").fetchone()[0])
+        admin = conn.execute("SELECT current_user").fetchone()[0]
         owner = database_owner(conn, database)
         if owner == "portal_owner":
+            take_back_the_handover_grant(conn, admin)
             print(f"azure bootstrap: roles ready, database {database} already belongs to portal_owner")
             return
-        if owner not in (None, conn.execute("SELECT current_user").fetchone()[0]):
+        if owner not in (None, admin):
             sys.exit(f"database {database} exists and belongs to {owner}; refusing to change it")
+        # The admin must be able to switch to portal_owner to hand the database over to it, and only for that.
+        let_member_switch_but_not_inherit(conn, "portal_owner", admin)
         create_the_database(conn, admin_url, database)
+        take_back_the_handover_grant(conn, admin)
     print(f"azure bootstrap: roles ready, database {database} ready")
 
 

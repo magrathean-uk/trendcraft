@@ -48,10 +48,15 @@ need_az_login
 if [ "$DRY_RUN" = 0 ] && [ -z "${PORTAL_ALERT_EMAIL:-}" ]; then
   fail "Set PORTAL_ALERT_EMAIL (the address that receives alerts) in your environment first."
 fi
-if [ "$DRY_RUN" = 1 ] && [ -z "${PORTAL_ALERT_EMAIL:-}" ]; then
-  note "Note: PORTAL_ALERT_EMAIL is not set here. A real run would stop until it is."
-  export PORTAL_ALERT_EMAIL="<alert-address>"
+# A dry run never sees the real address, so it cannot print it; the request bodies show a placeholder instead.
+if [ "$DRY_RUN" = 1 ]; then
+  if [ -z "${PORTAL_ALERT_EMAIL:-}" ]; then
+    note "Note: PORTAL_ALERT_EMAIL is not set here. A real run would stop until it is."
+  fi
+  PORTAL_ALERT_EMAIL="<alert-address>"
 fi
+# jq reads the address from the environment (env.PORTAL_ALERT_EMAIL), so it never appears on a command line.
+export PORTAL_ALERT_EMAIL
 
 register_providers() {
   note "1. Resource providers"
@@ -69,13 +74,13 @@ write_template_parameters() {
     entries="$(jq -c --arg name "$environment" --arg host "$host" '. + [{name: $name, host: $host}]' <<<"$entries")"
   done
   PARAMETERS_FILE="$WORKDIR/monitoring-parameters.json"
-  jq -n --arg prefix "$PREFIX" --arg location "$LOCATION" --arg email "$PORTAL_ALERT_EMAIL" --argjson environments "$entries" '{
+  jq -n --arg prefix "$PREFIX" --arg location "$LOCATION" --argjson environments "$entries" '{
     "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
     contentVersion: "1.0.0.0",
     parameters: {
       prefix: {value: $prefix},
       location: {value: $location},
-      alertEmail: {value: $email},
+      alertEmail: {value: env.PORTAL_ALERT_EMAIL},
       environments: {value: $environments}
     }}' >"$PARAMETERS_FILE"
 }
@@ -108,8 +113,8 @@ create_budget() {
   start_date="$(date -u +%Y-%m-01T00:00:00Z)"
   end_date="$(($(date -u +%Y) + 2))-12-31T00:00:00Z"
   BUDGET_FILE="$WORKDIR/budget.json"
-  jq -n --arg email "$PORTAL_ALERT_EMAIL" --arg start "$start_date" --arg end "$end_date" --argjson amount "$BUDGET_AMOUNT" '
-    def alert($percent): {enabled: true, operator: "GreaterThanOrEqualTo", threshold: $percent, thresholdType: "Actual", contactEmails: [$email]};
+  jq -n --arg start "$start_date" --arg end "$end_date" --argjson amount "$BUDGET_AMOUNT" '
+    def alert($percent): {enabled: true, operator: "GreaterThanOrEqualTo", threshold: $percent, thresholdType: "Actual", contactEmails: [env.PORTAL_ALERT_EMAIL]};
     {properties: {
       category: "Cost", amount: $amount, timeGrain: "Monthly",
       timePeriod: {startDate: $start, endDate: $end},

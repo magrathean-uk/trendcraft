@@ -1,8 +1,8 @@
 # Infrastructure
 
-Scripts for Azure (UK West) and GitHub: the Thursday morning sign-in experiment, then the two real environments (`test` and `prod`), their health alerting, the budget and the deployment pipeline. They are written and dry-run tested; none has been run for real.
+Scripts for Azure (UK West) and GitHub: the Thursday morning sign-in experiment, then the two real environments (`test` and `prod`), their health alerting, the budget and the deployment pipeline. The sign-in experiment and the two environments were built with them; every script is also dry-run tested, and CI checks that no dry run calls `az`, `gh` or `curl`.
 
-Every script takes `--dry-run`, which prints the commands and runs nothing (`teardown.sh` and `demo-accounts-cleanup.sh` are dry runs unless you pass `--yes`). None prints an account, tenant or subscription ID or a secret: error text has anything ID-shaped replaced, and secrets travel only in private temporary files or in memory.
+Every script takes `--dry-run`, which prints the commands and runs nothing: it makes no `az`, `gh` or network call at all (`teardown.sh` and `demo-accounts-cleanup.sh` are dry runs unless you pass `--yes`). None prints an account, tenant or subscription ID or a secret: error text has anything ID-shaped replaced, and secrets travel only in private temporary files (passed to `az` as `@file`) or in a program's environment, never on a command line, where other programs on the machine could read them.
 
 | File | What it is |
 |---|---|
@@ -40,7 +40,7 @@ For test and prod, `sign-in.sh --dry-run <prefix>` previews registration changes
 
 `<prefix>` is 3 to 15 characters of lower-case letters, digits and hyphens. It names everything: `<prefix>-exp-rg`, `<prefix>-exp-plan`, `<prefix>-exp` (the web app, which must be unique across Azure) and the registration `<prefix>-exp-signin`.
 
-Running `experiment.sh` twice is safe: each step checks first or is idempotent. The client secret is created once and left alone on re-runs (`app-registration.sh --rotate-secret` replaces it). A dry run cannot look anything up, so it always prints the "create" path.
+Running `experiment.sh` twice is safe: each step checks first or is idempotent. The client secret is created once and left alone on re-runs (`app-registration.sh --rotate-secret` replaces it). With `--key-vault` (as `sign-in.sh` uses it), a re-run keeps the setting only if it is exactly the Key Vault reference to that vault's secret and the secret exists; anything else, such as a plain secret, stops the script. A new registration is created with its tag in the same Graph call, so a run interrupted straight after cannot leave an untagged copy for the next run to duplicate. A dry run cannot look anything up, so it always prints the "create" path.
 
 ## What the experiment creates
 
@@ -124,14 +124,15 @@ Dry-run each script first and read it; every one prints the exact commands.
 5. **GitHub:** `infra/github-setup.sh --dry-run <prefix> <owner>/<repository>`, then without `--dry-run`. This makes the identities, the `test` and `prod` GitHub environments (`prod` waits for the repository owner) and their secrets.
 6. **First seed** (the apps need the tables and the demo data before `/healthz` can say ok):
    `PYTHON=<venv python> infra/database-command.sh <prefix> test migrate`, then `... test reset`, and the same two for `prod`.
+   The first `prod migrate` here is the one agreed bootstrap step outside the approval gate: an empty database has to get its schema before the pipeline's smoke test can pass. `database-command.sh` refuses `prod migrate` once prod has any applied migration; every later prod migration goes through the deploy pipeline's `migrate-prod` job, which waits for your approval. (`reset` and `grant-staff` stay available by hand.)
 7. **Name the staff user** (your own account):
    `PORTAL_STAFF_TENANT_ID=<tenant id> PORTAL_STAFF_OBJECT_ID=<object id> PYTHON=<venv python> infra/database-command.sh <prefix> prod grant-staff` (and `test` if you want staff there too).
 8. **First deployment:** merge to `main`. `deploy.yml` tests, migrates and deploys `test`, waits for you to approve in GitHub, then does `prod`. Approve twice for prod (once for its migration job, once for its deploy job; GitHub asks per job).
 9. **Check:** the Thursday checks above apply to both apps (scope, `/healthz`, `/` redirects). Application Insights shows the availability tests reporting after the first deploy.
 
-Running any script a second time is safe. If a step stops half way, fix the cause and run the same command again.
+Running any script a second time is safe. If a step stops half way, fix the cause and run the same command again. That includes `demo-accounts-cleanup.sh`: an account an earlier run already deleted counts as done.
 
-Rehearsing the failure alert (acceptance check 7): on the test app, point `DATABASE_URL` at a database that does not exist (`az webapp config appsettings set` with a plain value), check `/healthz` returns 503, wait up to 15 minutes for the email, then put the Key Vault reference back by running `infra/environments.sh --only test <prefix>`. Never stop a database server for this.
+Rehearsing the failure alert (acceptance check 7): on the test app, point `DATABASE_URL` at a database that does not exist (`az webapp config appsettings set` with a plain value), check `/healthz` returns 503, wait up to 15 minutes for the email, then put the Key Vault reference back by running `infra/environments.sh --only test <prefix>` (a re-run leaves `APP_VERSION` alone and waits until the reference reads Resolved). Never stop a database server for this.
 
 ## What each script creates (test and prod)
 
@@ -141,9 +142,9 @@ All in one resource group `<prefix>-rg`, UK West, tagged `purpose=portal`.
 |---|---|---|
 | Resource providers `Microsoft.Web`, `DBforPostgreSQL`, `AlertsManagement`, `KeyVault`, `Insights`, `OperationalInsights`, `ManagedIdentity`, `Consumption` | `environments.sh`, `monitoring.sh` | Registered only if not already; free |
 | App Service plan `<prefix>-plan`, Linux B1 | `environments.sh` | One plan, both apps |
-| Web apps `<prefix>-test`, `<prefix>-prod` | `environments.sh` | Python 3.13, Always On, https only, FTP off, TLS 1.2, system-assigned identity (used only to read Key Vault), startup command as in the experiment, `SCM_DO_BUILD_DURING_DEPLOYMENT=1`, `WEBSITES_PORT=8000`, `ENV`, `APP_VERSION=initial` (the pipeline sets the real one), `PORTAL_ALLOWED_TENANTS` from your shell if exported. `PORTAL_EXPERIMENT` is never set |
+| Web apps `<prefix>-test`, `<prefix>-prod` | `environments.sh` | Python 3.13, Always On, https only, FTP off, TLS 1.2, system-assigned identity (used only to read Key Vault), startup command as in the experiment, `SCM_DO_BUILD_DURING_DEPLOYMENT=1`, `WEBSITES_PORT=8000`, `ENV`, `APP_VERSION=initial` on a new app only (the pipeline sets the real one, and a re-run does not reset it), `PORTAL_ALLOWED_TENANTS` from your shell if exported. `PORTAL_EXPERIMENT` is never set |
 | PostgreSQL servers `<prefix>-test-pg`, `<prefix>-prod-pg` | `environments.sh` | Flexible Server, Burstable B1ms, newest major version offered in UK West (found at run time; 18 on 25 November 2026), 32 GiB (the smallest), no autogrow, 7 days backup, public access, "allow Azure services" off |
-| Database firewall rules `webapp-<ip>` | `environments.sh` | One per address in that app's `possibleOutboundIpAddresses`; stale ones are removed on re-run. Re-run the script if the plan is ever scaled out |
+| Database firewall rules `webapp-<ip>` | `environments.sh` | One per address in that app's `possibleOutboundIpAddresses`; stale ones are removed on re-run. Re-run the script if the plan is ever scaled out. A re-run also stops on any rule starting at `0.0.0.0` (what "allow Azure services" makes) and lists, without deleting, any rule these scripts and the pipeline did not make |
 | Roles `portal_owner`, `portal_app`, `portal_ops` and database `portal` | `azure_bootstrap.py` | See the next section |
 | Key Vault `<prefix>-kv` | `environments.sh` | RBAC mode, soft delete 7 days. Holds `<env>-admin-url`, `<env>-owner-url`, `<env>-app-url` (the connection strings, random 32-character passwords made once, never printed) and, from `sign-in.sh`, `<env>-signin-client-secret` |
 | Key Vault reference `DATABASE_URL` on each app | `environments.sh` | Points at that app's `<env>-app-url` (the `portal_app` login). The app's identity has "Key Vault Secrets User" on that one secret only, not the vault, so it cannot read the owner or admin strings |
@@ -169,7 +170,7 @@ CREATE ROLE portal_app   LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE N
 CREATE ROLE portal_ops   NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
 GRANT portal_ops   TO portal_app   WITH INHERIT FALSE, SET TRUE;
 GRANT portal_ops   TO portal_owner WITH INHERIT FALSE, SET TRUE;
-GRANT portal_owner TO <the admin>  WITH INHERIT FALSE, SET TRUE;   -- so the admin may hand the database over
+GRANT portal_owner TO <the admin>  WITH INHERIT FALSE, SET TRUE;   -- so the admin may hand the database over (taken back below)
 CREATE DATABASE portal;                                              -- owned by the admin for now
 REVOKE ALL ON DATABASE portal FROM PUBLIC;
 GRANT CONNECT ON DATABASE portal TO portal_app;
@@ -177,8 +178,11 @@ GRANT CONNECT ON DATABASE portal TO portal_app;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE, CREATE ON SCHEMA public TO portal_owner;
 -- back in "postgres":
-ALTER DATABASE portal OWNER TO portal_owner;                         -- last: after this the admin cannot connect to portal
+ALTER DATABASE portal OWNER TO portal_owner;                         -- after this the admin cannot connect to portal
+REVOKE portal_owner FROM <the admin>;                                -- the hand-over grant goes again (every run)
 ```
+
+After the hand-over the admin keeps only what PostgreSQL gives the creator of a role: `ADMIN OPTION` on `portal_owner`, with no `SET` and no `INHERIT`. That still lets the admin grant itself `SET` again or reset `portal_owner`'s password, so it is not a security boundary against the admin; it only means the admin holds no standing right to act as `portal_owner`.
 
 **Can `app/cli.py bootstrap` do it unchanged? No.** I reproduced it on PostgreSQL 18 with a non-superuser admin that has only `CREATEDB` and `CREATEROLE` and owns the `public` schema through an `azure_pg_admin`-like group (PostgreSQL 18 and 16 behave the same here). Three things stop it:
 
@@ -190,12 +194,12 @@ ALTER DATABASE portal OWNER TO portal_owner;                         -- last: af
 
 ## The pipeline
 
-**`ci.yml`** runs on every pull request and every push to a branch other than `main`: a PostgreSQL 18 service container (the same major version as Azure), `./check.sh` with `ADMIN_DATABASE_URL` pointing at it, and a second job that runs shellcheck and dry-runs every script here.
+**`ci.yml`** runs on every pull request and every push to a branch other than `main`: a PostgreSQL 18 service container (the same major version as Azure), `./check.sh` with `ADMIN_DATABASE_URL` pointing at it, and a second job that runs shellcheck, dry-runs every script here with stand-in `az`, `gh` and `curl` that fail the job if any dry run calls them, checks that a monitoring dry run never prints the real alert address, and checks that no secret is put on a command line.
 
 **`deploy.yml`** runs on every push to `main`. It first calls `ci.yml` on the merged code, then for each environment in turn:
 
-1. **migrate:** signs in to Azure with OIDC, finds the runner's address, adds one firewall rule for it, waits for the rule to take effect, runs `python -m app.cli migrate` as `portal_owner` from the environment secret `OWNER_DATABASE_URL`, and removes the rule in a step that runs `if: always()`.
-2. **deploy:** sets `APP_VERSION` to the 7-character commit hash, zip-deploys the committed files, then smoke tests: `/healthz` must return 200 with `status` ok, a numeric `sync_age_s` and `version` equal to the hash; `/` must redirect an unauthenticated visitor to the sign-in page.
+1. **migrate:** signs in to Azure with OIDC, finds the runner's address, adds one firewall rule for it, waits for the rule to take effect, runs `python -m app.cli migrate` as `portal_owner` from the environment secret `OWNER_DATABASE_URL`, then `python -m checks.build_check` against that same migrated database while the rule is still open, and removes the rule in a step that runs `if: always()`.
+2. **deploy:** first checks that `/` redirects an unauthenticated visitor to the sign-in page (platform sign-in answers ahead of the app, so nothing is uploaded if it is off), zip-deploys the committed files, then sets `APP_VERSION` to the 7-character commit hash (the setting change restarts the app, so only a process running the new files can report the new version), then smoke tests: it polls `/healthz` for up to ten minutes until it reports that version, and the answer must also have `status` ok and a numeric `sync_age_s`; `/` must still redirect to sign-in.
 
 `test` runs automatically. The `prod` jobs wait for approval, and GitHub asks once per job, so each prod deployment needs two taps. (To make it one, merge the two prod jobs into one job with two steps.)
 
@@ -224,7 +228,7 @@ The availability tests are the largest item you control: each test costs £7.30 
 ## Teardown and the demo accounts
 
 - `infra/teardown.sh --environments <prefix>` shows the plan; add `--yes` to delete the real group, purge the Key Vault name, remove the custom role and delete the budget. Without `--environments` it targets the experiment group as before. GitHub's environments and secrets are left (they stop working); delete them in the repository settings if you want them gone.
-- `infra/demo-accounts-cleanup.sh <upn-1> <upn-2>` shows the plan; add `--yes` to revoke both accounts' sessions and delete them. It insists on exactly two names and refuses the account you are signed in as. Tokens already issued can work for up to an hour.
+- `infra/demo-accounts-cleanup.sh <upn-1> <upn-2>` shows the plan; add `--yes` to revoke both accounts' sessions and delete them. It insists on exactly two names and refuses the account you are signed in as. An account that is already gone counts as done, so a run that stopped between the two can be run again; it says so for each such name, so check it is not a typo. Tokens already issued can work for up to an hour.
 
 ## Environments: not verified until the real run
 
@@ -232,7 +236,7 @@ The availability tests are the largest item you control: each test costs £7.30 
 - The custom firewall role's list of actions (including the two `locations/.../read` actions that long-running operations poll) is from the resource provider's naming, not tested. If the migrate job's firewall step reports a permission error, the quick fix is the built-in "Contributor" on that database server, and then tighten the role.
 - That `az login` for an identity that holds only resource-level roles can see the subscription (see the Reader note above).
 - That a freshly created server accepts `azure_bootstrap.py` unchanged. The local reproduction uses the documented admin attributes, not Azure itself.
-- That the Key Vault references read "Resolved" straight away; `environments.sh` prints each status, and role assignments can take a few minutes.
+- Key Vault references: a role assignment can take minutes to work, and App Service fetches a secret again only when the app's settings change. `environments.sh` (for `DATABASE_URL`) and `sign-in.sh` (for the sign-in secret) wait up to three minutes, writing the same reference again between checks, and stop with an error if it never reads Resolved.
 - That `/healthz` returns the full documented body (`sync_age_s`, `version`) after deployment: it needs the database seeded (step 6) and a recent reconcile, otherwise it correctly answers 503.
 - Prod approval protection and deployment-branch rules need the repository to be public (or on a paid plan); `github-setup.sh` will stop with GitHub's message if not.
 - Managed identity from the app to the database is the production target and is not built; the app uses a password from Key Vault. Say so in the main README's limits table.

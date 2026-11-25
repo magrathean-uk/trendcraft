@@ -135,7 +135,7 @@ create_github_environment() {
   local env="$1" body="$WORKDIR/environment-${1}.json" owner_id
   if [ "$env" = "prod" ]; then
     capture OWNER_TYPE "User" gh api "repos/${REPO}" --jq .owner.type
-    [ "$OWNER_TYPE" = "User" ] || fail "The repository belongs to an organisation. Add a required reviewer to 'prod' by hand and re-run with --only test."
+    [ "$OWNER_TYPE" = "User" ] || fail "The repository belongs to an organisation. Add a required reviewer to 'prod' by hand and re-run with --only test (the deploy switch stays off until prod has its identity and secrets)."
     capture owner_id "0" gh api "users/${REPO_OWNER}" --jq .id
     jq -n --argjson id "$owner_id" '{
       deployment_branch_policy: {protected_branches: false, custom_branch_policies: true},
@@ -181,9 +181,43 @@ for environment in "${ENVIRONMENTS[@]}"; do
   send_github_secrets_for "$environment"
 done
 
-note "5. Switch the deploy workflow on (repository variable DEPLOY_ENABLED)"
-run gh variable set DEPLOY_ENABLED --body true --repo "$REPO"
+# True when this GitHub environment already has the secrets the pipeline signs in and migrates with (names only; values are never read).
+environment_has_its_secrets() {
+  local env="$1" names
+  names="$(gh api "repos/${REPO}/environments/${env}/secrets" --jq '.secrets[].name' 2>/dev/null)" || return 1
+  grep -qx AZURE_CLIENT_ID <<<"$names" && grep -qx OWNER_DATABASE_URL <<<"$names"
+}
+
+# The deploy switch goes on only when both environments are ready, so a run with --only cannot start a pipeline
+# whose other half has no identity, no secrets or, for prod, no required reviewer.
+switch_deploy_on_when_both_ready() {
+  note "5. Switch the deploy workflow on (repository variable DEPLOY_ENABLED) once test and prod are both set up"
+  if [ -n "$ONLY" ]; then
+    if [ "$DRY_RUN" = 1 ]; then
+      printf 'DRY-RUN  %s\n' "(with --only: switch on only if both GitHub environments already hold AZURE_CLIENT_ID and OWNER_DATABASE_URL)"
+      note "   A dry run cannot look, so it does not switch the workflow on here."
+      DEPLOY_SWITCHED_ON=0
+      return 0
+    fi
+    local env
+    for env in test prod; do
+      if ! environment_has_its_secrets "$env"; then
+        note "   Left off: the GitHub environment '${env}' is not set up yet. Run this script for it, and the switch goes on then."
+        DEPLOY_SWITCHED_ON=0
+        return 0
+      fi
+    done
+  fi
+  run gh variable set DEPLOY_ENABLED --body true --repo "$REPO"
+  DEPLOY_SWITCHED_ON=1
+}
+
+switch_deploy_on_when_both_ready
 
 note ""
-note "Done. Merging to main now runs the deploy workflow: test first, then prod after you approve it in GitHub."
+if [ "$DEPLOY_SWITCHED_ON" = 1 ]; then
+  note "Done. Merging to main now runs the deploy workflow: test first, then prod after you approve it in GitHub."
+else
+  note "Done. The deploy workflow stays off until both environments are set up."
+fi
 dry_run_footer
