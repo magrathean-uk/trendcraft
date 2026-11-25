@@ -36,7 +36,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ -n "$PREFIX" ] && [ -n "$REPO" ] || usage
+if [ -z "$PREFIX" ] || [ -z "$REPO" ]; then usage; fi
 check_prefix "$PREFIX"
 [[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || fail "The repository must look like owner/name."
 set_environment_names "$PREFIX"

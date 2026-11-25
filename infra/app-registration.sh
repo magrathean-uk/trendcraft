@@ -47,7 +47,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ "${#POSITIONAL[@]}" -eq 2 ] || usage
-[ -n "$WEBAPP_RG" ] && [ -n "$WEBAPP" ] || usage
+if [ -z "$WEBAPP_RG" ] || [ -z "$WEBAPP" ]; then usage; fi
 NAME="${POSITIONAL[0]}"
 HOSTNAME_ARG="${POSITIONAL[1]}"
 [[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{2,60}$ ]] || fail "The name may hold letters, digits, dot, underscore and hyphen only."

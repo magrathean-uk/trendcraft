@@ -40,7 +40,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ -n "$PREFIX" ] && [ -n "$ENVIRONMENT" ] && [ -n "$COMMAND" ] || usage
+if [ -z "$PREFIX" ] || [ -z "$ENVIRONMENT" ] || [ -z "$COMMAND" ]; then usage; fi
 check_prefix "$PREFIX"
 check_environment_name "$ENVIRONMENT"
 case "$COMMAND" in

@@ -294,7 +294,9 @@ capture PG_VERSION "18" az rest --method get --output tsv \
   --query "value[0].supportedServerVersions[].name"
 if [ "$DRY_RUN" = 0 ]; then
   PG_VERSION="$(printf '%s\n' "$PG_VERSION" | sort -n | tail -n 1)"
-  [[ "$PG_VERSION" =~ ^[0-9]+$ ]] && [ "$PG_VERSION" -ge 16 ] || fail "Could not find a PostgreSQL version of 16 or later offered in UK South."
+  if ! [[ "$PG_VERSION" =~ ^[0-9]+$ ]] || [ "$PG_VERSION" -lt 16 ]; then
+    fail "Could not find a PostgreSQL version of 16 or later offered in UK South."
+  fi
   note "   Using version ${PG_VERSION}. The CI service container must use the same major version."
 fi
 
