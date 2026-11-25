@@ -93,7 +93,11 @@ design_lint() {
 design_browser_suite() {
   if [ "${QUICK:-0}" = 1 ]; then step "Browser design suite skipped (--quick)"; return; fi
   step "Browser design suite: Chromium, WebKit and Firefox at 390, 820 and 1440 px, light and dark"
-  "$PYTHON" -m playwright install chromium firefox webkit >/dev/null
+  local log
+  log="$(mktemp)"
+  "$PYTHON" -m playwright install chromium firefox webkit >"$log" 2>&1 \
+    || { cat "$log" >&2; rm -f "$log"; stop "the test browsers could not be installed (output above)."; }
+  rm -f "$log"
   "$PYTHON" -m pytest -q tests/test_design_browser.py
 }
 
