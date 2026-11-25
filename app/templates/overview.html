@@ -1,0 +1,73 @@
+{#- The Overview screen: greeting, customer, freshness stamp, metric tiles, next session and point of contact.
+    Rendered by the Overview route (and, until that exists, by tools/design_preview.py).
+    Without it a signed-in customer would have no landing page.
+
+    Context it expects, on top of base.html's:
+      day_part      "morning", "afternoon" or "evening" (UK time) for the greeting; the first name comes from user.first_name
+      updated       dict: iso (ISO 8601 time of the last sync), time_text ("14:05" today, otherwise "24/11/26 14:05"),
+                    age_text ("12 minutes ago"); app.js keeps the age current
+      tiles         list of dicts: label (1 to 3 words), value (final formatted number, "18,640"), unit ("%", or ""),
+                    prefix ("£", or ""), note (one short line), icon (sprite name), href (page that explains it)
+      next_session  None, or dict: when_text ("Thu 03/12/26, 09:30"), title
+      contact       None, or dict: name, role, email, phone, href (the point-of-contact page) -#}
+{% extends "base.html" %}
+{% block content %}
+<header class="page-head">
+  <h1 class="page-title greeting">{% if user and user.first_name %}Good {{ day_part or "day" }}, <span class="greeting-name">{{ user.first_name }}</span>{% else %}Overview{% endif %}</h1>
+  <p class="page-sub"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-building-2"/></svg><span>{{ user.customer_name if user else "" }}</span></p>
+  {%- if updated %}
+  <p class="page-sub"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-clock"/></svg><span>Updated {{ updated.time_text }} · <time class="age" datetime="{{ updated.iso }}">{{ updated.age_text }}</time></span></p>
+  {%- endif %}
+</header>
+
+{%- if tiles %}
+<section class="tiles" aria-label="Metrics">
+  {%- for tile in tiles %}
+  <a class="tile card press rise" href="{{ tile.href }}" style="--i: {{ loop.index0 }}">
+    <span class="tile-top">
+      <span class="tile-label">{{ tile.label }}</span>
+      <svg class="icon icon-sm tile-icon" aria-hidden="true"><use href="#i-{{ tile.icon }}"/></svg>
+    </span>
+    <span class="metric">
+      {%- if tile.prefix %}<span class="metric-prefix">{{ tile.prefix }}</span>{% endif -%}
+      <span class="metric-value" data-roll>{{ tile.value }}</span>
+      {%- if tile.unit %}<span class="metric-unit">{{ tile.unit }}</span>{% endif -%}
+    </span>
+    {%- if tile.note %}<span class="tile-note">{{ tile.note }}</span>{% endif %}
+  </a>
+  {%- endfor %}
+</section>
+{%- endif %}
+
+{%- if next_session or contact %}
+<div class="pair">
+{%- if next_session %}
+<section class="section rise" style="--i: {{ tiles | length if tiles else 0 }}" aria-labelledby="next-heading">
+  <h2 class="section-label" id="next-heading">Next Session</h2>
+  <div class="card info-row">
+    <span class="info-icon tone-accent"><svg class="icon" aria-hidden="true"><use href="#i-calendar-clock"/></svg></span>
+    <span class="info-text"><span class="info-title">{{ next_session.title }}</span><span class="info-meta tabular">{{ next_session.when_text }}</span></span>
+  </div>
+</section>
+{%- endif %}
+
+{%- if contact %}
+<section class="section rise" style="--i: {{ (tiles | length if tiles else 0) + 1 }}" aria-labelledby="contact-heading">
+  <h2 class="section-label" id="contact-heading">Point of Contact</h2>
+  <a class="card contact press" href="{{ contact.href }}">
+    <span class="avatar avatar-lg" aria-hidden="true">{{ contact.name[:1] | upper }}</span>
+    <span class="info-text">
+      <span class="info-title">{{ contact.name }}</span>
+      <span class="info-meta">{{ contact.role }}</span>
+      <span class="contact-lines">
+        <span class="contact-line"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-mail"/></svg><span>{{ contact.email }}</span></span>
+        <span class="contact-line tabular"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-phone"/></svg><span>{{ contact.phone }}</span></span>
+      </span>
+    </span>
+    <svg class="icon icon-xs chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+  </a>
+</section>
+{%- endif %}
+</div>
+{%- endif %}
+{% endblock %}

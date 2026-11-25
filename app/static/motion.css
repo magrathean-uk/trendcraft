@@ -1,0 +1,141 @@
+/* Every animation and transition in the portal, on the motion ladder in tokens.css (200 acknowledge, 300 swap, 350 value).
+   Used by every page through base.html, together with transitions.js (page-to-page direction) and app.js (digit roll, popover, theme).
+   Without it the portal still works, but pages change with no motion at all. */
+
+/* Page-to-page transitions: both pages opt in. Browsers without support (Firefox today) navigate normally. */
+@view-transition { navigation: auto; }
+
+/* The shell is captured in separate layers so the sidebar, tab bar and background hold still while the page moves. */
+.page { view-transition-name: page; }
+.sidebar { view-transition-name: sidebar; }
+.tabbar { view-transition-name: tabbar; }
+.popover.is-open { view-transition-name: popover; }
+
+::view-transition-group(sidebar),
+::view-transition-group(tabbar) { z-index: 2; }
+::view-transition-group(order-title) { z-index: 3; }
+::view-transition-group(popover) { z-index: 4; }
+::view-transition-group(theme-thumb) { z-index: 5; }
+
+/* Keyframes. Only transform and opacity ever animate. */
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(var(--rise)); } }
+@keyframes park-left { to { opacity: 0; transform: translateX(calc(var(--parallax) * -1)); } }
+@keyframes enter-from-right { from { transform: translateX(100%); } }
+@keyframes leave-to-right { to { transform: translateX(100%); } }
+@keyframes unpark-from-left { from { opacity: 0; transform: translateX(calc(var(--parallax) * -1)); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Default for every layer: a swap-speed crossfade. Tab switches and the theme switch use this. */
+  ::view-transition-group(*) {
+    animation-duration: var(--dur-swap);
+    animation-timing-function: var(--ease-out);
+  }
+  ::view-transition-old(*) { animation: var(--dur-swap) var(--ease-out) both fade-out; }
+  ::view-transition-new(*) { animation: var(--dur-swap) var(--ease-out) both fade-in; }
+
+  /* The sidebar and tab bar only acknowledge the new selection. */
+  ::view-transition-old(sidebar), ::view-transition-old(tabbar) { animation: var(--dur-ack) var(--ease-out) both fade-out; }
+  ::view-transition-new(sidebar), ::view-transition-new(tabbar) { animation: var(--dur-ack) var(--ease-out) both fade-in; }
+
+  /* Drilling in: the new page slides in from the right over the old one, which moves 30% left and fades. */
+  :root:active-view-transition-type(forward)::view-transition-group(page) { animation: none; }
+  :root:active-view-transition-type(forward)::view-transition-old(page) {
+    animation: var(--dur-value) var(--ease-snappy) both park-left;
+    mix-blend-mode: normal;
+  }
+  :root:active-view-transition-type(forward)::view-transition-new(page) {
+    animation: var(--dur-value) var(--ease-snappy) both enter-from-right;
+    mix-blend-mode: normal;
+    background: var(--bg-fill);
+  }
+
+  /* Going back: the reverse. The leaving page stays on top and slides away to the right. */
+  :root:active-view-transition-type(back)::view-transition-group(page) { animation: none; }
+  :root:active-view-transition-type(back)::view-transition-old(page) {
+    z-index: 1;
+    animation: var(--dur-value) var(--ease-snappy) both leave-to-right;
+    mix-blend-mode: normal;
+    background: var(--bg-fill);
+  }
+  :root:active-view-transition-type(back)::view-transition-new(page) {
+    animation: var(--dur-value) var(--ease-snappy) both unpark-from-left;
+    mix-blend-mode: normal;
+  }
+
+  /* The clicked row's title travels into the detail header (and back). */
+  ::view-transition-group(order-title) {
+    animation-duration: var(--dur-value);
+    animation-timing-function: var(--ease-snappy);
+  }
+  ::view-transition-old(order-title) { animation: var(--dur-value) var(--ease-snappy) both fade-out; }
+  ::view-transition-new(order-title) { animation: var(--dur-value) var(--ease-snappy) both fade-in; }
+
+  /* The theme control's highlight slides at value speed while the page crossfades. */
+  ::view-transition-group(theme-thumb) {
+    animation-duration: var(--dur-value);
+    animation-timing-function: var(--ease-snappy);
+  }
+
+  /* Arrival: tiles, rows and blocks rise 8px and fade in, 30ms apart; the ninth onwards arrive with the eighth. */
+  .rise {
+    animation: rise var(--dur-swap) var(--ease-out) backwards;
+    animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
+  }
+  /* When the whole page is sliding, its contents do not move a second time. */
+  :root.vt-slide .rise { animation: none; }
+
+  .greeting-name { animation: fade-in var(--dur-swap) var(--ease-out) backwards; }
+
+  /* Acknowledge: press dims, pointer hover tints. */
+  .press,
+  .card.press::after,
+  .nav-item::after,
+  .popover-action::after,
+  .account-button-wide::after,
+  .button::after,
+  .segment { transition: opacity var(--dur-ack) var(--ease-out); }
+
+  /* Digit roll: each digit's strip slides to its final digit. */
+  .roll-strip { transition: transform var(--dur-value) var(--ease-snappy); }
+
+  /* Account popover: rises 18px and scales up from 98.5% while fading in; leaves faster. */
+  .popover {
+    opacity: 0;
+    transform: translateY(var(--pop-rise)) scale(var(--pop-scale));
+    transition: opacity var(--dur-ack) var(--ease-out), transform var(--dur-ack) var(--ease-out);
+  }
+  .popover.is-open {
+    opacity: 1;
+    transform: none;
+    transition-duration: var(--dur-swap);
+  }
+
+  /* Segmented control: the highlight slides to the chosen segment. */
+  .segmented-thumb { transition: transform var(--dur-value) var(--ease-snappy); }
+  .segmented.is-instant .segmented-thumb { transition: none; }
+}
+
+/* Reduced motion: every change is a 120ms opacity fade. Nothing moves, nothing loops, nothing snaps. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*) { animation: none; }
+  ::view-transition-old(*) { animation: var(--dur-reduce) var(--ease-out) both fade-out; }
+  ::view-transition-new(*) { animation: var(--dur-reduce) var(--ease-out) both fade-in; }
+
+  .rise, .greeting-name { animation: fade-in var(--dur-reduce) var(--ease-out) backwards; }
+
+  .press,
+  .card.press::after,
+  .nav-item::after,
+  .popover-action::after,
+  .account-button-wide::after,
+  .button::after,
+  .segment { transition: opacity var(--dur-reduce) var(--ease-out); }
+
+  .popover {
+    opacity: 0;
+    transition: opacity var(--dur-reduce) var(--ease-out);
+  }
+  .popover.is-open { opacity: 1; }
+}
