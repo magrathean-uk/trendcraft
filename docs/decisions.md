@@ -61,3 +61,4 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: No `corner-shape: squircle`: iPhone Safari lacks it, so corners would differ between test devices.
 - 25/11/26: `check.sh --quick` skips the seven-minute browser suite; the full run is the default and what CI runs.
 - 25/11/26: Deployment jobs run only once the repository variable `DEPLOY_ENABLED` is true, set by `infra/github-setup.sh` after the Azure identities and secrets exist; before that a push to main runs the tests only.
+- 25/11/26: Workflows run on `ubuntu-24.04`, not `ubuntu-latest`: the latest image moved to Ubuntu 26.04, which the pinned Playwright does not support. A fixed image also keeps CI reproducible.

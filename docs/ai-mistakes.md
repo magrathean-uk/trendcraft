@@ -35,3 +35,4 @@ Every real defect an agent introduced while building this, and how it was caught
 | 25/11/26 | The README first claimed every change had an independent review before merge, which nothing in the repository shows. | Re-reading the draft. | It now states only what this log records. |
 | 25/11/26 | The glossary said audit rows can never be changed, but the table owner could. | Re-reading against the grants. | "The portal's logins can add rows but none can change or delete them." |
 | 25/11/26 | A line range in `explain-it.md` pointed past the end of a file. | A script that prints every cited range. | Corrected range. |
+| 25/11/26 | `check.sh` hid the browser installer's output, so CI failed in under a second with no reason shown; the cause was `ubuntu-latest` moving to an Ubuntu release the pinned Playwright does not support. | The red main CI run, then a re-run with the output shown. | Installer output shown on failure; workflows pinned to `ubuntu-24.04`. |

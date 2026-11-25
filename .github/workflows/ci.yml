@@ -20,7 +20,7 @@ concurrency:
 jobs:
   checks:
     name: Checks and tests (./check.sh)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
       postgres:
@@ -58,7 +58,7 @@ jobs:
 
   infra-scripts:
     name: Infrastructure scripts (shellcheck and dry runs)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Get the code
