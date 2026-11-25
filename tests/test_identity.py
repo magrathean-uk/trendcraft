@@ -426,8 +426,8 @@ def test_shim_does_not_override_the_real_header_outside_local(monkeypatch):
 def test_badly_written_shim_setting_stops_the_app_starting(monkeypatch, setting):
     monkeypatch.setenv("ENV", "local")
     monkeypatch.setenv("PORTAL_LOCAL_IDENTITY", setting)
-    with pytest.raises(RuntimeError):
-        identity.local_users()
+    with pytest.raises(RuntimeError, match="PORTAL_LOCAL_IDENTITY"):
+        create_app()
 
 
 # ---------- the bare sign-in app (experiment mode) ----------
@@ -578,3 +578,16 @@ def test_redaction_maps_the_same_real_id_to_the_same_invented_id():
 def test_redaction_accepts_the_base64_header_too():
     redactor = load_redactor()
     assert redactor.load_principal(encode(synthetic()))["auth_typ"] == "aad"
+
+
+@pytest.mark.parametrize("depth", [24, 10000])
+def test_nested_sign_in_header_uses_the_same_403_page(monkeypatch, depth):
+    client = client_for(monkeypatch, PORTAL_EXPERIMENT="0")
+    nested = b"[" * depth + b"0" + b"]" * depth
+    valid = json.dumps(synthetic()).encode()
+    raw = valid[:-1] + b', "extra":' + nested + b"}"
+    header = base64.b64encode(raw).decode()
+    assert len(header) < identity.MAX_HEADER_CHARS
+    refused = client.get("/", headers={identity.PRINCIPAL_HEADER: "garbage!!"})
+    reply = client.get("/", headers={identity.PRINCIPAL_HEADER: header})
+    assert (reply.status_code, reply.content) == (403, refused.content)

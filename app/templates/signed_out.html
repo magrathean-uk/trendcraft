@@ -1,10 +1,10 @@
-{#- Confirms that the session has ended. Public: no sign-in needed.
+{#- Gives the next steps after sign-out. This page is public.
     Rendered by signed_out_page in app/main.py; the platform's sign-out sends people here.
     Without it signing out would end on a blank or unrelated page. -#}
 {% extends "base.html" %}
 {% from "_parts.html" import state %}
 {% block content %}
-{% call state("log-out", "Signed Out", "On a shared computer, close the browser as well.", "success") %}
+{% call state("log-out", "Portal Sign-Out", "After signing out on a shared computer, close the browser.", "neutral") %}
   <a class="button button-secondary press rise" style="--i: 3" href="/">Sign In</a>
 {% endcall %}
 {% endblock %}

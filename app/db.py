@@ -11,6 +11,8 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
+from app import data
+
 AUDIT_EVENTS = ("refused tenant", "unassigned visit", "detail not found", "staff assign", "simulate change", "sync")
 LONGEST_TARGET_ID_KEPT = 200
 
@@ -42,10 +44,17 @@ def open_pool(database_url=None, max_size=5):
             max_size=max_size,
             timeout=3,
             kwargs={"autocommit": True, "row_factory": dict_row},
+            configure=check_portal_app_login,
             reset=reset_connection_on_return,
             open=True,
         )
     return _pool
+
+
+def check_portal_app_login(conn):
+    row = conn.execute("SELECT current_user = 'portal_app' AND session_user = 'portal_app' AS plain").fetchone()
+    if not row["plain"]:
+        raise RuntimeError("the connection must log in and act as portal_app")
 
 
 def reset_connection_on_return(conn):
@@ -56,9 +65,7 @@ def reset_connection_on_return(conn):
     is still not acting as its own login, raise: the pool then throws it away."""
     conn.execute("RESET ROLE")
     conn.execute("RESET ALL")
-    row = conn.execute("SELECT current_user = session_user AS plain").fetchone()
-    if not row["plain"]:
-        raise RuntimeError("connection still acting as another role after reset")
+    check_portal_app_login(conn)
 
 
 def close_pool():
@@ -152,7 +159,8 @@ def write_audit(event, outcome, route, tenant_id=None, object_id=None, customer_
     if event not in AUDIT_EVENTS:
         raise ValueError(f"unknown audit event: {event}")
     if target_id is not None:
-        target_id = str(target_id)[:LONGEST_TARGET_ID_KEPT]
+        target_id = str(target_id)
+        target_id = None if data.has_control_characters(target_id) else target_id[:LONGEST_TARGET_ID_KEPT]
     with get_pool().connection() as conn:
         conn.execute(
             """INSERT INTO audit (event, outcome, route, tenant_id, object_id, customer_id, target_id)
@@ -161,32 +169,20 @@ def write_audit(event, outcome, route, tenant_id=None, object_id=None, customer_
         )
 
 
-def find_record_owner(conn, target_id):
-    """As portal_ops: which customer owns the record with this ID or reference?
-    None when no record matches."""
-    text = (target_id or "").strip()
-    as_uuid = parse_uuid_or_none(text)
-    row = conn.execute(
-        """SELECT customer_id FROM (
-               SELECT customer_id, order_id AS id, reference FROM orders
-               UNION ALL SELECT customer_id, product_id, reference FROM products
-               UNION ALL SELECT customer_id, person_id, reference FROM people
-               UNION ALL SELECT customer_id, programme_id, reference FROM programmes
-               UNION ALL SELECT customer_id, enrolment_id, NULL FROM enrolments
-               UNION ALL SELECT customer_id, line_id, NULL FROM order_lines
-               UNION ALL SELECT customer_id, manager_id, NULL FROM account_managers
-               UNION ALL SELECT customer_id, customer_id, reference FROM customers
-           ) AS records
-           WHERE id = %s OR reference = %s
-           LIMIT 1""",
-        [as_uuid, text],
-    ).fetchone()
+def find_order_owner(conn, target_id):
+    """As portal_ops: find the owner of a UUID accepted by the order route."""
+    order_id = data.uuid_text_or_none(target_id)
+    if order_id is None:
+        return None
+    row = conn.execute("SELECT customer_id FROM orders WHERE order_id = %s", [order_id]).fetchone()
     return row["customer_id"] if row else None
 
 
 def classify_not_found(conn, audit_row):
-    """As portal_ops: label a "detail not found" row for the staff audit page."""
-    owner = find_record_owner(conn, audit_row["target_id"])
+    """Look up the target using the same ID rules as the recorded route."""
+    if audit_row["route"] != "/orders/{order_id}":
+        return "unknown ID"
+    owner = find_order_owner(conn, audit_row["target_id"])
     if owner is None:
         return "unknown ID"
     if owner == audit_row["customer_id"]:
@@ -203,13 +199,6 @@ def read_audit_for_staff(conn, limit=200):
     return rows
 
 
-def parse_uuid_or_none(text):
-    try:
-        return uuid.UUID(str(text))
-    except (ValueError, TypeError, AttributeError):
-        return None
-
-
 # ---------------------------------------------------------------------------
 # Staff actions on memberships
 # ---------------------------------------------------------------------------
@@ -224,8 +213,9 @@ def assign_user_to_customer(conn, user_id, customer_id):
 
 
 def remove_membership(conn, user_id):
-    """As portal_ops: take a user's access away; they return to "not yet assigned"."""
-    conn.execute("DELETE FROM membership WHERE user_id = %s", [user_id])
+    """As portal_ops: take away access and return the customer that lost the membership."""
+    row = conn.execute("DELETE FROM membership WHERE user_id = %s RETURNING customer_id", [user_id]).fetchone()
+    return row["customer_id"] if row else None
 
 
 # ---------------------------------------------------------------------------

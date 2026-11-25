@@ -94,3 +94,7 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: Hidden How It Works steps are transparent and inert rather than `visibility: hidden`, so the outgoing card fades out and only opacity animates.
 - 25/11/26: Overview lists the three newest orders under the tiles from 1024px, reusing the Orders row; on phones and tablets the tiles link to Orders instead.
 - 25/11/26: Staff page user rows show one fact per line (customer, tenant, first or last seen), so nothing wraps around a separator at phone width; side by side on desktop, Last Sync uses three columns so each change note stays on one line.
+- 25/11/26: Reset and sync take the advisory lock before locking the sync row and reading the snapshot. Reset waits for its turn, and a busy sync reports “already running”.
+- 25/11/26: Staff forms check the full origin when supplied. Non-staff staff-route visits and cross-site refusals use the existing staff audit event with explicit refusal outcomes and distinct display labels.
+- 25/11/26: Control characters in supplied IDs get the standard 404 before any request writes. The audit screen hides typed text and classifies order IDs only against the order route.
+- 25/11/26: The public sign-out page describes what to do after sign-out. The platform handles the session itself.

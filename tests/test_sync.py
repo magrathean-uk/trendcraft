@@ -2,10 +2,13 @@
 # What uses it: pytest, through check.sh and the pipeline.
 # What would break without it: "sync now", the timer and the demo reset could drift from what the admin page and the demo rely on.
 
+import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 import pytest
+from psycopg import sql
 
 from app import cli, db, sync
 from tests.conftest import as_ops, connect
@@ -35,13 +38,19 @@ def read_state(owner_conn):
         return {
             "orders": {r["reference"]: r["status"] for r in owner_conn.execute("SELECT reference, status FROM orders")},
             "enrolments": {r["enrolment_id"]: (r["status"], r["score"]) for r in owner_conn.execute("SELECT * FROM enrolments")},
-            "ids": {r["id"] for r in owner_conn.execute(
-                "SELECT order_id AS id FROM orders UNION ALL SELECT person_id FROM people UNION ALL SELECT product_id FROM products")},
+            "ids": customer_record_ids(owner_conn),
             "sync": dict(owner_conn.execute("SELECT * FROM sync_status").fetchone()),
-            "users": owner_conn.execute("SELECT count(*) AS n FROM app_users").fetchone()["n"],
-            "memberships": owner_conn.execute("SELECT count(*) AS n FROM membership").fetchone()["n"],
-            "audit": owner_conn.execute("SELECT count(*) AS n FROM audit").fetchone()["n"],
+            "users": {row["user_id"] for row in owner_conn.execute("SELECT user_id FROM app_users")},
+            "memberships": {(row["user_id"], row["customer_id"])
+                            for row in owner_conn.execute("SELECT user_id, customer_id FROM membership")},
+            "audit": {row["audit_id"] for row in owner_conn.execute("SELECT audit_id FROM audit")},
         }
+
+
+def customer_record_ids(conn):
+    return {table: {row[key] for row in conn.execute(sql.SQL("SELECT {} FROM {}").format(
+                         sql.Identifier(key), sql.Identifier(table)))}
+            for table, key in sync.PRIMARY_KEYS.items()}
 
 
 def test_simulate_then_sync_applies_exactly_the_three_upstream_changes(staff_user, owner_conn, back_to_snapshot_1):
@@ -73,6 +82,7 @@ def test_simulate_then_sync_applies_exactly_the_three_upstream_changes(staff_use
 def test_reset_restores_snapshot_1_quickly_and_keeps_users_memberships_and_audit(
         staff_user, member_of, customers, owner_conn, urls, back_to_snapshot_1):
     member_of(customers["B"])
+    db.write_audit("sync", "previous run", "timer")
     original = read_state(owner_conn)
     sync.simulate_upstream_change(staff_user)
     sync.sync_now(staff_user)
@@ -85,7 +95,8 @@ def test_reset_restores_snapshot_1_quickly_and_keeps_users_memberships_and_audit
     assert restored["sync"]["upstream_snapshot"] == 1 and restored["sync"]["applied_snapshot"] == 1
     assert restored["users"] == original["users"]
     assert restored["memberships"] == original["memberships"]
-    assert restored["audit"] == original["audit"] + 2  # the simulate and sync rows
+    assert original["audit"] <= restored["audit"]
+    assert len(restored["audit"] - original["audit"]) == 2  # the simulate and sync rows
 
 
 def test_a_second_reconcile_returns_already_running(urls, owner_conn):
@@ -97,6 +108,46 @@ def test_a_second_reconcile_returns_already_running(urls, owner_conn):
     with as_ops(owner_conn):
         last = owner_conn.execute("SELECT outcome FROM audit WHERE event = 'sync' ORDER BY at DESC LIMIT 1").fetchone()
     assert last["outcome"] == "already running"
+
+
+def test_reset_waits_for_sync_without_locking_the_snapshot_first(urls, owner_conn, monkeypatch):
+    waiting = threading.Event()
+    take_lock = sync.take_sync_lock
+
+    def record_lock_attempt(conn, wait):
+        waiting.set()
+        return take_lock(conn, wait)
+
+    monkeypatch.setattr(sync, "take_sync_lock", record_lock_attempt)
+    with ThreadPoolExecutor(max_workers=1) as executor, connect(urls["owner"]) as holder:
+        with as_ops(holder):
+            holder.execute("SELECT pg_advisory_xact_lock(%s)", [sync.SYNC_LOCK_ID])
+            reset = executor.submit(cli.reset, urls["owner"])
+            assert waiting.wait(3), "reset did not reach the reconcile lock"
+            assert not reset.done(), "reset did not wait for the reconcile lock"
+            holder.execute("SET LOCAL lock_timeout = '500ms'")
+            holder.execute("UPDATE sync_status SET applied_snapshot = upstream_snapshot")
+        assert reset.result(timeout=5) < 30
+    state = read_state(owner_conn)["sync"]
+    assert (state["upstream_snapshot"], state["applied_snapshot"]) == (1, 1)
+
+
+def test_a_busy_sync_does_not_read_the_snapshot_before_taking_the_lock(urls, monkeypatch):
+    read = sync.read_upstream_snapshot
+    snapshots = []
+
+    def record_read(conn):
+        snapshot = read(conn)
+        snapshots.append(snapshot)
+        return snapshot
+
+    monkeypatch.setattr(sync, "read_upstream_snapshot", record_read)
+    with connect(urls["owner"]) as holder, as_ops(holder):
+        holder.execute("SELECT pg_advisory_xact_lock(%s)", [sync.SYNC_LOCK_ID])
+        assert sync.run_scheduled_sync()["status"] == "already running"
+        assert snapshots == []
+    assert sync.run_scheduled_sync()["status"] == "done"
+    assert snapshots == [1]
 
 
 def test_scheduled_sync_moves_the_stamp(owner_conn):
