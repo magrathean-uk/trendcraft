@@ -1,0 +1,23 @@
+{# What it is for: the temporary unstyled list of the customer's orders.
+   What uses it: orders_page in app/main.py, until the designed orders list replaces it.
+   What would break without it: the Orders page would have nothing to render. #}
+{% extends "plain/base.html" %}
+{% block title %}Orders{% endblock %}
+{% block main %}
+<h1>Orders</h1>
+<table>
+  <tr><th>Reference</th><th>Ordered</th><th>Status</th><th>Purchase order</th><th>Lines</th><th>Total</th></tr>
+  {% for order in orders %}
+  <tr>
+    <td><a href="/orders/{{ order.order_id }}">{{ order.reference }}</a></td>
+    <td>{{ order.ordered_on | long_date }}</td>
+    <td>{{ order.status }}</td>
+    <td>{{ order.purchase_order }}</td>
+    <td>{{ order.lines }}</td>
+    <td>{{ order.total_pence | pounds }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6">No orders yet.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

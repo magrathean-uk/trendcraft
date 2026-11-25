@@ -1,0 +1,14 @@
+{# What it is for: the temporary unstyled "who am I" panel: tenant label, masked object ID, customer and role.
+   What uses it: who_am_i_page in app/main.py, until a designed template replaces it.
+   What would break without it: a signed-in person could not see which identity and customer the portal sees. #}
+{% extends "plain/base.html" %}
+{% block title %}Who am I{% endblock %}
+{% block main %}
+<h1>Who am I</h1>
+<table>
+  <tr><th>Tenant</th><td>{{ tenant }}</td></tr>
+  <tr><th>Object ID</th><td>{{ object_id }}</td></tr>
+  <tr><th>Customer</th><td>{{ customer.name }}</td></tr>
+  <tr><th>Role</th><td>{{ role }}</td></tr>
+</table>
+{% endblock %}

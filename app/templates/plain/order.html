@@ -1,0 +1,28 @@
+{# What it is for: the temporary unstyled page for one order and its lines.
+   What uses it: order_page in app/main.py, until the designed order detail replaces it.
+   What would break without it: order links would have nothing to render. #}
+{% extends "plain/base.html" %}
+{% block title %}Order {{ order.reference }}{% endblock %}
+{% block main %}
+<p><a href="/orders">All orders</a></p>
+<h1>Order {{ order.reference }}</h1>
+<table>
+  <tr><th>Ordered</th><td>{{ order.ordered_on | long_date }}</td></tr>
+  <tr><th>Status</th><td>{{ order.status }}</td></tr>
+  <tr><th>Purchase order</th><td>{{ order.purchase_order }}</td></tr>
+  <tr><th>Total</th><td>{{ order.total_pence | pounds }}</td></tr>
+</table>
+<h2>Lines</h2>
+<table>
+  <tr><th>Product</th><th>Reference</th><th>Quantity</th><th>Unit price</th><th>Line total</th></tr>
+  {% for line in order.lines %}
+  <tr>
+    <td>{{ line.product_name }}</td>
+    <td>{{ line.product_reference }}</td>
+    <td>{{ line.quantity }}</td>
+    <td>{{ line.unit_price_pence | pounds }}</td>
+    <td>{{ line.line_pence | pounds }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endblock %}

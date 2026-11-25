@@ -1,0 +1,91 @@
+{# What it is for: the temporary unstyled staff page: pending users, members, sync controls and report, and the audit log.
+   What uses it: admin_page in app/main.py (staff only), until a designed template replaces it.
+   What would break without it: staff could not assign users, run a sync or read the audit log. #}
+{% extends "plain/base.html" %}
+{% block title %}Admin{% endblock %}
+{% block main %}
+<h1>Admin</h1>
+
+<h2>Pending users ({{ pending | length }})</h2>
+<table>
+  <tr><th>Tenant</th><th>Object ID</th><th>First seen</th><th>Last seen</th><th>Staff</th><th>Assign</th></tr>
+  {% for user in pending %}
+  <tr>
+    <td>{{ user.tenant_id | masked_tenant }}</td>
+    <td>{{ user.object_id | masked_object }}</td>
+    <td>{{ user.first_seen | stamp }}</td>
+    <td>{{ user.last_seen | stamp }}</td>
+    <td>{{ "yes" if user.is_staff else "no" }}</td>
+    <td>
+      <form method="post" action="/admin/assign">
+        <input type="hidden" name="user_id" value="{{ user.user_id }}">
+        <select name="customer_id" aria-label="Customer">
+          {% for c in customers %}<option value="{{ c.customer_id }}">{{ c.name }}</option>{% endfor %}
+        </select>
+        <button type="submit">Assign</button>
+      </form>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6">Nobody is waiting.</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Users with access ({{ members | length }})</h2>
+<table>
+  <tr><th>Tenant</th><th>Object ID</th><th>Customer</th><th>Last seen</th><th>Staff</th><th>Remove</th></tr>
+  {% for user in members %}
+  <tr>
+    <td>{{ user.tenant_id | masked_tenant }}</td>
+    <td>{{ user.object_id | masked_object }}</td>
+    <td>{{ user.customer_name }}</td>
+    <td>{{ user.last_seen | stamp }}</td>
+    <td>{{ "yes" if user.is_staff else "no" }}</td>
+    <td>
+      <form method="post" action="/admin/remove">
+        <input type="hidden" name="user_id" value="{{ user.user_id }}">
+        <button type="submit">Remove membership</button>
+      </form>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6">Nobody has access yet.</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Upstream sync</h2>
+<p>Upstream snapshot: {{ report.upstream_snapshot }} | Applied snapshot: {{ report.applied_snapshot }} | Last sync: {{ report.synced_at | stamp }}</p>
+<form method="post" action="/admin/simulate-change"><button type="submit">Simulate upstream change</button></form>
+<form method="post" action="/admin/sync"><button type="submit">Sync now</button></form>
+<h3>Counts from the last sync</h3>
+<table>
+  <tr><th>Table</th><th>Inserted</th><th>Updated</th><th>Deleted</th><th>Total</th></tr>
+  {% for table, count in report.counts.items() %}
+  <tr><td>{{ table }}</td><td>{{ count.inserted }}</td><td>{{ count.updated }}</td><td>{{ count.deleted }}</td><td>{{ count.total }}</td></tr>
+  {% endfor %}
+</table>
+<h3>Changes in the last sync</h3>
+<ul>
+  {% for line in report.diff %}<li>{{ line }}</li>{% endfor %}
+</ul>
+
+<h2>Audit log (newest {{ audit | length }})</h2>
+<table>
+  <tr><th>Time</th><th>Event</th><th>Classification</th><th>Outcome</th><th>Route</th><th>Target</th><th>Tenant</th><th>Object ID</th><th>Customer</th></tr>
+  {% for row in audit %}
+  <tr>
+    <td>{{ row.at | stamp }}</td>
+    <td>{{ row.event }}</td>
+    <td>{{ row.classification or "" }}</td>
+    <td>{{ row.outcome }}</td>
+    <td>{{ row.route }}</td>
+    <td>{{ row.target_id or "" }}</td>
+    <td>{{ row.tenant_id | masked_tenant }}</td>
+    <td>{{ row.object_id | masked_object }}</td>
+    <td>{{ customer_names.get(row.customer_id, "-") }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="9">No audit rows yet.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

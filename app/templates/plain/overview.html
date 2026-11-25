@@ -1,0 +1,26 @@
+{# What it is for: the temporary unstyled overview page: greeting, customer, point of contact, "Updated" stamp, headline numbers.
+   What uses it: overview_page in app/main.py, until the designed overview template replaces it.
+   What would break without it: the home page would have nothing to render. #}
+{% extends "plain/base.html" %}
+{% block title %}Overview{% endblock %}
+{% block main %}
+<h1>Hello{% if first_name %}, {{ first_name }}{% endif %}</h1>
+<h2>{{ customer.name }}</h2>
+<p>Reference {{ customer.reference }} | {{ customer.sector }} | {{ customer.city }} | Client since {{ customer.client_since | long_date }} | {{ customer.status }}</p>
+<p>Updated: {{ synced_at | stamp }} ({{ synced_age }})</p>
+{% if next_session %}<p>Next session: {{ next_session }}</p>{% endif %}
+<h2>At a glance</h2>
+<table>
+  <tr><th>Orders</th><td>{{ metrics.orders }}</td></tr>
+  <tr><th>Open orders</th><td>{{ metrics.open_orders }}</td></tr>
+  <tr><th>Learners</th><td>{{ metrics.learners }}</td></tr>
+  <tr><th>Programmes</th><td>{{ metrics.programmes }}</td></tr>
+  <tr><th>Completion</th><td>{{ metrics.completion_pct if metrics.completion_pct is not none else "-" }}%</td></tr>
+  <tr><th>Average attendance</th><td>{{ metrics.attendance_pct if metrics.attendance_pct is not none else "-" }}%</td></tr>
+</table>
+<h2>Your point of contact</h2>
+{% if contact %}
+<p><strong>{{ contact.full_name }}</strong>, {{ contact.job_title }}<br>
+{{ contact.email }} | {{ contact.phone }}</p>
+{% else %}<p>No point of contact yet.</p>{% endif %}
+{% endblock %}

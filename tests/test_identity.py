@@ -1,4 +1,4 @@
-# Tests for sign-in: the header parser, the tenant allow-list, the local shim and its guard, and the bare app.
+# Tests for sign-in: the header parser, the tenant allow-list, the local shim and its guard, and the bare sign-in app (experiment mode).
 # Run by pytest (and by check.sh); every file in tests/fixtures/principal_*.json is tested automatically.
 # Without it a mistake in who-is-this-person logic could ship unnoticed, and that logic protects every customer's data.
 import base64
@@ -71,7 +71,10 @@ def clean_settings(monkeypatch):
 
 
 def client_for(monkeypatch, **settings):
-    """A test client for a freshly built app with the given settings."""
+    """A test client for a freshly built app with the given settings. These tests cover the bare
+    sign-in app, which is now the experiment mode, so PORTAL_EXPERIMENT is 1 unless a test says
+    otherwise; the real portal's request flow is tested in test_request_flow.py."""
+    settings.setdefault("PORTAL_EXPERIMENT", "1")
     for name, value in settings.items():
         monkeypatch.setenv(name, value)
     return TestClient(create_app(), raise_server_exceptions=False)
@@ -427,7 +430,7 @@ def test_badly_written_shim_setting_stops_the_app_starting(monkeypatch, setting)
         identity.local_users()
 
 
-# ---------- the bare app ----------
+# ---------- the bare sign-in app (experiment mode) ----------
 
 
 def test_healthz_needs_no_sign_in(monkeypatch):
@@ -486,7 +489,7 @@ def test_home_escapes_a_hostile_first_name(monkeypatch):
 
 def test_claim_types_are_shown_only_in_experiment_mode_and_never_their_values(monkeypatch):
     header = {identity.PRINCIPAL_HEADER: encode(synthetic())}
-    plain = client_for(monkeypatch).get("/", headers=header)
+    plain = client_for(monkeypatch, PORTAL_EXPERIMENT="0").get("/", headers=header)
     assert "Claim types" not in plain.text
     experiment = client_for(monkeypatch, PORTAL_EXPERIMENT="1").get("/", headers=header)
     assert "Claim types" in experiment.text
@@ -496,7 +499,7 @@ def test_claim_types_are_shown_only_in_experiment_mode_and_never_their_values(mo
 
 def test_raw_principal_route_exists_only_in_experiment_mode(monkeypatch):
     header = {identity.PRINCIPAL_HEADER: good_header()}
-    assert client_for(monkeypatch).get("/experiment/principal", headers=header).status_code == 404
+    assert client_for(monkeypatch, PORTAL_EXPERIMENT="0").get("/experiment/principal", headers=header).status_code == 404
     reply = client_for(monkeypatch, PORTAL_EXPERIMENT="1").get("/experiment/principal", headers=header)
     assert reply.status_code == 200
     assert reply.headers["cache-control"] == "private, no-store"
