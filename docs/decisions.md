@@ -29,3 +29,12 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: `portal_app` may read only the stamp and snapshot columns of `sync_status`; counts and the change summary are staff-only.
 - 25/11/26: The connection pool resets role and all settings when a connection is returned, and discards it if it is not back to the app login.
 - 25/11/26: The build-check allow-list is schema-qualified to `public`; the migration bookkeeping table is a separate, owner-only exception.
+- 25/11/26: One user-assigned managed identity per environment, each federated to its own GitHub environment, so the automatic test job cannot deploy to prod around the approval gate. No extra Entra app registration for the pipeline.
+- 25/11/26: Each app's identity may read only its own database address secret in Key Vault, never the owner or admin strings.
+- 25/11/26: Connection strings are generated once and kept in Key Vault, so every script is safe to re-run.
+- 25/11/26: The Azure database admin is not a superuser, so roles are created by `infra/azure_bootstrap.py` rather than `app/cli.py bootstrap`.
+- 25/11/26: The availability alert fires on one failed location within five minutes; retries damp blips.
+- 25/11/26: Resource names come from one masked secret, so workflow logs never show them.
+- 25/11/26: Prod migration and prod deployment stay separate jobs, as specified; each prod release therefore asks for two approvals. GitHub's Azure sign-in is tied to the environment, so both jobs must name it.
+- 25/11/26: Actions are pinned by commit hash; the CI database container matches the Azure major version (18).
+- 25/11/26: CI runs `./check.sh` with nothing preset, exactly as on a fresh clone.
