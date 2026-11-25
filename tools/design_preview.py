@@ -5,6 +5,7 @@
 
 Switch theme from the account button (Appearance). Add ?as=staff to any address for the staff variant,
 ?as=member to go back, ?as=signed-out to see a page with no one signed in.
+/orders?empty=1 shows the empty state.
 """
 
 import argparse
@@ -136,6 +137,8 @@ def overview_context(request):
 
 
 def orders_context(request):
+    if request.query_params.get("empty") == "1":
+        return {**shell_context(request, "Orders", "orders"), "summary": None, "sections": []}
     spend = sum(order[5] for order in ORDERS)
     return {
         **shell_context(request, "Orders", "orders"),

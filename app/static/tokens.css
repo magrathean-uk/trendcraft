@@ -21,8 +21,9 @@
   --warning: light-dark(#8C5200, #FFB847);
   --danger: light-dark(#B81C17, #FF736B);
   --material: light-dark(rgba(255, 255, 255, .84), rgba(28, 28, 30, .84));
-  --material-strong: light-dark(rgba(255, 255, 255, .94), rgba(44, 44, 46, .94));
-  --material-filter: blur(24px) saturate(1.6); /* the one material: tab bar and popover only */
+  --elevated: light-dark(#FFFFFF, #2C2C2E); /* popover: opaque, lifted by the scrim rather than a shadow */
+  --scrim: light-dark(rgba(0, 0, 0, .18), rgba(0, 0, 0, .48));
+  --material-filter: blur(24px) saturate(1.6); /* the one material: the phone tab bar only */
 
   /* Tints: a hue at 10% over whatever is beneath. Hover and selection use these. */
   --tint-accent: color-mix(in srgb, var(--accent) 10%, transparent);

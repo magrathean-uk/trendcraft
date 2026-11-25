@@ -49,7 +49,7 @@
   function clearTitleNames() {
     var named = document.querySelectorAll("[data-vt-title]");
     for (var i = 0; i < named.length; i++) named[i].style.viewTransitionName = "";
-    document.documentElement.classList.remove("vt-slide");
+    // "vt-slide" stays for the life of the page: removing it would start the arrival animations late.
   }
 
   document.addEventListener("click", function (event) {

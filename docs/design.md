@@ -34,7 +34,8 @@ screen and never animates, and there is one background for every page.
 **Shape.** One radius, `--radius: 10px`, on cards, buttons, inputs, icon tiles, avatars and the segmented control.
 `--radius-bar: 5px` is reserved for chart bars. The phone tab bar is the only pill. Cards are flat: surface fill plus a
 half-pixel hairline at 8% (a full pixel on 1x screens). There are no shadows. The one translucent material (blur and
-saturation) is used only by the tab bar and the account popover.
+saturation) is used only by the phone tab bar. The account popover is an opaque raised surface; instead of a shadow, a
+scrim dims the page behind it.
 
 **Space.** 4, 8, 12, 16 and 20px, nothing else. Page edge 16 on phones and 20 on wider screens, 12 between cards,
 44px minimum hit target, 52px minimum row height, 78px minimum tile height.
@@ -82,7 +83,8 @@ Where things move:
   do not move a second time.
 - **Metrics.** Digits roll to their value once, when first seen. The server always renders the final number; the roll
   is built over it and removed afterwards, and nothing changes size.
-- **Account popover.** Rises 18px and scales from 98.5% while fading in.
+- **Account popover.** Rises 18px and scales from 98.5% while fading in; the scrim behind it fades in at the same
+  speed.
 - **Theme.** The whole page crossfades; the segmented control's highlight slides to the new choice.
 - **Greeting.** The first name fades in with the page.
 

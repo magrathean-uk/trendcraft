@@ -54,6 +54,7 @@ FIRST_ORDER_ID = load_preview_module().ORDERS[0][0]
 SCREENS = {
     "overview": ("/", 200),
     "orders": ("/orders", 200),
+    "orders-empty": ("/orders?empty=1", 200),
     "order-detail": (f"/orders/{FIRST_ORDER_ID}", 200),
     "not-found": ("/no-such-page", 404),
 }

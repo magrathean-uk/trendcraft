@@ -609,12 +609,21 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   padding: var(--s4);
   border: var(--hairline-w) solid var(--hairline);
   border-radius: var(--radius);
-  background: var(--material-strong);
-  -webkit-backdrop-filter: var(--material-filter);
-  backdrop-filter: var(--material-filter);
+  background: var(--elevated);
   transform-origin: top right;
 }
 .popover:not(.is-open) { pointer-events: none; }
+
+/* Dims the page behind an open popover; a click on it closes the popover. */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  background: var(--scrim);
+  opacity: 0;
+  pointer-events: none;
+}
+.scrim.is-open { opacity: 1; pointer-events: auto; }
 
 @media (min-width: 768px) {
   .popover {

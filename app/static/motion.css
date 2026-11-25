@@ -10,16 +10,23 @@
 .sidebar { view-transition-name: sidebar; }
 .tabbar { view-transition-name: tabbar; }
 .popover.is-open { view-transition-name: popover; }
+.scrim.is-open { view-transition-name: scrim; }
 
+/* The page layer is clipped to its own column, so a sliding page never shows through the sidebar. */
+::view-transition-group(page) { overflow: clip; }
 ::view-transition-group(sidebar),
 ::view-transition-group(tabbar) { z-index: 2; }
 ::view-transition-group(order-title) { z-index: 3; }
-::view-transition-group(popover) { z-index: 4; }
-::view-transition-group(theme-thumb) { z-index: 5; }
+::view-transition-group(scrim) { z-index: 4; }
+::view-transition-group(popover) { z-index: 5; }
+::view-transition-group(theme-thumb) { z-index: 6; }
 
 /* Keyframes. Only transform and opacity ever animate. */
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
+/* For the travelling title: the old text is gone before the new one is fully in, so the two never read as a double image. */
+@keyframes hand-over-out { 45%, 100% { opacity: 0; } }
+@keyframes hand-over-in { 0%, 25% { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(var(--rise)); } }
 @keyframes park-left { to { opacity: 0; transform: translateX(calc(var(--parallax) * -1)); } }
 @keyframes enter-from-right { from { transform: translateX(100%); } }
@@ -69,8 +76,8 @@
     animation-duration: var(--dur-value);
     animation-timing-function: var(--ease-snappy);
   }
-  ::view-transition-old(order-title) { animation: var(--dur-value) var(--ease-snappy) both fade-out; }
-  ::view-transition-new(order-title) { animation: var(--dur-value) var(--ease-snappy) both fade-in; }
+  ::view-transition-old(order-title) { animation: var(--dur-value) var(--ease-out) both hand-over-out; }
+  ::view-transition-new(order-title) { animation: var(--dur-value) var(--ease-out) both hand-over-in; }
 
   /* The theme control's highlight slides at value speed while the page crossfades. */
   ::view-transition-group(theme-thumb) {
@@ -96,6 +103,9 @@
   .account-button-wide::after,
   .button::after,
   .segment { transition: opacity var(--dur-ack) var(--ease-out); }
+
+  .scrim { transition: opacity var(--dur-ack) var(--ease-out); }
+  .scrim.is-open { transition-duration: var(--dur-swap); }
 
   /* Digit roll: each digit's strip slides to its final digit. */
   .roll-strip { transition: transform var(--dur-value) var(--ease-snappy); }
@@ -133,9 +143,9 @@
   .button::after,
   .segment { transition: opacity var(--dur-reduce) var(--ease-out); }
 
+  .popover, .scrim { transition: opacity var(--dur-reduce) var(--ease-out); }
   .popover {
     opacity: 0;
-    transition: opacity var(--dur-reduce) var(--ease-out);
   }
   .popover.is-open { opacity: 1; }
 }

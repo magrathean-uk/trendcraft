@@ -72,8 +72,9 @@
   function rollMetricsWhenSeen() {
     var metrics = document.querySelectorAll("[data-roll]");
     if (!metrics.length || reduceMotion.matches || !("IntersectionObserver" in window)) return;
-    if (root.classList.contains("vt-slide")) return; // the page is already moving as a whole
     var observer = new IntersectionObserver(function (entries) {
+      // A page that slid in has already moved as a whole; its numbers stay still rather than move twice.
+      if (root.classList.contains("vt-slide")) { observer.disconnect(); return; }
       entries.forEach(function (entry) {
         if (!entry.isIntersecting || document.hidden) return;
         observer.unobserve(entry.target);
@@ -86,6 +87,7 @@
   /* ---------- Account popover ---------- */
 
   var popover = document.getElementById("account-popover");
+  var scrim = document.querySelector(".scrim");
   var openedBy = null;
 
   function popoverButtons() {
@@ -95,6 +97,7 @@
   function setPopoverOpen(open, button) {
     if (!popover) return;
     popover.classList.toggle("is-open", open);
+    if (scrim) scrim.classList.toggle("is-open", open);
     if (open) popover.removeAttribute("inert"); else popover.setAttribute("inert", "");
     popoverButtons().forEach(function (each) { each.setAttribute("aria-expanded", open ? "true" : "false"); });
     if (open) {
