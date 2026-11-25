@@ -14,3 +14,13 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: The experiment app alone sets PORTAL_EXPERIMENT=1 to show claim types (never values) and return the caller's own header for the test fixture; removed when the real routes land.
 - 25/11/26: Infra scripts mask anything UUID-shaped in error output, discard the output of state-changing az calls and pass secrets only through private temporary files.
 - 25/11/26: Teardown deletes only a resource group carrying the experiment or portal tag.
+- 25/11/26: One shared SQL helper `current_customer_id()` (STABLE, SECURITY INVOKER, inlinable) holds the nullif expression; the build check pins its exact body and requires every customer policy to equal exactly `(customer_id = current_customer_id())`, so `... OR true` is caught.
+- 25/11/26: `customers` is keyed on `customer_id` itself; a single-column foreign key is allowed only from `customer_id` to `customers.customer_id`; every other reference into a customer table is composite.
+- 25/11/26: Users are keyed by a stored generated `user_key` ("tenant:object") compared as text with `app.user_key`, so an unset or empty setting matches nothing without casts.
+- 25/11/26: `portal_owner` also holds `portal_ops` (INHERIT FALSE, SET TRUE), so reset and grant-staff run under forced row-level security like everything else; the owner alone reads no rows.
+- 25/11/26: Migration bookkeeping table has forced row-level security and an owner-only policy; `portal_app` has no grant on it.
+- 25/11/26: The build check also fails on any portal role with superuser or BYPASSRLS and on any inherited `portal_ops` grant.
+- 25/11/26: Report metrics are computed from enrolments at query time; no stored metrics table or view.
+- 25/11/26: Upstream state lives in `sync_status` (upstream and applied snapshot, time, counts, last diff).
+- 25/11/26: Write-isolation tests grant write privileges inside a rolled-back superuser transaction, then `SET LOCAL ROLE portal_app`, so the policy is what is tested.
+- 25/11/26: Fictional firms Larkspur & Vane Logistics, Ferncastle Assurance and Brindlemoor Foods (dormant); a web search found no company with these names. Phone numbers in the 020 7946 0xxx drama range.
