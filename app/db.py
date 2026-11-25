@@ -42,9 +42,23 @@ def open_pool(database_url=None, max_size=5):
             max_size=max_size,
             timeout=3,
             kwargs={"autocommit": True, "row_factory": dict_row},
+            reset=reset_connection_on_return,
             open=True,
         )
     return _pool
+
+
+def reset_connection_on_return(conn):
+    """The pool calls this whenever a connection comes back. The app only ever
+    switches role or sets a customer for one transaction (SET LOCAL,
+    set_config(..., true)), but portal_app could do either for the whole
+    session. So drop any role and every setting here, and if the connection
+    is still not acting as its own login, raise: the pool then throws it away."""
+    conn.execute("RESET ROLE")
+    conn.execute("RESET ALL")
+    row = conn.execute("SELECT current_user = session_user AS plain").fetchone()
+    if not row["plain"]:
+        raise RuntimeError("connection still acting as another role after reset")
 
 
 def close_pool():

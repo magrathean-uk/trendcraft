@@ -195,6 +195,13 @@ def read_upstream_snapshot(conn):
     return conn.execute("SELECT upstream_snapshot FROM sync_status").fetchone()["upstream_snapshot"]
 
 
+def read_sync_report_for_staff(conn):
+    """As portal_ops, for the staff page: the stamp plus the counts and the list
+    of changes from the last reconcile. portal_app may read only the stamp."""
+    return conn.execute(
+        "SELECT upstream_snapshot, applied_snapshot, synced_at, counts, diff FROM sync_status").fetchone()
+
+
 def summarise(result):
     if result["status"] != "done":
         return result["status"]
