@@ -16,7 +16,33 @@ NOT_CUSTOMER_TABLES = ALLOW_LIST + BOOKKEEPING
 # The exact portal_app policy expression on every customer table.
 CUSTOMER_EXPRESSION = "(customer_id = current_customer_id())"
 # The exact body of the helper that expression calls.
-HELPER_BODY = "SELECT nullif(current_setting('app.customer_id', true), '')::uuid"
+HELPER_BODIES = {
+    "current_customer_id": ("uuid", "SELECT nullif(current_setting('app.customer_id', true), '')::uuid"),
+    "current_user_key": ("text", "SELECT current_setting('app.user_key', true)"),
+}
+USER_EXPRESSION = "(user_key = current_user_key())"
+MEMBERSHIP_EXPRESSION = ("(user_id IN ( SELECT app_users.user_id FROM app_users "
+                         "WHERE (app_users.user_key = current_user_key())))")
+APP_POLICIES = {
+    "public.app_users": {
+        "app_users_own_row_read": ("r", USER_EXPRESSION, None),
+        "app_users_own_row_insert": ("a", None, USER_EXPRESSION),
+        "app_users_own_row_update": ("w", USER_EXPRESSION, USER_EXPRESSION),
+    },
+    "public.membership": {"membership_own_row_read": ("r", MEMBERSHIP_EXPRESSION, None)},
+    "public.audit": {"audit_app_insert_only": ("a", None, "true")},
+    "public.sync_status": {"sync_status_app_read": ("r", "true", None)},
+    "public.schema_migrations": {},
+}
+REQUIRED_MEMBERSHIPS = {("portal_app", "portal_ops"), ("portal_owner", "portal_ops")}
+ROLE_LOGINS = {"portal_app": True, "portal_owner": True, "portal_ops": False}
+REQUIRED_FOREIGN_KEYS = (
+    ("order_lines", "order_id", "orders"),
+    ("order_lines", "product_id", "products"),
+    ("programmes", "product_id", "products"),
+    ("enrolments", "programme_id", "programmes"),
+    ("enrolments", "person_id", "people"),
+)
 # What portal_app may write: table -> privilege -> the only columns allowed (WHOLE_TABLE means every column).
 WHOLE_TABLE = "whole table"
 ALLOWED_WRITES = {
@@ -34,7 +60,8 @@ SEQUENCE_WRITE_PRIVILEGES = ("USAGE", "UPDATE")
 KIND_NAMES = {"r": "table", "p": "table", "v": "view", "m": "materialised view", "f": "foreign table", "S": "sequence"}
 COMMAND_NAMES = {"*": "ALL", "r": "SELECT", "a": "INSERT", "w": "UPDATE", "d": "DELETE"}
 
-USER_SCHEMAS = "n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg_toast%%' AND n.nspname NOT LIKE 'pg_temp%%'"
+# PostgreSQL reserves schema names beginning with the literal prefix pg_.
+USER_SCHEMAS = "n.nspname <> 'information_schema' AND NOT starts_with(n.nspname, 'pg_')"
 
 
 # ---------------------------------------------------------------------------
@@ -143,30 +170,96 @@ def no_other_policy_reaches_portal_app_on_a_customer_table(conn):
     return problems
 
 
-def portal_app_belongs_to_no_role_but_portal_ops(conn):
-    """portal_app's only membership is portal_ops (for SET LOCAL ROLE). Any
-    other role it belongs to would hand it that role's policies and grants."""
-    return [f"role portal_app: is a member of {role}" for (role,) in rows(conn, """
-        SELECT m.roleid::regrole::text FROM pg_auth_members m
-        WHERE m.member = (SELECT oid FROM pg_roles WHERE rolname = 'portal_app')
-          AND m.roleid <> (SELECT oid FROM pg_roles WHERE rolname = 'portal_ops')
-        ORDER BY 1""")]
+def normalise_expression(expression):
+    return " ".join(expression.split()) if expression is not None else None
 
 
-def the_customer_helper_is_the_stable_nullif_function(conn):
-    found = rows(conn, """SELECT prosrc, prosecdef, provolatile FROM pg_proc
-                          WHERE proname = 'current_customer_id' AND pronamespace = 'public'::regnamespace""")
-    if len(found) != 1:
-        return ["function current_customer_id(): missing"]
-    body, definer, volatility = found[0]
+def portal_app_has_only_the_expected_policies_on_other_tables(conn):
     problems = []
-    if " ".join(body.split()) != HELPER_BODY:
-        problems.append(f"function current_customer_id(): body is not the nullif expression: {body.strip()}")
-    if definer:
-        problems.append("function current_customer_id(): is SECURITY DEFINER")
-    if volatility != "s":
-        problems.append("function current_customer_id(): is not STABLE")
+    for name, expected in APP_POLICIES.items():
+        oid = value(conn, "SELECT to_regclass(%s)::oid", [name])
+        if oid is None:
+            problems.append(f"table {name}: missing")
+            continue
+        seen = set()
+        for policy, command, permissive, roles, using, check in policies_reaching_portal_app(conn, oid):
+            seen.add(policy)
+            expressions = command, normalise_expression(using), normalise_expression(check)
+            if not permissive or roles != "portal_app" or expected.get(policy) != expressions:
+                problems.append(f"table {name}: policy {policy} has unexpected command, roles, USING or WITH CHECK")
+        problems += [f"table {name}: missing policy {policy}" for policy in sorted(expected.keys() - seen)]
     return problems
+
+
+def portal_memberships_are_only_the_explicit_switch_to_ops(conn):
+    """Check both ends of each grant, including the edges that could extend a SET ROLE chain."""
+    problems = []
+    seen = set()
+    for member, role, inherit, admin, can_set in rows(conn, """
+            SELECT member.rolname, target.rolname, m.inherit_option, m.admin_option, m.set_option
+            FROM pg_auth_members m
+            JOIN pg_roles member ON member.oid = m.member
+            JOIN pg_roles target ON target.oid = m.roleid
+            WHERE starts_with(member.rolname, 'portal_') OR starts_with(target.rolname, 'portal_')
+            ORDER BY 1, 2"""):
+        pair = member, role
+        seen.add(pair)
+        if pair not in REQUIRED_MEMBERSHIPS:
+            problems.append(f"role {member}: is a member of {role}")
+        elif inherit:
+            problems.append(f"role {member}: inherits {role}")
+        elif admin or not can_set:
+            problems.append(f"role {member}: grant of {role} must have ADMIN FALSE and SET TRUE")
+    problems += [f"role {member}: missing grant of {role}" for member, role in sorted(REQUIRED_MEMBERSHIPS - seen)]
+    return problems
+
+
+def portal_roles_have_expected_attributes(conn):
+    problems = []
+    found = {name: tuple(flags) for name, *flags in rows(conn, """
+        SELECT rolname, rolcanlogin, rolcreaterole, rolcreatedb, rolreplication
+        FROM pg_roles WHERE rolname = ANY(%s)""", [list(ROLE_LOGINS)])}
+    for name, login in ROLE_LOGINS.items():
+        if name not in found:
+            problems.append(f"role {name}: missing")
+        elif found[name] != (login, False, False, False):
+            problems.append(f"role {name}: expected {'LOGIN' if login else 'NOLOGIN'}, "
+                            "NOCREATEROLE, NOCREATEDB and NOREPLICATION")
+    return problems
+
+
+def helper_problems(conn, name, return_type, expected_body):
+    found = rows(conn, """SELECT prosrc, prosecdef, provolatile, proconfig, lanname, prorettype::regtype::text, pronargs
+                          FROM pg_proc JOIN pg_language ON pg_language.oid = prolang
+                          WHERE proname = %s AND pronamespace = 'public'::regnamespace""", [name])
+    label = f"function {name}()"
+    if len(found) != 1:
+        return [f"{label}: expected exactly one definition"]
+    body, definer, volatility, settings, language, actual_type, arguments = found[0]
+    problems = []
+    if " ".join(body.split()) != expected_body:
+        expression = "the nullif expression" if name == "current_customer_id" else "the user key expression"
+        problems.append(f"{label}: body is not {expression}")
+    if definer:
+        problems.append(f"{label}: is SECURITY DEFINER")
+    if volatility != "s":
+        problems.append(f"{label}: is not STABLE")
+    if settings is not None:
+        problems.append(f"{label}: has function-local settings")
+    if (language, actual_type, arguments) != ("sql", return_type, 0):
+        problems.append(f"{label}: expected a SQL function returning {return_type} with no arguments")
+    return problems
+
+
+def the_policy_helpers_read_only_the_request_settings(conn):
+    return [problem for name, (return_type, body) in HELPER_BODIES.items()
+            for problem in helper_problems(conn, name, return_type, body)]
+
+
+def no_foreign_table_exists(conn):
+    return [f"foreign table {name}: not allowed" for (name,) in rows(conn, f"""
+        SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE c.relkind = 'f' AND {USER_SCHEMAS} ORDER BY 1""")]
 
 
 def no_function_runs_with_its_owners_rights(conn):
@@ -196,13 +289,6 @@ def no_portal_role_is_superuser_or_bypasses_row_level_security(conn):
             UNION
             SELECT m.roleid FROM pg_auth_members m JOIN reach r ON m.member = r.oid)
         SELECT rolname FROM pg_roles WHERE oid IN (SELECT oid FROM reach) AND (rolsuper OR rolbypassrls) ORDER BY 1""")]
-
-
-def nobody_inherits_portal_ops(conn):
-    """portal_ops is reached only by SET LOCAL ROLE, never held by default."""
-    return [f"role {member}: inherits portal_ops" for (member,) in rows(conn, """
-        SELECT m.member::regrole::text FROM pg_auth_members m
-        WHERE m.roleid = (SELECT oid FROM pg_roles WHERE rolname = 'portal_ops') AND m.inherit_option ORDER BY 1""")]
 
 
 def portal_app_owns_nothing(conn):
@@ -260,13 +346,8 @@ def portal_app_reads_no_audit_rows_and_only_the_sync_stamp(conn):
     return problems
 
 
-def every_foreign_key_into_a_customer_table_pairs_customer_id(conn):
-    """A foreign key into a customer table must match customer_id to
-    customer_id, so a row can never point at another customer's row. The one
-    single-column exception is customer_id itself pointing at public.customers."""
-    customer_table_names = {name for _oid, name in customer_tables(conn)}
-    problems = []
-    for constraint, child, parent, child_columns, parent_columns in rows(conn, f"""
+def foreign_keys(conn):
+    return rows(conn, f"""
             SELECT con.conname, cn.nspname || '.' || cc.relname, n.nspname || '.' || pc.relname,
                    (SELECT array_agg(a.attname ORDER BY k.i) FROM unnest(con.conkey) WITH ORDINALITY AS k(num, i)
                     JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.num),
@@ -276,7 +357,15 @@ def every_foreign_key_into_a_customer_table_pairs_customer_id(conn):
             JOIN pg_class pc ON pc.oid = con.confrelid JOIN pg_namespace n ON n.oid = pc.relnamespace
             JOIN pg_class cc ON cc.oid = con.conrelid JOIN pg_namespace cn ON cn.oid = cc.relnamespace
             WHERE con.contype = 'f' AND {USER_SCHEMAS}
-            ORDER BY 2, 1"""):
+            ORDER BY 2, 1""")
+
+
+def every_foreign_key_into_a_customer_table_pairs_customer_id(conn):
+    """A reference into a customer table must pair both customer IDs.
+    The single-column exception is customer_id itself pointing to public.customers."""
+    customer_table_names = {name for _oid, name in customer_tables(conn)}
+    problems = []
+    for constraint, child, parent, child_columns, parent_columns in foreign_keys(conn):
         if parent not in customer_table_names:
             continue
         pairs_customer_id = ("customer_id", "customer_id") in zip(child_columns, parent_columns)
@@ -287,21 +376,36 @@ def every_foreign_key_into_a_customer_table_pairs_customer_id(conn):
     return problems
 
 
+def required_composite_foreign_keys_exist(conn):
+    actual = {(child, parent, tuple(child_columns), tuple(parent_columns))
+              for _, child, parent, child_columns, parent_columns in foreign_keys(conn)}
+    problems = []
+    for child, key, parent in REQUIRED_FOREIGN_KEYS:
+        columns = "customer_id", key
+        if (f"public.{child}", f"public.{parent}", columns, columns) not in actual:
+            problems.append(f"table public.{child}: missing foreign key {child}_customer_id_{key}_fkey "
+                            f"(customer_id, {key}) -> public.{parent}")
+    return problems
+
+
 RULES = (
     every_table_has_row_level_security_enabled_and_forced,
     every_table_has_a_policy,
     every_customer_table_has_the_customer_policy_for_portal_app,
     no_other_policy_reaches_portal_app_on_a_customer_table,
-    portal_app_belongs_to_no_role_but_portal_ops,
-    the_customer_helper_is_the_stable_nullif_function,
+    portal_app_has_only_the_expected_policies_on_other_tables,
+    portal_memberships_are_only_the_explicit_switch_to_ops,
+    portal_roles_have_expected_attributes,
+    the_policy_helpers_read_only_the_request_settings,
+    no_foreign_table_exists,
     no_function_runs_with_its_owners_rights,
     every_view_uses_the_callers_rights_and_no_materialised_view_exists,
     no_portal_role_is_superuser_or_bypasses_row_level_security,
-    nobody_inherits_portal_ops,
     portal_app_owns_nothing,
     portal_app_writes_only_audit_rows_and_its_own_sign_in,
     portal_app_reads_no_audit_rows_and_only_the_sync_stamp,
     every_foreign_key_into_a_customer_table_pairs_customer_id,
+    required_composite_foreign_keys_exist,
 )
 
 

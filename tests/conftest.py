@@ -105,8 +105,9 @@ def make_identity():
 def member_of(urls):
     """Factory: a new user who is a member of the given customer (or of none).
     Returns (tenant_id, object_id, user_id)."""
-    def make(customer_id=None):
-        tenant_id, object_id = make_identity()
+    def make(customer_id=None, *, object_id=None):
+        tenant_id = uuid.uuid4()
+        object_id = object_id if object_id is not None else uuid.uuid4()
         with db.customer_request(tenant_id, object_id) as (_conn, user):
             pass
         if customer_id is not None:

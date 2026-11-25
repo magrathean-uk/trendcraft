@@ -14,6 +14,7 @@ PRINCIPAL_HEADER = "X-MS-CLIENT-PRINCIPAL"
 # A real header is a few kilobytes. Anything this big is refused before it is decoded.
 MAX_HEADER_CHARS = 32768
 MAX_CLAIMS = 300
+MAX_PRINCIPAL_DEPTH = 8
 
 # The platform sends long ("mapped") claim names; the token itself uses short ones. We accept both.
 TENANT_CLAIMS = ("http://schemas.microsoft.com/identity/claims/tenantid", "tid")
@@ -73,11 +74,22 @@ def decode_principal(header_value):
         raise IdentityError("header_not_base64")
     try:
         principal = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except (ValueError, RecursionError):
         raise IdentityError("header_not_json")
-    if not isinstance(principal, dict):
+    if not isinstance(principal, dict) or not principal_is_shallow(principal):
         raise IdentityError("header_wrong_shape")
     return principal
+
+
+def principal_is_shallow(value, depth=0):
+    """The header is a flat object with a list of claims. Allow a few extra levels."""
+    if depth > MAX_PRINCIPAL_DEPTH:
+        return False
+    if isinstance(value, dict):
+        return all(principal_is_shallow(item, depth + 1) for item in value.values())
+    if isinstance(value, list):
+        return all(principal_is_shallow(item, depth + 1) for item in value)
+    return True
 
 
 def claims_of(principal):
@@ -172,9 +184,12 @@ def shim_is_enabled():
 
 
 def refuse_to_start_if_shim_is_unsafe():
-    """Stop the app from starting if the shim is on while running on Azure App Service."""
-    if shim_is_enabled() and os.environ.get("WEBSITE_SITE_NAME", "") != "":
+    """Check the host and parse the local setting before the app accepts requests."""
+    if not shim_is_enabled():
+        return
+    if os.environ.get("WEBSITE_SITE_NAME", "") != "":
         raise RuntimeError("The local identity shim is enabled on App Service. Refusing to start.")
+    local_users()
 
 
 def local_users():

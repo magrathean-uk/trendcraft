@@ -55,7 +55,7 @@ def test_an_audit_row_written_inside_the_request_would_be_lost(owner_conn):
     assert audit_rows_for(owner_conn, object_id) == []
 
 
-def test_portal_app_can_write_audit_but_cannot_read_it(app_conn):
+def test_portal_app_can_write_audit_but_cannot_read_it(app_conn, admin_conn):
     object_id = uuid.uuid4()
     db.write_audit("unassigned visit", "200", "/", uuid.uuid4(), object_id)
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
@@ -64,6 +64,13 @@ def test_portal_app_can_write_audit_but_cannot_read_it(app_conn):
         app_conn.execute("SELECT count(*) FROM audit WHERE object_id = %s", [object_id])
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         app_conn.execute("INSERT INTO audit (event, outcome, route) VALUES ('sync', 'x', '/') RETURNING *")
+    with admin_conn.transaction(force_rollback=True):
+        assert admin_conn.execute("SELECT count(*) AS n FROM audit").fetchone()["n"] > 0
+        admin_conn.execute("GRANT SELECT ON audit TO portal_app")
+        admin_conn.execute("SET LOCAL ROLE portal_app")
+        assert admin_conn.execute("SELECT count(*) AS n FROM audit").fetchone()["n"] == 0
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        app_conn.execute("SELECT count(*) FROM audit")
 
 
 def test_audit_keeps_no_names_emails_or_addresses(owner_conn):
@@ -76,15 +83,15 @@ def test_staff_audit_page_classifies_not_found_rows(member_of, customers, owner_
     tenant_id, object_id, _ = member_of(customers["A"])
     with as_ops(owner_conn):
         b_order = owner_conn.execute("SELECT order_id FROM orders WHERE customer_id = %s LIMIT 1", [customers["B"]]).fetchone()
-        a_order = owner_conn.execute("SELECT reference FROM orders WHERE customer_id = %s LIMIT 1", [customers["A"]]).fetchone()
+        a_order = owner_conn.execute("SELECT order_id, reference FROM orders WHERE customer_id = %s LIMIT 1", [customers["A"]]).fetchone()
     asked = {"another customer's record": str(b_order["order_id"]), "unknown ID": str(uuid.uuid4()),
-             "own record": a_order["reference"]}
-    for target in list(asked.values()) + ["not-an-id"]:
+             "own record": str(a_order["order_id"])}
+    for target in list(asked.values()) + ["not-an-id", a_order["reference"]]:
         db.write_audit("detail not found", "404", "/orders/{order_id}", tenant_id, object_id, customers["A"], target)
     with as_ops(owner_conn):
         rows = [r for r in db.read_audit_for_staff(owner_conn, limit=1000) if r["object_id"] == object_id]
     labels = {r["target_id"]: r["classification"] for r in rows}
-    assert labels == {**{v: k for k, v in asked.items()}, "not-an-id": "unknown ID"}
+    assert labels == {**{v: k for k, v in asked.items()}, "not-an-id": "unknown ID", a_order["reference"]: "unknown ID"}
 
 
 def test_staff_transaction_refuses_a_non_staff_user(member_of, customers):

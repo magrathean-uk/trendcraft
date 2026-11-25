@@ -102,3 +102,7 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: The database bootstrap revokes its own temporary grant on the owner role at the end of every run.
 - 25/11/26: Demo-account cleanup treats an already-deleted account as done, so it can be resumed.
 - 25/11/26: CI fails if any dry run calls `az`, `gh` or `curl`, if a monitoring dry run prints the alert address, or if a secret appears on a command line.
+- 25/11/26: Reset and sync take the advisory lock before locking the sync row and reading the snapshot. Reset waits for its turn, and a busy sync reports “already running”.
+- 25/11/26: Staff forms check the full origin when supplied. Non-staff staff-route visits and cross-site refusals use the existing staff audit event with explicit refusal outcomes and distinct display labels.
+- 25/11/26: Control characters in supplied IDs get the standard 404 before any request writes. The audit screen hides typed text and classifies order IDs only against the order route.
+- 25/11/26: The public sign-out page describes what to do after sign-out. The platform handles the session itself.

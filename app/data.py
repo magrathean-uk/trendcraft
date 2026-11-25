@@ -9,13 +9,17 @@
 import re
 
 CANONICAL_UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 OPEN_ORDER_STATUSES = ("confirmed", "delivered", "invoiced")
 
 
 def uuid_text_or_none(text):
     """An ID from a web address or a form, lower-cased, or None if it is not exactly a UUID."""
-    text = (text or "").strip()
-    return text.lower() if CANONICAL_UUID.fullmatch(text) else None
+    return text.lower() if CANONICAL_UUID.fullmatch(text or "") else None
+
+
+def has_control_characters(text):
+    return CONTROL_CHARACTERS.search(text) is not None
 
 
 # ---------------------------------------------------------------------------

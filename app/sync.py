@@ -116,8 +116,7 @@ def rows_from_snapshot(crm, learning):
 # ---------------------------------------------------------------------------
 
 def take_sync_lock(conn, wait):
-    """Take the reconcile lock for this transaction. With wait=False, returns
-    False at once if another reconcile holds it."""
+    """Take the lock for this transaction. A reset waits and a sync tries once."""
     if wait:
         conn.execute("SELECT pg_advisory_xact_lock(%s)", [SYNC_LOCK_ID])
         return True
@@ -180,13 +179,19 @@ def delete_row(conn, table, key_value):
     conn.execute(f"DELETE FROM {table} WHERE {PRIMARY_KEYS[table]} = %s", [key_value])
 
 
-def reconcile(conn, snapshot, wait_for_lock=False):
-    """Make the customer tables match one upstream snapshot. The connection
-    must already be inside a transaction acting as portal_ops. Returns a dict
-    with status "done" or "already running", per-table counts and a short diff:
-    one entry per new, changed or removed record, its changed fields grouped."""
-    if not take_sync_lock(conn, wait_for_lock):
+def reconcile(conn, *, reset=False):
+    """In a portal_ops transaction, take the advisory lock before the sync row lock."""
+    if not take_sync_lock(conn, wait=reset):
         return {"status": "already running", "counts": {}, "diff": []}
+    snapshot = read_upstream_snapshot(conn)
+    if reset:
+        snapshot = 1
+        conn.execute("UPDATE sync_status SET upstream_snapshot = %s", [snapshot])
+    return apply_snapshot(conn, snapshot)
+
+
+def apply_snapshot(conn, snapshot):
+    """Match the locked snapshot and report the counts and changed records."""
     wanted = rows_from_snapshot(*load_snapshot(snapshot))
     names = names_by_id(wanted)
     counts, diff, existing_by_table = {}, [], {}
@@ -225,7 +230,7 @@ def reconcile(conn, snapshot, wait_for_lock=False):
 
 
 def read_upstream_snapshot(conn):
-    return conn.execute("SELECT upstream_snapshot FROM sync_status").fetchone()["upstream_snapshot"]
+    return conn.execute("SELECT upstream_snapshot FROM sync_status FOR UPDATE").fetchone()["upstream_snapshot"]
 
 
 def read_sync_report_for_staff(conn):
@@ -258,7 +263,7 @@ def simulate_upstream_change(user, route="/admin/simulate-change"):
 def sync_now(user, route="/admin/sync"):
     """Staff: apply the current upstream snapshot now."""
     with db.staff_transaction(user) as conn:
-        result = reconcile(conn, read_upstream_snapshot(conn))
+        result = reconcile(conn)
     db.write_audit("sync", summarise(result), route, user.tenant_id, user.object_id, user.customer_id)
     return result
 
@@ -267,7 +272,7 @@ def run_scheduled_sync():
     """The body of the 30-minute timer in app/main.py. Safe to call from
     several processes at once: only one reconcile runs at a time."""
     with db.ops_transaction() as conn:
-        result = reconcile(conn, read_upstream_snapshot(conn))
+        result = reconcile(conn)
     db.write_audit("sync", summarise(result), "timer")
     return result
 
@@ -276,5 +281,4 @@ def reset_to_first_snapshot(conn):
     """For `python -m app.cli reset`: upstream back to snapshot 1 and applied.
     Users, memberships and the audit log are not touched. The connection must
     already be inside a transaction acting as portal_ops."""
-    conn.execute("UPDATE sync_status SET upstream_snapshot = 1")
-    return reconcile(conn, 1, wait_for_lock=True)
+    return reconcile(conn, reset=True)

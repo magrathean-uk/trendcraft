@@ -42,6 +42,8 @@ SYNC_INTERVAL_SECONDS = 30 * 60
 HEALTHY_SYNC_AGE_SECONDS = 2 * 60 * 60
 DELETION_DAY = datetime.date(2026, 12, 31)  # everything stored is deleted by this date (shown on /privacy)
 PLATFORM_SIGN_OUT = "/.auth/logout?post_logout_redirect_uri=/signed-out"
+STAFF_ACCESS_REFUSED = "staff access refused"
+CROSS_SITE_FORM_REFUSED = "cross-site form refused"
 
 
 class TenantRefused(Exception):
@@ -65,16 +67,24 @@ class CrossSiteRequest(Exception):
     """A staff form was posted from another site."""
 
 
+class PortalStaticFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        if scope["path"].endswith("/"):
+            raise StarletteHTTPException(404)
+        return await super().get_response(path, scope)
+
+
 # ---------------------------------------------------------------------------
 # Building the app
 # ---------------------------------------------------------------------------
 
 def create_app():
-    """Build the portal. Refuses to start if the local identity shim is on while running on Azure."""
+    """Build the portal after checking the local identity setting and host."""
     identity.refuse_to_start_if_shim_is_unsafe()
     if experiment_mode_is_on():
         return create_experiment_app()
-    web = FastAPI(debug=False, docs_url=None, redoc_url=None, openapi_url=None, lifespan=run_sync_timer_while_app_runs)
+    web = FastAPI(debug=False, docs_url=None, redoc_url=None, openapi_url=None,
+                  redirect_slashes=False, lifespan=run_sync_timer_while_app_runs)
 
     # Public: no sign-in, no database (except the health check).
     web.add_api_route("/healthz", healthz, methods=["GET"])
@@ -105,7 +115,7 @@ def create_app():
     if identity.shim_is_enabled():
         web.add_api_route("/local/switch/{label}", switch_local_user, methods=["GET"])
     if STATIC_DIR.is_dir():
-        web.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+        web.mount("/static", PortalStaticFiles(directory=str(STATIC_DIR)), name="static")
 
     web.add_exception_handler(identity.IdentityError, show_sign_in_problem)
     web.add_exception_handler(TenantRefused, show_refusal)
@@ -170,18 +180,53 @@ def staff_caller(request):
     with db.customer_request(caller.tenant_id, caller.object_id) as (_conn, user):
         pass
     if not user.is_staff:
+        audit_staff_refusal(request, caller, user, STAFF_ACCESS_REFUSED)
         raise NotFound()
     return caller, user
 
 
-def refuse_cross_site_request(request):
-    """Staff forms must come from this site: the browser says same-origin, or the Origin matches our host."""
-    if request.headers.get("sec-fetch-site", "") == "same-origin":
-        return
-    origin = request.headers.get("origin", "")
-    if origin and urlsplit(origin).netloc == request.headers.get("host", ""):
-        return
-    raise CrossSiteRequest()
+def audit_staff_refusal(request, caller, user, outcome):
+    # The audit table already uses this event for staff actions. The outcome says what was refused.
+    db.write_audit("staff assign", outcome, route_of(request), caller.tenant_id, caller.object_id, user.customer_id)
+
+
+def staff_form_caller(request):
+    caller, staff = staff_caller(request)
+    if not is_same_origin(request):
+        audit_staff_refusal(request, caller, staff, CROSS_SITE_FORM_REFUSED)
+        raise CrossSiteRequest()
+    return caller, staff
+
+
+def is_same_origin(request):
+    fetch_site = request.headers.get("sec-fetch-site")
+    if fetch_site not in (None, "same-origin"):
+        return False
+    origin = request.headers.get("origin")
+    if origin is None:
+        return fetch_site == "same-origin"
+    if not origin or any(ch.isspace() for ch in origin) or data.has_control_characters(origin):
+        return False
+    try:
+        supplied = urlsplit(origin)
+        expected = urlsplit(str(request.base_url))
+        if supplied.path or supplied.query or supplied.fragment or supplied.username is not None:
+            return False
+        return origin_key(supplied) == origin_key(expected) and supplied.hostname is not None
+    except ValueError:
+        return False
+
+
+def origin_key(url):
+    port = url.port
+    if port is None:
+        port = {"http": 80, "https": 443}.get(url.scheme)
+    return url.scheme, url.hostname, port
+
+
+def reject_control_ids(*values):
+    if any(data.has_control_characters(value) for value in values):
+        raise NotFound()
 
 
 # ---------------------------------------------------------------------------
@@ -458,19 +503,26 @@ AUDIT_LOOK = {
     "simulate change": ("Upstream Change", "git-compare-arrows", "accent"),
     "sync": ("Sync", "refresh-cw", "accent"),
 }
+AUDIT_OUTCOME_LOOK = {
+    STAFF_ACCESS_REFUSED: ("Staff Access Refused", "shield-x", "danger"),
+    CROSS_SITE_FORM_REFUSED: ("Cross-Site Form Refused", "shield-x", "danger"),
+    "no membership to remove": ("Membership Unchanged", "user-round-x", "neutral"),
+}
 CLASSIFICATION_TONES = {"another customer's record": "danger", "unknown ID": "warning", "own record": "neutral"}
 
 
 def audit_row_for_screen(row, customer_names):
     """One audit row as the staff page shows it, IDs shortened. Used by the page and by the live list."""
-    label, icon, tone = AUDIT_LOOK.get(row["event"], (row["event"].capitalize(), "shield", "neutral"))
+    look = AUDIT_LOOK.get(row["event"], (row["event"].capitalize(), "shield", "neutral"))
+    label, icon, tone = AUDIT_OUTCOME_LOOK.get(row["outcome"], look)
     classification = row.get("classification") or ""
     at = uk_time(row["at"])
     customer = customer_names.get(row["customer_id"]) or masked(row["customer_id"])
     # Labels are tied to their values with a no-break space, so a wrap never leaves "Tenant" alone on a line.
     where = ["Page\u00a0" + row["route"] if row["route"].startswith("/") else first_upper(row["route"])]
     if row["target_id"]:
-        where.append("ID\u00a0" + masked(row["target_id"]))
+        target = data.uuid_text_or_none(row["target_id"])
+        where.append("ID\u00a0" + (masked(target) if target else "hidden"))
     who = []
     if row["tenant_id"]:
         who.append("Tenant\u00a0" + tenant_text(row["tenant_id"]))
@@ -589,7 +641,7 @@ def how_it_works_page(request: Request):
 
 
 def signed_out_page(request: Request):
-    return render_page(request, "signed_out.html", page_title="Signed Out")
+    return render_page(request, "signed_out.html", page_title="Portal Sign-Out")
 
 
 def favicon():
@@ -632,6 +684,7 @@ def orders_page(request: Request):
 
 def order_page(request: Request, order_id: str):
     """One order. A malformed ID, a missing ID and another customer's ID all give the same not-found page."""
+    reject_control_ids(order_id)
     wanted = data.uuid_text_or_none(order_id)
     caller, user, page = run_customer_request(request, lambda conn: data.read_order_page(conn, wanted))
     if page["order"] is None:
@@ -713,8 +766,8 @@ def audit_rows(request: Request):
 
 def assign_user(request: Request, user_id: str = Form(""), customer_id: str = Form("")):
     """Staff: give a pending user access to one customer."""
-    caller, staff = staff_caller(request)
-    refuse_cross_site_request(request)
+    reject_control_ids(user_id, customer_id)
+    caller, staff = staff_form_caller(request)
     user_id, customer_id = data.uuid_text_or_none(user_id), data.uuid_text_or_none(customer_id)
     with db.staff_transaction(staff) as conn:
         if not (user_id and customer_id and data.user_exists_for_staff(conn, user_id)
@@ -728,30 +781,29 @@ def assign_user(request: Request, user_id: str = Form(""), customer_id: str = Fo
 
 def remove_user(request: Request, user_id: str = Form("")):
     """Staff: take a user's membership away; they return to "not yet assigned"."""
-    caller, staff = staff_caller(request)
-    refuse_cross_site_request(request)
+    reject_control_ids(user_id)
+    caller, staff = staff_form_caller(request)
     user_id = data.uuid_text_or_none(user_id)
     if user_id is None:
         raise NotFound()
     with db.staff_transaction(staff) as conn:
-        db.remove_membership(conn, user_id)
-    db.write_audit("staff assign", "membership removed", route_of(request),
-                   caller.tenant_id, caller.object_id, None, user_id)
+        customer_id = db.remove_membership(conn, user_id)
+    outcome = "membership removed" if customer_id is not None else "no membership to remove"
+    db.write_audit("staff assign", outcome, route_of(request),
+                   caller.tenant_id, caller.object_id, customer_id, user_id)
     return RedirectResponse("/admin", status_code=303, headers=NO_STORE)
 
 
 def simulate_change(request: Request):
     """Staff: the upstream systems move to snapshot 2. Nothing changes on screen until a sync."""
-    _caller, staff = staff_caller(request)
-    refuse_cross_site_request(request)
+    _caller, staff = staff_form_caller(request)
     sync.simulate_upstream_change(staff, route_of(request))
     return RedirectResponse("/admin", status_code=303, headers=NO_STORE)
 
 
 def sync_now(request: Request):
     """Staff: apply the current upstream snapshot now."""
-    _caller, staff = staff_caller(request)
-    refuse_cross_site_request(request)
+    _caller, staff = staff_form_caller(request)
     sync.sync_now(staff, route_of(request))
     return RedirectResponse("/admin", status_code=303, headers=NO_STORE)
 
@@ -840,7 +892,7 @@ def sync_every_half_hour(stop):
 # ---------------------------------------------------------------------------
 
 def create_experiment_app():
-    web = FastAPI(debug=False, docs_url=None, redoc_url=None, openapi_url=None)
+    web = FastAPI(debug=False, docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
     web.add_api_route("/healthz", experiment_healthz, methods=["GET"])
     web.add_api_route("/healthz/", experiment_healthz, methods=["GET"])
     web.add_api_route("/", experiment_home, methods=["GET"])

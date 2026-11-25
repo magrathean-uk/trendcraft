@@ -19,7 +19,7 @@ from starlette.routing import Mount
 
 from app import cli, data, db, identity
 from app.main import create_app, experiment_mode_is_on
-from checks.build_check import NOT_CUSTOMER_TABLES
+from checks.build_check import customer_tables
 from tests.conftest import as_ops, connect
 
 ALLOWED_TENANT = str(uuid.uuid4())
@@ -58,19 +58,16 @@ CANARY_COLUMNS = {
     "programmes": ("programme_id", "name"),
     "order_lines": ("line_id", "quantity"),
 }
-# Enrolments have no free-text column and appear only as per-programme totals on Reports. A B enrolment
-# cannot reach an A programme row there: the join and the foreign key are both on (customer_id, programme_id),
-# and A's programmes are canaried. The database suite proves A cannot read B's enrolments at all.
+# The screens show enrolment aggregates. Compare those with independent customer totals below
+# and let the database suite check individual enrolments. Report programme names have their own canaries.
 TABLES_WITHOUT_CANARY = {"enrolments"}
 
 
 def live_routes():
-    """(methods, path) for every route the app has, read from the app now."""
-    found = []
+    """One (method, path) pair for each method on each registered route."""
     for route in create_app().routes:
-        methods = sorted(route.methods) if getattr(route, "methods", None) else ["GET"]
-        found.append((methods[0], route.path))
-    return found
+        for method in sorted(route.methods) if not isinstance(route, Mount) else ("GET",):
+            yield method, route.path
 
 
 def header_for(tenant_id, object_id, first_name):
@@ -129,8 +126,9 @@ def canaries(urls):
         for table, (key, column) in CANARY_COLUMNS.items():
             for number, row in enumerate(conn.execute(f"SELECT {key}, customer_id FROM {table}").fetchall()):
                 if column == "quantity":
-                    canary = str(870000 + number)
-                    conn.execute(f"UPDATE {table} SET quantity = %s WHERE {key} = %s", [int(canary), row[key]])
+                    quantity = 870000 + number
+                    canary = f"{quantity:,}"
+                    conn.execute(f"UPDATE {table} SET quantity = %s WHERE {key} = %s", [quantity, row[key]])
                 else:
                     canary = "cnry" + uuid.uuid4().hex[:12]
                     conn.execute(f"UPDATE {table} SET {column} = {column} || ' ' || %s WHERE {key} = %s",
@@ -157,11 +155,9 @@ def not_found_page(client, callers):
 # ---------------------------------------------------------------------------
 
 def test_every_customer_table_carries_a_canary_or_is_explained(owner_conn):
-    tables = {r["relname"] for r in owner_conn.execute(
-        """SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-           WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')""")}
-    customer_tables = {t for t in tables if f"public.{t}" not in NOT_CUSTOMER_TABLES}
-    assert customer_tables == set(CANARY_COLUMNS) | TABLES_WITHOUT_CANARY
+    tables = {name for _, name in customer_tables(owner_conn)}
+    expected = {f"public.{name}" for name in set(CANARY_COLUMNS) | TABLES_WITHOUT_CANARY}
+    assert tables == expected
 
 
 def test_every_listed_route_still_exists():
@@ -183,22 +179,24 @@ def test_experiment_routes_are_absent_unless_the_setting_is_on():
 @pytest.mark.parametrize("method,path", live_routes(), ids=lambda value: str(value))
 def test_route_is_public_or_isolated(method, path, client, callers, canaries, customers, not_found_page):
     if path in PUBLIC_ROUTES or (path in PUBLIC_ROUTES_WHEN_ON and PUBLIC_ROUTES_WHEN_ON[path]()):
-        check_public_route(client, path)
+        check_public_route(client, method, path)
     elif path in LIST_ROUTES:
+        assert method == "GET", f"{method} {path} has no customer route test"
         check_list_route(client, path, callers, canaries, customers)
     elif path in ID_ROUTES:
+        assert method == "GET", f"{method} {path} has no customer route test"
         check_id_route(client, path, callers, canaries, customers, not_found_page)
     elif path in STAFF_ROUTES:
-        check_staff_route(client, method, path, callers, not_found_page)
+        check_staff_route(client, method, path, callers, not_found_page, customers)
     else:
         pytest.fail(f"{method} {path} is neither public nor covered by an isolation case")
 
 
-def check_public_route(client, path):
+def check_public_route(client, method, path):
     """Opens with no sign-in header at all."""
     if path == "/static":
         return
-    reply = client.get(path)
+    reply = client.request(method, path, follow_redirects=False)
     assert reply.status_code < 400, f"{path} needs sign-in or fails: {reply.status_code}"
 
 
@@ -224,6 +222,10 @@ def check_id_route(client, path, callers, canaries, customers, not_found_page):
     own = client.get(path.replace(parameter, str(own_id)), headers=callers["A"])
     assert own.status_code == 200
     assert any(word in own.text for word in canaries[customers["A"]][table])
+    if table == "orders":
+        lines = own.text.split('aria-labelledby="lines-heading"', 1)
+        assert len(lines) == 2, "the order has no rendered lines"
+        assert any(word in lines[1].split("</section>", 1)[0] for word in canaries[customers["A"]]["order_lines"])
     leaked = [word for word in other_customers_canaries(canaries, customers["A"]) if word in own.text]
     assert leaked == []
 
@@ -245,17 +247,58 @@ def first_id(table, key, customer_id):
                             [customer_id]).fetchone()[key]
 
 
-def check_staff_route(client, method, path, callers, not_found_page):
+def membership_form(path, callers, customers):
+    if path not in ("/admin/assign", "/admin/remove"):
+        return {}
+    target = callers["unassigned" if path.endswith("/assign") else "B"]
+    with connect(os.environ["OWNER_DATABASE_URL"]) as conn, as_ops(conn):
+        user = conn.execute("SELECT user_id FROM app_users WHERE object_id = %s", [object_id_in(target)]).fetchone()
+    return {"user_id": str(user["user_id"]), "customer_id": str(customers["B"])}
+
+
+def membership_for(form):
+    if not form:
+        return None
+    with connect(os.environ["OWNER_DATABASE_URL"]) as conn, as_ops(conn):
+        return conn.execute("SELECT * FROM membership WHERE user_id = %s", [form["user_id"]]).fetchone()
+
+
+def check_staff_route(client, method, path, callers, not_found_page, customers):
     same_site = {"Origin": "http://testserver"}
+    form = membership_form(path, callers, customers)
+    before = membership_for(form)
+    if path == "/admin/remove":
+        assert before and before["customer_id"] == customers["B"], "the removal must target a real membership"
+    if path == "/admin/assign":
+        assert before is None, "the assignment must target an unassigned user"
     for who in ("A", "B", "unassigned"):
-        reply = client.request(method, path, headers={**callers[who], **same_site})
+        reply = client.request(method, path, headers={**callers[who], **same_site}, data=form, follow_redirects=False)
+        assert membership_for(form) == before, f"{method} {path} as {who} changed a membership"
         assert reply.status_code == 404, f"{method} {path} as {who}: {reply.status_code}"
         assert reply.content == not_found_page, f"{method} {path} as {who} differs from the not-found page"
-    # Staff get through. Forms are sent without an Origin, so they stop at the cross-site
-    # check with nothing changed: that proves the staff gate let them in.
-    staff = client.request(method, path, headers=callers["staff"])
+    # Staff get through. A form without an Origin stops at the cross-site check.
+    staff = client.request(method, path, headers=callers["staff"], follow_redirects=False)
     assert staff.status_code == (200 if method == "GET" else 403), f"{method} {path} as staff: {staff.status_code}"
     assert staff.content != not_found_page
+
+
+@pytest.mark.parametrize("method,path", [(m, p) for m, p in live_routes() if p in STAFF_ROUTES])
+def test_staff_slash_variants_are_unknown(method, path, client, callers, not_found_page):
+    for headers in callers.values():
+        for suffix in ("/", "//"):
+            reply = client.request(method, path + suffix, headers=headers, follow_redirects=False)
+            assert (reply.status_code, reply.content) == (404, not_found_page)
+            assert reply.headers["cache-control"] == "private, no-store"
+            assert "location" not in reply.headers
+
+
+def test_static_file_slash_variants_are_unknown(client, not_found_page):
+    path = "/static/tokens.css"
+    assert client.get(path).status_code == 200
+    for suffix in ("/", "//"):
+        reply = client.get(path + suffix, follow_redirects=False)
+        assert (reply.status_code, reply.content) == (404, not_found_page)
+        assert "location" not in reply.headers
 
 
 # ---------------------------------------------------------------------------
@@ -270,9 +313,26 @@ def test_overview_counts_only_the_customers_own_rows(member_of, customers, owner
         with as_ops(owner_conn):
             own = owner_conn.execute(
                 """SELECT (SELECT count(*) FROM orders WHERE customer_id = %(c)s) AS orders,
+                          (SELECT count(*) FROM orders WHERE customer_id = %(c)s
+                               AND status IN ('confirmed', 'delivered', 'invoiced')) AS open_orders,
                           (SELECT count(*) FROM people WHERE customer_id = %(c)s AND kind = 'learner') AS learners,
-                          (SELECT count(*) FROM programmes WHERE customer_id = %(c)s) AS programmes""",
+                          (SELECT count(*) FROM programmes WHERE customer_id = %(c)s) AS programmes,
+                          (SELECT round(100.0 * count(*) FILTER (WHERE status = 'completed') / nullif(count(*), 0))
+                               FROM enrolments WHERE customer_id = %(c)s) AS completion_pct,
+                          (SELECT round(avg(attendance_pct)) FROM enrolments WHERE customer_id = %(c)s) AS attendance_pct""",
                 {"c": customers[letter]}).fetchone()
-        assert (shown["orders"], shown["learners"], shown["programmes"]) == (
-            own["orders"], own["learners"], own["programmes"])
         assert own["orders"] > 0
+        assert shown == own
+
+
+def test_reports_count_only_the_customers_enrolled_learners(member_of, customers, owner_conn):
+    for letter in ("A", "B"):
+        tenant_id, object_id, _ = member_of(customers[letter])
+        with db.customer_request(tenant_id, object_id) as (conn, _user):
+            shown = data.read_reports_page(conn)["learners"]
+        with as_ops(owner_conn):
+            own = owner_conn.execute(
+                "SELECT count(DISTINCT person_id) AS n FROM enrolments WHERE customer_id = %s",
+                [customers[letter]]).fetchone()["n"]
+        assert own > 0
+        assert shown == own

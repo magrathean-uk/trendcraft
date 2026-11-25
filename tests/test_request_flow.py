@@ -143,15 +143,75 @@ def test_audit_row_exists_after_a_404(client, new_caller, owner_conn, customers,
         ("/orders/{order_id}", supplied, customers["A"])]
 
 
+@pytest.mark.parametrize("path", ["/orders/%00", "/orders/%1F", "/orders/%7F", "/orders/%C2%85"])
+def test_control_characters_in_order_ids_are_rejected_before_writes(client, owner_conn, path):
+    object_id = uuid.uuid4()
+    headers = header_for(ALLOWED_TENANT, object_id)
+    missing = client.get("/unknown-address", headers=headers)
+    reply = client.get(path, headers=headers, follow_redirects=False)
+    assert (reply.status_code, reply.content) == (404, missing.content)
+    assert audit_rows_for(owner_conn, object_id) == []
+    with as_ops(owner_conn):
+        assert owner_conn.execute("SELECT 1 FROM app_users WHERE object_id = %s", [object_id]).fetchone() is None
+
+
+@pytest.mark.parametrize("suffix", ["%00", "%09", "%7F"])
+def test_control_characters_after_a_real_order_id_are_rejected(client, new_caller, owner_conn, customers, suffix):
+    headers, object_id = new_caller()
+    make_member(owner_conn, object_id, customers["B"])
+    order_id = order_by_reference(owner_conn, CHANGED_ORDER)["order_id"]
+    missing = client.get("/unknown-address", headers=headers)
+    reply = client.get(f"/orders/{order_id}{suffix}", headers=headers, follow_redirects=False)
+    assert (reply.status_code, reply.content) == (404, missing.content)
+    assert not [row for row in audit_rows_for(owner_conn, object_id) if row["event"] == "detail not found"]
+
+
+@pytest.mark.parametrize("path, form", [
+    ("/admin/remove", {"user_id": "bad\x00id"}),
+    ("/admin/assign", {"user_id": "valid text", "customer_id": "bad\x7fid"}),
+])
+def test_staff_forms_reject_control_characters_before_writes(client, owner_conn, path, form):
+    object_id = uuid.uuid4()
+    headers = {**header_for(ALLOWED_TENANT, object_id), **SAME_SITE}
+    missing = client.get("/unknown-address", headers=headers)
+    reply = client.post(path, data=form, headers=headers, follow_redirects=False)
+    assert (reply.status_code, reply.content) == (404, missing.content)
+    assert audit_rows_for(owner_conn, object_id) == []
+    with as_ops(owner_conn):
+        assert owner_conn.execute("SELECT 1 FROM app_users WHERE object_id = %s", [object_id]).fetchone() is None
+
+
 def test_staff_audit_page_classifies_another_customers_record(client, new_caller, owner_conn, customers):
     headers, object_id = new_caller()
     make_member(owner_conn, object_id, customers["A"])
     make_staff(owner_conn, object_id)
     other = order_by_reference(owner_conn, CHANGED_ORDER)["order_id"]
     assert client.get(f"/orders/{other}", headers=headers).status_code == 404
-    page = client.get("/admin", headers=headers)
-    assert page.status_code == 200
-    assert "another customer&#39;s record" in page.text.lower() or "another customer's record" in page.text.lower()
+    audit = audit_rows_for(owner_conn, object_id)[-1]
+    row = next(row for row in client.get("/admin/audit-rows", headers=headers).json()
+               if row["key"] == str(audit["audit_id"]))
+    assert row["classification"] == "Another customer's record"
+    assert row["where_parts"][0] == "Page\u00a0/orders/{order_id}"
+
+
+def test_staff_audit_masks_short_text_and_does_not_classify_a_product_as_an_order(
+        client, new_caller, owner_conn, customers):
+    headers, object_id = new_caller()
+    make_member(owner_conn, object_id, customers["A"])
+    make_staff(owner_conn, object_id)
+    with as_ops(owner_conn):
+        product = owner_conn.execute("SELECT product_id FROM products WHERE customer_id = %s LIMIT 1",
+                                     [customers["A"]]).fetchone()["product_id"]
+    for supplied in (str(product), "typed-note"):
+        assert client.get(f"/orders/{supplied}", headers=headers).status_code == 404
+    audit = {str(row["audit_id"]): row["target_id"] for row in audit_rows_for(owner_conn, object_id)
+             if row["event"] == "detail not found"}
+    reply = client.get("/admin/audit-rows", headers=headers)
+    displayed = [row for row in reply.json() if row["key"] in audit]
+    assert len(displayed) == 2
+    assert all(row["classification"] == "Unknown ID" for row in displayed)
+    assert "typed-note" not in reply.text
+    assert "typed-note" not in client.get("/admin", headers=headers).text
 
 
 def test_live_audit_rows_answer_304_when_nothing_changed(client, new_caller, owner_conn):
@@ -186,8 +246,53 @@ def test_staff_assigns_a_pending_user_then_removes_them(client, new_caller, owne
                         follow_redirects=False)
     assert reply.status_code == 303
     assert "not yet assigned" in client.get("/", headers=pending).text
-    outcomes = [r["outcome"] for r in audit_rows_for(owner_conn, staff_object) if r["event"] == "staff assign"]
-    assert outcomes == ["membership assigned", "membership removed"]
+    reply = client.post("/admin/remove", data={"user_id": str(user_id)}, headers={**staff, **SAME_SITE},
+                        follow_redirects=False)
+    assert reply.status_code == 303
+    outcomes = [(r["outcome"], r["customer_id"]) for r in audit_rows_for(owner_conn, staff_object)
+                if r["event"] == "staff assign"]
+    assert outcomes == [("membership assigned", customers["A"]), ("membership removed", customers["A"]),
+                        ("no membership to remove", None)]
+
+
+def test_non_staff_probe_writes_an_audit_row(client, new_caller, owner_conn, customers):
+    headers, object_id = new_caller()
+    make_member(owner_conn, object_id, customers["A"])
+    unknown = client.get("/unknown-address", headers=headers)
+    reply = client.get("/admin", headers=headers, follow_redirects=False)
+    assert (reply.status_code, reply.content) == (404, unknown.content)
+    rows = [r for r in audit_rows_for(owner_conn, object_id) if r["route"] == "/admin"]
+    assert [(r["outcome"], r["customer_id"]) for r in rows] == [("staff access refused", customers["A"])]
+
+
+@pytest.mark.parametrize("origin, fetch_site", [
+    ("https://testserver", None),
+    ("http://testserver:81", None),
+    ("http://testserver:broken", None),
+    ("http://testserver", "cross-site"),
+    ("http://testserver", "same-site"),
+    ("https://testserver", "same-origin"),
+    ("http://testserver/", None),
+])
+def test_staff_posts_require_a_matching_origin(client, new_caller, owner_conn, origin, fetch_site):
+    staff, staff_object = new_caller()
+    make_staff(owner_conn, staff_object)
+    headers = {**staff, "Origin": origin}
+    if fetch_site:
+        headers["Sec-Fetch-Site"] = fetch_site
+    reply = client.post("/admin/remove", data={"user_id": str(uuid.uuid4())},
+                        headers=headers, follow_redirects=False)
+    assert reply.status_code == 403
+    rows = [r for r in audit_rows_for(owner_conn, staff_object) if r["route"] == "/admin/remove"]
+    assert [r["outcome"] for r in rows] == ["cross-site form refused"]
+
+
+def test_staff_origin_normalises_the_default_port(client, new_caller, owner_conn):
+    staff, staff_object = new_caller()
+    make_staff(owner_conn, staff_object)
+    reply = client.post("/admin/remove", data={"user_id": str(uuid.uuid4())},
+                        headers={**staff, "Origin": "http://TESTSERVER:80"}, follow_redirects=False)
+    assert reply.status_code == 303
 
 
 def test_cross_site_staff_posts_are_refused_and_change_nothing(client, new_caller, owner_conn):
@@ -197,7 +302,8 @@ def test_cross_site_staff_posts_are_refused_and_change_nothing(client, new_calle
                   {"Sec-Fetch-Site": "same-site", "Origin": "https://elsewhere.example.invalid"}):
         reply = client.post("/admin/simulate-change", headers={**staff, **extra}, follow_redirects=False)
         assert reply.status_code == 403, extra
-    assert [r for r in audit_rows_for(owner_conn, staff_object) if r["event"] == "simulate change"] == []
+    rows = [r for r in audit_rows_for(owner_conn, staff_object) if r["route"] == "/admin/simulate-change"]
+    assert [r["outcome"] for r in rows] == ["cross-site form refused"] * 4
     with as_ops(owner_conn):
         assert owner_conn.execute("SELECT upstream_snapshot FROM sync_status").fetchone()["upstream_snapshot"] == 1
     same_origin = client.get("/admin", headers={**staff, "Sec-Fetch-Site": "same-origin"})
@@ -312,3 +418,11 @@ def test_experiment_mode_is_the_bare_sign_in_app_only(monkeypatch):
     paths = {route.path for route in experiment.app.routes}
     assert paths == {"/healthz", "/healthz/", "/", "/experiment/principal"}
     assert experiment.get("/healthz").json() == {"status": "ok"}
+
+
+def test_direct_sign_out_page_describes_what_to_do_after_signing_out(client, new_caller):
+    headers, _ = new_caller()
+    reply = client.get("/signed-out", headers=headers)
+    assert reply.status_code == 200
+    assert "After signing out" in reply.text
+    assert "Your session has ended" not in reply.text
