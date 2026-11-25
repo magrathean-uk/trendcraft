@@ -65,7 +65,7 @@ create_infrastructure() {
     run az provider register --namespace Microsoft.Web --wait
   fi
 
-  note "2. Resource group (UK South)"
+  note "2. Resource group (UK West)"
   run az group create --name "$RG" --location "$LOCATION" --tags purpose=signin-experiment --output none
 
   note "3. App Service plan (Linux, B1)"

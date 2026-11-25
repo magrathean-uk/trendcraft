@@ -446,7 +446,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
 **Local identity shim.** A stand-in for Microsoft sign-in, used only on a laptop, that plays invented users.
 
-**Location.** One of Azure's data-centre regions, such as UK South. The portal runs in UK South only.
+**Location.** One of Azure's data-centre regions, such as UK West. The portal runs in UK West only.
 
 **Login.** A database role that can connect. The app's login is `portal_app`.
 

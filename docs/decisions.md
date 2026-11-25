@@ -66,3 +66,4 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: Prod keeps its GitHub required-reviewer gate as a demonstrated control; the build lead approves a prod deployment once the test deployment's smoke test has passed, and the owner may approve instead.
 - 25/11/26: The sign-in experiment and both environments are built on Wednesday evening rather than Thursday, so Thursday is for verification; about £2 more, inside the £15 budget.
 - 25/11/26: Allow-list: test holds the owner's tenant only; prod holds the owner's tenant plus the rehearsal tenant if one exists. App registration display name "Client Portal" with the portal's own icon as its logo.
+- 25/11/26: Azure region is UK West, not UK South: on 25 November 2026 this subscription was refused any App Service plan in UK South and North Europe (quota 0, even the free tier), while UK West allowed B1. List prices are identical. `PORTAL_LOCATION` overrides it.

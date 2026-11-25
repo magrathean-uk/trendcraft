@@ -1,6 +1,6 @@
 # Infrastructure
 
-Scripts for Azure (UK South) and GitHub: the Thursday morning sign-in experiment, then the two real environments (`test` and `prod`), their health alerting, the budget and the deployment pipeline. They are written and dry-run tested; none has been run for real.
+Scripts for Azure (UK West) and GitHub: the Thursday morning sign-in experiment, then the two real environments (`test` and `prod`), their health alerting, the budget and the deployment pipeline. They are written and dry-run tested; none has been run for real.
 
 Every script takes `--dry-run`, which prints the commands and runs nothing (`teardown.sh` and `demo-accounts-cleanup.sh` are dry runs unless you pass `--yes`). None prints an account, tenant or subscription ID or a secret: error text has anything ID-shaped replaced, and secrets travel only in private temporary files or in memory.
 
@@ -43,7 +43,7 @@ Running `experiment.sh` twice is safe: each step checks first or is idempotent. 
 | Thing | Made by | Details |
 |---|---|---|
 | Resource provider `Microsoft.Web` registration | `experiment.sh`, only if not registered | Free |
-| Resource group, UK South, tagged `purpose=signin-experiment` | `experiment.sh` | Free |
+| Resource group, UK West, tagged `purpose=signin-experiment` | `experiment.sh` | Free |
 | App Service plan, Linux, B1 | `experiment.sh` | The only cost |
 | Web app, Python 3.13, Always On, https only, FTP off | `experiment.sh` | In the plan; start command is gunicorn with the `uvicorn-worker` class, one worker, forwarded headers trusted, port 8000 |
 | App settings | `experiment.sh` | `SCM_DO_BUILD_DURING_DEPLOYMENT=1`, `WEBSITES_PORT=8000`, `ENV=test`, `APP_VERSION=experiment`, `PORTAL_EXPERIMENT=1`, `PORTAL_ALLOWED_TENANTS` (from your environment) |
@@ -58,7 +58,7 @@ Running `experiment.sh` twice is safe: each step checks first or is idempotent. 
 
 ## Cost of the experiment
 
-From Microsoft's public retail price list for UK South on 25 November 2026, in GBP.
+From Microsoft's public retail price list for UK West (identical to UK South for these items) on 25 November 2026, in GBP.
 
 | Resource | List price | Experiment (one day) | One month if left running |
 |---|---|---|---|
@@ -125,14 +125,14 @@ Rehearsing the failure alert (acceptance check 7): on the test app, point `DATAB
 
 ## What each script creates (test and prod)
 
-All in one resource group `<prefix>-rg`, UK South, tagged `purpose=portal`.
+All in one resource group `<prefix>-rg`, UK West, tagged `purpose=portal`.
 
 | Thing | Made by | Details |
 |---|---|---|
 | Resource providers `Microsoft.Web`, `DBforPostgreSQL`, `AlertsManagement`, `KeyVault`, `Insights`, `OperationalInsights`, `ManagedIdentity`, `Consumption` | `environments.sh`, `monitoring.sh` | Registered only if not already; free |
 | App Service plan `<prefix>-plan`, Linux B1 | `environments.sh` | One plan, both apps |
 | Web apps `<prefix>-test`, `<prefix>-prod` | `environments.sh` | Python 3.13, Always On, https only, FTP off, TLS 1.2, system-assigned identity (used only to read Key Vault), startup command as in the experiment, `SCM_DO_BUILD_DURING_DEPLOYMENT=1`, `WEBSITES_PORT=8000`, `ENV`, `APP_VERSION=initial` (the pipeline sets the real one), `PORTAL_ALLOWED_TENANTS` from your shell if exported. `PORTAL_EXPERIMENT` is never set |
-| PostgreSQL servers `<prefix>-test-pg`, `<prefix>-prod-pg` | `environments.sh` | Flexible Server, Burstable B1ms, newest major version offered in UK South (found at run time; 18 on 25 November 2026), 32 GiB (the smallest), no autogrow, 7 days backup, public access, "allow Azure services" off |
+| PostgreSQL servers `<prefix>-test-pg`, `<prefix>-prod-pg` | `environments.sh` | Flexible Server, Burstable B1ms, newest major version offered in UK West (found at run time; 18 on 25 November 2026), 32 GiB (the smallest), no autogrow, 7 days backup, public access, "allow Azure services" off |
 | Database firewall rules `webapp-<ip>` | `environments.sh` | One per address in that app's `possibleOutboundIpAddresses`; stale ones are removed on re-run. Re-run the script if the plan is ever scaled out |
 | Roles `portal_owner`, `portal_app`, `portal_ops` and database `portal` | `azure_bootstrap.py` | See the next section |
 | Key Vault `<prefix>-kv` | `environments.sh` | RBAC mode, soft delete 7 days. Holds `<env>-admin-url`, `<env>-owner-url`, `<env>-app-url` (the connection strings, random 32-character passwords made once, never printed) and, from `sign-in.sh`, `<env>-signin-client-secret` |

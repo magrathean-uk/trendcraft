@@ -68,7 +68,7 @@ register_providers() {
 }
 
 create_group_plan_and_vault() {
-  note "2. Resource group (UK South, tagged purpose=portal)"
+  note "2. Resource group (UK West, tagged purpose=portal)"
   run az group create --name "$PORTAL_RG" --location "$LOCATION" --tags purpose=portal --output none
 
   note "3. App Service plan (Linux, B1; both web apps share it)"
@@ -288,14 +288,14 @@ register_providers
 create_group_plan_and_vault
 
 note ""
-note "Looking up the newest PostgreSQL major version offered in UK South (16 or later)"
+note "Looking up the newest PostgreSQL major version offered in UK West (16 or later)"
 capture PG_VERSION "18" az rest --method get --output tsv \
   --url "https://management.azure.com/subscriptions/{subscriptionId}/providers/Microsoft.DBforPostgreSQL/locations/${LOCATION}/capabilities?api-version=2024-08-01" \
   --query "value[0].supportedServerVersions[].name"
 if [ "$DRY_RUN" = 0 ]; then
   PG_VERSION="$(printf '%s\n' "$PG_VERSION" | sort -n | tail -n 1)"
   if ! [[ "$PG_VERSION" =~ ^[0-9]+$ ]] || [ "$PG_VERSION" -lt 16 ]; then
-    fail "Could not find a PostgreSQL version of 16 or later offered in UK South."
+    fail "Could not find a PostgreSQL version of 16 or later offered in UK West."
   fi
   note "   Using version ${PG_VERSION}. The CI service container must use the same major version."
 fi

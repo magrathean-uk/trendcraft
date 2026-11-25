@@ -106,7 +106,8 @@ dry_run_footer() {
 # Added for the two real environments (test and prod). The experiment scripts ignore everything below.
 # ---------------------------------------------------------------------------
 
-LOCATION="uksouth"
+# UK West: on 25 November 2026 this subscription was refused any App Service plan in UK South (quota 0); UK West allowed B1.
+LOCATION="${PORTAL_LOCATION:-ukwest}"
 DATABASE_NAME="portal"
 ADMIN_LOGIN="portaladmin"
 # One worker; trust forwarded headers so redirects stay https; port 8000 is what App Service expects from Python apps.

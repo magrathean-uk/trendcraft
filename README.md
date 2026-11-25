@@ -29,7 +29,7 @@ flowchart LR
     A["Availability tests"] -- "/healthz every 15 minutes" --> W
     A -- "on failure" --> M["Alert email to the owner"]
 ```
-*One web app and one database per environment (test and prod), both in UK South; the app sees only the rows the database allows.*
+*One web app and one database per environment (test and prod), both in UK West; the app sees only the rows the database allows.*
 
 ## Run it locally
 
@@ -71,7 +71,7 @@ Open `http://127.0.0.1:8000`. The footer lists the local test users. Play `clien
 
 ## Monthly running cost
 
-Both environments (test and prod), at Microsoft's public list prices for UK South in GBP, read on 25 November 2026. One month is 730 hours; no VAT. Source and detail: [`infra/README.md`](infra/README.md), "Cost of the two environments".
+Both environments (test and prod), at Microsoft's public list prices for UK West in GBP (identical to UK South for every item here), read on 25 November 2026. One month is 730 hours; no VAT. Source and detail: [`infra/README.md`](infra/README.md), "Cost of the two environments".
 
 | Item | List price | Per month |
 |---|---|---|
@@ -95,7 +95,7 @@ A budget alert emails the owner at 50, 80 and 100 percent of £15 a month; the p
 | Staff pages and the sync | Share the app's `portal_app` login and switch to `portal_ops` for one transaction at a time; the pool resets every returned connection | A separate login for staff and sync that the customer-facing app does not hold, so app code cannot switch at all |
 | Upstream data | Fixture snapshots in the repository stand in for the CRM and the learning platform | Real calls to those systems, with their credentials in Key Vault |
 | Where the sync runs | A background thread in the web app, every 30 minutes, guarded by a database advisory lock | Its own scheduled job, separate from the web process |
-| Region and resilience | One region (UK South); one small app plan shared by test and prod; one burstable database server per environment, no high availability | Zone-redundant database and app, separate plans for test and prod, a second region if the business needs it |
+| Region and resilience | One region (UK West); one small app plan shared by test and prod; one burstable database server per environment, no high availability | Zone-redundant database and app, separate plans for test and prod, a second region if the business needs it |
 | Database network | Public endpoint with one firewall rule per app outbound address; the pipeline opens a temporary rule for its runner | Private networking, no public database endpoint |
 | Deployment | Zip deploy with a restart (a short outage); two approvals per prod release; no automatic rollback | Deployment slots with a swap, one approval, a rollback step |
 | Access model | One customer per person; staff flag set by an operator command; tenant allow-list set by hand as an app setting | Staff from a directory group or app role; allow-list under change control; several memberships if needed |
