@@ -472,7 +472,7 @@ def audit_row_for_screen(row, customer_names):
     at = uk_time(row["at"])
     customer = customer_names.get(row["customer_id"]) or masked(row["customer_id"])
     # Labels are tied to their values with a no-break space, so a wrap never leaves "Tenant" alone on a line.
-    where = ["Page\u00a0" + row["route"] if row["route"].startswith("/") else row["route"].capitalize()]
+    where = ["Page\u00a0" + row["route"] if row["route"].startswith("/") else first_upper(row["route"])]
     if row["target_id"]:
         where.append("ID\u00a0" + masked(row["target_id"]))
     who = []
@@ -483,9 +483,9 @@ def audit_row_for_screen(row, customer_names):
     if row["customer_id"]:
         who.append(customer)
     return {"key": str(row["audit_id"]), "event": label, "icon": icon, "tone": tone,
-            "outcome": row["outcome"][:1].upper() + row["outcome"][1:], "time_text": at.strftime("%H:%M:%S"),
+            "outcome": first_upper(row["outcome"]), "time_text": at.strftime("%H:%M:%S"),
             "date_text": at.strftime("%d/%m/%y"), "where_parts": where, "who_parts": who,
-            "classification": classification.capitalize() if classification else "",
+            "classification": first_upper(classification),
             "classification_tone": CLASSIFICATION_TONES.get(classification, "neutral")}
 
 
@@ -517,14 +517,29 @@ def sync_values(report):
 def change_line(text):
     """One line of the sync's list of changes, split so the screen can show old and new values apart."""
     if text.startswith("new "):
-        return {"key": text, "kind": "new", "subject": text[4:].capitalize(), "detail": "Added"}
+        return {"key": text, "kind": "new", "subject": first_upper(text[4:]), "detail": "Added"}
     if text.startswith("removed "):
-        return {"key": text, "kind": "removed", "subject": text[8:].capitalize(), "detail": "Removed"}
+        return {"key": text, "kind": "removed", "subject": first_upper(text[8:]), "detail": "Removed"}
     subject, _, change = text.partition(": ")
     field, _, values = change.partition(" ")
     old, _, new = values.partition(" -> ")
-    return {"key": text, "kind": "changed", "subject": subject.capitalize(),
-            "detail": field.replace("_", " ").capitalize(), "old": old, "new": new}
+    return {"key": text, "kind": "changed", "subject": first_upper(subject),
+            "detail": first_upper(field.replace("_", " ")), "old": change_value(old), "new": change_value(new)}
+
+
+def first_upper(text):
+    """Capital first letter, the rest untouched (so references such as SO-UEMPW3 keep their case)."""
+    return text[:1].upper() + text[1:]
+
+
+def change_value(text):
+    """A value from the list of changes as the screen shows it: nothing as "-", ISO dates as dd/MM/yy."""
+    if text in ("", "None"):
+        return "-"
+    try:
+        return short_date(datetime.date.fromisoformat(text))
+    except ValueError:
+        return text
 
 
 def admin_values(users, customers, audit, report):
