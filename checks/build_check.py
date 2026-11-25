@@ -204,6 +204,10 @@ def portal_memberships_are_only_the_explicit_switch_to_ops(conn):
             ORDER BY 1, 2"""):
         pair = member, role
         seen.add(pair)
+        if pair not in REQUIRED_MEMBERSHIPS and not member.startswith("portal_") and admin and not inherit and not can_set:
+            # PostgreSQL 16+ gives whoever creates a role an admin-only grant of it (on Azure, the server's admin login):
+            # it may hand the role out but can neither act as it nor inherit its rights. Anything more still fails.
+            continue
         if pair not in REQUIRED_MEMBERSHIPS:
             problems.append(f"role {member}: is a member of {role}")
         elif inherit:

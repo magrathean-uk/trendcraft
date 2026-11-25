@@ -195,3 +195,28 @@ def test_a_platform_admin_with_bypassrls_outside_the_portal_roles_passes(admin_c
     finally:
         admin_conn.execute("ROLLBACK")
     assert problems == [], problems
+
+
+def test_a_creators_admin_only_grant_of_a_portal_role_passes(admin_conn):
+    """On PostgreSQL 16+ a role's creator holds an admin-only grant of it; that alone is not access."""
+    try:
+        admin_conn.execute("BEGIN")
+        admin_conn.execute("CREATE ROLE creator_like NOLOGIN")
+        admin_conn.execute("GRANT portal_app TO creator_like WITH ADMIN TRUE, INHERIT FALSE, SET FALSE")
+        problems = find_problems(admin_conn)
+    finally:
+        admin_conn.execute("ROLLBACK")
+    assert problems == [], problems
+
+
+@pytest.mark.parametrize("options", ["ADMIN TRUE, INHERIT FALSE, SET TRUE", "ADMIN TRUE, INHERIT TRUE, SET FALSE",
+                                     "ADMIN FALSE, INHERIT FALSE, SET TRUE"])
+def test_an_outside_role_that_can_act_as_a_portal_role_fails(admin_conn, options):
+    try:
+        admin_conn.execute("BEGIN")
+        admin_conn.execute("CREATE ROLE outsider_like NOLOGIN")
+        admin_conn.execute(f"GRANT portal_owner TO outsider_like WITH {options}")
+        problems = find_problems(admin_conn)
+    finally:
+        admin_conn.execute("ROLLBACK")
+    assert "role outsider_like: is a member of portal_owner" in problems, problems
