@@ -96,6 +96,66 @@ DEFECTS = [
 ]
 
 
+DEFECTS += [
+    (f"{policy} has {clause} widened", f"ALTER POLICY {policy} ON {table} {clause} (true)",
+     f"table public.{table}: policy {policy}")
+    for table, policy, clause in (
+        ("app_users", "app_users_own_row_read", "USING"),
+        ("app_users", "app_users_own_row_insert", "WITH CHECK"),
+        ("app_users", "app_users_own_row_update", "USING"),
+        ("app_users", "app_users_own_row_update", "WITH CHECK"),
+        ("membership", "membership_own_row_read", "USING"),
+    )
+]
+
+DEFECTS += [
+    ("audit insert policy dropped", "DROP POLICY audit_app_insert_only ON audit",
+     "table public.audit: missing policy audit_app_insert_only"),
+    ("audit select policy added", "CREATE POLICY audit_leak ON audit FOR SELECT TO portal_app USING (true)",
+     "table public.audit: policy audit_leak"),
+    ("sync stamp policy altered", "ALTER POLICY sync_status_app_read ON sync_status USING (false)",
+     "table public.sync_status: policy sync_status_app_read"),
+    ("portal_app may grant portal_ops", "GRANT portal_ops TO portal_app WITH ADMIN OPTION",
+     "role portal_app: grant of portal_ops must have ADMIN FALSE"),
+    ("portal_app cannot switch to portal_ops", "GRANT portal_ops TO portal_app WITH SET FALSE",
+     "role portal_app: grant of portal_ops must have ADMIN FALSE and SET TRUE"),
+    ("portal_app can switch two roles up",
+     "CREATE ROLE reader; GRANT reader TO portal_ops; CREATE POLICY leak ON orders TO reader USING (true)",
+     "role portal_ops: is a member of reader"),
+    ("portal_owner cannot switch to portal_ops", "REVOKE portal_ops FROM portal_owner",
+     "role portal_owner: missing grant of portal_ops"),
+    ("portal_app can create roles", "ALTER ROLE portal_app CREATEROLE", "role portal_app: expected LOGIN"),
+    ("portal_app can create databases", "ALTER ROLE portal_app CREATEDB", "role portal_app: expected LOGIN"),
+    ("portal_app can replicate", "ALTER ROLE portal_app REPLICATION", "NOREPLICATION"),
+    ("portal_app cannot log in", "ALTER ROLE portal_app NOLOGIN", "role portal_app: expected LOGIN"),
+    ("portal_ops can log in", "ALTER ROLE portal_ops LOGIN", "role portal_ops: expected NOLOGIN"),
+    ("user schema resembles temporary schema", "CREATE SCHEMA pgxtemp; CREATE TABLE pgxtemp.extra (id int)",
+     "table pgxtemp.extra: row-level security is not enabled"),
+    ("user schema resembles toast schema", "CREATE SCHEMA pg1toast; CREATE TABLE pg1toast.extra (id int)",
+     "table pg1toast.extra: row-level security is not enabled"),
+    ("customer helper overrides its setting", "ALTER FUNCTION current_customer_id() SET app.customer_id = 'invalid'",
+     "function current_customer_id(): has function-local settings"),
+    ("user helper overrides its setting", "ALTER FUNCTION current_user_key() SET app.user_key = 'invalid'",
+     "function current_user_key(): has function-local settings"),
+    ("foreign table",
+     "CREATE FOREIGN DATA WRAPPER check_wrapper; CREATE SERVER check_server FOREIGN DATA WRAPPER check_wrapper; "
+     "CREATE FOREIGN TABLE extra (id int) SERVER check_server; GRANT SELECT ON extra TO portal_app",
+     "foreign table public.extra: not allowed"),
+]
+
+DEFECTS += [
+    (f"missing {constraint}", f"ALTER TABLE {table} DROP CONSTRAINT {constraint}",
+     f"table public.{table}: missing foreign key {constraint}")
+    for table, constraint in (
+        ("order_lines", "order_lines_customer_id_order_id_fkey"),
+        ("order_lines", "order_lines_customer_id_product_id_fkey"),
+        ("programmes", "programmes_customer_id_product_id_fkey"),
+        ("enrolments", "enrolments_customer_id_programme_id_fkey"),
+        ("enrolments", "enrolments_customer_id_person_id_fkey"),
+    )
+]
+
+
 def test_the_migrated_database_passes(admin_conn):
     assert find_problems(admin_conn) == []
 
