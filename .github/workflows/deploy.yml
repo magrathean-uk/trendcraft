@@ -143,7 +143,11 @@ jobs:
           host="${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}.azurewebsites.net"
           echo "::add-mask::$host"
           # The platform redirects browsers to sign-in and answers 401 to anything else, so look like a browser.
-          read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent 'Mozilla/5.0 (smoke test)' "https://${host}/")
+          # A restarting site answers 5xx or nothing for a minute or two: wait for a real answer, then judge it.
+          for _ in $(seq 1 12); do
+            read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent 'Mozilla/5.0 (smoke test)' "https://${host}/" || true)
+            case "$code" in 000 | 5??) sleep 15 ;; *) break ;; esac
+          done
           case "$code" in
             301 | 302 | 303 | 307 | 308) ;;
             *) echo "/ did not redirect an unauthenticated visitor (status $code). Run infra/sign-in.sh first; nothing was uploaded." >&2; exit 1 ;;
@@ -306,7 +310,11 @@ jobs:
           host="${PORTAL_PREFIX}-${PORTAL_ENVIRONMENT}.azurewebsites.net"
           echo "::add-mask::$host"
           # The platform redirects browsers to sign-in and answers 401 to anything else, so look like a browser.
-          read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent 'Mozilla/5.0 (smoke test)' "https://${host}/")
+          # A restarting site answers 5xx or nothing for a minute or two: wait for a real answer, then judge it.
+          for _ in $(seq 1 12); do
+            read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent 'Mozilla/5.0 (smoke test)' "https://${host}/" || true)
+            case "$code" in 000 | 5??) sleep 15 ;; *) break ;; esac
+          done
           case "$code" in
             301 | 302 | 303 | 307 | 308) ;;
             *) echo "/ did not redirect an unauthenticated visitor (status $code). Run infra/sign-in.sh first; nothing was uploaded." >&2; exit 1 ;;
