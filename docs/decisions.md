@@ -60,3 +60,4 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: Icons are Lucide v0.460.0 (ISC), inlined as one sprite; the licence notice is in `app/static/icons-licence.txt`.
 - 25/11/26: No `corner-shape: squircle`: iPhone Safari lacks it, so corners would differ between test devices.
 - 25/11/26: `check.sh --quick` skips the seven-minute browser suite; the full run is the default and what CI runs.
+- 25/11/26: Deployment jobs run only once the repository variable `DEPLOY_ENABLED` is true, set by `infra/github-setup.sh` after the Azure identities and secrets exist; before that a push to main runs the tests only.

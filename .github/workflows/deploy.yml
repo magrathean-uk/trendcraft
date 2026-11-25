@@ -35,6 +35,9 @@ jobs:
   migrate-test:
     name: Migrate the test database
     needs: tests
+    # Off until infra/github-setup.sh has made the Azure identities and secrets and set this variable.
+    # Until then a push to main runs the tests only, and every later job is skipped.
+    if: vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: test

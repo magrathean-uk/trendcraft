@@ -181,6 +181,9 @@ for environment in "${ENVIRONMENTS[@]}"; do
   send_github_secrets_for "$environment"
 done
 
+note "5. Switch the deploy workflow on (repository variable DEPLOY_ENABLED)"
+run gh variable set DEPLOY_ENABLED --body true --repo "$REPO"
+
 note ""
 note "Done. Merging to main now runs the deploy workflow: test first, then prod after you approve it in GitHub."
 dry_run_footer
