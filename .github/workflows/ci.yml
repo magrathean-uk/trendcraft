@@ -21,7 +21,7 @@ jobs:
   checks:
     name: Checks and tests (./check.sh)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     services:
       postgres:
         # Same major version as the Azure servers (the newest one offered in UK South when they were built).
@@ -49,6 +49,10 @@ jobs:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: requirements*.txt
+      - name: Install the operating-system libraries the three test browsers need
+        run: |
+          python -m pip install --quiet "$(grep '^playwright==' requirements-dev.txt)"
+          python -m playwright install-deps chromium firefox webkit
       - name: Run every check and test suite, exactly as on a laptop (check.sh makes its own .venv)
         run: ./check.sh
 

@@ -8,6 +8,8 @@
 #                       created and filled on first run from python3.13 or python3)
 #   ADMIN_DATABASE_URL  a superuser login used only to create roles and databases (default: local socket)
 #   CHECK_DATABASE      name of the throwaway database for the build check (default: portal_check)
+#
+# ./check.sh --quick skips the browser design suite (about seven minutes on three engines).
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -80,14 +82,31 @@ database_checks() {
 test_suites() {
   step "Test suites (each run makes and drops its own database)"
   unset DATABASE_URL OWNER_DATABASE_URL
-  "$PYTHON" -m pytest -q tests
+  "$PYTHON" -m pytest -q tests --ignore=tests/test_design_browser.py
 }
+
+design_lint() {
+  step "Design lint: raw values only in tokens.css"
+  "$PYTHON" -m checks.design_lint
+}
+
+design_browser_suite() {
+  if [ "${QUICK:-0}" = 1 ]; then step "Browser design suite skipped (--quick)"; return; fi
+  step "Browser design suite: Chromium, WebKit and Firefox at 390, 820 and 1440 px, light and dark"
+  "$PYTHON" -m playwright install chromium firefox webkit >/dev/null
+  "$PYTHON" -m pytest -q tests/test_design_browser.py
+}
+
+QUICK=0
+[ "${1:-}" = "--quick" ] && QUICK=1
 
 check_database_server
 trap drop_check_database EXIT
 
 database_checks
+design_lint
 test_suites
+design_browser_suite
 # Later suites: write a function like test_suites above and call it here.
 
 step "All checks passed"

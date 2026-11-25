@@ -48,3 +48,15 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: The sync timer runs once at start, then every 30 minutes, never under tests; shutdown waits for a running sync before closing the pool.
 - 25/11/26: Order totals are computed as bigint so large quantities cannot overflow.
 - 25/11/26: Public pages (privacy, how it works, signed out, favicon, static files) are excluded from the platform's sign-in redirect alongside `/healthz`.
+- 25/11/26: Light-mode secondary text is the iOS secondary label at 76% rather than 60%, so it reaches 4.5:1 on every surface including hover tints.
+- 25/11/26: Colour tokens use `light-dark()`; the server writes the theme, `color-scheme` and `theme-color` from a cookie, so an explicit dark choice paints dark on first paint.
+- 25/11/26: The `theme-color` meta is the one place a template names a colour; the lint requires it to equal the chrome tokens in `tokens.css`.
+- 25/11/26: Hover is a 10% accent tint on a pseudo-element whose opacity animates, so only transform and opacity ever animate.
+- 25/11/26: The account popover is an opaque raised surface over a dimming scrim rather than translucent glass; blur is used only by the phone tab bar.
+- 25/11/26: A page that arrives by sliding does not also animate its rows, tiles and digits; tab switches rise and roll as briefed.
+- 25/11/26: Drill-in or back is decided by URL depth within one section; any other navigation is a tab crossfade. The page layer is clipped to its column so the sidebar never shows a sliding page.
+- 25/11/26: Detail pages use a 640px reading column from tablet width; lists and Overview use 960px.
+- 25/11/26: Templates take preformatted strings (dd/MM/yy dates, pounds, masked IDs), so the routes need no template filters.
+- 25/11/26: Icons are Lucide v0.460.0 (ISC), inlined as one sprite; the licence notice is in `app/static/icons-licence.txt`.
+- 25/11/26: No `corner-shape: squircle`: iPhone Safari lacks it, so corners would differ between test devices.
+- 25/11/26: `check.sh --quick` skips the seven-minute browser suite; the full run is the default and what CI runs.

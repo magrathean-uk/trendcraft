@@ -24,3 +24,10 @@ Every real defect an agent introduced while building this, and how it was caught
 | 25/11/26 | The sync timer's shutdown closed the connection pool while the start-up sync was still running. | "PoolClosed" in the server log during the local page walk. | Shutdown waits for the timer thread. |
 | 25/11/26 | The not-yet-assigned page read "tenant tenant ...". | Reading the saved HTML from the page walk. | Template wording. |
 | 25/11/26 | The platform sign-in settings excluded only `/healthz`, so the public privacy and How It Works pages would have redirected to sign-in on Azure. | The routes worker noticed while listing public routes. | Public paths added to the exclusion list. |
+| 25/11/26 | On the order detail page the digits rolled while the page slid in, so numbers moved twice. | Freezing the drill-in transition at 60 and 140 ms and looking at the frames. | A page that arrives by sliding does not roll its digits. |
+| 25/11/26 | The travelling order title showed old and new text overlapping for the first third of the transition. | The same frame captures. | Earlier hand-over between the two titles. |
+| 25/11/26 | At desktop width the outgoing page slid underneath the sidebar and showed through it. | Slowed Chromium captures at 1440 px. | The page layer is clipped to its column. |
+| 25/11/26 | Clearing the "slid in" flag when the transition ended restarted the rise animation, a visible flicker. | A real-speed WebKit video. | The flag stays for the page's life. |
+| 25/11/26 | The translucent popover let tiles behind it show through in WebKit. | Screenshot review. | Opaque surface over a scrim. |
+| 25/11/26 | The browser test treated the inner spans of links as separate buttons and clicked them mid-test. | The test crashing with "execution context destroyed". | Inherited pointer cursors are ignored. |
+| 25/11/26 | The popover repeated the role and customer already on the account button; two elements were misaligned by 12 px. | Desktop screenshot review. | Removed the repeat; aligned. |
