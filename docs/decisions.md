@@ -24,3 +24,8 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: Upstream state lives in `sync_status` (upstream and applied snapshot, time, counts, last diff).
 - 25/11/26: Write-isolation tests grant write privileges inside a rolled-back superuser transaction, then `SET LOCAL ROLE portal_app`, so the policy is what is tested.
 - 25/11/26: Fictional firms Larkspur & Vane Logistics, Ferncastle Assurance and Brindlemoor Foods (dormant); a web search found no company with these names. Phone numbers in the 020 7946 0xxx drama range.
+- 25/11/26: Any policy reaching `portal_app` on a customer table, directly or through an inherited role, other than the one pinned FOR ALL customer policy fails the build check, restrictive and duplicate policies included.
+- 25/11/26: The unqualified write test sets `customer_id` to a constant rather than to itself; `SET col = col` pulls in the read policy and hid an open update policy.
+- 25/11/26: `portal_app` may read only the stamp and snapshot columns of `sync_status`; counts and the change summary are staff-only.
+- 25/11/26: The connection pool resets role and all settings when a connection is returned, and discards it if it is not back to the app login.
+- 25/11/26: The build-check allow-list is schema-qualified to `public`; the migration bookkeeping table is a separate, owner-only exception.
