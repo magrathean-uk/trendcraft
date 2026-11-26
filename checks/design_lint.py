@@ -8,6 +8,8 @@ corner radius, font size, font family, duration, delay, timing function or opaci
 a template may round its corners only by the two radius tokens' values (5 and 10). Also banned
 everywhere: the word `infinite`, `outline: none` with no focus-visible replacement, a `:hover` rule outside
 `@media (hover: hover) and (pointer: fine)`, `100vh`, emoji, and an exclamation mark in visible template text.
+Text is never cut: no `text-overflow: ellipsis`, no line clamp, and no ellipsis typed into a template, a script or
+the Python that formats values for a page (the browser suite checks the rendered pages for the same thing).
 tokens.css itself may only define custom properties (and color-scheme).
 """
 
@@ -29,6 +31,7 @@ EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿⭐-⭕️\U0001F1E6-\U0001F1FF
 VISIBLE_ATTRIBUTES = re.compile(r'\b(?:title|alt|aria-label|placeholder|value)\s*=\s*"([^"]*)"', re.I)
 POINTER_QUERY = "(hover:hover)and(pointer:fine)"
 RADIUS_TOKENS_PX = ("5", "10")  # --radius-bar and --radius: an SVG attribute cannot name a token
+ELLIPSIS = re.compile("\u2026|\\.\\.\\.")  # the single character, or three full stops
 
 
 def line_of(text, offset):
@@ -94,6 +97,10 @@ def problems_in_declaration(property_name, value):
         found.append("raw opacity")
     if name == "outline" and lowered.strip() in ("none", "0"):
         found.append("outline removed")
+    if name == "text-overflow" and "ellipsis" in lowered:
+        found.append("text cut with an ellipsis (wrap it or lay it out to fit)")
+    if name in ("-webkit-line-clamp", "line-clamp") and lowered.strip() not in ("none", "initial", "unset"):
+        found.append("text cut by a line clamp (wrap it or lay it out to fit)")
     return found
 
 
@@ -172,6 +179,8 @@ def check_template(text, report, tokens_text):
     for offset, value in attributes:
         if "!" in value:
             report(offset, "exclamation mark in visible attribute text")
+    for match in ELLIPSIS.finditer(visible):
+        report(match.start(), "ellipsis in visible text (show the whole value)")
 
 
 def check_script(text, report):
@@ -185,6 +194,17 @@ def check_script(text, report):
         report(match.start(), "script animation (keep all motion in motion.css)")
     for match in re.finditer(r"\binfinite\b|\b100vh\b", text, re.I):
         report(match.start(), f"banned: {match.group(0)}")
+    for match in re.finditer(r"""(["'`])((?:(?!\1).)*)\1""", text):
+        if ELLIPSIS.search(match.group(2)):
+            report(match.start(), "ellipsis in a script's text (show the whole value)")
+
+
+def check_page_formatting(text, report):
+    """app/main.py formats every value a page shows. An ellipsis in one of its strings means a value is being cut."""
+    code = re.sub(r"#[^\n]*", lambda match: " " * len(match.group(0)), text)
+    for match in re.finditer(r"""(?<![\"'])(["'])((?:(?!\1)[^\n\\]|\\.)*)\1(?![\"'])""", code):
+        if ELLIPSIS.search(match.group(2)):
+            report(match.start(), "ellipsis in a formatted value (show the whole value)")
 
 
 def lint(root):
@@ -213,6 +233,10 @@ def lint(root):
     for path in sorted(templates.rglob("*.html")):
         text = path.read_text(encoding="utf-8")
         check_template(text, reporter(path, text), tokens_text)
+    formatting = root / "app" / "main.py"
+    if formatting.exists():
+        text = formatting.read_text(encoding="utf-8")
+        check_page_formatting(text, reporter(formatting, text))
     for path in [tokens_path, *stylesheets, *static.glob("*.js"), *templates.rglob("*.html")]:
         if path.exists():
             text = path.read_text(encoding="utf-8")
