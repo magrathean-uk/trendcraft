@@ -1,0 +1,83 @@
+{
+  "auth_typ": "aad",
+  "name_typ": "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress",
+  "role_typ": "http://schemas.microsoft.com/ws/2008/06/identity/claims/role",
+  "claims": [
+    {
+      "typ": "aud",
+      "val": "82f937e4-5632-5a05-a412-b1dfc769f563"
+    },
+    {
+      "typ": "iss",
+      "val": "https://login.microsoftonline.com/5faca300-e3cd-5a9b-bdf3-7284ae47acdc/v2.0"
+    },
+    {
+      "typ": "iat",
+      "val": "1795685166"
+    },
+    {
+      "typ": "nbf",
+      "val": "1795685166"
+    },
+    {
+      "typ": "exp",
+      "val": "1795689066"
+    },
+    {
+      "typ": "aio",
+      "val": "redacted"
+    },
+    {
+      "typ": "c_hash",
+      "val": "redacted"
+    },
+    {
+      "typ": "cc",
+      "val": "redacted"
+    },
+    {
+      "typ": "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress",
+      "val": "sam.example@example.invalid"
+    },
+    {
+      "typ": "name",
+      "val": "Sam Example"
+    },
+    {
+      "typ": "nonce",
+      "val": "redacted"
+    },
+    {
+      "typ": "http://schemas.microsoft.com/identity/claims/objectidentifier",
+      "val": "b649036b-8304-5102-9304-2332ebf0c7f8"
+    },
+    {
+      "typ": "preferred_username",
+      "val": "sam.example@example.invalid"
+    },
+    {
+      "typ": "rh",
+      "val": "redacted"
+    },
+    {
+      "typ": "sid",
+      "val": "53e137f8-9641-57d8-a00c-8f5ed4f76007"
+    },
+    {
+      "typ": "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier",
+      "val": "redacted"
+    },
+    {
+      "typ": "http://schemas.microsoft.com/identity/claims/tenantid",
+      "val": "5faca300-e3cd-5a9b-bdf3-7284ae47acdc"
+    },
+    {
+      "typ": "uti",
+      "val": "redacted"
+    },
+    {
+      "typ": "ver",
+      "val": "2.0"
+    }
+  ]
+}
