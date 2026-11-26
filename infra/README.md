@@ -100,7 +100,12 @@ Verified by the lead without signing in:
 - The sign-in settings took effect only after an app restart; `experiment.sh --auth-only` and `sign-in.sh` restart the app after applying them.
 - The first start after the server-side build exceeded the deployment's 10-minute wait, and the app came up two minutes later on its own. A failed `az webapp deploy` is not proof the app is down: check `/healthz`. The pipeline no longer builds on the server for this reason (next section).
 
-Still needs a person signing in (the owner): home-tenant sign-in shows the parsed identity, a demo account with a Temporary Access Pass sees no consent prompt, the real header capture, and other-tenant behaviour of the `organizations` issuer (needs a second tenant).
+Checked by the owner signing in (26 November 2026):
+- A home-tenant account signs straight in with no consent or extra-information screen, and the app parses the identity.
+- The real sign-in header was captured, redacted with `redact_principal.py` and kept as `tests/fixtures/principal_captured.json`; the identity tests run against it.
+- The experiment app and its app registration were then deleted.
+
+Moved to the deployed environments: demo accounts with a Temporary Access Pass sign in on test and prod. Not verified: other-tenant behaviour of the `organizations` issuer (needs a second tenant).
 
 ---
 
