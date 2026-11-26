@@ -582,6 +582,9 @@ a.row::after,
    value beside it, then a line of facts. From 1200px, where every column fits on one line, a list marked
    "table" puts the same cells on shared columns under a header row. Nothing is repeated in the markup and
    nothing is ever cut to fit. */
+/* Each row is its own positioning box at all times, not only while it rises into place: its hairline is then
+   always measured the same way and the row's contents are never read as having moved when the rise ends. */
+.list > li { position: relative; }
 .list > li + li { border-top: var(--hairline-w) solid var(--hairline); }
 .list-head { display: none; }
 .list > .list-head + li { border-top: 0; } /* the header row is hidden here, so the row after it is the first */
