@@ -43,7 +43,7 @@ Step by step:
 2. They sign in with their work account. The portal asks Microsoft for three things only: `openid`, `profile` and `email`, the minimum needed to know who someone is. It asks for no access to their mailbox, files or anything else.
 3. Microsoft sends them back. From then on, the platform adds a **header** to every request it passes to the portal. The header holds the person's **claims**: facts Microsoft vouches for.
 4. The portal reads two claims and trusts nothing else: the **tenant ID** (which organisation's directory the account lives in) and the **object ID** (which account it is within that directory). Both are long random IDs that never change, even if the person's name or email changes. The first name is read too, for the greeting only, and never decides anything (`app/identity.py`, `read_identity_from_header`).
-5. The header is checked strictly before anything else happens. It must not be too large, must decode properly, and must hold exactly one tenant ID and one object ID, each in the standard ID format. Two different values for the same claim, or an all-zero ID, are refused.
+5. The header is checked strictly before anything else happens. It must not be too large, must decode properly, and must hold one tenant ID and one object ID, each in the standard ID format (the same value sent twice is accepted). Two different values for the same claim, or an all-zero ID, are refused.
 6. If the header is missing, the person sees a "sign-in problem" page (status **401**). If it is present but unreadable, the same page with status **403**. The reason is written to the server log, never shown on the page.
 
 **Why the portal can trust the header.** Microsoft's App Service documentation ("Work with user identities in AuthN/AuthZ") says external requests are not allowed to set these headers, so they are present only if the platform set them. A visitor therefore cannot send their own header to pretend to be someone else. This is a property of the platform, not of our code.
@@ -54,7 +54,7 @@ Step by step:
 
 ## 2. How the portal decides what they may see
 
-Five checks, in order. The first two happen in the app. The last three happen inside the database, which is the point: the database itself, not the Python code, decides which rows a request may see.
+Five checks, in order. The app checks the identity and the tenant list, reads the person's membership and sets the customer for the transaction; then the database itself, not the Python code, filters every row the page asks for.
 
 ```mermaid
 flowchart TD
@@ -66,23 +66,23 @@ flowchart TD
     D --> E["5. Row-level security: every customer table shows only that customer's rows"]
     E --> P["The page"]
 ```
-*A request that fails any step stops there; only a request that passes all five reaches a page.*
+*A customer request that fails any step stops there; only one that passes all five reaches a customer page. Staff pages need no membership: they check the staff flag instead (see Staff below).*
 
 ### Step 1: identity
 
-Covered above. Only the tenant ID and object ID go any further. Names and email addresses are never stored.
+Covered above. Only the tenant ID and object ID go any further. Names and email addresses from the sign-in are never stored.
 
 ### Step 2: the tenant allow-list
 
-The setting `PORTAL_ALLOWED_TENANTS` lists the organisations whose people may use the portal at all. Empty means nobody. Someone from a tenant not on the list gets the refusal page (status 403), and an **audit** row records it (`app/main.py`, `signed_in_caller`). The list is set by hand on the server, never written in the repository or in the pipeline, and never logged.
+The setting `PORTAL_ALLOWED_TENANTS` lists the organisations whose people may use the portal at all. Empty means nobody. Someone from a tenant not on the list gets the refusal page (status 403), and an **audit** row records it (`app/main.py`, `signed_in_caller`). The list is set from the owner's own shell by the setup script as an app setting, never written in the pipeline, and never logged; the repository holds only invented values for local runs.
 
 ### Step 3: membership
 
-Being from an allowed organisation is not enough. A member of staff must also assign the person to one customer. That assignment is a row in the **membership** table, and it is the only thing that grants access to a customer's data. Someone signed in but not yet assigned sees a "signed in, not yet assigned" page and nothing else, and that visit is audited too.
+Being from an allowed organisation is not enough. A member of staff must also assign the person to one customer. That assignment is a row in the **membership** table, and it is the only way a customer user reaches a customer's data (staff reach it through the staff role, below). Someone signed in but not yet assigned sees a "signed in, not yet assigned" page and nothing else, and that visit is audited too.
 
 ### Step 4: the database setting
 
-Every page request runs as one database **transaction**: a group of steps that either all happen or none do (`app/db.py`, `customer_request`). Inside it:
+Every customer page request runs as one database **transaction**: a group of steps that either all happen or none do (`app/db.py`, `customer_request`). Inside it:
 
 1. The portal tells the database who is asking: a setting called `app.user_key`, made of the tenant ID and object ID.
 2. It records the visit: creates the person's user row the first time, otherwise updates "last seen".
@@ -91,7 +91,7 @@ Every page request runs as one database **transaction**: a group of steps that e
 5. The page's queries run.
 6. The transaction ends, and both settings disappear with it.
 
-Nothing the browser sends can choose the customer. There is no customer number in any web address or form that the database would believe.
+Nothing the browser sends can choose the customer for a customer request. There is no customer number in any customer web address or form; only the staff page's assign form carries one, to say which customer a person is assigned to.
 
 Both settings are made with the "this transaction only" option. That matters because the portal keeps a small **connection pool**: a few database connections kept open and lent to one request after another. A setting that outlived its transaction could leak into the next person's request on the same connection. As a second safety net, the pool cleans every connection as it comes back, and throws it away if it cannot (`app/db.py`, `reset_connection_on_return`).
 
@@ -113,15 +113,15 @@ Three details make this hold:
 
 If customer A's user types the address of one of customer B's orders, the database hides B's order. To the app, that order simply does not exist. So the person sees the same "not found" page, byte for byte, as for an order number that was never issued or a made-up one (`app/main.py`, `order_page` and `show_not_found`). The page gives away nothing, not even whether the record exists.
 
-The portal still writes down that it happened: a "detail not found" audit row with the address pattern and the ID as typed. Later, the staff audit page looks each such row up with full access and labels it "another customer's record", "unknown ID" or "own record" (`app/db.py`, `classify_not_found`). That is how staff can see someone probing for other customers' data without the customer-facing page ever telling the prober anything.
+The portal still writes down that it happened: a "detail not found" audit row with the address pattern and the ID as typed (up to 200 characters). Later, the staff audit page looks each such row up with full access and labels it "another customer's record", "unknown ID" or "own record" (`app/db.py`, `classify_not_found`). That is how staff can see someone probing for other customers' data without the customer-facing page ever telling the prober anything.
 
 ### Staff
 
-Staff are people whose user row has the **staff flag**, set only by an operator command (`python -m app.cli grant-staff`), never through the website. Staff pages need to see every customer, so for the length of one transaction the app switches to a third role, `portal_ops`, which has its own policy allowing all rows (`app/db.py`, `switch_to_ops_role`). The switch ends with the transaction. Anyone without the staff flag who opens a staff address gets the same "not found" page as for a missing record, as if the page did not exist. Staff forms are also refused if they were sent from another website.
+Staff are people whose user row has the **staff flag**, set only by an operator command (`python -m app.cli grant-staff`), never through the website. Staff pages need to see every customer, so after the sign-in checks, for the length of one transaction the app switches to a third role, `portal_ops`, which has its own policy allowing all rows (`app/db.py`, `switch_to_ops_role`). The switch ends with the transaction. Anyone without the staff flag who opens a staff address gets the same "not found" page as for a missing record, as if the page did not exist, and the attempt is audited. Staff forms are also refused, and audited, if they were sent from another website.
 
 ### What the audit log records
 
-Six kinds of event: refused tenant, unassigned visit, detail not found, staff assign (and remove), simulate change and sync. Each row holds the time, the event, the outcome, the tenant ID, object ID, customer, the address pattern and the ID asked for. No names, email addresses or internet addresses. The app's login can add audit rows but never read them; only staff, through `portal_ops`, can read them, and screens show every ID whole. Each audit row is written in its own short transaction after the request has finished, so a request that fails and is undone cannot take its own audit row with it (`app/db.py`, `write_audit`).
+Six kinds of event: refused tenant, unassigned visit, detail not found, staff assign (and remove), simulate change and sync. Each row holds the time, the event, the outcome, the tenant ID, object ID, customer, the address pattern and the ID asked for (as typed, up to 200 characters). Nothing else is taken from the sign-in: no names, email addresses or internet addresses. An unreadable sign-in header goes to the server log, not the audit log, and the staff page shows the newest 12 rows. The app's login can add audit rows but never read them; only staff, through `portal_ops`, can read them, and screens show every ID whole. Each audit row is written in its own short transaction after the request has finished, so a request that fails and is undone cannot take its own audit row with it (`app/db.py`, `write_audit`).
 
 ---
 
@@ -143,15 +143,15 @@ flowchart LR
 *The reconcile makes the customer tables match whichever snapshot is current, and moves the "last updated" stamp.*
 
 - **The fixtures.** `fixtures/crm-snapshot-1.json` and `fixtures/learning-snapshot-1.json` hold three invented firms (two active, one dormant), their account managers, contacts, products, orders, learners, programmes and enrolments. Snapshot 2 differs in three ways: a new order appears, one order changes status, and one learner's completion changes. Every record has a fixed ID, so a saved link still works after a reset.
-- **The reconcile** (`app/sync.py`, `reconcile`) reads one snapshot and makes the customer tables match it. It adds missing rows, updates changed ones and removes rows that are gone, parents before children so nothing ever points at a missing row. It records how many rows changed in each table, a short list of the changes, and the time. It runs as `portal_ops`, because it writes every customer's rows.
+- **The reconcile** (`app/sync.py`, `reconcile`) reads one snapshot and makes the customer tables match it. It adds missing rows and updates changed ones parents first, and removes rows that are gone children first, so nothing ever points at a missing row. It records how many rows changed in each table, a short list of the changes, and the time. It runs as `portal_ops`, because it writes every customer's rows.
 - **The stamp.** A one-row table called `sync_status` remembers which snapshot the "upstream" systems hold, which one was last applied, and when. Customers see only "last updated" and how long ago. The counts and the list of changes name records from every customer, so the app's login is not allowed to read those columns at all; only the staff page shows them.
-- **Simulate upstream change** (a staff button) tells the portal the upstream systems now hold snapshot 2. Nothing visible changes yet.
+- **Simulate upstream change** (a staff button) tells the portal the upstream systems now hold snapshot 2. Customers see no change yet; the staff page says upstream has changes not yet applied, and an audit row is written.
 - **Sync now** (a staff button) runs the reconcile at once: the changed order and the stamp both move.
 - **The timer.** The app also runs the reconcile once when it starts and then every 30 minutes, in the background.
 - **One at a time.** Every reconcile first takes a database **advisory lock**: a named lock that only one transaction can hold. If the timer or the button starts a reconcile while one is running, it reports "already running" and does nothing; the reset command waits its turn instead. That keeps the timer and the button from tripping over each other, even with several copies of the app.
-- **Reset.** The operator command `python -m app.cli reset` puts snapshot 1 back, in well under a second. Users, memberships and the audit log are left alone, so the demo users still see their customers afterwards.
+- **Reset.** The operator command `python -m app.cli reset` puts snapshot 1 back and prints how long it took (the test allows up to 30 seconds; on a local database it is far quicker). Users, memberships and the audit log are left alone, so the demo users still see their customers afterwards.
 
-Customers cannot change any data. Every customer page only reads.
+No customer page changes customer data. Each customer request records the person's last-seen time, and some add an audit row.
 
 ---
 
@@ -171,19 +171,19 @@ flowchart TD
     MP --> A2{"Owner approves in GitHub"}
     A2 --> DP["Deploy to prod, then smoke test"]
 ```
-*Nothing reaches prod without passing every test twice and two approvals by the owner.*
+*Nothing reaches prod without passing every test on the merged code and two approvals by the owner.*
 
-1. **Pull request.** Every proposed change runs `.github/workflows/ci.yml`. It starts a real PostgreSQL database on GitHub's machine and runs `./check.sh`: a fresh database, the **build check** and every test suite, exactly as on a laptop. A second job checks the infrastructure scripts for mistakes and runs each one in "dry run" mode, which prints what it would do and touches nothing.
-2. **Merge.** Once the checks are green, the change is merged into the `main` branch.
-3. **Test.** `.github/workflows/deploy.yml` runs the same tests again on the merged code, then updates `test`: first the database, then the app.
+1. **Pull request.** Every proposed change runs `.github/workflows/ci.yml`. It starts a real PostgreSQL database on GitHub's machine and runs `./check.sh`: a fresh database, the **build check** and every test suite, as on a laptop except that the admin login points at the CI database. A second job checks the infrastructure scripts for mistakes and runs each script that changes Azure, Entra or GitHub in "dry run" mode, which prints what it would do; the job fails if a dry run calls `az`, `gh` or `curl`.
+2. **Merge.** Once the checks are green, the change is merged into the `main` branch. This is the practice; no branch rule enforces it, so a direct push to `main` is tested only once, in step 3.
+3. **Test.** `.github/workflows/deploy.yml` runs the same tests again on the merged code, then, once the repository variable `DEPLOY_ENABLED` is true, updates `test`: first the database, then the app.
 4. **Approval.** The `prod` **environment** in GitHub requires the repository owner's approval. GitHub asks once per job, so a prod release needs two approvals: one for the database step, one for the app.
 5. **Prod.** The same two steps as for test.
 
-**Database changes are a separate job.** Schema changes live in numbered SQL files in `migrations/`. The **migration** job applies any file not yet applied, in order, forward only, as the `portal_owner` login. The owner's password is held only as a secret of that GitHub environment; the running app never has it. Azure's database firewall is closed by default, so the job opens one rule for the address of the machine it is running on, migrates, and removes the rule again in a step that runs even if the migration failed.
+**Database changes are a separate job.** Schema changes live in numbered SQL files in `migrations/`. The **migration** job applies any file not yet applied, in order, forward only, as the `portal_owner` login. The owner's connection string is kept in Key Vault and copied into a secret of that GitHub environment, which only the migration job's steps receive; the operator's helper on the owner's Mac reads it from the vault; the running app never has it. Azure's database firewall is closed by default, so the job opens one rule for the address of the machine it is running on, migrates, and removes the rule again in a step that runs even if the migration failed.
 
 **No stored Azure password.** GitHub proves who it is to Azure with **OIDC**: Azure trusts a specific GitHub environment, and each environment has its own **managed identity** that can deploy only to its own app and change only its own database firewall. The `test` job cannot touch prod.
 
-**Deploy and smoke test.** The app job sets the version (the short **commit** ID) shown in the footer and in the health check, uploads the committed files, and lets Azure install the dependencies. Then a **smoke test**: the health check must answer "ok" with the right version, and the home page must send a visitor who has not signed in to the sign-in page. If either fails, the job fails.
+**Deploy and smoke test.** The app job uploads a zip of the committed files with the Python packages built on GitHub's machine (`infra/build-zip.sh`), so Azure installs nothing, then sets the version (the short **commit** ID) shown in the footer and in the health check. Then a **smoke test**: the health check must answer "ok" with the right version, and the home page must send a visitor who has not signed in to the sign-in page. If either fails, the job fails.
 
 ---
 
@@ -193,17 +193,17 @@ flowchart TD
 flowchart LR
     AT["Availability tests: 5 locations, every 15 minutes"] --> H["/healthz on test and on prod"]
     H -- "not ok" --> AR["Alert rule"]
-    AR --> AG["Action group"]
-    AG --> EM["Email to the owner"]
-    BU["Budget: 15 pounds a month"] -- "50, 80 and 100 percent spent" --> EM
+    AR --> AZ["Fired alert in Azure, resolved on recovery"]
+    AR --> AG["Action group: notifications not delivered in this demo"]
+    BU["Budget: 15 pounds a month"] -- "thresholds at 50, 80 and 100 percent" --> AG
 ```
-*Microsoft checks the portal from five places every quarter of an hour, and emails the owner when it fails or when spending climbs.*
+*Microsoft checks the portal from five places every quarter of an hour; a failure shows as a fired alert in Azure.*
 
-- **The health check.** `/healthz` is open without sign-in. It answers "ok" (status 200) with how many seconds ago the last sync ran and the version, but only when the database answers within 3 seconds and the last sync is less than 2 hours old. Otherwise it answers "degraded" (status 503) and nothing else (`app/main.py`, `healthz`). So it catches both "the database is down" and "the sync has stopped".
+- **The health check.** `/healthz` is open without sign-in. It answers "ok" (status 200) with how many seconds ago the last sync ran and the version, but only when the database hands over a connection within 3 seconds and answers its query within a further 3 seconds, and the last sync is less than 2 hours old. Otherwise it answers "degraded" (status 503) and nothing else (`app/main.py`, `healthz`). So it catches both "the database is down" and "the sync has stopped".
 - **Availability tests.** Azure Application Insights calls `/healthz` on each app every 15 minutes from five locations (UK South, UK West, North Europe, West Europe, France Central). A test passes only on status 200 with `"status":"ok"` in the body; it does not follow redirects, and it retries before calling a failure.
-- **Alert email.** An **alert rule** fires when a test fails from one or more locations, and its **action group** emails the owner.
-- **Budget alert.** A monthly budget of £15 emails the owner at 50, 80 and 100 percent of actual spending.
-- **What is not collected.** The app sends no detailed telemetry from inside itself. Errors go to the server log with the error type only, never the details.
+- **Alert.** An **alert rule** checks the test results every minute over the last five minutes and fires when a test fails from one or more locations. It fires within about five minutes of an outage, resolves when the health check passes again, and shows in the Azure portal; this was rehearsed twice on test on 26 November 2026. Its **action group** holds one email address, but notification delivery is not set up in this demo: Microsoft does not deliver its service mail to a domain registered in an unlicensed tenant. Production would route the action group to the on-call channel.
+- **Budget.** A monthly budget of £15, in the subscription's billing currency and covering the whole subscription, has thresholds at 50, 80 and 100 percent of actual spending. Its notifications go to the same undelivered address.
+- **What is not collected.** The app sends no detailed telemetry from inside itself. Errors go to the server log with the error type and the request path, never the error's message.
 
 The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
@@ -218,7 +218,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 | `README.md` | What the portal is, how to run it, what it costs and what it does not do yet. |
 | `CONTRIBUTING.md` | Four house rules for anyone changing the code. |
 | `check.sh` | One command that builds a fresh local database and runs the build check, the design lint and every test suite (`--quick` skips the browser suite). |
-| `requirements.txt` | The exact versions of the Python packages the app needs. |
+| `requirements.txt` | Exact versions of the eight Python packages the app names; the packages they pull in are not pinned. |
 | `requirements-dev.txt` | The extra packages only the tests need. |
 | `.gitignore` | Files git should never pick up, such as the local Python environment and settings files. |
 
@@ -287,25 +287,26 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
 | File | What it is |
 |---|---|
-| `checks/build_check.py` | Reads the database's own catalogue and fails, naming the object, if any isolation safeguard is missing. |
-| `tests/conftest.py` | Gives every test run its own throwaway database with fresh passwords, loaded with snapshot 1. |
-| `tests/test_db_isolation.py` | Proves, table by table, that one customer can never read or change another's rows. |
-| `tests/test_build_check.py` | Breaks the database on purpose in over thirty ways and proves the build check catches each one. |
+| `checks/build_check.py` | Reads the database's own catalogue and fails, naming the object, if any of the isolation safeguards it checks is missing. |
+| `tests/conftest.py` | Gives every test run its own throwaway database, loaded with snapshot 1, and fresh passwords for the `portal_app` and `portal_owner` roles (roles are shared by the whole local server, so a local demo's passwords change too). |
+| `tests/test_db_isolation.py` | Shows, for every customer table found in the catalogue, that customer A can neither read nor change customer B's rows, with checks that the test is not vacuous. |
+| `tests/test_build_check.py` | Breaks the database on purpose in 60 ways and proves the build check catches each one. |
 | `tests/test_routes.py` | Visits every web address the app has and proves each is either public or keeps customers apart. |
 | `tests/test_request_flow.py` | Proves the whole request path: refusal, not yet assigned, audit after "not found", staff actions, sync and health. |
 | `tests/test_audit.py` | Proves audit rows survive a failed request and that the app can write them but never read them. |
-| `tests/test_sync.py` | Proves the reconcile applies exactly the snapshot 2 changes, runs one at a time, and that reset is quick and keeps users. |
-| `tests/test_identity.py` | Proves the sign-in header reader, the allow-list and the local shim refuse everything they should. |
+| `tests/test_sync.py` | Proves the reconcile applies exactly the snapshot 2 changes, runs one at a time, and that reset finishes within 30 seconds and keeps users. |
+| `tests/test_identity.py` | Tests that the sign-in header reader, the allow-list and the local shim refuse the bad inputs it lists, using an invented header and the redacted real one. |
 | `checks/design_lint.py` | Fails the build if any stylesheet or template outside `tokens.css` uses a raw colour, size, speed or other banned value. |
 | `tests/test_design_browser.py` | Starts the real app and opens every page in Chromium, WebKit and Firefox at three widths in both themes, checking for sideways scroll, errors, layout shift, dead controls and motion rules. |
 | `tests/fixtures/principal_synthetic.json` | An invented sign-in header in the platform's format, for the identity tests. |
+| `tests/fixtures/principal_captured.json` | A real sign-in header captured in the sign-in trial, with every ID, name and email swapped for invented ones. |
 
 **Pipeline (`.github/workflows/`)**
 
 | File | What it is |
 |---|---|
 | `.github/workflows/ci.yml` | Runs every check and test on each pull request, and dry-runs the infrastructure scripts. |
-| `.github/workflows/deploy.yml` | On each merge to `main`: tests, then migrate and deploy test, then, after approval, migrate and deploy prod. |
+| `.github/workflows/deploy.yml` | On each push to `main`: tests; then, once `DEPLOY_ENABLED` is true, migrate and deploy test, then, after approval, migrate and deploy prod. |
 
 **Infrastructure (`infra/`)**
 
@@ -313,19 +314,19 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 |---|---|
 | `infra/README.md` | The order to run the scripts in, what each one creates, and what it costs. |
 | `infra/lib.sh` | Shared helpers for the scripts: dry-run mode and hiding of IDs in any error text. |
-| `infra/experiment.sh` | Builds the one-day sign-in experiment: a small web app with sign-in switched on. |
 | `infra/app-registration.sh` | Creates the Microsoft sign-in registration and checks it asks for `openid`, `profile` and `email` only. |
 | `infra/authsettings.json` | The sign-in settings for the platform, including the pages left open without sign-in. |
 | `infra/environments.sh` | Builds test and prod: app plan, two web apps, two databases, firewall rules and the Key Vault. |
 | `infra/azure_bootstrap.py` | Creates the three database roles and the database on Azure, whose admin is not a superuser. |
 | `infra/sign-in.sh` | Switches on Microsoft sign-in for the test and prod apps. |
-| `infra/monitoring.sh` | Sets up the availability tests, alert emails and the £15 budget. |
+| `infra/monitoring.sh` | Sets up the availability tests, the alert rules and their action group, and the £15 budget. |
 | `infra/monitoring.json` | The Azure template `monitoring.sh` deploys for the tests and alerts. |
 | `infra/github-setup.sh` | Connects GitHub to Azure without a stored password and creates the two GitHub environments. |
 | `infra/database-command.sh` | Runs `migrate`, `reset` or `grant-staff` against test or prod from the owner's machine. |
-| `infra/redact_principal.py` | Turns a real sign-in header into a safe, invented test fixture. |
-| `infra/demo-accounts-cleanup.sh` | Signs the two demo accounts out everywhere and deletes them. |
-| `infra/teardown.sh` | Deletes everything the scripts built. |
+| `infra/build-zip.sh` | Builds the zip the pipeline uploads: the committed files plus the Python packages, built for Linux. |
+| `infra/redact_principal.py` | Turns a real sign-in header into a test fixture: swaps IDs, names, emails and other values for invented ones, keeps claim types, dates and the sign-in method; read its output before committing. |
+| `infra/demo-accounts-cleanup.sh` | Revokes the two demo accounts' sign-in sessions and deletes them; tokens already issued can work for up to an hour. |
+| `infra/teardown.sh` | Deletes the Azure resources the scripts built, the Key Vault name, the custom role and the budget; GitHub's environments and the sign-in registrations stay until removed by hand. |
 
 **Documents (`docs/`)**
 
@@ -335,7 +336,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 | `docs/explain-it.md` | The ten questions a reviewer is most likely to ask, with short answers and where to look. |
 | `docs/database.md` | How the database keeps customers apart, in more depth. |
 | `docs/decisions.md` | One line per design decision, with the reason. |
-| `docs/ai-mistakes.md` | Every real mistake the AI agents made while building this, and how it was caught. |
+| `docs/ai-mistakes.md` | The agent defects found and recorded during the build, and how each was caught. |
 
 ---
 
@@ -343,7 +344,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
 **200, 401, 403, 404, 500, 503.** Status numbers a website sends with each page. 200: all is well. 401: you have not signed in. 403: signed in, but not allowed. 404: not found. 500: something broke on the server. 503: the service is not healthy right now.
 
-**Action group.** An Azure list of who to tell when an alert fires; here, one email address.
+**Action group.** An Azure list of who to tell when an alert fires; here, one email address, whose mail is not delivered in this demo.
 
 **Advisory lock.** A named lock in PostgreSQL that the application chooses to take. Only one transaction can hold it at a time, so it stops two copies of the same job running together.
 
@@ -359,7 +360,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
 **Application Insights.** Azure's monitoring service. Here it is used only for the availability tests.
 
-**Audit log.** The table that records refusals, unassigned visits, "not found" requests, staff actions and syncs. The portal's logins can add rows but none can change or delete them.
+**Audit log.** The table that records refused organisations, unassigned visits, "not found" order requests, staff actions (including refused staff-page visits) and syncs. The app and staff roles can add rows but cannot change or delete them; the owner login used for migrations owns the table and is not restricted.
 
 **Availability test.** A check that Azure runs on a schedule from several places in the world, calling a web address and recording whether the answer was right.
 
@@ -371,7 +372,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
 **Branch.** A separate line of work in git. Changes are made on a branch and merged into `main`.
 
-**Budget.** An Azure spending limit that sends emails as spending approaches it. It does not stop anything.
+**Budget.** An Azure spending limit with thresholds that raise notifications as spending approaches it. It does not stop anything.
 
 **Build check.** `checks/build_check.py`: a program that inspects the database's own description of itself and fails the build if a safety rule is broken, naming the table or object.
 
@@ -403,21 +404,21 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
 **Database setting.** A named value, such as `app.customer_id`, that the app sets inside a transaction for the policies to read.
 
-**Dependencies.** The ready-made Python packages the app is built on, listed with exact versions in `requirements.txt`.
+**Dependencies.** The ready-made Python packages the app is built on, listed in `requirements.txt`, which pins the eight the app names but not the packages they pull in.
 
-**Dry run.** Running a script so it prints what it would do without doing it.
+**Dry run.** Running a script so it prints what it would do without doing it. CI fails if a dry run calls `az`, `gh` or `curl`.
 
 **Environment (GitHub).** A named target in GitHub, here `test` and `prod`, with its own secrets and its own approval rule.
 
 **Environment setting.** A named value the app reads when it starts, such as `ENV` or `DATABASE_URL`. Settings keep configuration and secrets out of the code.
 
-**Firewall rule.** An entry on the database's firewall allowing one internet address to connect. Everything else is shut out.
+**Firewall rule.** An entry on the database's firewall allowing one internet address to connect. Apart from short-lived rules the pipeline and the operator's helper add and remove, everything else is shut out.
 
 **Fixture.** A file of invented data used in place of a real system or a real sign-in.
 
 **Forced row-level security.** Row-level security that applies even to the table's owner, which it otherwise would not.
 
-**Foreign key.** A rule that a column must point at an existing row in another table. Here every such link includes `customer_id`, so a row can never point at another customer's row.
+**Foreign key.** A rule that a column must point at an existing row in another table. Here every link between customer tables includes `customer_id`, so a row can never point at another customer's row; a customer table's own link to `customers` is the plain `customer_id`.
 
 **Git.** The tool that records every change to the files and who made it.
 
@@ -441,11 +442,11 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
 **Login.** A database role that can connect. The app's login is `portal_app`.
 
-**Main.** The branch that holds the accepted version of the code. Every merge into it starts a deployment.
+**Main.** The branch that holds the accepted version of the code. Every push to it runs the tests, and starts a deployment once `DEPLOY_ENABLED` is set.
 
 **Managed identity.** An identity Azure gives to a resource or a job, so it can prove who it is without a stored password.
 
-**Membership.** The table saying which customer each person belongs to. It is the only source of access to customer data.
+**Membership.** The table saying which customer each person belongs to. It is the only way a customer user reaches customer data; staff use the staff role instead.
 
 **Merge.** Accepting a reviewed change into the `main` branch.
 
@@ -503,7 +504,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
 **Template.** A page layout with gaps that the app fills in with the data for each request.
 
-**Tenant.** One organisation's directory in Microsoft Entra ID. Each client firm signs in from its own tenant.
+**Tenant.** One organisation's directory in Microsoft Entra ID. A client firm's people usually sign in from their firm's tenant; the portal does not require it, because membership is per person.
 
 **Tenant ID.** The permanent ID of one organisation's directory.
 
