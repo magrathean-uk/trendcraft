@@ -4,7 +4,7 @@
 {% extends "base.html" %}
 {% from "_parts.html" import state %}
 {% block content %}
-{% call state("log-out", "Portal Sign-Out", "After signing out on a shared computer, close the browser.", "neutral") %}
-  <a class="button button-secondary press rise" style="--i: 3" href="/">Sign In</a>
+{% call state("log-out", "Portal sign-out", "After signing out on a shared computer, close the browser.", "neutral") %}
+  <a class="button button-primary press rise" style="--i: 3" href="/">Sign in</a>
 {% endcall %}
 {% endblock %}

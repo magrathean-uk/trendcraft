@@ -4,7 +4,7 @@
 {% extends "base.html" %}
 {% from "_parts.html" import state %}
 {% block content %}
-{% call state("triangle-alert", "Sign-In Problem", "Your sign-in could not be read, so the portal cannot tell who you are.", "warning") %}
-  <a class="button button-secondary press rise" style="--i: 3" href="/">Sign In Again</a>
+{% call state("triangle-alert", "Sign-in problem", "Your sign-in could not be read, so the portal cannot tell who you are.", "warning") %}
+  <a class="button button-primary press rise" style="--i: 3" href="/">Sign in again</a>
 {% endcall %}
 {% endblock %}

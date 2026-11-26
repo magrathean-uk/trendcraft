@@ -1,4 +1,4 @@
-{#- The Overview screen: greeting, customer, freshness stamp, metric tiles, next session and point of contact.
+{#- The Overview screen: greeting, customer, freshness stamp, metric tiles, recent orders, next session and point of contact.
     Rendered by overview_page in app/main.py.
     Without it a signed-in customer would have no landing page.
 
@@ -7,80 +7,83 @@
       updated       dict: iso (ISO 8601 time of the last sync), time_text ("14:05" today, otherwise "24/11/26 14:05"),
                     age_text ("12 minutes ago"); app.js keeps the age current
       tiles         list of dicts: label (1 to 3 words), value (final formatted number, "18,640", or "-"),
-                    unit ("%", or ""), icon (sprite name), href (page that explains it);
-                    optional: prefix ("£"), note (one short line)
-      recent_orders the three newest orders as Orders rows (order_row in app/main.py); shown from desktop width
+                    unit ("%", or ""), href (page that explains it)
+      recent_orders the three newest orders as Orders rows (order_row in app/main.py)
       next_session  None, or dict: title (the PORTAL_NEXT_SESSION text), optional when_text
       contact       None, or dict: name, initial, role, email, phone, href (the point-of-contact page) -#}
 {% extends "base.html" %}
-{% from "_parts.html" import order_row %}
+{% from "_parts.html" import order_row, section_head %}
 {% block content %}
 <header class="page-head">
   <h1 class="page-title greeting">{% if user and user.first_name %}Good {{ day_part or "day" }}, <span class="greeting-name">{{ user.first_name }}</span>{% else %}Overview{% endif %}</h1>
-  <p class="page-sub"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-building-2"/></svg><span>{{ user.customer_name if user else "" }}</span></p>
-  {%- if updated %}
-  <p class="page-sub"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-clock"/></svg><span>Updated {{ updated.time_text }} · <time class="age" datetime="{{ updated.iso }}">{{ updated.age_text }}</time></span></p>
-  {%- endif %}
+  <p class="page-sub facts-line">
+    <span>{{ user.customer_name if user else "" }}</span>
+    {%- if updated %}<span class="tabular">Updated {{ updated.time_text }}, <time class="age" datetime="{{ updated.iso }}">{{ updated.age_text }}</time></span>{% endif %}
+  </p>
 </header>
 
+{%- set after_tiles = tiles | length if tiles else 0 %}
 {%- if tiles %}
 <section class="tiles" aria-label="Metrics">
   {%- for tile in tiles %}
   <a class="tile card press rise" href="{{ tile.href }}" style="--i: {{ loop.index0 }}">
-    <span class="tile-top">
-      <span class="tile-label">{{ tile.label }}</span>
-      <svg class="icon icon-sm tile-icon" aria-hidden="true"><use href="#i-{{ tile.icon }}"/></svg>
-    </span>
+    <span class="tile-label">{{ tile.label }}</span>
     <span class="metric">
-      {%- if tile.prefix %}<span class="metric-prefix">{{ tile.prefix }}</span>{% endif -%}
       <span class="metric-value" data-roll>{{ tile.value }}</span>
       {%- if tile.unit %}<span class="metric-unit">{{ tile.unit }}</span>{% endif -%}
     </span>
-    {%- if tile.note %}<span class="tile-note">{{ tile.note }}</span>{% endif %}
   </a>
   {%- endfor %}
 </section>
 {%- endif %}
 
+{%- if recent_orders or next_session or contact %}
+<div class="overview-columns">
 {%- if recent_orders %}
-<section class="section recent-orders" aria-labelledby="recent-heading">
-  <h2 class="section-label rise" id="recent-heading" style="--i: {{ tiles | length if tiles else 0 }}">Recent Orders<a class="section-link press" href="/orders">All Orders</a></h2>
-  <ul class="rows">
+<section class="section" aria-labelledby="recent-heading">
+  <div class="rise" style="--i: {{ after_tiles }}">
+  {%- call section_head("Recent orders", "recent-heading") %}<a class="section-link press" href="/orders">All orders</a>{% endcall %}
+  </div>
+  <ul class="card list">
     {%- for order in recent_orders %}
-    {{ order_row(order, (tiles | length if tiles else 0) + loop.index) }}
+    {{ order_row(order, after_tiles + loop.index) }}
     {%- endfor %}
   </ul>
 </section>
 {%- endif %}
 
 {%- if next_session or contact %}
-<div class="pair">
+<div class="overview-aside">
 {%- if next_session %}
-<section class="section rise" style="--i: {{ tiles | length if tiles else 0 }}" aria-labelledby="next-heading">
-  <h2 class="section-label" id="next-heading">Next Session</h2>
-  <div class="card info-row">
-    <span class="info-icon tone-accent"><svg class="icon" aria-hidden="true"><use href="#i-calendar-clock"/></svg></span>
-    <span class="info-text"><span class="info-title">{{ next_session.title }}</span>{% if next_session.when_text %}<span class="info-meta tabular">{{ next_session.when_text }}</span>{% endif %}</span>
+<section class="section rise" style="--i: {{ after_tiles }}" aria-labelledby="next-heading">
+  {{ section_head("Next session", "next-heading") }}
+  <div class="card card-pad">
+    <p class="card-title">{{ next_session.title }}</p>
+    {%- if next_session.when_text %}<p class="statement-text tabular">{{ next_session.when_text }}</p>{% endif %}
   </div>
 </section>
 {%- endif %}
 
 {%- if contact %}
-<section class="section rise" style="--i: {{ (tiles | length if tiles else 0) + 1 }}" aria-labelledby="contact-heading">
-  <h2 class="section-label" id="contact-heading">Point of Contact</h2>
+<section class="section rise" style="--i: {{ after_tiles + 1 }}" aria-labelledby="contact-heading">
+  {{ section_head("Point of contact", "contact-heading") }}
   <a class="card contact press" href="{{ contact.href }}">
-    <span class="avatar avatar-lg" aria-hidden="true">{{ contact.initial }}</span>
-    <span class="info-text">
-      <span class="info-title"><span class="vt-title" data-vt-title>{{ contact.name }}</span></span>
-      {%- if contact.role %}<span class="info-meta">{{ contact.role }}</span>{% endif %}
+    <span class="avatar" aria-hidden="true">{{ contact.initial }}</span>
+    <span class="contact-text">
+      <span class="contact-name"><span class="vt-title" data-vt-title>{{ contact.name }}</span></span>
+      {%- if contact.role %}<span class="contact-role">{{ contact.role }}</span>{% endif %}
+      {%- if contact.email or contact.phone %}
       <span class="contact-lines">
-        {%- if contact.email %}<span class="contact-line"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-mail"/></svg><span>{{ contact.email }}</span></span>{% endif %}
-        {%- if contact.phone %}<span class="contact-line tabular"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-phone"/></svg><span>{{ contact.phone }}</span></span>{% endif %}
+        {%- if contact.email %}<span>{{ contact.email.split("@")[0] }}<wbr>{% if "@" in contact.email %}@{{ contact.email.split("@", 1)[1] }}{% endif %}</span>{% endif %}
+        {%- if contact.phone %}<span class="tabular">{{ contact.phone }}</span>{% endif %}
       </span>
+      {%- endif %}
     </span>
     <svg class="icon icon-xs chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
   </a>
 </section>
+{%- endif %}
+</div>
 {%- endif %}
 </div>
 {%- endif %}

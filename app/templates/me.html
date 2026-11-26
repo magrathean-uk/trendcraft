@@ -1,22 +1,23 @@
-{#- Who am I: what the portal knows about the signed-in person, the same facts as the account panel, as a page.
-    Rendered by who_am_i_page in app/main.py (/me). Shows only shortened IDs, never raw sign-in claims.
+{#- Who am I: what the portal knows about the signed-in person, the same facts as the account menu, as a page.
+    Rendered by who_am_i_page in app/main.py (/me). Shows the two identifiers whole, never raw sign-in claims.
     Without it there would be no plain address to show which identity and customer the portal sees.
 
     Context it expects: only base.html's (user carries every value shown) and back_href ("/"). -#}
 {% extends "base.html" %}
-{% from "_parts.html" import back_link %}
+{% from "_parts.html" import back_link, id_text %}
 {% block content %}
 <div class="narrow">
 <header class="page-head page-head-detail">
   {{ back_link(back_href or "/", "Overview") }}
-  <h1 class="page-title">Who Am I</h1>
-  <p class="page-sub"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-fingerprint"/></svg><span>{{ user.role_label }}</span></p>
+  <h1 class="page-title">Who am I</h1>
+  <p class="page-sub">What the portal reads from your sign-in, and the customer staff linked it to.</p>
 </header>
-<dl class="card group rise" style="--i: 0">
-  <div class="group-row"><dt>First Name</dt><dd>{{ user.first_name or "-" }}</dd></div>
-  <div class="group-row"><dt>Tenant</dt><dd class="tabular">{{ user.tenant_label }}</dd></div>
-  <div class="group-row"><dt>Object ID</dt><dd class="tabular">{{ user.object_id_short }}</dd></div>
-  <div class="group-row"><dt>Customer</dt><dd>{{ user.customer_name }}</dd></div>
+<dl class="card def rise" style="--i: 0">
+  <div><dt>First name</dt><dd>{{ user.first_name or "-" }}</dd></div>
+  <div><dt>Role</dt><dd>{{ user.role_label }}</dd></div>
+  <div><dt>Customer</dt><dd>{{ user.customer_name }}</dd></div>
+  <div><dt>Tenant ID</dt><dd>{{ id_text(user.tenant_id) }}</dd></div>
+  <div><dt>Object ID</dt><dd>{{ id_text(user.object_id) }}</dd></div>
 </dl>
 </div>
 {% endblock %}

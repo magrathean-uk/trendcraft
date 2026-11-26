@@ -13,29 +13,26 @@
   {{ back_link(back_href or "/", "Overview") }}
   {%- if contact %}
   <h1 class="page-title"><span class="vt-title" data-vt-title>{{ contact.name }}</span></h1>
-  {%- if contact.role %}<p class="page-sub"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-user"/></svg><span>{{ contact.role }}</span></p>{% endif %}
+  {%- if contact.role %}<p class="page-sub">{{ contact.role }}</p>{% endif %}
   {%- else %}
-  <h1 class="page-title">Point of Contact</h1>
+  <h1 class="page-title">Point of contact</h1>
   {%- endif %}
 </header>
 
 {%- if contact %}
 {%- if contact.email or contact.phone %}
-<div class="button-pair rise" style="--i: 0">
+<dl class="card def rise" style="--i: 0">
+  {%- if contact.email %}<div><dt>Email</dt><dd>{{ contact.email }}</dd></div>{% endif %}
+  {%- if contact.phone %}<div><dt>Phone</dt><dd class="tabular">{{ contact.phone }}</dd></div>{% endif %}
+</dl>
+<div class="button-row section rise" style="--i: 1">
   {%- if contact.email %}<a class="button button-primary press" href="mailto:{{ contact.email }}"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-mail"/></svg><span>Email</span></a>{% endif %}
   {%- if contact.phone %}<a class="button button-secondary press" href="{{ contact.phone_href }}"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-phone"/></svg><span>Call</span></a>{% endif %}
 </div>
-<section class="section rise" style="--i: 1" aria-labelledby="contact-details">
-  <h2 class="section-label" id="contact-details">Details</h2>
-  <dl class="card group">
-    {%- if contact.email %}<div class="group-row"><dt>Email</dt><dd class="breakable">{{ contact.email }}</dd></div>{% endif %}
-    {%- if contact.phone %}<div class="group-row"><dt>Phone</dt><dd class="tabular">{{ contact.phone }}</dd></div>{% endif %}
-  </dl>
-</section>
 {%- endif %}
 {%- else %}
 <section class="empty rise" style="--i: 0">
-  <p class="empty-title"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-user"/></svg><span>No Contact Yet</span></p>
+  <p class="empty-title">No contact yet</p>
   <p class="empty-text">Your account manager appears here once one is assigned to your organisation.</p>
 </section>
 {%- endif %}

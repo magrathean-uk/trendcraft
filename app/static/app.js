@@ -1,4 +1,4 @@
-// Small page behaviours: digit roll, account popover, theme control, "Updated" age, chart draw-in and readout,
+// Small page behaviours: digit roll, account menu, theme control, "Updated" age, chart draw-in and readout,
 // the How It Works steps, and the live staff page (background forms, rows that move in place, the polled audit list).
 // Loaded by base.html with defer, so it runs once the page is parsed and before anyone can click.
 // Without it every page still works as plain HTML and forms, but nothing rolls, draws, steps or updates in place.
@@ -304,7 +304,7 @@
         step.classList.toggle("is-current", current);
         if (current) step.removeAttribute("inert"); else step.setAttribute("inert", "");
       });
-      nextLabel.textContent = at === steps.length - 1 ? "Start Again" : "Next";
+      nextLabel.textContent = at === steps.length - 1 ? "Start again" : "Next";
       if (status) status.textContent = "Step " + (at + 1) + " of " + steps.length;
     }
 
@@ -466,6 +466,17 @@
     for (var i = limit; i < rows.length; i++) rows[i].remove();
   }
 
+  // An identifier is always shown whole; like id_text in _parts.html, it may wrap after a hyphen.
+  function wholeIdentifier(text) {
+    var holder = document.createElement("span");
+    holder.className = "id";
+    String(text).split("-").forEach(function (part, index, parts) {
+      holder.appendChild(document.createTextNode(index < parts.length - 1 ? part + "-" : part));
+      if (index < parts.length - 1) holder.appendChild(document.createElement("wbr"));
+    });
+    return holder;
+  }
+
   function auditRowFrom(values) {
     var row = auditTemplate.content.firstElementChild.cloneNode(true);
     row.dataset.key = values.key;
@@ -475,23 +486,20 @@
     row.querySelectorAll("[data-field-tone]").forEach(function (field) {
       field.className = field.className.replace(/\btone-\S+/, "tone-" + (values[field.dataset.fieldTone] || "neutral"));
     });
-    row.querySelectorAll("[data-parts]").forEach(function (line) {
-      var items = values[line.dataset.parts] || [];
-      line.replaceChildren();
-      items.forEach(function (item, index) {
-        if (index) {
-          var dot = document.createElement("span");
-          dot.className = "dot";
-          dot.setAttribute("aria-hidden", "true");
-          dot.textContent = "·";
-          line.appendChild(dot);
-        }
-        var part = document.createElement("span");
-        part.className = "meta-item";
-        part.textContent = item;
-        line.appendChild(part);
+    row.querySelectorAll("[data-details]").forEach(function (list) {
+      var items = values[list.dataset.details] || [];
+      list.replaceChildren();
+      items.forEach(function (item) {
+        var label = document.createElement("span");
+        label.className = "def-k";
+        label.textContent = item.label;
+        var value = document.createElement("span");
+        value.className = "def-v";
+        if (item.is_id) value.appendChild(wholeIdentifier(item.value)); else value.textContent = item.value;
+        list.appendChild(label);
+        list.appendChild(value);
       });
-      line.hidden = !items.length;
+      list.hidden = !items.length;
     });
     row.querySelectorAll("[data-field-icon]").forEach(function (use) {
       use.setAttribute("href", "#i-" + values[use.dataset.fieldIcon]);

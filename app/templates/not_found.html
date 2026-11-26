@@ -8,7 +8,7 @@
 {% extends "base.html" %}
 {% from "_parts.html" import state %}
 {% block content %}
-{% call state("search-x", "Page Not Found", "This address does not match a page you can open.") %}
-  <a class="button button-secondary press rise" style="--i: 3" href="/">Go to Overview</a>
+{% call state("search-x", "Page not found", "This address does not match a page you can open.") %}
+  <a class="button button-primary press rise" style="--i: 3" href="/">Go to overview</a>
 {% endcall %}
 {% endblock %}

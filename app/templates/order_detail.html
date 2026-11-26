@@ -4,41 +4,38 @@
 
     Context it expects, on top of base.html's:
       back_href  where the back link goes, "/orders"
-      order      dict: title (the reference, which travels in from the list row), status, tone, icon,
-                 purchase_order, quantity ("14", all lines added up), amount ("2,426", no sign), date_text (dd/MM/yy),
+      order      dict: title (the reference, which travels in from the list row), status, tone,
+                 purchase_order, line_count ("2"), quantity ("14", all lines added up), amount ("2,426", no sign),
+                 date_text (dd/MM/yy),
                  lines: list of dicts with title (product), meta (reference, "12 at £96"), amount (no sign) -#}
 {% extends "base.html" %}
-{% from "_parts.html" import meta_line, back_link %}
+{% from "_parts.html" import back_link, facts_line, section_head, list_head, pounds %}
 {% block content %}
-<div class="narrow">
 <header class="page-head page-head-detail">
   {{ back_link(back_href or "/orders", "Orders") }}
-  <h1 class="page-title"><span class="vt-title tabular" data-vt-title>{{ order.title }}</span></h1>
-  <p class="page-sub tabular"><svg class="icon icon-sm tone-{{ order.tone }}" aria-hidden="true"><use href="#i-{{ order.icon }}"/></svg><span><span class="tone-{{ order.tone }}">{{ order.status }}</span><span class="dot" aria-hidden="true">·</span>{{ order.purchase_order }}</span></p>
+  <h1 class="page-title page-title-line"><span class="vt-title tabular" data-vt-title>{{ order.title }}</span><span class="badge tone-{{ order.tone }}">{{ order.status }}</span></h1>
+  <p class="page-sub tabular">{{ facts_line(["Ordered " ~ order.date_text, "Purchase order " ~ order.purchase_order if order.purchase_order else ""]) }}</p>
 </header>
 
 <section class="card stats rise" style="--i: 0" aria-label="Summary">
+  <div class="stat"><span class="stat-label">Lines</span><span class="stat-value" data-roll>{{ order.line_count }}</span></div>
   <div class="stat"><span class="stat-label">Quantity</span><span class="stat-value" data-roll>{{ order.quantity }}</span></div>
-  <div class="stat"><span class="stat-label">Value</span><span class="stat-value"><span class="metric-prefix">£</span><span data-roll>{{ order.amount }}</span></span></div>
-  <div class="stat"><span class="stat-label">Ordered</span><span class="stat-value tabular">{{ order.date_text }}</span></div>
+  <div class="stat"><span class="stat-label">Value</span><span class="stat-value"><span class="amount-sign">£</span><span data-roll>{{ order.amount }}</span></span></div>
 </section>
 
 {%- if order.lines %}
 <section class="section rise" style="--i: 1" aria-labelledby="lines-heading">
-  <h2 class="section-label" id="lines-heading">Lines <span class="section-count tabular">{{ order.lines | length }}</span></h2>
-  <ul class="card group">
+  {{ section_head("Lines", "lines-heading") }}
+  <ul class="card list table table-lines">
+    {{ list_head(["Product", "Reference", "Quantity and price", ("Amount", "num")]) }}
     {%- for line in order.lines %}
-    <li class="group-row group-row-stack">
-      <span class="row-main">
-        <span class="row-title">{{ line.title }}</span>
-        {{ meta_line(line.meta) }}
-      </span>
-      <span class="amount"><span class="metric-prefix">£</span><span class="amount-value">{{ line.amount }}</span></span>
+    <li class="row">
+      <span class="cell-title">{{ line.title }}</span>
+      <span class="cell-meta">{% for item in line.meta %}<span>{{ item }}</span>{% endfor %}</span>
+      <span class="cell-end num">{{ pounds(line.amount) }}</span>
     </li>
     {%- endfor %}
   </ul>
 </section>
 {%- endif %}
-
-</div>
 {% endblock %}
