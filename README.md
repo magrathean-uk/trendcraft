@@ -1,18 +1,18 @@
 # Client portal slice
 
-A thin customer portal on fictional data. Several client organisations sign in to the same portal with their own Microsoft work accounts, and each sees only its own orders, products, people, reports and point of contact. The separation is enforced by the database itself (PostgreSQL row-level security), tested so the tests cannot pass when it is broken, and visible to staff on an audit page that shows every refusal and every request for a record the person may not see. The three client firms, their people and their orders are all invented.
+A thin customer portal on fictional data. Several client organisations sign in to the same portal with their own Microsoft work accounts, and each sees only its own orders, products, people, reports and point of contact. The separation is enforced in the database (PostgreSQL row-level security on every customer table), checked by tests that were shown to fail against 60 deliberately broken versions of the database, and visible to staff on an audit page listing the newest refused organisations, unassigned visits, requests for an order the person may not see, staff actions (including refused staff-page visits) and syncs. The three client firms, their people and their orders are all invented.
 
 Start with [`docs/how-it-works.md`](docs/how-it-works.md) for a plain-English tour, or [`docs/explain-it.md`](docs/explain-it.md) for the questions a reviewer is likely to ask.
 
 ## The assumptions it tests
 
-1. **The database alone can keep customers apart.** The app logs in as an ordinary database user that cannot skip row-level security, so a mistake in the app's own queries cannot show one customer another's rows.
-2. **That can be proved, not just claimed.** Every isolation test first proves there is something to leak; a build check fails on each of 32 deliberate defects; a new table or a new page is tested automatically or fails the build.
+1. **The database can keep customers apart.** The app sets the customer for each request's transaction from the caller's own membership row, and the database filters every customer table by it. The app's login cannot bypass row-level security, so a customer query that forgets to filter, or asks for another customer's record, still gets only that customer's rows. The same login may switch to the staff role, which the app does only on staff pages and the sync (a known limit, [`docs/database.md`](docs/database.md)).
+2. **That can be proved, not just claimed.** Every isolation test first proves there is something to leak; the build check is shown to fail on each of 60 deliberate defects; a new table is checked and isolation-tested without anyone editing a list, and a new web route fails the build unless it is public or covered by an isolation case.
 3. **People from several organisations can sign in through one Microsoft sign-in, handled by the hosting platform.** The app never handles passwords or tokens, asks only for `openid`, `profile` and `email`, and uses only the tenant ID and object ID to decide anything.
 4. **An allow-list of organisations plus one staff-assigned membership per person is enough access control** for a read-only client portal.
-5. **One owner directing AI coding agents can build and run it safely and cheaply:** every change tested on a real database, prod gated on the owner's approval, an email when it is down, for about £52 a month at list price.
+5. **One owner directing AI coding agents can build and run it safely and cheaply:** every change tested on a real database, prod gated on the owner's approval, an alert in Azure when it is down, for about £52 a month at list price.
 
-Assumptions 1, 2 and 4 are proved by the test suite on every change. Assumptions 3 and 5 depend on Azure: as of 25 November 2026 the Azure scripts were written and dry-run tested, and [`infra/README.md`](infra/README.md) lists exactly what only the first real run can confirm.
+Assumptions 1 and 2 are exercised by the test suite on every change; assumption 4 is a design choice the tests illustrate rather than prove. Assumptions 3 and 5 depend on Azure: test and prod were built with the scripts on 25 and 26 November 2026, and [`infra/README.md`](infra/README.md) records what the live run showed and what is still open.
 
 ## Architecture
 
@@ -22,12 +22,12 @@ flowchart LR
     S <--> E["Microsoft Entra ID"]
     S -- "request plus sign-in header" --> W["Web app: Python, FastAPI"]
     W -- "portal_app login, row-level security" --> D[("PostgreSQL Flexible Server")]
-    K["Key Vault"] -- "database address for portal_app only" --> W
+    K["Key Vault"] -- "portal_app database address and sign-in secret" --> W
     F["Fixture snapshots in the repository"] --> W
     G["GitHub Actions"] -- "OIDC: migrate as portal_owner, then deploy" --> D
     G -- "OIDC: deploy" --> W
     A["Availability tests"] -- "/healthz every 15 minutes" --> W
-    A -- "on failure" --> M["Alert email to the owner"]
+    A -- "on failure" --> M["Alert rule: fires and resolves in Azure"]
 ```
 *One web app and one database per environment (test and prod), both in UK West; the app sees only the rows the database allows.*
 
@@ -46,6 +46,8 @@ Then one command runs the build check and every test suite against a throwaway l
 ```
 
 The first run creates a private Python environment in `.venv` (ignored by git) and installs `requirements-dev.txt` into it; later runs reuse it. Set `PYTHON` to use another environment, or `ADMIN_DATABASE_URL` to point at a PostgreSQL superuser login other than the local socket.
+
+`./check.sh` and the test suites use the role names `portal_app` and `portal_owner` and give them new random passwords on whichever server `ADMIN_DATABASE_URL` reaches. If the local demo below runs on the same server, its logins fail the next time it opens a database connection; run its `bootstrap` line again to put the demo's passwords back (no data is lost), or point `ADMIN_DATABASE_URL` at a separate server.
 
 ### Click through it in a browser
 
@@ -71,6 +73,8 @@ Open `http://127.0.0.1:8000`. The footer lists the local test users. Play `clien
 
 ## Monthly running cost
 
+About £51.73 a month for both environments at list price: one Linux B1 App Service plan shared by the test and prod apps, two Burstable B1ms PostgreSQL servers, all in UK West, and the availability tests. A £15 monthly budget has thresholds at 50, 80 and 100 percent, so the plan is to tear everything down early rather than run a full month.
+
 Both environments (test and prod), at Microsoft's public list prices for UK West in GBP (identical to UK South for every item here), read on 25 November 2026. One month is 730 hours; no VAT. Source and detail: [`infra/README.md`](infra/README.md), "Cost of the two environments".
 
 | Item | List price | Per month |
@@ -85,7 +89,7 @@ Both environments (test and prod), at Microsoft's public list prices for UK West
 | Alert rules, action group email, budget, managed identities, sign-in registrations | no charge at this scale | nil |
 | **Total** | | **about £51.73** |
 
-A budget alert emails the owner at 50, 80 and 100 percent of £15 a month; the plan is to tear everything down well before the 100 percent mark (`infra/teardown.sh`).
+The budget has thresholds at 50, 80 and 100 percent of £15 a month, in the subscription's billing currency, and covers the whole subscription rather than only the portal's resources. The plan is to tear everything down well before the 100 percent mark (`infra/teardown.sh`).
 
 ## Prototype today, production target
 
@@ -99,21 +103,37 @@ A budget alert emails the owner at 50, 80 and 100 percent of £15 a month; the p
 | Database network | Public endpoint with one firewall rule per app outbound address; the pipeline opens a temporary rule for its runner | Private networking, no public database endpoint |
 | Deployment | Zip deploy with a restart (a short outage); two approvals per prod release; no automatic rollback | Deployment slots with a swap, one approval, a rollback step |
 | Access model | One customer per person; staff flag set by an operator command; tenant allow-list set by hand as an app setting | Staff from a directory group or app role; allow-list under change control; several memberships if needed |
-| Audit log | In the same database; append-only for the portal's logins; no retention rule | Also copied to a separate write-once store with a set retention |
-| Monitoring | Availability tests and an alert email only; no telemetry from inside the app | Application telemetry, log-based alerts and a dashboard |
+| Audit log | In the same database; the app and staff roles can add rows but not change or delete them, while the owner login used for migrations is not restricted; no retention rule | Also copied to a separate write-once store with a set retention |
+| Monitoring | Availability tests and an alert rule that fires and resolves in Azure; notifications are not delivered in this demo; no telemetry from inside the app | Application telemetry, log-based alerts and a dashboard |
 | Sign-in secret | A one-year client secret per app, kept in Key Vault | A certificate or federated credential instead of a secret |
-| Customer writes | None: every customer page only reads | Write paths, each with its own policy and tests |
+| Customer writes | No customer page changes customer data; each request records the person's last-seen time, and some add an audit row | Write paths, each with its own policy and tests |
 | Abuse protection | No rate limiting | Rate limits at the platform edge |
+
+## Known limits
+
+- The database server's admin login can grant itself the portal roles or reset their passwords. That is an operator power on the server, outside the app; the build check only stops the portal's own roles from gaining access.
+- The app's login may switch to the staff role `portal_ops`; the app does so only for one transaction on staff pages and the sync ([`docs/database.md`](docs/database.md)).
+- One Azure region (UK West), one small app plan shared by test and prod, no high availability.
+- Sign-in from a second organisation's tenant is untested: there is no second tenant.
+- Alert and budget notifications are not delivered in this demo. Microsoft does not deliver its service mail to a domain registered in an unlicensed tenant, so the alert is seen in Azure only. Production would route the action group to the on-call channel.
+- The customer picker on the staff page is the browser's native select, which can cut a customer name longer than about 30 characters.
+- The sign-in trial code that captured the real sign-in header was removed after use; only its redacted header (`tests/fixtures/principal_captured.json`) and its results ([`infra/README.md`](infra/README.md)) remain.
+- Not every refusal is an audit row: a missing or unreadable sign-in header is written to the server log only, and a staff form with an unknown user or customer gets the not-found page with no row. The staff page shows the newest 12 rows.
+- The audit row for a missing order keeps up to 200 characters of what was typed in the address, which could be anything a person types there.
+- The server log records the error type and the request path; the platform's own log may hold more.
+- `requirements.txt` pins the eight packages the app names; the packages they pull in are not pinned.
+- A push to `main` runs the full test suite once; a pull request run beforehand is the practice, not enforced by a branch rule. The owner approves prod and may approve their own change.
+- `./check.sh` resets the local `portal_app` and `portal_owner` passwords (see "Run it locally").
 
 ## How it was built
 
-Directed by its owner, who set the brief, the acceptance checks and every decision that mattered, and written by AI coding agents working in separate branches. Independent agent reviews tested the safety checks by deliberately breaking the database, and found the most serious defects that way. [`docs/ai-mistakes.md`](docs/ai-mistakes.md) is the honest record of every real defect the agents introduced and how it was caught; [`docs/decisions.md`](docs/decisions.md) records each design decision and its reason.
+One owner directing AI coding agents: the owner set the brief, the acceptance checks and every decision that mattered, and agents wrote the code in separate branches. Independent agent reviews tested the safety checks by deliberately breaking the database, and found the most serious defects that way. [`docs/decisions.md`](docs/decisions.md) records each design decision and its reason; [`docs/ai-mistakes.md`](docs/ai-mistakes.md) records the agent defects found and recorded during the build, and how each was caught.
 
 The checks are built so they cannot pass vacuously:
 
 - each per-table isolation test first proves the other customer has rows in that table;
-- the build check is run against 32 deliberately broken versions of the database and must name each defect;
-- the list of tables and the list of web routes are read from the live system at test time, so anything new is tested or fails the build;
+- the build check is run against 60 deliberately broken versions of the database and must name each defect;
+- the list of customer tables and the list of web routes are read from the live system at test time, so a new table is tested and a new route must be public or isolation-tested, or the build fails;
 - connection-reuse tests assert they really ran on the same database process, or fail.
 
 Red build: [a CI run on a branch whose only change drops the orders isolation policy](https://github.com/magrathean-uk/client-portal-slice/actions/runs/45652517011) fails at the build check with `table public.orders: has no portal_app policy reading the customer setting for every command`. The branch is never merged.
