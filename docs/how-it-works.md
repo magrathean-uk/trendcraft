@@ -217,7 +217,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 |---|---|
 | `README.md` | What the portal is, how to run it, what it costs and what it does not do yet. |
 | `CONTRIBUTING.md` | Four house rules for anyone changing the code. |
-| `check.sh` | One command that builds a fresh local database and runs the build check, the design lint and every test suite (`--quick` skips the browser suite). |
+| `check.sh` | One command that builds a fresh local database and runs the build check, the design lint, the explain-it pointer check and every test suite (`--quick` skips the browser suite). |
 | `requirements.txt` | Exact versions of the eight Python packages the app names; the packages they pull in are not pinned. |
 | `requirements-dev.txt` | The extra packages only the tests need. |
 | `.gitignore` | Files git should never pick up, such as the local Python environment and settings files. |
@@ -296,6 +296,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 | `tests/test_audit.py` | Proves audit rows survive a failed request and that the app can write them but never read them. |
 | `tests/test_sync.py` | Proves the reconcile applies exactly the snapshot 2 changes, runs one at a time, and that reset finishes within 30 seconds and keeps users. |
 | `tests/test_identity.py` | Tests that the sign-in header reader, the allow-list and the local shim refuse the bad inputs it lists, using an invented header and the redacted real one. |
+| `checks/explain_it_pointers.py` | Fails the build if a line range in `docs/explain-it.md` is past the end of its file or no longer contains the function or text it names. |
 | `checks/design_lint.py` | Fails the build if any stylesheet or template outside `tokens.css` uses a raw colour, size, speed or other banned value. |
 | `tests/test_design_browser.py` | Starts the real app and opens every page in Chromium, WebKit and Firefox at three widths in both themes, checking for sideways scroll, errors, layout shift, dead controls and motion rules. |
 | `tests/fixtures/principal_synthetic.json` | An invented sign-in header in the platform's format, for the identity tests. |

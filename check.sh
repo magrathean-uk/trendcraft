@@ -93,6 +93,11 @@ design_lint() {
   "$PYTHON" -m checks.design_lint
 }
 
+explain_it_pointers() {
+  step "Explain-it pointers: each cited line range still holds what it names"
+  "$PYTHON" -m checks.explain_it_pointers
+}
+
 design_browser_suite() {
   if [ "${QUICK:-0}" = 1 ]; then step "Browser design suite skipped (--quick)"; return; fi
   step "Browser design suite: Chromium, WebKit and Firefox at 390, 820 and 1440 px, light and dark"
@@ -112,6 +117,7 @@ trap drop_check_database EXIT
 
 database_checks
 design_lint
+explain_it_pointers
 test_suites
 design_browser_suite
 # Later suites: write a function like test_suites above and call it here.
