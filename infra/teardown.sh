@@ -35,7 +35,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ -n "$PREFIX" ] && [ "$DO_ENVIRONMENTS" = 1 ] || usage
+if [ -z "$PREFIX" ] || [ "$DO_ENVIRONMENTS" != 1 ]; then usage; fi
 if [ "$WANT_YES" = 1 ] && [ "$FORCE_DRY" = 0 ]; then DRY_RUN=0; fi
 check_prefix "$PREFIX"
 set_environment_names "$PREFIX"
