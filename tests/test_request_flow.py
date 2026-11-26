@@ -360,7 +360,7 @@ def test_next_session_and_contact_override_come_from_settings(client, new_caller
     assert "next session" not in client.get("/", headers=headers).text.lower()
     monkeypatch.setenv("PORTAL_NEXT_SESSION", "Tuesday 1 December, 10:00, room 4")
     monkeypatch.setenv("PORTAL_CONTACT_OVERRIDE", "Sam Example|Programme lead|sam@example.invalid|020 7946 0999")
-    page = client.get("/", headers=headers).text
+    page = without_wrap_marks(client.get("/", headers=headers).text)  # the address may wrap before its @
     assert "Tuesday 1 December, 10:00, room 4" in page
     assert "Sam Example" in page and "sam@example.invalid" in page
     assert "Sam Example" in client.get("/contact", headers=headers).text
