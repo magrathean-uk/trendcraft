@@ -692,6 +692,27 @@ def test_dark_first_paint_is_dark(portal, browsers, engine, case):
     context.close()
 
 
+@pytest.mark.parametrize("theme", THEMES)
+@pytest.mark.parametrize("engine", ENGINES)
+def test_text_under_the_tab_bar_cannot_be_read(portal, browsers, engine, theme):
+    """The phone tab bar floats over the page; its background must hide what scrolls under it, blur or no blur."""
+    context, base = new_context(browsers(engine), portal, "a", 390, theme)
+    page = context.new_page()
+    page.goto(base + "/")
+    page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+    colour = page.evaluate("getComputedStyle(document.querySelector('.tabbar')).backgroundColor")
+    assert alpha_of(colour) >= 0.95, f"tab bar background is see-through: {colour}"
+    context.close()
+
+
+def alpha_of(css_colour):
+    """The opacity of a computed colour: 1 for rgb(...), the fourth number for rgba(...) or color(... / a)."""
+    if "/" in css_colour:
+        return float(css_colour.rsplit("/", 1)[1].strip(" )"))
+    parts = css_colour.replace("rgba(", "").replace("rgb(", "").replace(")", "").split(",")
+    return float(parts[3]) if len(parts) == 4 else 1.0
+
+
 def first_pixel_is_dark(png_bytes):
     import struct
     import zlib

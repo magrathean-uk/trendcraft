@@ -20,7 +20,7 @@
   --success: light-dark(#086B33, #47E08C);
   --warning: light-dark(#8C5200, #FFB847);
   --danger: light-dark(#B81C17, #FF736B);
-  --material: light-dark(rgba(255, 255, 255, .84), rgba(28, 28, 30, .84));
+  --material: light-dark(rgba(255, 255, 255, .97), rgba(28, 28, 30, .97)); /* near opaque: text under the tab bar must never be readable, blur or not */
   --elevated: light-dark(#FFFFFF, #2C2C2E); /* the account menu and the chart readout: opaque, above the page */
   --border-strong: light-dark(rgba(0, 0, 0, .14), rgba(255, 255, 255, .16)); /* the edge of a floating surface */
   --shadow-pop: 0 12px 32px light-dark(rgba(0, 0, 0, .14), rgba(0, 0, 0, .6)); /* the one shadow: the account menu */
