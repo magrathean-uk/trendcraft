@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Creates (or updates) the Entra app registration that sign-in uses, and puts its client secret straight into an app setting.
-# Run by hand, or by experiment.sh; see infra/README.md for the order.
+# Run by sign-in.sh for each app (or by hand); see infra/README.md for the order.
 # Without it the web app has nothing to sign people in against, and the permissions would have to be clicked together by hand.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

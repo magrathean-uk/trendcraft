@@ -1,4 +1,4 @@
-# Tests for sign-in: the header parser, the tenant allow-list, the local shim and its guard, and the bare sign-in app (experiment mode).
+# Tests for sign-in: the header parser, the tenant allow-list, the local shim and its guard, and the app's generic error page.
 # Run by pytest (and by check.sh); every file in tests/fixtures/principal_*.json is tested automatically.
 # Without it a mistake in who-is-this-person logic could ship unnoticed, and that logic protects every customer's data.
 import base64
@@ -65,16 +65,14 @@ def refused_reason(header):
 @pytest.fixture(autouse=True)
 def clean_settings(monkeypatch):
     """Every test starts with none of the portal's settings present."""
-    for name in ("ENV", "PORTAL_ALLOWED_TENANTS", "PORTAL_LOCAL_IDENTITY", "WEBSITE_SITE_NAME", "PORTAL_EXPERIMENT"):
+    for name in ("ENV", "PORTAL_ALLOWED_TENANTS", "PORTAL_LOCAL_IDENTITY", "WEBSITE_SITE_NAME"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("ENV", "test")
 
 
 def client_for(monkeypatch, **settings):
-    """A test client for a freshly built app with the given settings. These tests cover the bare
-    sign-in app, which is now the experiment mode, so PORTAL_EXPERIMENT is 1 unless a test says
-    otherwise; the real portal's request flow is tested in test_request_flow.py."""
-    settings.setdefault("PORTAL_EXPERIMENT", "1")
+    """A test client for a freshly built app with the given settings. The portal's full request
+    flow is tested in test_request_flow.py; here only the sign-in refusals that need no database."""
     for name, value in settings.items():
         monkeypatch.setenv(name, value)
     return TestClient(create_app(), raise_server_exceptions=False)
@@ -366,18 +364,19 @@ SHIM_TWO_USERS = (
 
 
 def test_shim_serves_the_identity_when_env_is_local(monkeypatch):
-    client = client_for(monkeypatch, ENV="local", PORTAL_LOCAL_IDENTITY=TENANT_A + ":" + OBJECT_A + ":Alex")
-    reply = client.get("/")
-    assert reply.status_code == 200
-    assert "Alex" in reply.text
+    monkeypatch.setenv("ENV", "local")
+    monkeypatch.setenv("PORTAL_LOCAL_IDENTITY", TENANT_A + ":" + OBJECT_A + ":Alex")
+    who = identity.who_is_calling({}, {})
+    assert (who.tenant_id, who.object_id, who.first_name) == (TENANT_A, OBJECT_A, "Alex")
 
 
 def test_shim_switches_between_invented_users_with_a_cookie(monkeypatch):
     client = client_for(monkeypatch, ENV="local", PORTAL_LOCAL_IDENTITY=SHIM_TWO_USERS)
-    assert "Alex" in client.get("/").text
+    assert identity.who_is_calling({}, {}).first_name == "Alex"
     switched = client.get("/local/switch/customer_b", follow_redirects=False)
     assert switched.status_code == 303
-    assert "Bo" in client.get("/").text
+    label = client.cookies.get(identity.LOCAL_COOKIE)
+    assert identity.who_is_calling({}, {identity.LOCAL_COOKIE: label}).first_name == "Bo"
     assert client.get("/local/switch/nobody", follow_redirects=False).status_code == 404
 
 
@@ -412,11 +411,11 @@ def test_shim_is_ignored_entirely_outside_env_local(monkeypatch, env):
 
 
 def test_shim_does_not_override_the_real_header_outside_local(monkeypatch):
-    client = client_for(monkeypatch, ENV="test", PORTAL_LOCAL_IDENTITY=SHIM_TWO_USERS)
+    monkeypatch.setenv("ENV", "test")
+    monkeypatch.setenv("PORTAL_LOCAL_IDENTITY", SHIM_TWO_USERS)
     header = encode(principal_with(("tid", TENANT_B), ("oid", OBJECT_B), ("given_name", "Header")))
-    reply = client.get("/", headers={identity.PRINCIPAL_HEADER: header})
-    assert "Header" in reply.text
-    assert "Alex" not in reply.text
+    who = identity.who_is_calling({identity.PRINCIPAL_HEADER: header}, {identity.LOCAL_COOKIE: "customer_a"})
+    assert (who.tenant_id, who.first_name) == (TENANT_B, "Header")
 
 
 @pytest.mark.parametrize(
@@ -430,79 +429,7 @@ def test_badly_written_shim_setting_stops_the_app_starting(monkeypatch, setting)
         create_app()
 
 
-# ---------- the bare sign-in app (experiment mode) ----------
-
-
-def test_healthz_needs_no_sign_in(monkeypatch):
-    client = client_for(monkeypatch)
-    reply = client.get("/healthz")
-    assert reply.status_code == 200
-    assert reply.json() == {"status": "ok"}
-
-
-def test_healthz_with_a_trailing_slash_does_not_redirect(monkeypatch):
-    reply = client_for(monkeypatch).get("/healthz/", follow_redirects=False)
-    assert reply.status_code == 200
-
-
-def test_home_without_a_header_is_401(monkeypatch):
-    reply = client_for(monkeypatch).get("/")
-    assert reply.status_code == 401
-    assert reply.headers["cache-control"] == "private, no-store"
-
-
-def test_home_with_a_garbled_header_is_403_with_no_detail(monkeypatch):
-    reply = client_for(monkeypatch).get("/", headers={identity.PRINCIPAL_HEADER: "garbage!!"})
-    assert reply.status_code == 403
-    assert "base64" not in reply.text.lower()
-
-
-def test_home_shows_the_parsed_identity_with_no_store(monkeypatch):
-    client = client_for(monkeypatch, PORTAL_ALLOWED_TENANTS=TENANT_A)
-    reply = client.get("/", headers={identity.PRINCIPAL_HEADER: encode(synthetic())})
-    assert reply.status_code == 200
-    assert reply.headers["cache-control"] == "private, no-store"
-    assert "Morgan" in reply.text
-    assert identity.mask_object_id(OBJECT_A) in reply.text
-    assert "yes" in reply.text
-
-
-def test_home_says_no_for_a_tenant_not_on_the_list(monkeypatch):
-    client = client_for(monkeypatch, PORTAL_ALLOWED_TENANTS=TENANT_B)
-    reply = client.get("/", headers={identity.PRINCIPAL_HEADER: encode(synthetic())})
-    assert reply.status_code == 200
-    assert "<th>Tenant allowed</th><td>no</td>" in reply.text
-
-
-def test_home_never_shows_full_ids_or_email(monkeypatch):
-    client = client_for(monkeypatch, PORTAL_ALLOWED_TENANTS=TENANT_A, PORTAL_EXPERIMENT="1")
-    reply = client.get("/", headers={identity.PRINCIPAL_HEADER: encode(synthetic())})
-    for secret in (TENANT_A, OBJECT_A, "example.invalid", "Example"):
-        assert secret not in reply.text
-
-
-def test_home_escapes_a_hostile_first_name(monkeypatch):
-    header = encode(principal_with(("tid", TENANT_A), ("oid", OBJECT_A), ("given_name", "<script>x</script>")))
-    reply = client_for(monkeypatch).get("/", headers={identity.PRINCIPAL_HEADER: header})
-    assert "<script>" not in reply.text
-
-
-def test_claim_types_are_shown_only_in_experiment_mode_and_never_their_values(monkeypatch):
-    header = {identity.PRINCIPAL_HEADER: encode(synthetic())}
-    plain = client_for(monkeypatch, PORTAL_EXPERIMENT="0").get("/", headers=header)
-    assert "Claim types" not in plain.text
-    experiment = client_for(monkeypatch, PORTAL_EXPERIMENT="1").get("/", headers=header)
-    assert "Claim types" in experiment.text
-    assert TENANT_LONG in experiment.text
-    assert "pwd" not in experiment.text
-
-
-def test_raw_principal_route_exists_only_in_experiment_mode(monkeypatch):
-    header = {identity.PRINCIPAL_HEADER: good_header()}
-    assert client_for(monkeypatch, PORTAL_EXPERIMENT="0").get("/experiment/principal", headers=header).status_code == 404
-    reply = client_for(monkeypatch, PORTAL_EXPERIMENT="1").get("/experiment/principal", headers=header)
-    assert reply.status_code == 200
-    assert reply.headers["cache-control"] == "private, no-store"
+# ---------- the generic error page and app settings ----------
 
 
 def test_a_crash_gives_a_generic_500_with_no_detail(monkeypatch):
@@ -582,7 +509,7 @@ def test_redaction_accepts_the_base64_header_too():
 
 @pytest.mark.parametrize("depth", [24, 10000])
 def test_nested_sign_in_header_uses_the_same_403_page(monkeypatch, depth):
-    client = client_for(monkeypatch, PORTAL_EXPERIMENT="0")
+    client = client_for(monkeypatch)
     nested = b"[" * depth + b"0" + b"]" * depth
     valid = json.dumps(synthetic()).encode()
     raw = valid[:-1] + b', "extra":' + nested + b"}"

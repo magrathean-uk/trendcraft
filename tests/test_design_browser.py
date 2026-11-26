@@ -315,7 +315,7 @@ def free_port():
 def start_app(extra_env, log_path):
     port = free_port()
     env = dict(os.environ, ENV="local", APP_VERSION="a1b2c3d", PORTAL_ALLOWED_TENANTS=ALLOWED_TENANT,
-               PORTAL_NEXT_SESSION="", PORTAL_CONTACT_OVERRIDE="", PORTAL_EXPERIMENT="", **extra_env)
+               PORTAL_NEXT_SESSION="", PORTAL_CONTACT_OVERRIDE="", **extra_env)
     log = open(log_path, "w")
     server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port),
                                "--log-level", "warning"], cwd=REPO, env=env, stdout=log, stderr=subprocess.STDOUT)

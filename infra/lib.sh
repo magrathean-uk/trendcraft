@@ -1,5 +1,5 @@
 # Shared helpers for the infra scripts: dry-run mode, quiet az calls, and hiding of IDs in any error text.
-# Sourced by every script in this folder (app-registration, experiment, environments, sign-in, monitoring, github-setup, database-command, teardown, demo-accounts-cleanup); it is not run on its own.
+# Sourced by every script in this folder (app-registration, environments, sign-in, monitoring, github-setup, database-command, teardown, demo-accounts-cleanup); it is not run on its own.
 # Without it each script would repeat this code, and one of them could forget to hide account or tenant IDs.
 
 # shellcheck shell=bash
@@ -85,15 +85,6 @@ check_prefix() {
   [[ "$1" =~ ^[a-z][a-z0-9-]{2,14}$ ]] || fail "The prefix must be 3 to 15 characters: lower-case letters, digits, hyphens, starting with a letter."
 }
 
-# Resource names, all built from the short prefix. The scripts that source this file use them.
-# shellcheck disable=SC2034
-set_names_from_prefix() {
-  RG="$1-exp-rg"
-  PLAN="$1-exp-plan"
-  APP="$1-exp"
-  REG_NAME="$1-exp-signin"
-}
-
 dry_run_footer() {
   if [ "$DRY_RUN" = 1 ] && [ "${INFRA_NESTED:-0}" != 1 ]; then
     note ""
@@ -102,7 +93,7 @@ dry_run_footer() {
 }
 
 # ---------------------------------------------------------------------------
-# Added for the two real environments (test and prod). The experiment scripts ignore everything below.
+# The two real environments (test and prod).
 # ---------------------------------------------------------------------------
 
 # UK West: on 25 November 2026 this subscription was refused any App Service plan in UK South (quota 0); UK West allowed B1.

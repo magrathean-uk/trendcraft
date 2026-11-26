@@ -11,7 +11,6 @@
 #   5. Audit rows are written only after the transaction has ended, so a rolled-back request keeps them.
 import datetime
 import hashlib
-import html
 import json
 import logging
 import os
@@ -24,7 +23,7 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Form, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -81,8 +80,6 @@ class PortalStaticFiles(StaticFiles):
 def create_app():
     """Build the portal after checking the local identity setting and host."""
     identity.refuse_to_start_if_shim_is_unsafe()
-    if experiment_mode_is_on():
-        return create_experiment_app()
     web = FastAPI(debug=False, docs_url=None, redoc_url=None, openapi_url=None,
                   redirect_slashes=False, lifespan=run_sync_timer_while_app_runs)
 
@@ -126,11 +123,6 @@ def create_app():
     web.add_exception_handler(RequestValidationError, show_not_found)
     web.add_exception_handler(Exception, generic_server_error)
     return web
-
-
-def experiment_mode_is_on():
-    """PORTAL_EXPERIMENT=1 is set only on Thursday's sign-in experiment app, never on the real environments."""
-    return os.environ.get("PORTAL_EXPERIMENT", "") == "1"
 
 
 def environment_name():
@@ -883,80 +875,6 @@ def sync_every_half_hour(stop):
             log.error("scheduled sync failed: %s", type(problem).__name__)
         if stop.wait(SYNC_INTERVAL_SECONDS):
             return
-
-
-# ---------------------------------------------------------------------------
-# Thursday's sign-in experiment (PORTAL_EXPERIMENT=1 only). The experiment app on
-# Azure has no database, so this is the bare sign-in app on its own: a health check,
-# the parsed identity with the claim types the platform sent, and the caller's own raw
-# header for making a test fixture. Remove after the experiment.
-# ---------------------------------------------------------------------------
-
-def create_experiment_app():
-    web = FastAPI(debug=False, docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
-    web.add_api_route("/healthz", experiment_healthz, methods=["GET"])
-    web.add_api_route("/healthz/", experiment_healthz, methods=["GET"])
-    web.add_api_route("/", experiment_home, methods=["GET"])
-    web.add_api_route("/experiment/principal", show_raw_principal, methods=["GET"])
-    if identity.shim_is_enabled():
-        web.add_api_route("/local/switch/{label}", experiment_switch_local_user, methods=["GET"])
-    web.add_exception_handler(Exception, generic_server_error)
-    return web
-
-
-def experiment_healthz():
-    return JSONResponse({"status": "ok"}, headers=NO_STORE)
-
-
-def experiment_home(request: Request):
-    """Shows the parsed identity and whether the tenant is allowed. Refuses plainly when it cannot be read."""
-    try:
-        caller = identity.who_is_calling(request.headers, request.cookies)
-    except identity.IdentityError as problem:
-        log.warning("sign-in header refused: %s", problem.reason)
-        return experiment_page("<h1>Sign-in could not be read</h1><p>Please sign in again.</p>",
-                               401 if problem.missing else 403)
-    return experiment_page(experiment_identity_html(caller, request), 200)
-
-
-def show_raw_principal(request: Request):
-    """Hands the signed-in person their own raw header, so a test fixture can be made."""
-    return PlainTextResponse(request.headers.get(identity.PRINCIPAL_HEADER, ""), headers=NO_STORE)
-
-
-def experiment_switch_local_user(label: str):
-    if label not in identity.local_users():
-        return experiment_page("<h1>Not found</h1>", 404)
-    reply = RedirectResponse("/", status_code=303, headers=NO_STORE)
-    reply.set_cookie(identity.LOCAL_COOKIE, label, httponly=True, samesite="lax")
-    return reply
-
-
-def experiment_page(body, status):
-    page = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Portal</title></head><body>"
-    return HTMLResponse(page + body + "</body></html>", status_code=status, headers=NO_STORE)
-
-
-def experiment_identity_html(caller, request):
-    """Tenant label, masked object ID, first name, allowed or not, and the claim names (never values)."""
-    rows = [
-        ("Tenant", identity.tenant_label(caller.tenant_id)),
-        ("Object ID", identity.mask_object_id(caller.object_id)),
-        ("First name", caller.first_name or "(none)"),
-        ("Tenant allowed", "yes" if identity.tenant_is_allowed(caller.tenant_id) else "no"),
-    ]
-    body = "<h1>Parsed identity</h1><table>"
-    for name, value in rows:
-        body += "<tr><th>" + html.escape(name) + "</th><td>" + html.escape(value) + "</td></tr>"
-    body += "</table>"
-    if identity.shim_is_enabled():
-        links = "".join("<li><a href=\"/local/switch/" + html.escape(label) + "\">" + html.escape(label) + "</a></li>"
-                        for label in identity.local_users())
-        body += "<h2>Play a local user</h2><ul>" + links + "</ul>"
-    names = identity.claim_types_in_header(request.headers.get(identity.PRINCIPAL_HEADER))
-    body += "<h2>Claim types sent by the platform</h2><ul>"
-    body += "".join("<li>" + html.escape(name) + "</li>" for name in names) + "</ul>"
-    return body
 
 
 app = create_app()
