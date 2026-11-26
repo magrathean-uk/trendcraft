@@ -22,7 +22,7 @@
 {%- if contact %}
 {%- if contact.email or contact.phone %}
 <dl class="card def rise" style="--i: 0">
-  {%- if contact.email %}<div><dt>Email</dt><dd>{{ contact.email }}</dd></div>{% endif %}
+  {%- if contact.email %}<div><dt>Email</dt><dd>{{ contact.email.split("@")[0] }}<wbr>{% if "@" in contact.email %}@{{ contact.email.split("@", 1)[1] }}{% endif %}</dd></div>{% endif %}
   {%- if contact.phone %}<div><dt>Phone</dt><dd class="tabular">{{ contact.phone }}</dd></div>{% endif %}
 </dl>
 <div class="button-row section rise" style="--i: 1">

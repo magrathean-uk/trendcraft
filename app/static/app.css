@@ -707,13 +707,16 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
 /* ---------- Facts: a label and its value, the value starting beside the label rather than across the card ---------- */
 .def > div {
   display: grid;
-  grid-template-columns: var(--def-label-w) minmax(0, 1fr);
+  grid-template-columns: var(--def-label-phone-w) minmax(0, 1fr);
   column-gap: var(--s4);
   align-items: baseline;
   min-height: var(--hit);
   padding: var(--s3) var(--s4);
 }
 .def > div + div { border-top: var(--hairline-w) solid var(--hairline); }
+@media (min-width: 768px) {
+  .def > div { grid-template-columns: var(--def-label-w) minmax(0, 1fr); }
+}
 .def dt { color: var(--text-2); }
 .def dd { min-width: 0; overflow-wrap: anywhere; }
 /* A value that is a link fills the row's height, so the whole 44px is its target. */
@@ -724,10 +727,11 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
   margin: calc(var(--s3) * -1) 0;
 }
 
-/* The compact form, inside a row or the account menu: small labels in one column, values in the next. */
+/* The compact form, inside a staff row: small labels in one column of fixed width, so values line up from
+   row to row, and values in the next. */
 .def-compact {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: var(--def-compact-label-w) minmax(0, 1fr);
   column-gap: var(--s3);
   row-gap: var(--s1);
   align-items: baseline;
