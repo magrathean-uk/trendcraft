@@ -232,7 +232,8 @@ def reject_control_ids(*values):
 # ---------------------------------------------------------------------------
 # Rendering. Every page goes through render_page with a template name and plain
 # display values. Everything a template shows is formatted here first (dates as
-# dd/MM/yy, pounds, tabular numbers, IDs shortened), so templates only lay it out.
+# dd/MM/yy, pounds, numbers, labels in sentence case), so templates only lay it out.
+# Identifiers are passed whole; templates show them whole and let them wrap.
 # ---------------------------------------------------------------------------
 
 UK_TIME = zoneinfo.ZoneInfo("Europe/London")
@@ -263,11 +264,11 @@ def signed_in_values(caller, user, customer, active_nav, page_title):
 
 
 def account_values(caller, user, customer):
-    """The account panel ("who am I"): first name, tenant and object ID shortened, customer and role."""
+    """The account menu ("who am I"): first name, tenant ID and object ID in full, customer and role."""
     first_name = caller.first_name or ""
     return {"first_name": first_name, "initial": first_name[:1].upper(),
             "customer_name": customer["name"] if customer else "Not assigned",
-            "tenant_label": tenant_text(caller.tenant_id), "object_id_short": masked(caller.object_id),
+            "tenant_id": str(caller.tenant_id), "object_id": str(caller.object_id),
             "role_label": role_of(user).capitalize(), "is_staff": user.is_staff}
 
 
@@ -299,17 +300,6 @@ def describe_age(seconds):
     if seconds < 36 * 3600:
         return f"{round(seconds / 3600)} hours ago"
     return f"{round(seconds / 86400)} days ago"
-
-
-def masked(value):
-    """An ID shortened to its first and last four characters, 7c1e…a04b. Short text is shown as it is."""
-    text = str(value or "")
-    return text if len(text) <= 12 else text[:4] + "…" + text[-4:]
-
-
-def tenant_text(value):
-    """A tenant is shown by its last four characters only, …3c50."""
-    return "…" + str(value)[-4:] if value else "-"
 
 
 def pounds_text(pence):
@@ -365,22 +355,22 @@ def plural(count, one, many):
 # ---------- page by page ----------
 
 OVERVIEW_TILES = (
-    # label, metric, unit, icon, page that explains it
-    ("Orders", "orders", "", "receipt-text", "/orders"),
-    ("Open Orders", "open_orders", "", "clock", "/orders"),
-    ("Learners", "learners", "", "users-round", "/people"),
-    ("Programmes", "programmes", "", "graduation-cap", "/reports"),
-    ("Completion", "completion_pct", "%", "circle-check", "/reports"),
-    ("Attendance", "attendance_pct", "%", "user-check", "/reports"),
+    # label, metric, unit, page that explains it
+    ("Orders", "orders", "", "/orders"),
+    ("Open orders", "open_orders", "", "/orders"),
+    ("Learners", "learners", "", "/people"),
+    ("Programmes", "programmes", "", "/reports"),
+    ("Completion", "completion_pct", "%", "/reports"),
+    ("Attendance", "attendance_pct", "%", "/reports"),
 )
 
 
 def overview_tiles(metrics):
     tiles = []
-    for label, key, unit, icon, href in OVERVIEW_TILES:
+    for label, key, unit, href in OVERVIEW_TILES:
         value = metrics[key]
         tiles.append({"label": label, "value": number_text(value), "unit": unit if value is not None else "",
-                      "icon": icon, "href": href})
+                      "href": href})
     return tiles
 
 
@@ -395,18 +385,18 @@ def contact_values(contact):
 
 
 ORDER_LOOK = {
-    # status: label, tone, icon
-    "confirmed": ("Confirmed", "accent", "calendar-clock"),
-    "delivered": ("Delivered", "accent", "package-check"),
-    "invoiced": ("Invoiced", "warning", "receipt-text"),
-    "paid": ("Paid", "success", "circle-check"),
-    "cancelled": ("Cancelled", "neutral", "circle-x"),
+    # status: label, tone (the colour of its badge)
+    "confirmed": ("Confirmed", "accent"),
+    "delivered": ("Delivered", "accent"),
+    "invoiced": ("Invoiced", "warning"),
+    "paid": ("Paid", "success"),
+    "cancelled": ("Cancelled", "neutral"),
 }
 
 
 def order_look(status):
-    label, tone, icon = ORDER_LOOK.get(status, (status.capitalize(), "neutral", "receipt-text"))
-    return {"status": label, "tone": tone, "icon": icon}
+    label, tone = ORDER_LOOK.get(status, (status.capitalize(), "neutral"))
+    return {"status": label, "tone": tone}
 
 
 def order_row(order):
@@ -419,7 +409,7 @@ def orders_values(orders):
     open_rows = [order_row(o) for o in orders if o["status"] in data.OPEN_ORDER_STATUSES]
     closed_rows = [order_row(o) for o in orders if o["status"] not in data.OPEN_ORDER_STATUSES]
     total = sum(o["total_pence"] for o in orders)
-    summary = f"{plural(len(orders), 'order', 'orders')} · £{pounds_text(total)}" if orders else None
+    summary = [plural(len(orders), "order", "orders"), f"£{pounds_text(total)} in total"] if orders else None
     return {"summary": summary, "sections": [{"title": "Open", "orders": open_rows},
                                              {"title": "Closed", "orders": closed_rows}]}
 
@@ -431,6 +421,7 @@ def order_detail_values(order):
               "amount": pounds_text(line["line_pence"])} for line in order["lines"]]
     return {"title": order["reference"], **look, "purchase_order": order["purchase_order"],
             "quantity": number_text(sum(line["quantity"] for line in order["lines"])),
+            "line_count": number_text(len(lines)),
             "amount": pounds_text(order["total_pence"]), "date_text": short_date(order["ordered_on"]),
             "lines": lines}
 
@@ -444,7 +435,7 @@ def person_rows(people):
     rows = []
     for p in people:
         local, _, domain = (p["email"] or "").partition("@")
-        rows.append({"name": p["full_name"], "initial": p["full_name"][:1].upper(), "job_title": p["job_title"],
+        rows.append({"name": p["full_name"], "job_title": p["job_title"],
                      "email_local": local, "email_domain": domain, "reference": p["reference"]})
     return rows
 
@@ -489,75 +480,85 @@ def reports_values(programmes, learners):
               {"label": "Completion", "value": number_text(round(100 * completed / enrolled)) if enrolled else "-",
                "unit": "%" if enrolled else ""}]
     return {"programmes": rows, "totals": totals, "scale": [100, 75, 50, 25, 0],
-            "summary": plural(learners, "learner", "learners") if programmes else None}
+            "summary": [plural(len(programmes), "programme", "programmes"),
+                        plural(learners, "learner", "learners")] if programmes else None}
 
 
 # ---------- the staff page ----------
 
 AUDIT_LOOK = {
     # event: label, icon, tone
-    "refused tenant": ("Tenant Refused", "shield-x", "danger"),
-    "unassigned visit": ("Unassigned Visit", "user-round-x", "warning"),
-    "detail not found": ("Detail Not Found", "search-x", "accent"),
-    "staff assign": ("Membership Change", "user-check", "success"),
-    "simulate change": ("Upstream Change", "git-compare-arrows", "accent"),
+    "refused tenant": ("Tenant refused", "shield-x", "danger"),
+    "unassigned visit": ("Unassigned visit", "user-round-x", "warning"),
+    "detail not found": ("Detail not found", "search-x", "accent"),
+    "staff assign": ("Membership change", "user-check", "success"),
+    "simulate change": ("Upstream change", "git-compare-arrows", "accent"),
     "sync": ("Sync", "refresh-cw", "accent"),
 }
 AUDIT_OUTCOME_LOOK = {
-    STAFF_ACCESS_REFUSED: ("Staff Access Refused", "shield-x", "danger"),
-    CROSS_SITE_FORM_REFUSED: ("Cross-Site Form Refused", "shield-x", "danger"),
-    "no membership to remove": ("Membership Unchanged", "user-round-x", "neutral"),
+    STAFF_ACCESS_REFUSED: ("Staff access refused", "shield-x", "danger"),
+    CROSS_SITE_FORM_REFUSED: ("Cross-site form refused", "shield-x", "danger"),
+    "no membership to remove": ("Membership unchanged", "user-round-x", "neutral"),
 }
 CLASSIFICATION_TONES = {"another customer's record": "danger", "unknown ID": "warning", "own record": "neutral"}
 
 
 def audit_row_for_screen(row, customer_names):
-    """One audit row as the staff page shows it, IDs shortened. Used by the page and by the live list."""
-    look = AUDIT_LOOK.get(row["event"], (row["event"].capitalize(), "shield", "neutral"))
+    """One audit row as the staff page shows it, every identifier whole. Used by the page and by the live list."""
+    look = AUDIT_LOOK.get(row["event"], (first_upper(row["event"]), "shield", "neutral"))
     label, icon, tone = AUDIT_OUTCOME_LOOK.get(row["outcome"], look)
     classification = row.get("classification") or ""
     at = uk_time(row["at"])
-    customer = customer_names.get(row["customer_id"]) or masked(row["customer_id"])
-    # Labels are tied to their values with a no-break space, so a wrap never leaves "Tenant" alone on a line.
-    where = ["Page\u00a0" + row["route"] if row["route"].startswith("/") else first_upper(row["route"])]
+    outcome = first_upper(row["outcome"])
+    if row["route"].startswith("/"):
+        details = [detail("Page", row["route"])]
+    else:
+        details = [detail("Started by", first_upper(row["route"]))]
     if row["target_id"]:
         target = data.uuid_text_or_none(row["target_id"])
-        where.append("ID\u00a0" + (masked(target) if target else "hidden"))
-    who = []
+        details.append(detail("Record ID", target, is_id=True) if target else detail("Record ID", "Not a valid ID"))
     if row["tenant_id"]:
-        who.append("Tenant\u00a0" + tenant_text(row["tenant_id"]))
+        details.append(detail("Tenant ID", row["tenant_id"], is_id=True))
     if row["object_id"]:
-        who.append("Object\u00a0" + masked(row["object_id"]))
+        details.append(detail("Object ID", row["object_id"], is_id=True))
     if row["customer_id"]:
-        who.append(customer)
+        name = customer_names.get(row["customer_id"])
+        details.append(detail("Customer", name) if name else detail("Customer ID", row["customer_id"], is_id=True))
     return {"key": str(row["audit_id"]), "event": label, "icon": icon, "tone": tone,
-            "outcome": first_upper(row["outcome"]), "time_text": at.strftime("%H:%M"),
-            "date_text": at.strftime("%d/%m/%y"), "where_parts": where, "who_parts": who,
+            # An outcome that only repeats the event's name is left out.
+            "outcome": "" if outcome.lower() == label.lower() else outcome,
+            "time_text": at.strftime("%H:%M"), "date_text": at.strftime("%d/%m/%y"), "details": details,
             "classification": first_upper(classification),
             "classification_tone": CLASSIFICATION_TONES.get(classification, "neutral")}
 
 
+def detail(label, value, is_id=False):
+    """One labelled fact on an audit row. is_id marks an identifier, which the page sets in the identifier style."""
+    return {"label": label, "value": str(value), "is_id": is_id}
+
+
 def user_row(row):
-    return {"key": str(row["user_id"]), "user_id": str(row["user_id"]), "title": masked(row["object_id"]),
-            "tenant": tenant_text(row["tenant_id"]), "first_seen": short_date_time(row["first_seen"]),
+    return {"key": str(row["user_id"]), "user_id": str(row["user_id"]), "object_id": str(row["object_id"]),
+            "tenant_id": str(row["tenant_id"]), "first_seen": short_date_time(row["first_seen"]),
             "last_seen": short_date_time(row["last_seen"]), "customer": row["customer_name"] or "",
             "is_staff": row["is_staff"]}
 
 
 def sync_values(report):
     """The sync card: snapshots, the stamp, per-table counts and the list of changes from the last sync."""
+    changes_word = {"inserted": "new", "updated": "changed", "deleted": "removed"}
     counts = []
     for table, count in sorted((report["counts"] or {}).items()):
-        parts = [f"{count[kind]:,}\u00a0{word}" for kind, word in  # "1 new, 1 changed" breaks only after the comma
-                 (("inserted", "new"), ("updated", "changed"), ("deleted", "removed")) if count.get(kind)]
-        counts.append({"key": table, "label": table.replace("_", " ").title(), "total": number_text(count.get("total")),
-                       "changes_text": ", ".join(parts) or "No change", "changed": bool(parts)})
+        parts = [f"{count[kind]:,}\u00a0{word}" for kind, word in changes_word.items() if count.get(kind)]
+        counts.append({"key": table, "label": first_upper(table.replace("_", " ")),
+                       "total": number_text(count.get("total")),
+                       "changes_text": ", ".join(parts), "changed": bool(parts)})  # breaks only after a comma
     age = None
     if report["synced_at"] is not None:
         age = int((datetime.datetime.now(datetime.timezone.utc) - report["synced_at"]).total_seconds())
     pending = report["upstream_snapshot"] != report["applied_snapshot"]
-    return {"upstream": f"Snapshot {report['upstream_snapshot']}",
-            "applied": f"Snapshot {report['applied_snapshot']}" if report["applied_snapshot"] else "None",
+    return {"upstream": f"snapshot {report['upstream_snapshot']}",
+            "applied": f"snapshot {report['applied_snapshot']}" if report["applied_snapshot"] else "nothing yet",
             "pending": pending, "updated": updated_values(report["synced_at"], age), "counts": counts,
             # Entries from before records were grouped were plain text; the next sync replaces them.
             "changes": [change_for_screen(entry) for entry in (report["diff"] or []) if isinstance(entry, dict)]}
@@ -574,12 +575,12 @@ def change_for_screen(entry):
 
 
 FIELD_LABELS = {
-    "completed_on": "Completed On", "attendance_pct": "Attendance", "purchase_order": "Purchase Order",
-    "ordered_on": "Ordered", "starts_on": "Starts", "ends_on": "Ends", "job_title": "Job Title", "full_name": "Name",
-    "price_pence": "Price", "unit_price_pence": "Unit Price", "client_since": "Client Since",
+    "completed_on": "Completed on", "attendance_pct": "Attendance", "purchase_order": "Purchase order",
+    "ordered_on": "Ordered", "starts_on": "Starts", "ends_on": "Ends", "job_title": "Job title", "full_name": "Name",
+    "price_pence": "Price", "unit_price_pence": "Unit price", "client_since": "Client since",
 }
 # Enrolment states as the Reports legend writes them.
-COMPLETION_LABELS = {"completed": "Completed", "in progress": "In Progress", "withdrawn": "Withdrawn"}
+COMPLETION_LABELS = {"completed": "Completed", "in progress": "In progress", "withdrawn": "Withdrawn"}
 
 
 def first_upper(text):
@@ -637,11 +638,11 @@ def privacy_page(request: Request):
 
 
 def how_it_works_page(request: Request):
-    return render_page(request, "how_it_works.html", page_title="How It Works")
+    return render_page(request, "how_it_works.html", page_title="How it works")
 
 
 def signed_out_page(request: Request):
-    return render_page(request, "signed_out.html", page_title="Portal Sign-Out")
+    return render_page(request, "signed_out.html", page_title="Portal sign-out")
 
 
 def favicon():
@@ -703,7 +704,7 @@ def products_page(request: Request):
     return render_page(request, "products.html",
                        **signed_in_values(caller, user, page["customer"], "products", "Products"),
                        products=product_rows(products),
-                       summary=plural(len(products), "product", "products") if products else None)
+                       summary=[plural(len(products), "product", "products")] if products else None)
 
 
 def people_page(request: Request):
@@ -723,13 +724,13 @@ def reports_page(request: Request):
 def contact_page(request: Request):
     caller, user, page = run_customer_request(request, data.read_contact_page)
     return render_page(request, "contact.html",
-                       **signed_in_values(caller, user, page["customer"], "overview", "Point of Contact"),
+                       **signed_in_values(caller, user, page["customer"], "overview", "Point of contact"),
                        back_href="/", contact=contact_values(contact_override() or page["contact"]))
 
 
 def who_am_i_page(request: Request):
     caller, user, page = run_customer_request(request, data.read_who_am_i_page)
-    return render_page(request, "me.html", **signed_in_values(caller, user, page["customer"], "overview", "Who Am I"),
+    return render_page(request, "me.html", **signed_in_values(caller, user, page["customer"], "overview", "Who am I"),
                        back_href="/")
 
 
@@ -816,26 +817,26 @@ def show_sign_in_problem(request: Request, problem: identity.IdentityError):
     """The header is missing or unreadable. The reason goes to the log, never to the page."""
     log.warning("sign-in header refused: %s", problem.reason)
     return render_page(request, "sign_in_problem.html", status=401 if problem.missing else 403,
-                       page_title="Sign-In Problem")
+                       page_title="Sign-in problem")
 
 
 def show_refusal(request: Request, _problem):
-    return render_page(request, "refused.html", status=403, page_title="Not Available")
+    return render_page(request, "refused.html", status=403, page_title="Not available")
 
 
 def show_not_yet_assigned(request: Request, problem: NotYetAssigned):
-    return render_page(request, "not_assigned.html", page_title="Not Yet Assigned", is_staff=problem.user.is_staff,
-                       tenant=tenant_text(problem.caller.tenant_id), object_id=masked(problem.caller.object_id))
+    return render_page(request, "not_assigned.html", page_title="Not yet assigned", is_staff=problem.user.is_staff,
+                       tenant_id=str(problem.caller.tenant_id), object_id=str(problem.caller.object_id))
 
 
 def show_not_found(request: Request, _problem):
     """The one not-found page. The same bytes whatever the reason, so nothing can be learnt from it."""
-    return render_page(request, "not_found.html", status=404, page_title="Page Not Found")
+    return render_page(request, "not_found.html", status=404, page_title="Page not found")
 
 
 def show_cross_site_refusal(request: Request, _problem):
     log.warning("cross-site form post refused on %s", request.url.path)
-    return render_page(request, "cross_site.html", status=403, page_title="Request Refused")
+    return render_page(request, "cross_site.html", status=403, page_title="Request refused")
 
 
 def generic_server_error(request: Request, problem: Exception):
@@ -843,10 +844,10 @@ def generic_server_error(request: Request, problem: Exception):
     If even that page cannot be drawn, a bare page with the same words."""
     log.error("unhandled error on %s: %s", request.url.path, type(problem).__name__)
     try:
-        return render_page(request, "error.html", status=500, page_title="Page Unavailable")
+        return render_page(request, "error.html", status=500, page_title="Page unavailable")
     except Exception:
-        return HTMLResponse("<!doctype html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><title>Page Unavailable"
-                            "</title></head><body><h1>Page Unavailable</h1><p>The portal could not finish this "
+        return HTMLResponse("<!doctype html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><title>Page unavailable"
+                            "</title></head><body><h1>Page unavailable</h1><p>The portal could not finish this "
                             "request, so try again in a moment.</p></body></html>", status_code=500, headers=NO_STORE)
 
 

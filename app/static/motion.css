@@ -10,14 +10,12 @@
 .sidebar { view-transition-name: sidebar; }
 .tabbar { view-transition-name: tabbar; }
 .popover.is-open { view-transition-name: popover; }
-.scrim.is-open { view-transition-name: scrim; }
 
 /* The page layer is clipped to its own column, so a sliding page never shows through the sidebar. */
 ::view-transition-group(page) { overflow: clip; }
 ::view-transition-group(sidebar),
 ::view-transition-group(tabbar) { z-index: 2; }
 ::view-transition-group(hero-title) { z-index: 3; }
-::view-transition-group(scrim) { z-index: 4; }
 ::view-transition-group(popover) { z-index: 5; }
 ::view-transition-group(theme-thumb) { z-index: 6; }
 
@@ -99,19 +97,17 @@
   /* Acknowledge: press dims, pointer hover tints. */
   .press,
   .card.press::after,
+  a.row::after,
   .nav-item::after,
-  .popover-action::after,
+  .menu-action::after,
   .account-button-wide::after,
   .button::after,
   .segment { transition: opacity var(--dur-ack) var(--ease-out); }
 
-  .scrim { transition: opacity var(--dur-ack) var(--ease-out); }
-  .scrim.is-open { transition-duration: var(--dur-swap); }
-
   /* Digit roll: each digit's strip slides to its final digit. */
   .roll-strip { transition: transform var(--dur-value) var(--ease-snappy); }
 
-  /* Account popover: rises 18px and scales up from 98.5% while fading in; leaves faster. */
+  /* Account menu: rises 18px and scales up from 98.5% while fading in; leaves faster. */
   .popover {
     opacity: 0;
     transform: translateY(var(--pop-rise)) scale(var(--pop-scale));
@@ -138,13 +134,14 @@
 
   .press,
   .card.press::after,
+  a.row::after,
   .nav-item::after,
-  .popover-action::after,
+  .menu-action::after,
   .account-button-wide::after,
   .button::after,
   .segment { transition: opacity var(--dur-reduce) var(--ease-out); }
 
-  .popover, .scrim { transition: opacity var(--dur-reduce) var(--ease-out); }
+  .popover { transition: opacity var(--dur-reduce) var(--ease-out); }
   .popover {
     opacity: 0;
   }

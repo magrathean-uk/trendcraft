@@ -5,37 +5,33 @@
     Context it expects, on top of base.html's (with no user):
       deletion_date  the date everything is deleted, dd/MM/yy, "31/12/26" -#}
 {% extends "base.html" %}
+{% from "_parts.html" import section_head %}
 {% block content %}
-<div class="narrow">
 <header class="page-head">
   <h1 class="page-title">Privacy</h1>
-  <p class="page-sub"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-lock"/></svg><span>Every client and person in this portal is invented.</span></p>
+  <p class="page-sub">Every client and person in this portal is invented.</p>
 </header>
 
 <section class="section rise" style="--i: 0" aria-labelledby="privacy-stored">
-  <h2 class="section-label" id="privacy-stored">Stored</h2>
-  <ul class="card group">
-    <li class="group-row group-row-stack"><span class="row-main"><span class="row-title">Two Identifiers</span><span class="row-meta">Your organisation's tenant ID and your object ID, two random values from your organisation's sign-in.</span></span></li>
-    <li class="group-row group-row-stack"><span class="row-main"><span class="row-title">Your Access</span><span class="row-meta">When you first and last used the portal, whether you are staff, and which client organisation you are linked to.</span></span></li>
-    <li class="group-row group-row-stack"><span class="row-main"><span class="row-title">An Audit Log</span><span class="row-meta">Refusals, pages not found, staff actions and data syncs, with the same two identifiers, the address and the time.</span></span></li>
+  {{ section_head("Stored", "privacy-stored") }}
+  <ul class="card list statements">
+    <li><span class="card-title">Two identifiers</span><span class="statement-text">Your organisation's tenant ID and your object ID, two random values from your organisation's sign-in. You and staff see them in full.</span></li>
+    <li><span class="card-title">Your access</span><span class="statement-text">When you first and last used the portal, whether you are staff, and which client organisation you are linked to.</span></li>
+    <li><span class="card-title">An audit log</span><span class="statement-text">Refusals, pages not found, staff actions and data syncs, with the same two identifiers, the address and the time.</span></li>
   </ul>
 </section>
 
 <section class="section rise" style="--i: 1" aria-labelledby="privacy-not-stored">
-  <h2 class="section-label" id="privacy-not-stored">Not Stored</h2>
-  <ul class="card group">
-    <li class="group-row group-row-stack"><span class="row-main"><span class="row-title">Your Name</span><span class="row-meta">Your first name is read from your sign-in to greet you, and is never saved or logged.</span></span></li>
-    <li class="group-row"><span class="row-title">Your Email Address</span><svg class="icon icon-sm tone-success" aria-hidden="true"><use href="#i-eye-off"/></svg></li>
-    <li class="group-row"><span class="row-title">Your IP Address</span><svg class="icon icon-sm tone-success" aria-hidden="true"><use href="#i-eye-off"/></svg></li>
+  {{ section_head("Not stored", "privacy-not-stored") }}
+  <ul class="card list statements">
+    <li><span class="card-title">Your name</span><span class="statement-text">Your first name is read from your sign-in to greet you, and is never saved or logged.</span></li>
+    <li><span class="card-title">Your email address</span><span class="statement-text">Not stored, and never used to decide what you can see.</span></li>
+    <li><span class="card-title">Your IP address</span><span class="statement-text">Not stored by the portal.</span></li>
   </ul>
 </section>
 
 <section class="section rise" style="--i: 2" aria-labelledby="privacy-deleted">
-  <h2 class="section-label" id="privacy-deleted">Deletion</h2>
-  <div class="card info-row">
-    <span class="info-icon tone-accent"><svg class="icon" aria-hidden="true"><use href="#i-trash-2"/></svg></span>
-    <span class="info-text"><span class="info-title">{{ deletion_date }}</span><span class="info-meta">Everything above, including the identifiers and the audit log, is deleted by this date.</span></span>
-  </div>
+  {{ section_head("Deletion", "privacy-deleted") }}
+  <p class="card card-pad">Everything above, including the identifiers and the audit log, is deleted by <strong class="tabular">{{ deletion_date }}</strong>.</p>
 </section>
-</div>
 {% endblock %}

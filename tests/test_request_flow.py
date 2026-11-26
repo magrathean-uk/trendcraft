@@ -120,13 +120,18 @@ def test_greeting_uses_the_first_name_from_the_sign_in(client, new_caller, owner
     assert "Robin" in client.get("/", headers=headers).text
 
 
-def test_who_am_i_shows_masked_ids_only(client, new_caller, owner_conn, customers):
+def without_wrap_marks(html):
+    """Identifiers carry <wbr> after each hyphen so they can wrap; take those out to read the value."""
+    return html.replace("<wbr>", "")
+
+
+def test_who_am_i_shows_both_ids_whole(client, new_caller, owner_conn, customers):
     headers, object_id = new_caller()
     make_member(owner_conn, object_id, customers["A"])
-    reply = client.get("/me", headers=headers)
-    assert str(object_id)[:4] in reply.text and str(object_id)[-4:] in reply.text
-    assert str(object_id) not in reply.text and ALLOWED_TENANT not in reply.text
-    assert "customer member" in reply.text.lower()
+    page = without_wrap_marks(client.get("/me", headers=headers).text)
+    assert str(object_id) in page and ALLOWED_TENANT in page
+    assert "\u2026" not in page, "an identifier was shortened with an ellipsis"
+    assert "customer member" in page.lower()
 
 
 # ---------------------------------------------------------------------------
@@ -191,10 +196,11 @@ def test_staff_audit_page_classifies_another_customers_record(client, new_caller
     row = next(row for row in client.get("/admin/audit-rows", headers=headers).json()
                if row["key"] == str(audit["audit_id"]))
     assert row["classification"] == "Another customer's record"
-    assert row["where_parts"][0] == "Page\u00a0/orders/{order_id}"
+    assert row["details"][0] == {"label": "Page", "value": "/orders/{order_id}", "is_id": False}
+    assert {"label": "Record ID", "value": str(other), "is_id": True} in row["details"]
 
 
-def test_staff_audit_masks_short_text_and_does_not_classify_a_product_as_an_order(
+def test_staff_audit_hides_typed_text_and_does_not_classify_a_product_as_an_order(
         client, new_caller, owner_conn, customers):
     headers, object_id = new_caller()
     make_member(owner_conn, object_id, customers["A"])
@@ -354,7 +360,7 @@ def test_next_session_and_contact_override_come_from_settings(client, new_caller
     assert "next session" not in client.get("/", headers=headers).text.lower()
     monkeypatch.setenv("PORTAL_NEXT_SESSION", "Tuesday 1 December, 10:00, room 4")
     monkeypatch.setenv("PORTAL_CONTACT_OVERRIDE", "Sam Example|Programme lead|sam@example.invalid|020 7946 0999")
-    page = client.get("/", headers=headers).text
+    page = without_wrap_marks(client.get("/", headers=headers).text)  # the address may wrap before its @
     assert "Tuesday 1 December, 10:00, room 4" in page
     assert "Sam Example" in page and "sam@example.invalid" in page
     assert "Sam Example" in client.get("/contact", headers=headers).text

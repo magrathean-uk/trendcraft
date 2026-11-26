@@ -1,19 +1,46 @@
-{#- Small pieces several pages share: a line of short facts joined by dots, a system-page state, a back link, an order row.
+{#- Small pieces several pages share: an identifier shown whole, a line of facts, a section heading, a list's header
+    row, a pound amount, a system-page state, a back link and an order row.
     Imported by the page templates with {% from "_parts.html" import ... %}; never rendered on its own.
     Without it each page would repeat the same markup and drift apart in small ways. -#}
 
-{#- A caption line of short facts, "30/09/26 · PO-89635 · 2 lines". Empty items are skipped. -#}
-{% macro meta_line(items, extra_class="") -%}
-<span class="row-meta tabular {{ extra_class }}">
-  {%- for item in items if item %}{% if not loop.first %}<span class="dot" aria-hidden="true">·</span>{% endif %}<span class="meta-item">{{ item }}</span>{% endfor -%}
-</span>
+{#- An identifier, always whole. It may break after a hyphen (the <wbr> marks), so a long one wraps onto a second
+    line in a narrow place and is never cut. -#}
+{% macro id_text(value) -%}
+<span class="id">{% for part in (value | string).split("-") %}{{ part }}{% if not loop.last %}-<wbr>{% endif %}{% endfor %}</span>
+{%- endmacro %}
+
+{#- A line of short facts, "5 orders · £13,994 in total". The dots are drawn by the stylesheet, which also keeps
+    one from starting a line. Empty items are skipped. -#}
+{% macro facts_line(items, extra_class="") -%}
+<span class="facts-line {{ extra_class }}">{% for item in items if item %}<span>{{ item }}</span>{% endfor %}</span>
+{%- endmacro %}
+
+{#- A section heading with an optional count beside it, "Open 4". swap names the count for the live staff page. -#}
+{% macro section_head(title, id, count=None, swap="") -%}
+<div class="section-head">
+  <h2 class="section-title" id="{{ id }}">{{ title }}{% if count is not none %}<span class="section-count"{% if swap %} data-swap="{{ swap }}"{% endif %}>{{ count }}</span>{% endif %}</h2>
+  {{- caller() if caller else "" }}
+</div>
+{%- endmacro %}
+
+{#- The header row of a list that becomes a table from 1200px (hidden below that, where each row explains itself).
+    columns is a list of labels; a label written as (label, "num") is right-aligned over a column of numbers. -#}
+{% macro list_head(columns) -%}
+<li class="list-head" aria-hidden="true">
+  {%- for column in columns %}{% if column is string %}<span>{{ column }}</span>{% else %}<span class="{{ column[1] }}">{{ column[0] }}</span>{% endif %}{% endfor -%}
+</li>
+{%- endmacro %}
+
+{#- Pounds: the sign quieter than the figure, "£2,426". -#}
+{% macro pounds(amount) -%}
+<span class="amount-sign">£</span>{{ amount }}
 {%- endmacro %}
 
 {#- A system page (not found, refused, signed out and the rest): icon, title, one sentence, then the caller's
-    actions. tone colours the icon tile: "accent", "warning", "danger" or "success". -#}
+    actions. tone colours the icon: "accent", "warning", "danger", "success" or "neutral". -#}
 {% macro state(icon, title, text, tone="accent") -%}
 <section class="state">
-  <span class="state-icon state-{{ tone }} rise" style="--i: 0" aria-hidden="true"><svg class="icon icon-lg"><use href="#i-{{ icon }}"/></svg></span>
+  <svg class="icon icon-lg tone-{{ tone }} rise" style="--i: 0" aria-hidden="true"><use href="#i-{{ icon }}"/></svg>
   <h1 class="page-title rise" style="--i: 1">{{ title }}</h1>
   <p class="state-text rise" style="--i: 2">{{ text }}</p>
   {{ caller() if caller else "" }}
@@ -25,21 +52,16 @@
 <a class="back-link press" href="{{ href }}"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>{{ label }}</span></a>
 {%- endmacro %}
 
-
-{#- One order as a row card that opens the order (Orders and the Overview's recent orders). order is a dict from
-    order_row in app/main.py: href, title, meta, amount, status, tone, icon. index staggers its arrival. -#}
+{#- One order as a row that opens the order (Orders and the Overview's recent orders). order is a dict from
+    order_row in app/main.py: href, title, meta, amount, status, tone. index staggers its arrival.
+    The cells are in column order for the table layout: reference, the three facts, status, value. -#}
 {% macro order_row(order, index) -%}
 <li class="rise" style="--i: {{ index }}">
-  <a class="row card press" href="{{ order.href }}">
-    <svg class="icon icon-sm row-glyph tone-{{ order.tone }}" aria-hidden="true"><use href="#i-{{ order.icon }}"/></svg>
-    <span class="row-main">
-      <span class="row-title"><span class="vt-title tabular" data-vt-title>{{ order.title }}</span></span>
-      {{ meta_line(order.meta) }}
-    </span>
-    <span class="row-trail">
-      <span class="amount"><span class="metric-prefix">£</span><span class="amount-value">{{ order.amount }}</span></span>
-      <span class="row-status tone-{{ order.tone }}">{{ order.status }}</span>
-    </span>
+  <a class="row press" href="{{ order.href }}">
+    <span class="cell-title"><span class="vt-title tabular" data-vt-title>{{ order.title }}</span></span>
+    <span class="cell-meta">{% for item in order.meta %}<span>{{ item }}</span>{% endfor %}</span>
+    <span class="cell-sub"><span class="badge tone-{{ order.tone }}">{{ order.status }}</span></span>
+    <span class="cell-end">{{ pounds(order.amount) }}</span>
     <svg class="icon icon-xs chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
   </a>
 </li>

@@ -3,20 +3,20 @@
     Without it a new user would get an error instead of being told to wait for staff.
 
     Context it expects, on top of base.html's (with no user):
-      tenant     the tenant shortened to its last four characters, "…3c50"
-      object_id  the object ID shortened, "3c4d…5e6f"
+      tenant_id  the tenant ID, whole
+      object_id  the object ID, whole (staff match the two against the Admin page's waiting list)
       is_staff   True adds a way into the staff page -#}
 {% extends "base.html" %}
-{% from "_parts.html" import state %}
+{% from "_parts.html" import state, id_text %}
 {% block content %}
-{% call state("user-round-x", "Not Yet Assigned", "Staff have not yet assigned your account to a client organisation; quote these details if they ask which one is yours.", "warning") %}
-  <dl class="card group state-card rise" style="--i: 3" aria-label="Your account">
-    <div class="group-row"><dt>Tenant</dt><dd class="tabular">{{ tenant }}</dd></div>
-    <div class="group-row"><dt>Object ID</dt><dd class="tabular">{{ object_id }}</dd></div>
+{% call state("user-round-x", "Not yet assigned", "Staff have not yet assigned your account to a client organisation; quote these details if they ask which one is yours.", "warning") %}
+  <dl class="card def state-card rise" style="--i: 3" aria-label="Your account">
+    <div><dt>Tenant ID</dt><dd>{{ id_text(tenant_id) }}</dd></div>
+    <div><dt>Object ID</dt><dd>{{ id_text(object_id) }}</dd></div>
   </dl>
   <div class="button-row rise" style="--i: 4">
-    <a class="button button-secondary press" href="/">Check Again</a>
-    {%- if is_staff %}<a class="button button-secondary press" href="/admin">Go to Admin</a>{% endif %}
+    <a class="button button-primary press" href="/">Check again</a>
+    {%- if is_staff %}<a class="button button-secondary press" href="/admin">Go to admin</a>{% endif %}
   </div>
 {% endcall %}
 {% endblock %}

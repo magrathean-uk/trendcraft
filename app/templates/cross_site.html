@@ -4,7 +4,7 @@
 {% extends "base.html" %}
 {% from "_parts.html" import state %}
 {% block content %}
-{% call state("shield-alert", "Request Refused", "That form came from another website, so nothing was changed.", "danger") %}
-  <a class="button button-secondary press rise" style="--i: 3" href="/admin">Go to Admin</a>
+{% call state("shield-alert", "Request refused", "That form came from another website, so nothing was changed.", "danger") %}
+  <a class="button button-primary press rise" style="--i: 3" href="/admin">Go to admin</a>
 {% endcall %}
 {% endblock %}

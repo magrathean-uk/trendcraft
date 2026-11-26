@@ -7,8 +7,9 @@
 
     Context it expects: only base.html's, with no user. -#}
 {% extends "base.html" %}
+{% from "_parts.html" import section_head %}
 {%- set steps = [
-  ("log-in", "Sign-In", "You sign in with your work account at Microsoft.",
+  ("log-in", "Sign-in", "You sign in with your work account at Microsoft.",
    "The portal never sees your password; it is handed a short note of who you are.",
    "If the note is missing or damaged, you see a sign-in problem page instead."),
   ("fingerprint", "Identity", "The portal reads two facts it can trust: your organisation and your account.",
@@ -17,18 +18,17 @@
   ("user-check", "Membership", "Staff link your account to one client organisation.",
    "That link is the only thing that opens a client's data to you.",
    "Until it exists you see a page saying you are not yet assigned, and nothing else."),
-  ("database", "Database Filter", "For each page, the portal tells the database which organisation you belong to.",
+  ("database", "Database filter", "For each page, the portal tells the database which organisation you belong to.",
    "The setting lasts for that one request. The database itself, not the website, then filters every table.",
    "With no organisation set, the database returns no rows at all."),
-  ("rows-3", "Your Rows", "You see your own organisation's orders, people and reports.",
+  ("rows-3", "Your rows", "You see your own organisation's orders, people and reports.",
    "Every other organisation's rows are filtered out before the page is built.",
    "Another organisation's record shows the same not-found page as one that never existed."),
 ] -%}
 {% block content %}
-<div class="narrow narrow-wide">
 <header class="page-head">
-  <h1 class="page-title">How It Works</h1>
-  <p class="page-sub"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-shield"/></svg><span>How the portal keeps each client's data to itself, in five steps.</span></p>
+  <h1 class="page-title">How it works</h1>
+  <p class="page-sub">How the portal keeps each client's data to itself, in five steps.</p>
 </header>
 
 <section class="journey" data-journey data-at="0" aria-label="The five steps">
@@ -46,15 +46,15 @@
     {%- for icon, title, lead, detail, fails in steps %}
     <li class="card journey-step{% if loop.first %} is-current{% endif %} rise" style="--i: {{ loop.index0 }}" data-journey-step="{{ loop.index0 }}" aria-labelledby="step-{{ loop.index }}-title">
       <p class="journey-count tabular">Step {{ loop.index }} of {{ steps | length }}</p>
-      <h2 class="journey-title" id="step-{{ loop.index }}-title"><svg class="icon icon-sm tone-accent" aria-hidden="true"><use href="#i-{{ icon }}"/></svg><span>{{ title }}</span></h2>
+      <h2 class="journey-title" id="step-{{ loop.index }}-title">{{ title }}</h2>
       <p class="journey-lead">{{ lead }}</p>
       <p class="journey-detail">{{ detail }}</p>
-      <p class="journey-fails"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-shield-x"/></svg><span>{{ fails }}</span></p>
+      <p class="journey-fails"><span class="journey-fails-label">If it fails</span> {{ fails }}</p>
     </li>
     {%- endfor %}
   </ol>
 
-  <div class="button-pair journey-controls" data-journey-controls hidden>
+  <div class="journey-controls" data-journey-controls hidden>
     <button class="button button-secondary press" type="button" data-journey-back><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>Back</span></button>
     <button class="button button-primary press" type="button" data-journey-next><span data-journey-next-label>Next</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
   </div>
@@ -62,11 +62,7 @@
 </section>
 
 <section class="section rise" style="--i: 5" aria-labelledby="hiw-audit">
-  <h2 class="section-label" id="hiw-audit">Behind the Scenes</h2>
-  <div class="card info-row">
-    <span class="info-icon tone-accent"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg></span>
-    <span class="info-text"><span class="info-title">Refusals Logged</span><span class="info-meta">Staff see each refusal, unknown address, staff action and sync in an audit log, with identifiers shortened and no names.</span></span>
-  </div>
+  {{ section_head("Behind the scenes", "hiw-audit") }}
+  <p class="card card-pad">Staff see each refusal, unknown address, staff action and sync in an audit log. It records the two identifiers from the sign-in and never a name.</p>
 </section>
-</div>
 {% endblock %}

@@ -4,8 +4,9 @@
 """What each test proves, and what an engine cannot do:
 
 The sweep (run once, in parallel, one browser per thread) opens every page in every engine, width and theme:
-- test_page: no sideways scroll, no console or network error, no layout shift after load, text contrast at least
-  4.5:1 (3:1 for large text), and only transform and opacity animate. Saves a full-page screenshot of each.
+- test_page: no sideways scroll, no clipped or shortened text (see CLIPPED_TEXT), no console or network error, no
+  layout shift after load, text contrast at least 4.5:1 (3:1 for large text), and only transform and opacity
+  animate. Saves a full-page screenshot of each.
   Layout shift is measured on every engine by comparing each element's layout box (ignoring transforms) at load and
   after all arrival motion; Chromium also reports the browser's own layout-shift score, which WebKit and Firefox lack.
 - test_controls_respond_to_first_click: a real pointer click at the centre of every link, button and pointer-cursor
@@ -19,14 +20,16 @@ Then, one at a time:
 - test_page_transitions_run_both_ways: drilling in and going back run a cross-document view transition with the
   right direction and the travelling title, for an order and for the point of contact. Firefox 142 has no
   cross-document view transitions, so it navigates plainly and is skipped.
-- test_theme_and_popover_motion: the account panel shows the real "who am I" values, and switching theme works.
+- test_theme_and_popover_motion: the account menu shows the real "who am I" values, both identifiers whole and
+  unclipped, and switching theme works.
 - test_staff_see_admin_and_members_do_not.
 - test_how_it_works_steps and test_how_it_works_without_javascript: Next lights a node and draws its connector at the
   600ms showcase speed, Back reverses it, and with JavaScript off every step is on the page.
 - test_charts_draw_once_and_follow_the_pointer: bars grow at 600ms once seen; the readout rule follows the pointer.
-- test_admin_live_updates (last, because it changes data and resets it): assigning moves a row from Pending to
-  With Access, Simulate and Sync Now swap to the activity bar and bring the page up to date in place, and a new audit
-  row slides in at the top on its own while the page is open.
+- test_admin_live_updates (last, because it changes data and resets it): assigning moves a row from "Waiting for
+  access" to "With access", "Simulate upstream change" and "Sync now" swap to the activity bar and bring the page up
+  to date in place, a new audit row slides in at the top on its own while the page is open, and the page after a
+  sync (snapshot 2) still has no clipped or shortened text.
 
 The one allowed exception to "only transform and opacity" is the browser's own view-transition group morph
 (::view-transition-group, which also interpolates the width and height of the snapshot box, not of page layout).
@@ -174,6 +177,55 @@ SIDEWAYS_OVERFLOW = """
     if (box.width && box.right > width + 1) offenders.push((element.className.baseVal ?? element.className ?? element.tagName) + ' right ' + Math.round(box.right));
   }
   return offenders.slice(0, 5);
+})()
+"""
+
+# The truncation guard. Text must always be shown whole: wrapped or laid out to fit, never cut. This fails on
+#   - a document that scrolls sideways;
+#   - any visible element holding text whose content is wider than its box (scrollWidth > clientWidth + 1), which
+#     is how clipping by overflow, a fixed width or nowrap shows up, or taller than a box that clips downwards;
+#   - text-overflow: ellipsis or a line clamp on any visible element holding text, whether or not it is cutting now;
+#   - an ellipsis written into the text itself, which is how a value shortened on the server shows up.
+# A native <select> is left out: a browser draws its closed label itself and gives no way to measure it.
+CLIPPED_TEXT = """
+(() => {
+  const found = [];
+  const root = document.documentElement;
+  if (root.scrollWidth > root.clientWidth + 1) found.push('document scrolls sideways: ' + root.scrollWidth + ' > ' + root.clientWidth);
+  function nameOf(element) {
+    const classes = String(element.className && element.className.baseVal !== undefined ? element.className.baseVal : element.className || '');
+    return element.tagName.toLowerCase() + (classes.trim() ? '.' + classes.trim().split(/\\s+/).join('.') : '');
+  }
+  function isShown(element) {
+    const box = element.getBoundingClientRect();
+    if (!box.width || !box.height) return false;
+    for (let node = element; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+    }
+    return true;
+  }
+  for (const element of document.querySelectorAll('body *')) {
+    if (!(element instanceof HTMLElement)) continue;
+    if (element.closest('[inert], [hidden], .sprite, .skip-link, .visually-hidden, template, script, style, select')) continue;
+    const text = (element.textContent || '').trim();
+    if (!text || !isShown(element)) continue;
+    const style = getComputedStyle(element);
+    const label = nameOf(element) + ' "' + text.replace(/\\s+/g, ' ').slice(0, 40) + '"';
+    if (style.textOverflow === 'ellipsis') found.push('text-overflow ellipsis: ' + label);
+    const clamp = style.webkitLineClamp || style.getPropertyValue('-webkit-line-clamp') || style.getPropertyValue('line-clamp');
+    if (clamp && clamp !== 'none') found.push('line clamp: ' + label);
+    if (element.clientWidth && element.scrollWidth > element.clientWidth + 1) {
+      found.push('wider than its box (' + element.scrollWidth + ' > ' + element.clientWidth + '): ' + label);
+    }
+    if (['hidden', 'clip'].includes(style.overflowY) && element.clientHeight && element.scrollHeight > element.clientHeight + 1) {
+      found.push('taller than its clipped box (' + element.scrollHeight + ' > ' + element.clientHeight + '): ' + label);
+    }
+    for (const node of element.childNodes) {
+      if (node.nodeType === 3 && /\\u2026|\\.\\.\\./.test(node.textContent)) found.push('text shortened with an ellipsis: ' + label);
+    }
+  }
+  return found.slice(0, 8);
 })()
 """
 
@@ -407,6 +459,9 @@ def check_page(browser, portal, name, engine, width, theme):
         overflow = page.evaluate(SIDEWAYS_OVERFLOW)
         if overflow:
             problems.append(f"sideways scroll: {overflow}")
+        clipped = page.evaluate(CLIPPED_TEXT)
+        if clipped:
+            problems.append(f"clipped or shortened text: {clipped}")
         errors = without_expected_status_notice(errors, status)
         if errors:
             problems.append(f"errors: {errors}")
@@ -712,10 +767,11 @@ def test_theme_and_popover_motion(portal, browsers, engine, width):
     page.wait_for_timeout(400)
     assert page.locator("#account-popover").get_attribute("inert") is None
     assert page.locator(button).get_attribute("aria-expanded") == "true"
-    facts = page.locator("#account-popover").inner_text()
-    object_id = portal["object_ids"]["a"]
-    assert f"{object_id[:4]}…{object_id[-4:]}" in facts and "…" + ALLOWED_TENANT[-4:] in facts
-    assert "Larkspur & Vane Logistics" in facts and "Customer member" in facts and object_id not in facts
+    facts = page.locator("#account-popover").inner_text().replace("\n", " ")
+    ids_shown = [each.replace("\n", "") for each in page.locator("#account-popover .id").all_inner_texts()]
+    assert ids_shown == [ALLOWED_TENANT, portal["object_ids"]["a"]], "the menu must show both identifiers whole"
+    assert "Larkspur & Vane Logistics" in facts and "Customer member" in facts
+    assert page.evaluate(CLIPPED_TEXT) == [], "text in the open account menu is clipped or shortened"
     page.locator("[data-theme-value='dark']").click()
     page.wait_for_timeout(600)
     assert page.evaluate("document.documentElement.dataset.theme") == "dark"
@@ -773,7 +829,7 @@ def test_how_it_works_steps(portal, browsers, engine):
         page.locator("[data-journey-next]").click()
     page.wait_for_timeout(700)
     assert page.locator(".journey-stop.is-lit").count() == 5
-    assert page.locator("[data-journey-next]").inner_text().strip() == "Start Again"
+    assert page.locator("[data-journey-next]").inner_text().strip() == "Start again"
     page.locator("[data-journey-back]").click()
     page.wait_for_timeout(700)
     assert page.locator(".journey-stop.is-lit").count() == 4
@@ -835,7 +891,7 @@ def test_admin_live_updates(portal, browsers, urls, customers, engine):
         settle(page)
         page.evaluate("window.__watchMore(15000)")
 
-        # Assign: the row leaves Pending and arrives in With Access.
+        # Assign: the row leaves "Waiting for access" and arrives in "With access".
         row = f"[data-key='{user_id}']"
         assert page.locator(f"[data-live='pending'] > {row}").count() == 1
         page.locator(f"[data-live='pending'] > {row} select").select_option(str(customers["B"]))
@@ -846,7 +902,7 @@ def test_admin_live_updates(portal, browsers, urls, customers, engine):
         travelled = [a for a in page.evaluate("window.__animations") if a["name"] == "transform" and "live" in a["target"]]
         assert travelled, "the assigned row did not travel to its new place"
 
-        # Simulate, then Sync Now: busy bar, then the page updates in place.
+        # Simulate, then Sync now: busy bar, then the page updates in place.
         page.locator("form[action='/admin/simulate-change'] button").click()
         page.wait_for_function("document.querySelector(\"[data-swap='sync-upstream']\").textContent.includes('2')")
         sync_button = page.locator("form[action='/admin/sync'] button")
@@ -859,20 +915,25 @@ def test_admin_live_updates(portal, browsers, urls, customers, engine):
         assert page.locator("[data-live='sync-counts'] > .live-flash").count() >= 1, "changed counts did not flash"
         assert page.locator("[data-live='sync-changes'] > .live-arrive").count() >= 1, "new changes did not slide in"
         assert page.locator("[data-swap='sync-updated'].swap-in").count() == 1, "the Updated stamp was not replaced"
-        assert page.locator("[data-live='audit'] > [data-key]").first.inner_text().startswith("Sync")
+        assert page.locator("[data-live='audit'] > [data-key] .audit-event").first.inner_text() == "Sync"
 
         # The audit list fills itself: another visitor's refusal arrives at the top within a few seconds.
         refused = urllib.request.Request(portal["url"] + "/", headers={"Cookie": f"{identity.LOCAL_COOKIE}=outsider"})
         with pytest.raises(urllib.error.HTTPError) as reply:
             urllib.request.urlopen(refused)
         assert reply.value.code == 403
-        page.wait_for_function("document.querySelector(\"[data-live='audit'] > [data-key]\").textContent.includes('Tenant Refused')",
+        page.wait_for_function("document.querySelector(\"[data-live='audit'] > [data-key]\").textContent.includes('Tenant refused')",
                                timeout=12000)
         assert "live-arrive" in page.locator("[data-live='audit'] > [data-key]").first.get_attribute("class")
         assert disallowed_animations(page.evaluate("window.__animations")) == []
         # The newest row is still sliding in when it is first seen; photograph the list at rest.
         page.wait_for_function(SETTLED, timeout=5000)
         page.screenshot(path=SCREENSHOTS / f"admin-after-sync-1440-light-{engine}.png", full_page=True)
+        assert page.evaluate(CLIPPED_TEXT) == [], "text on the staff page after a sync is clipped or shortened"
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(200)
+        page.screenshot(path=SCREENSHOTS / f"admin-after-sync-390-light-{engine}.png", full_page=True)
+        assert page.evaluate(CLIPPED_TEXT) == [], "text on the staff page after a sync is clipped on a phone"
     finally:
         context.close()
         cli.reset(urls["owner"])

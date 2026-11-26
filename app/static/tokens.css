@@ -21,8 +21,9 @@
   --warning: light-dark(#8C5200, #FFB847);
   --danger: light-dark(#B81C17, #FF736B);
   --material: light-dark(rgba(255, 255, 255, .84), rgba(28, 28, 30, .84));
-  --elevated: light-dark(#FFFFFF, #2C2C2E); /* popover: opaque, lifted by the scrim rather than a shadow */
-  --scrim: light-dark(rgba(0, 0, 0, .18), rgba(0, 0, 0, .48));
+  --elevated: light-dark(#FFFFFF, #2C2C2E); /* the account menu and the chart readout: opaque, above the page */
+  --border-strong: light-dark(rgba(0, 0, 0, .14), rgba(255, 255, 255, .16)); /* the edge of a floating surface */
+  --shadow-pop: 0 12px 32px light-dark(rgba(0, 0, 0, .14), rgba(0, 0, 0, .6)); /* the one shadow: the account menu */
   --material-filter: blur(24px) saturate(1.6); /* the one material: the phone tab bar only */
 
   /* Tints: a hue at 10% over whatever is beneath. Hover and selection use these. */
@@ -71,17 +72,28 @@
   --s3: 12px;
   --s4: 16px;
   --s5: 20px;
+  /* Wide screens only: page gutters and the gap between sections, on the same 4px grid */
+  --s6: 24px;
+  --s8: 32px;
+  --s10: 40px;
 
   /* Layout sizes */
   --hit: 44px;
   --button-h: 48px;
   --tile-min-h: 78px;
   --row-min-h: 52px;
-  --sidebar-w: 240px;
-  --content-max: 960px;
-  --detail-max: 640px;
+  --sidebar-w: 232px;
+  --content-max: 1128px; /* fills a 1440px window exactly: 232 sidebar, 40 gutter, 1128, 40 gutter */
+  --detail-max: 680px;
+  --public-max: 680px;      /* the column of a page with no navigation */
+  --public-wide-max: 880px; /* How it works */
+  --aside-w: 360px;         /* the narrow column beside a main one; fits a contact email on one line */
+  --def-label-w: 7.5rem;    /* the label column of a card of facts */
+  --def-label-phone-w: 5.5rem; /* the same on a phone, so an email address keeps its domain on one line */
+  --def-compact-label-w: 5rem; /* the label column of the small facts in a staff row, the same on every row */
+  --button-min-w: 112px;    /* Back and Next keep one width while their labels change */
   --tabbar-h: 60px;
-  --popover-w: 300px;
+  --popover-w: 320px; /* phones; beside the sidebar it is exactly as wide as the sidebar's contents */
   --avatar: 32px;
   --avatar-lg: 40px;
   --icon: 20px;
@@ -110,6 +122,7 @@
 
   /* Type: one system font, the compact scale */
   --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; /* identifiers only */
   --fs-title: 1.75rem;    --lh-title: 2.125rem;    /* 28/34 */
   --fs-section: 1.25rem;  --lh-section: 1.5625rem; /* 20/25 */
   --fs-row: .9375rem;     --lh-row: 1.25rem;       /* 15/20 card and row title */
@@ -118,6 +131,7 @@
   --fs-caption: .75rem;   --lh-caption: 1rem;      /* 12/16, the smallest size used */
   --fs-metric: 1.375rem;  --lh-metric: 1.75rem;    /* 22/28 */
   --fs-hero: 1.75rem;     --lh-hero: 2.125rem;     /* 28/34 */
+  --fs-mono: .8125rem;    --lh-mono: 1.125rem;     /* 13/18 identifiers */
   --fs-input: 1rem; /* form fields on touch screens only: below 16px iPhone Safari zooms the page on focus */
   --fw-medium: 500;
   --fw-semibold: 600;

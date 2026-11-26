@@ -4,7 +4,8 @@
     Without it the Reports tab would lead nowhere.
 
     Context it expects, on top of base.html's:
-      summary     "22 learners" (different people enrolled, as Overview counts them), or None when there are no programmes
+      summary     facts for the line under the title, ["2 programmes", "22 learners"] (different people enrolled,
+                  as Overview counts them), or None when there are no programmes
       totals      list of three dicts: label, value (formatted number), unit ("%" or "")
       scale       the grid values for the bar chart, [100, 75, 50, 25, 0]
       programmes  list of dicts, in start-date order:
@@ -13,29 +14,29 @@
                     (formatted numbers), completed_share, in_progress_share, withdrawn_share (percent of enrolled,
                     for the stacked bar), completion_text ("7 of 14"), state (dict: label, tone), index -#}
 {% extends "base.html" %}
-{% from "_parts.html" import meta_line %}
+{% from "_parts.html" import facts_line, section_head, list_head %}
 {% block content %}
 <header class="page-head">
   <h1 class="page-title">Reports</h1>
   {%- if summary %}
-  <p class="page-sub tabular"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chart-column"/></svg><span>{{ summary }}</span></p>
+  <p class="page-sub tabular">{{ facts_line(summary) }}</p>
   {%- endif %}
 </header>
 
 {%- if programmes %}
 <section class="card stats rise" style="--i: 0" aria-label="Totals">
   {%- for total in totals %}
-  <div class="stat"><span class="stat-label">{{ total.label }}</span><span class="stat-value stat-value-lg"><span data-roll>{{ total.value }}</span>{% if total.unit %}<span class="metric-unit">{{ total.unit }}</span>{% endif %}</span></div>
+  <div class="stat"><span class="stat-label">{{ total.label }}</span><span class="stat-value"><span data-roll>{{ total.value }}</span>{% if total.unit %}<span class="metric-unit">{{ total.unit }}</span>{% endif %}</span></div>
   {%- endfor %}
 </section>
 
 <div class="chart-pair">
 <section class="card chart-card rise" style="--i: 1" aria-labelledby="chart-scores-title">
   <div class="chart-head">
-    <h2 class="card-title" id="chart-scores-title">Attendance and Score</h2>
+    <h2 class="card-title" id="chart-scores-title">Attendance and score</h2>
     <ul class="legend" aria-hidden="true">
       <li><span class="swatch series-attendance"></span>Attendance</li>
-      <li><span class="swatch series-score"></span>Average Score</li>
+      <li><span class="swatch series-score"></span>Average score</li>
     </ul>
   </div>
   <div class="chart" data-chart>
@@ -67,7 +68,7 @@
   <div class="visually-hidden">
   <table>
     <caption>Attendance and average score per programme</caption>
-    <tr><th scope="col">Programme</th><th scope="col">Attendance</th><th scope="col">Average Score</th></tr>
+    <tr><th scope="col">Programme</th><th scope="col">Attendance</th><th scope="col">Average score</th></tr>
     {%- for programme in programmes %}
     <tr><th scope="row">{{ programme.name }}</th><td>{{ programme.attendance if programme.attendance is not none else "-" }}%</td><td>{{ programme.score if programme.score is not none else "-" }}%</td></tr>
     {%- endfor %}
@@ -80,7 +81,7 @@
     <h2 class="card-title" id="chart-completion-title">Completion</h2>
     <ul class="legend" aria-hidden="true">
       <li><span class="swatch series-completed"></span>Completed</li>
-      <li><span class="swatch series-progress"></span>In Progress</li>
+      <li><span class="swatch series-progress"></span>In progress</li>
       <li><span class="swatch series-withdrawn"></span>Withdrawn</li>
     </ul>
   </div>
@@ -88,8 +89,8 @@
     {%- for programme in programmes %}
     <li class="stack-row">
       <span class="stack-text">
-        <span class="row-title">{{ programme.name }}</span>
-        <span class="row-meta tabular">{{ programme.completion_text }} completed{% if programme.withdrawn != "0" %}<span class="dot" aria-hidden="true">·</span>{{ programme.withdrawn }} withdrawn{% endif %}</span>
+        <span class="stack-name">{{ programme.name }}</span>
+        <span class="stack-note">{{ facts_line([programme.completion_text ~ " completed", programme.withdrawn ~ " withdrawn" if programme.withdrawn != "0" else ""]) }}</span>
       </span>
       <svg class="stack" style="--i: {{ programme.index }}" aria-hidden="true">
         {%- set ns = namespace(x=0) %}
@@ -105,26 +106,22 @@
 </div>
 
 <section class="section" aria-labelledby="programmes-heading">
-  <h2 class="section-label rise" id="programmes-heading" style="--i: 3">Programmes <span class="section-count tabular">{{ programmes | length }}</span></h2>
-  <ul class="rows">
+  <div class="rise" style="--i: 3">{{ section_head("Programmes", "programmes-heading") }}</div>
+  <ul class="card list table table-programmes rise" style="--i: 4">
+    {{ list_head(["Programme", "Reference", "Dates", ("Enrolled", "num"), "Status"]) }}
     {%- for programme in programmes %}
-    <li class="row card rise" style="--i: {{ 4 + loop.index0 }}">
-      <span class="row-tile tone-{{ programme.state.tone }}" aria-hidden="true"><svg class="icon icon-sm"><use href="#i-graduation-cap"/></svg></span>
-      <span class="row-main">
-        <span class="row-title">{{ programme.name }}</span>
-        {{ meta_line([programme.reference, programme.dates_text]) }}
-      </span>
-      <span class="row-trail">
-        <span class="row-value tabular">{{ programme.learners_text }}</span>
-        <span class="row-status tone-{{ programme.state.tone }}">{{ programme.state.label }}</span>
-      </span>
+    <li class="row">
+      <span class="cell-title">{{ programme.name }}</span>
+      <span class="cell-meta"><span>{{ programme.reference }}</span><span>{{ programme.dates_text }}</span></span>
+      <span class="cell-end num">{{ programme.learners_text }}</span>
+      <span class="cell-sub"><span class="badge tone-{{ programme.state.tone }}">{{ programme.state.label }}</span></span>
     </li>
     {%- endfor %}
   </ul>
 </section>
 {%- else %}
 <section class="empty rise" style="--i: 0">
-  <p class="empty-title"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chart-column"/></svg><span>No Programmes Yet</span></p>
+  <p class="empty-title">No programmes yet</p>
   <p class="empty-text">Reports appear here once your first programme has learners enrolled.</p>
 </section>
 {%- endif %}
