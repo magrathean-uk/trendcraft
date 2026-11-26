@@ -2,7 +2,7 @@
 
 One line per decision, newest last. Date, decision, reason.
 
-- 25/11/26: Flat layout: `app/` (main, identity, db, data, sync, cli), `migrations/`, `fixtures/`, `checks/`, `tests/`, `infra/`, `docs/`. Keeps the source under 25 files.
+- 25/11/26: Flat layout: `app/` (main, identity, db, data, sync, cli), `migrations/`, `fixtures/`, `checks/`, `tests/`, `infra/`, `docs/`. Aimed at under 25 source files; the interface, checks and infra scripts took it to about 55 outside tests and docs.
 - 25/11/26: Plain SQL migration files applied in name order by `app/cli.py`; no migration framework. Fewer moving parts to explain.
 - 25/11/26: Local development uses Homebrew PostgreSQL 18; Azure uses Flexible Server 16 or later. Same roles and migrations.
 - 25/11/26: Pinned dependency versions in `requirements.txt`; test-only tools in `requirements-dev.txt`.
@@ -12,12 +12,12 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: Local shim format `label=tenant:object:first;...`, switched by a cookie through a route that exists only when the shim is on; a malformed setting stops the app starting.
 - 25/11/26: A missing sign-in header gives 401 and any other identity failure 403, each with a generic page; the reason code goes to the log only.
 - 25/11/26: The experiment app alone sets PORTAL_EXPERIMENT=1 to show claim types (never values) and return the caller's own header for the test fixture; removed after the Thursday experiment (see the later line on experiment mode).
-- 25/11/26: Infra scripts mask anything UUID-shaped in error output, discard the output of state-changing az calls and pass secrets only through private temporary files.
+- 25/11/26: Infra scripts mask anything UUID-shaped in error output, discard the output of state-changing az calls and pass secrets only through private temporary files or a program's environment, never on a command line.
 - 25/11/26: Teardown deletes only a resource group carrying the experiment or portal tag.
 - 25/11/26: One shared SQL helper `current_customer_id()` (STABLE, SECURITY INVOKER, inlinable) holds the nullif expression; the build check pins its exact body and requires every customer policy to equal exactly `(customer_id = current_customer_id())`, so `... OR true` is caught.
 - 25/11/26: `customers` is keyed on `customer_id` itself; a single-column foreign key is allowed only from `customer_id` to `customers.customer_id`; every other reference into a customer table is composite.
 - 25/11/26: Users are keyed by a stored generated `user_key` ("tenant:object") compared as text with `app.user_key`, so an unset or empty setting matches nothing without casts.
-- 25/11/26: `portal_owner` also holds `portal_ops` (INHERIT FALSE, SET TRUE), so reset and grant-staff run under forced row-level security like everything else; the owner alone reads no rows.
+- 25/11/26: `portal_owner` also holds `portal_ops` (INHERIT FALSE, SET TRUE), so reset and grant-staff run under forced row-level security like everything else; the owner alone reads no customer rows.
 - 25/11/26: Migration bookkeeping table has forced row-level security and an owner-only policy; `portal_app` has no grant on it.
 - 25/11/26: The build check also fails on any portal role with superuser or BYPASSRLS and on any inherited `portal_ops` grant.
 - 25/11/26: Report metrics are computed from enrolments at query time; no stored metrics table or view.
@@ -30,22 +30,22 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: The connection pool resets role and all settings when a connection is returned, and discards it if it is not back to the app login.
 - 25/11/26: The build-check allow-list is schema-qualified to `public`; the migration bookkeeping table is a separate, owner-only exception.
 - 25/11/26: One user-assigned managed identity per environment, each federated to its own GitHub environment, so the automatic test job cannot deploy to prod around the approval gate. No extra Entra app registration for the pipeline.
-- 25/11/26: Each app's identity may read only its own database address secret in Key Vault, never the owner or admin strings.
+- 25/11/26: Each app's identity may read only two secrets in Key Vault, its own database address and its own sign-in client secret, never the owner or admin strings.
 - 25/11/26: Connection strings are generated once and kept in Key Vault, so every script is safe to re-run.
 - 25/11/26: The Azure database admin is not a superuser, so roles are created by `infra/azure_bootstrap.py` rather than `app/cli.py bootstrap`.
 - 25/11/26: The availability alert fires on one failed location within five minutes; retries damp blips.
 - 25/11/26: Resource names come from one masked secret, so workflow logs never show them.
 - 25/11/26: Prod migration and prod deployment stay separate jobs, as specified; each prod release therefore asks for two approvals. GitHub's Azure sign-in is tied to the environment, so both jobs must name it.
-- 25/11/26: Actions are pinned by commit hash; the CI database container matches the Azure major version (18).
-- 25/11/26: CI runs `./check.sh` with nothing preset, exactly as on a fresh clone.
+- 25/11/26: Actions are pinned by commit hash; CI uses the `postgres:18` image, and Azure takes the newest major version offered, which was 18 on 25 November 2026.
+- 25/11/26: CI runs `./check.sh` as on a fresh clone, with only `ADMIN_DATABASE_URL` set, pointing at its database container.
 - 25/11/26: The sign-in experiment app is the bare identity app alone (`PORTAL_EXPERIMENT=1`), because it has no database; the real portal never contains the experiment routes.
 - 25/11/26: Refusal and "not yet assigned" pages are shown in place at whatever address was asked for (403 and 200), so there is nothing to redirect around.
 - 25/11/26: Staff routes check staff first (404 to everyone else), then the cross-site rule (403), so a non-staff caller learns nothing; 405 and validation errors also show the one not-found page.
 - 25/11/26: A staff POST is accepted only with `Sec-Fetch-Site: same-origin` or an Origin whose host equals the Host header; neither header means refused.
-- 25/11/26: The audit "route" is the route pattern; the ID as supplied goes in the target column. Assign and remove share the "staff assign" event with different outcomes.
+- 25/11/26: The audit "route" is the route pattern; the ID as supplied, cut at 200 characters, goes in the target column. Assign and remove share the "staff assign" event with different outcomes.
 - 25/11/26: `PORTAL_CONTACT_OVERRIDE` is written "name|job title|email|phone".
 - 25/11/26: The privacy page names 31 December 2026 as the date everything is deleted; teardown is planned well before it.
-- 25/11/26: The sync timer runs once at start, then every 30 minutes, never under tests; shutdown waits for a running sync before closing the pool.
+- 25/11/26: The sync timer runs once at start, then every 30 minutes, never under tests; shutdown waits up to ten seconds for a running sync before closing the pool.
 - 25/11/26: Order totals are computed as bigint so large quantities cannot overflow.
 - 25/11/26: Public pages (privacy, how it works, signed out, favicon, static files) are excluded from the platform's sign-in redirect alongside `/healthz`.
 - 25/11/26: Light-mode secondary text is the iOS secondary label at 76% rather than 60%, so it reaches 4.5:1 on every surface including hover tints.
@@ -63,9 +63,9 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: Deployment jobs run only once the repository variable `DEPLOY_ENABLED` is true, set by `infra/github-setup.sh` after the Azure identities and secrets exist; before that a push to main runs the tests only.
 - 25/11/26: Workflows run on `ubuntu-24.04`, not `ubuntu-latest`: the latest image moved to Ubuntu 26.04, which the pinned Playwright does not support. A fixed image also keeps CI reproducible.
 - 25/11/26: Interface work for the remaining pages starts before the Thursday design review rather than after it; the review's feedback is applied to every page afterwards. The owner's standing rule is that no project step an agent can do waits on his word.
-- 25/11/26: Prod keeps its GitHub required-reviewer gate as a demonstrated control; the build lead approves a prod deployment once the test deployment's smoke test has passed, and the owner may approve instead.
+- 25/11/26: Prod keeps its GitHub required-reviewer gate as a demonstrated control; the only configured reviewer is the repository owner, who may approve their own run. The build lead asks for approval once the test deployment's smoke test has passed; there is no separate build-lead reviewer.
 - 25/11/26: The sign-in experiment and both environments are built on Wednesday evening rather than Thursday, so Thursday is for verification; about £2 more, inside the £15 budget.
-- 25/11/26: Allow-list: test holds the owner's tenant only; prod holds the owner's tenant plus the rehearsal tenant if one exists. App registration display name "Client Portal" with the portal's own icon as its logo.
+- 25/11/26: Allow-list: test holds the owner's tenant only; prod holds the owner's tenant plus the rehearsal tenant if one exists, which needs `environments.sh --only test` and `--only prod` run with different `PORTAL_ALLOWED_TENANTS`. App registration display names "Client Portal" (prod) and "Client Portal (Test)", with the portal's own icon as the logo.
 - 25/11/26: Azure region is UK West, not UK South: on 25 November 2026 this subscription was refused any App Service plan in UK South and North Europe (quota 0, even the free tier), while UK West allowed B1. List prices are identical. `PORTAL_LOCATION` overrides it.
 - 25/11/26: Smoke tests and manual checks send a browser user agent to `/`: App Service sign-in redirects browsers (302) and answers every other client with 401.
 - 25/11/26: The sign-in scripts restart the web app after applying the sign-in settings; in the experiment the platform enforced them only after a restart.
@@ -75,7 +75,7 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: Staff forms work without JavaScript (post and reload); with it they post in the background and update the page in place. No htmx.
 - 25/11/26: The audit list polls every 5 seconds while the page is visible, and shows the newest 30 rows.
 - 25/11/26: The activity bar uses the app's indeterminate-bar sweep (1600 ms, its one permitted loop); a busy button stays busy at least 350 ms so the swap never flickers.
-- 25/11/26: The not-found page has no navigation, so it is byte-identical for every caller, signed in or not.
+- 25/11/26: The not-found page has no navigation, so it is byte-identical for every caller with the same theme setting, signed in or not.
 - 25/11/26: Point of contact and Who Am I slide in as children of Overview.
 - 25/11/26: Remove asks once more inline (the label becomes Confirm) instead of a dialog.
 - 25/11/26: The 500 page is a designed template; bare HTML remains only as a fallback if templating itself fails.
