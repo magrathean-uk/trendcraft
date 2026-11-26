@@ -584,6 +584,7 @@ a.row::after,
    nothing is ever cut to fit. */
 .list > li + li { border-top: var(--hairline-w) solid var(--hairline); }
 .list-head { display: none; }
+.list > .list-head + li { border-top: 0; } /* the header row is hidden here, so the row after it is the first */
 
 .row {
   display: grid;
@@ -596,7 +597,8 @@ a.row::after,
 }
 a.row { grid-template-columns: minmax(0, 1fr) auto var(--icon-xs); }
 /* The first and last rows carry the card's corners, so the hover tint never pokes out of them. */
-.list > li:first-child > a.row { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
+.list > li:first-child > a.row,
+.list > .list-head + li > a.row { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
 .list > li:last-child > a.row { border-bottom-left-radius: var(--radius); border-bottom-right-radius: var(--radius); }
 
 .cell { min-width: 0; overflow-wrap: anywhere; }
@@ -649,6 +651,8 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
     padding: var(--s3) var(--s4);
   }
   .table > li > a.row { min-height: var(--row-min-h); }
+  .table > .list-head + li { border-top: var(--hairline-w) solid var(--hairline); }
+  .table > .list-head + li > a.row { border-top-left-radius: 0; border-top-right-radius: 0; }
   .table .list-head {
     font-size: var(--fs-caption);
     line-height: var(--lh-caption);
