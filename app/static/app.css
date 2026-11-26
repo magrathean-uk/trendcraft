@@ -1300,10 +1300,11 @@ html:not(.js) .journey-controls { display: none; }
 .user-main { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
 .user-title { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s2); row-gap: var(--s1); font-weight: var(--fw-semibold); }
 .assign { display: flex; gap: var(--s2); min-width: 0; }
-.assign .select { flex: 1; }
-@media (max-width: 767px) {
+.assign .select { flex: 1 1 auto; }
+/* Below 1024px the action sits under the identifiers, which then have the row's full width to themselves. */
+@media (max-width: 1023px) {
   .user-row { grid-template-columns: minmax(0, 1fr); }
-  .remove { justify-self: start; }
+  .assign, .remove { justify-self: start; max-width: 100%; }
 }
 
 /* The audit log: when, what happened, and the identifiers involved, in full. */
