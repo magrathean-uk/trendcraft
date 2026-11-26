@@ -87,7 +87,7 @@
   --detail-max: 680px;
   --public-max: 680px;      /* the column of a page with no navigation */
   --public-wide-max: 880px; /* How it works */
-  --aside-w: 320px;         /* the narrow column beside a main one */
+  --aside-w: 360px;         /* the narrow column beside a main one; fits a contact email on one line */
   --def-label-w: 7.5rem;    /* the label column of a card of facts */
   --def-label-phone-w: 5.5rem; /* the same on a phone, so an email address keeps its domain on one line */
   --def-compact-label-w: 5rem; /* the label column of the small facts in a staff row, the same on every row */

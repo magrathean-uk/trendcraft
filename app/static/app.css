@@ -741,6 +741,11 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
 .def-compact[hidden] { display: none; }
 .def-k { color: var(--text-2); }
 .def-v { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+/* On a phone the label sits above its value, so a whole identifier fits on one line instead of breaking in two. */
+@media (max-width: 479px) {
+  .def-compact { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+  .def-v + .def-k { margin-top: var(--s2); }
+}
 
 /* ---------- States ---------- */
 .state {
@@ -1331,7 +1336,7 @@ html:not(.js) .journey-controls { display: none; }
 .audit-outcome:empty { display: none; }
 .audit-details { grid-column: 1 / -1; grid-row: 2; }
 @media (min-width: 1024px) {
-  .audit-row { grid-template-columns: 5rem minmax(0, 1fr) minmax(0, 23rem); column-gap: var(--s6); }
+  .audit-row { grid-template-columns: 5rem minmax(0, 1fr) minmax(0, 28rem); column-gap: var(--s6); }
   .audit-when { grid-column: 1; align-items: flex-start; }
   .audit-what { grid-column: 2; }
   .audit-details { grid-column: 3; grid-row: 1; }

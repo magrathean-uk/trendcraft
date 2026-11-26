@@ -121,7 +121,7 @@ Staff are people whose user row has the **staff flag**, set only by an operator 
 
 ### What the audit log records
 
-Six kinds of event: refused tenant, unassigned visit, detail not found, staff assign (and remove), simulate change and sync. Each row holds the time, the event, the outcome, the tenant ID, object ID, customer, the address pattern and the ID asked for. No names, email addresses or internet addresses. The app's login can add audit rows but never read them; only staff, through `portal_ops`, can read them, and screens show the IDs shortened. Each audit row is written in its own short transaction after the request has finished, so a request that fails and is undone cannot take its own audit row with it (`app/db.py`, `write_audit`).
+Six kinds of event: refused tenant, unassigned visit, detail not found, staff assign (and remove), simulate change and sync. Each row holds the time, the event, the outcome, the tenant ID, object ID, customer, the address pattern and the ID asked for. No names, email addresses or internet addresses. The app's login can add audit rows but never read them; only staff, through `portal_ops`, can read them, and screens show every ID whole. Each audit row is written in its own short transaction after the request has finished, so a request that fails and is undone cannot take its own audit row with it (`app/db.py`, `write_audit`).
 
 ---
 
@@ -247,7 +247,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 | `app/templates/people.html` | The customer's contacts and learners (invented records, never sign-ins). |
 | `app/templates/reports.html` | Attendance, completion and scores per programme, with two charts drawn on the server. |
 | `app/templates/contact.html` | The point of contact, opened from the Overview card. |
-| `app/templates/me.html` | "Who am I" as a page: shortened IDs, customer and role. |
+| `app/templates/me.html` | "Who am I" as a page: both IDs in full, customer and role. |
 | `app/templates/admin.html` | The staff page: upstream sync and its two actions, pending users, users with access and the live audit log. |
 | `app/templates/not_assigned.html` | "Signed in, not yet assigned." |
 | `app/templates/refused.html` | The refusal page for an organisation not on the allow-list. |
