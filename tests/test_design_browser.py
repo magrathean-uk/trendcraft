@@ -160,7 +160,14 @@ LAYOUT_SHIFTS = """
   const moved = [];
   for (const [element, box] of window.__layoutAtLoad || []) {
     if (!element.isConnected) continue;
-    if (now.get(element) !== box) moved.push((element.className || element.tagName) + ' ' + box + ' -> ' + now.get(element));
+    const after = now.get(element);
+    if (after === box) continue;
+    // Up to 2px is allowed: Chromium on Linux settles font fallback a moment after load and nudges a box by a
+    // pixel or two, which no one can see; any real jump is larger.
+    const before = box.split(',').map(Number), later = String(after).split(',').map(Number);
+    if (later.length !== 4 || before.some((value, i) => Math.abs(value - later[i]) > 2)) {
+      moved.push((element.className || element.tagName) + ' ' + box + ' -> ' + after);
+    }
   }
   return moved.slice(0, 5);
 })()
@@ -207,7 +214,8 @@ CLIPPED_TEXT = """
   }
   for (const element of document.querySelectorAll('body *')) {
     if (!(element instanceof HTMLElement)) continue;
-    if (element.closest('[inert], [hidden], .sprite, .skip-link, .visually-hidden, template, script, style, select')) continue;
+    // .roll is the digit roll: each digit is a strip of 0 to 9 behind a one-digit window, clipped on purpose.
+    if (element.closest('[inert], [hidden], .sprite, .skip-link, .visually-hidden, template, script, style, select, .roll')) continue;
     const text = (element.textContent || '').trim();
     if (!text || !isShown(element)) continue;
     const style = getComputedStyle(element);
