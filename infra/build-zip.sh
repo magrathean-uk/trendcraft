@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes the zip that is uploaded to a web app: the committed files plus the Python packages from requirements.txt, built here for Linux.
-# Run by .github/workflows/deploy.yml (test and prod) and by infra/experiment.sh, so every deploy ships the same thing. Usage: build-zip.sh <output.zip>
+# Run by .github/workflows/deploy.yml for test and prod, so both ship the same thing. Usage: build-zip.sh <output.zip>
 # Without it the web app would have to download and build the packages itself, which takes about four minutes and made the upload time out.
 set -euo pipefail
 

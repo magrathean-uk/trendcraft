@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Turns on Microsoft sign-in for the test and prod web apps: one Entra app registration per app, its client secret in the Key Vault, and the authsettingsV2 body from authsettings.json.
-# Run by hand after environments.sh (infra/README.md gives the order). Safe to run twice. Uses the issuer the sign-in experiment proved works.
+# Run by hand after environments.sh (infra/README.md gives the order). Safe to run twice. Uses the issuer the 25 November 2026 sign-in trial proved works.
 # Without it the two apps would answer everyone without asking who they are, because App Service authentication would be off.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,7 +14,7 @@ usage() {
 Usage: sign-in.sh [--dry-run] [--only test|prod] [--issuer organizations|common] <prefix>
 
   <prefix>     the same prefix environments.sh was run with
-  --issuer     the sign-in issuer to write into the settings (default: organizations; use what the Thursday experiment proved)
+  --issuer     the sign-in issuer to write into the settings (default: organizations; use what the 25 November 2026 sign-in trial proved)
   --only       set up one app
   --dry-run    print the commands without running anything
 
@@ -80,7 +80,7 @@ sign_in_for() {
   run az rest --method put --output none \
     --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/${PORTAL_RG}/providers/Microsoft.Web/sites/${app}/config/authsettingsv2?api-version=2022-03-01" \
     --body "@$auth_file"
-  note "   Restarting ${app}: the platform applied new sign-in settings only after a restart (experiment, 25 November 2026)."
+  note "   Restarting ${app}: the platform applied new sign-in settings only after a restart (sign-in trial, 25 November 2026)."
   run az webapp restart --resource-group "$PORTAL_RG" --name "$app" --output none
   note "4. ${app} must be able to read its sign-in secret from the vault (the role above can take minutes to work)"
   wait_for_vault_reference "$app" "$SECRET_SETTING" "@Microsoft.KeyVault(VaultName=${PORTAL_VAULT};SecretName=${secret_name})"

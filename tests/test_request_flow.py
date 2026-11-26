@@ -31,7 +31,7 @@ def header_for(tenant_id, object_id, first_name="Tester"):
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setenv("PORTAL_ALLOWED_TENANTS", ALLOWED_TENANT)
-    for name in ("PORTAL_NEXT_SESSION", "PORTAL_CONTACT_OVERRIDE", "PORTAL_EXPERIMENT", "PORTAL_LOCAL_IDENTITY"):
+    for name in ("PORTAL_NEXT_SESSION", "PORTAL_CONTACT_OVERRIDE", "PORTAL_LOCAL_IDENTITY"):
         monkeypatch.delenv(name, raising=False)
     return TestClient(create_app(), raise_server_exceptions=False)
 
@@ -416,14 +416,6 @@ def test_local_shim_serves_the_real_portal_when_env_is_local(monkeypatch):
     reply = local.get("/")
     assert reply.status_code == 200 and "not yet assigned" in reply.text
     assert "/local/switch/newcomer" in reply.text
-
-
-def test_experiment_mode_is_the_bare_sign_in_app_only(monkeypatch):
-    monkeypatch.setenv("PORTAL_EXPERIMENT", "1")
-    experiment = TestClient(create_app(), raise_server_exceptions=False)
-    paths = {route.path for route in experiment.app.routes}
-    assert paths == {"/healthz", "/healthz/", "/", "/experiment/principal"}
-    assert experiment.get("/healthz").json() == {"status": "ok"}
 
 
 def test_direct_sign_out_page_describes_what_to_do_after_signing_out(client, new_caller):

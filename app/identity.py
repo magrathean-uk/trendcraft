@@ -152,15 +152,6 @@ def tidy_name(text):
     return text[:MAX_FIRST_NAME_CHARS]
 
 
-def claim_types_in_header(header_value):
-    """The claim names (never the values) in a header. Empty if the header is unreadable."""
-    try:
-        claims = claims_of(decode_principal(header_value))
-    except IdentityError:
-        return []
-    return sorted({claim["typ"] for claim in claims})
-
-
 # ---------- tenant allow-list ----------
 
 
@@ -243,15 +234,3 @@ def who_is_calling(headers, cookies):
         return read_identity_from_local_shim(cookies.get(LOCAL_COOKIE, ""))
     return read_identity_from_header(headers.get(PRINCIPAL_HEADER))
 
-
-# ---------- display helpers ----------
-
-
-def mask_object_id(object_id):
-    """First four and last four characters, for screens."""
-    return object_id[:4] + "..." + object_id[-4:]
-
-
-def tenant_label(tenant_id):
-    """A short label for a tenant, for screens. Not the full ID."""
-    return "tenant ..." + tenant_id[-4:]

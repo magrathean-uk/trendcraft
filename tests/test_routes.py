@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from starlette.routing import Mount
 
 from app import cli, data, db, identity
-from app.main import create_app, experiment_mode_is_on
+from app.main import create_app
 from checks.build_check import customer_tables
 from tests.conftest import as_ops, connect
 
@@ -28,8 +28,8 @@ REFUSED_TENANT = str(uuid.uuid4())
 # Routes anyone may open without signing in. Nothing on them depends on a customer.
 PUBLIC_ROUTES = {"/healthz", "/healthz/", "/privacy", "/how-it-works", "/signed-out", "/favicon.ico", "/static"}
 
-# Public only while the setting that adds them is on (both are off under the tests).
-PUBLIC_ROUTES_WHEN_ON = {"/experiment/principal": experiment_mode_is_on, "/local/switch/{label}": identity.shim_is_enabled}
+# Public only while the setting that adds it is on (off under the tests).
+PUBLIC_ROUTES_WHEN_ON = {"/local/switch/{label}": identity.shim_is_enabled}
 
 # Customer list pages, each with the tables whose own canary must appear on it.
 LIST_ROUTES = {
@@ -165,11 +165,6 @@ def test_every_listed_route_still_exists():
     paths = {path for _method, path in live_routes()}
     listed = (PUBLIC_ROUTES - {"/static"}) | set(LIST_ROUTES) | set(ID_ROUTES) | STAFF_ROUTES
     assert listed - paths == set()
-
-
-def test_experiment_routes_are_absent_unless_the_setting_is_on():
-    assert not experiment_mode_is_on()
-    assert not [path for _method, path in live_routes() if path.startswith("/experiment")]
 
 
 # ---------------------------------------------------------------------------

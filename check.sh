@@ -7,7 +7,8 @@
 #   PYTHON              a Python with requirements-dev.txt installed (default: .venv in this folder,
 #                       created and filled on first run from python3.13 or python3)
 #   ADMIN_DATABASE_URL  a superuser login used only to create roles and databases (default: local socket)
-#   CHECK_DATABASE      name of the throwaway database for the build check (default: portal_check)
+#   CHECK_DATABASE      name of the throwaway database for the build check (default: portal_check;
+#                       must start with portal_check, because it is dropped on every run)
 #
 # ./check.sh --quick skips the browser design suite (about six minutes on three engines).
 
@@ -41,6 +42,8 @@ prepare_python() {
 prepare_python
 export ADMIN_DATABASE_URL="${ADMIN_DATABASE_URL:-postgresql:///postgres}"
 CHECK_DATABASE="${CHECK_DATABASE:-portal_check}"
+# check.sh drops and recreates this database, so it refuses any name that could be someone's real data.
+case "$CHECK_DATABASE" in portal_check*) ;; *) stop "CHECK_DATABASE must start with portal_check; it is dropped on every run." ;; esac
 
 check_database_server() {
   "$PYTHON" -c 'import sys, psycopg; psycopg.connect(sys.argv[1], connect_timeout=5).close()' "$ADMIN_DATABASE_URL" 2>/dev/null \
@@ -90,6 +93,11 @@ design_lint() {
   "$PYTHON" -m checks.design_lint
 }
 
+explain_it_pointers() {
+  step "Explain-it pointers: each cited line range still holds what it names"
+  "$PYTHON" -m checks.explain_it_pointers
+}
+
 design_browser_suite() {
   if [ "${QUICK:-0}" = 1 ]; then step "Browser design suite skipped (--quick)"; return; fi
   step "Browser design suite: Chromium, WebKit and Firefox at 390, 820 and 1440 px, light and dark"
@@ -109,6 +117,7 @@ trap drop_check_database EXIT
 
 database_checks
 design_lint
+explain_it_pointers
 test_suites
 design_browser_suite
 # Later suites: write a function like test_suites above and call it here.
