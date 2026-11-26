@@ -8,7 +8,7 @@ A role is a database login or permission set.
 
 | Role | What it is | What it may do |
 |---|---|---|
-| `portal_owner` | Owns the tables. Used only by `migrate`, `reset` and `grant-staff` from an operator's machine or the pipeline. The running app never holds its password. | Change the schema. Even it sees no customer rows unless it deliberately switches to `portal_ops`. |
+| `portal_owner` | Owns the tables. Used by `migrate`, `reset` and `grant-staff` from an operator's machine, by the pipeline's migration and build-check steps, and by the tests and the build check locally. The running app never holds its password. | Change the schema. Even it sees no customer rows unless it deliberately switches to `portal_ops`; it can read the migration record. |
 | `portal_app` | The web app's login. Owns nothing, is not a superuser and cannot bypass row-level security. | Read customer tables (only the current customer's rows), read the sync stamp (never the counts or the list of changes), add audit rows (never read them), record its own sign-in. It belongs to no role except `portal_ops`, and that one without its rights. |
 | `portal_ops` | Cannot log in. `portal_app` and `portal_owner` may switch to it for one transaction at a time, but never get its rights by default. | Read and write every customer's rows. Used by staff pages, the sync job and the reset. |
 
@@ -28,9 +28,9 @@ Every table has row-level security switched on and forced. "Forced" means it app
 
 > a row is visible, and may be written, only when its `customer_id` equals `current_customer_id()`.
 
-`current_customer_id()` is one small shared function: it reads the per-transaction setting `app.customer_id` and turns it into an ID. Every customer table uses the same function, so there is exactly one place to get it right, and the build check confirms both that every policy calls it and that its body has not changed.
+`current_customer_id()` is one small shared function: it reads the per-transaction setting `app.customer_id` and turns it into an ID. Every customer table uses the same function, so there is exactly one place to get it right, and the build check confirms that the customer policy on every customer table calls it and that the function's body, language, security, volatility and settings have not changed.
 
-Policies add up: if any second policy applied to `portal_app` on a customer table, a row would be visible when either one allowed it. That includes a policy written for everyone (`PUBLIC`) and one written for any role `portal_app` belongs to. So the build check also fails on any other policy that reaches `portal_app`, by any of those routes, and on `portal_app` belonging to any role other than `portal_ops`.
+Permissive policies add up: if a second one applied to `portal_app` on a customer table, a row would be visible when either one allowed it. That includes a policy written for everyone (`PUBLIC`) and one written for any role `portal_app` inherits from. So the build check fails on any other policy that reaches `portal_app` by any of those routes (restrictive ones too, to stay strict), and on `portal_app` belonging to any role other than `portal_ops`, which it may switch to but does not inherit.
 
 ### Why `nullif` matters
 
@@ -50,7 +50,7 @@ Everything below runs in one transaction (`customer_request` in `app/db.py`):
 1. The sign-in header has already been checked. Only its tenant ID and object ID arrive here.
 2. Set `app.user_key` for this transaction only.
 3. Record the visit: create the user row the first time, otherwise update "last seen".
-4. Read the user's own membership row. This is the only source of access.
+4. Read the user's own membership row. This is the only source of customer access on this path.
 5. If there is a membership, set `app.customer_id` to that customer for this transaction only. Nothing the browser sends can choose the customer.
 6. The page's queries run. The database filters every customer table to that customer's rows.
 7. The transaction ends and both settings disappear with it.
@@ -61,20 +61,21 @@ A user with no membership never gets a customer set, so every customer table ret
 
 If something goes wrong in a request, its transaction is rolled back and everything written in it vanishes. An audit row written inside it, such as "detail not found", would vanish too, exactly when it matters most.
 
-So `write_audit` runs after the request transaction has finished, on a separate connection, as one short insert that commits immediately. The tests prove an audit row survives a rolled-back request, and include the counter-example: the same row written inside the request is lost.
+So `write_audit` runs after the request transaction has finished, in its own pool checkout and transaction, as one short insert that commits immediately. The tests prove an audit row survives a rolled-back request, and include the counter-example: the same row written inside the request is lost.
 
 `portal_app` can add audit rows but cannot read any of them. Staff read them as `portal_ops`, and each "detail not found" row is labelled at display time as "another customer's record", "unknown ID" or "own record".
 
 ## The sync and the reset
 
-The upstream CRM and learning platform are fixture files in two snapshots. The reconcile (`app/sync.py`) makes the customer tables match the current snapshot as `portal_ops`, records counts and a short list of changes, and moves the "last updated" stamp. The counts and the list of changes name records from every customer, so `portal_app` may read only the stamp columns of `sync_status` (the snapshot numbers and the time, enough for the "last updated" line and `/healthz`); the staff page reads the rest as `portal_ops` through `read_sync_report_for_staff`. A database advisory lock (a named lock held for the transaction) ensures only one reconcile runs at a time; a second one returns "already running" at once. `python -m app.cli reset` puts snapshot 1 back in well under a second and leaves users, memberships and the audit log alone.
+The upstream CRM and learning platform are fixture files in two snapshots. The reconcile (`app/sync.py`) makes the customer tables match the current snapshot as `portal_ops`, records counts and a short list of changes, and moves the "last updated" stamp. The counts and the list of changes name records from every customer, so `portal_app` may read only the stamp columns of `sync_status` (the snapshot numbers and the time, enough for the "last updated" line and `/healthz`); the staff page reads the rest as `portal_ops` through `read_sync_report_for_staff`. A database advisory lock (a named lock held for the transaction) ensures only one reconcile runs at a time; a second one returns "already running" at once. `python -m app.cli reset` takes the same lock (waiting its turn), puts snapshot 1 back, prints how long it took and leaves users, memberships and the audit log alone.
 
 ## How we know it holds
 
 - `checks/build_check.py` reads the database's own catalogue and fails, naming the object, if:
   - row-level security is off or not forced on any table, or a table has no policy at all;
   - a customer table lacks the one `portal_app` policy that uses the shared expression for every command, or any other policy reaches `portal_app` there (written for it, for `PUBLIC`, or for a role it inherits from);
-  - `portal_app` belongs to any role but `portal_ops`, or anyone inherits `portal_ops`, or a portal role is a superuser or can bypass row-level security;
+  - `portal_app`'s policies on the four other tables differ from the expected ones;
+  - `portal_app` belongs to any role but `portal_ops`, or anyone inherits `portal_ops`, or a portal role is a superuser, can bypass row-level security, or has the wrong login, create-role, create-database or replication setting (an admin-only grant held by the server's admin login is allowed; see the README's Known limits);
   - the shared function has changed, any function runs with its owner's rights (SECURITY DEFINER), a view lacks `security_invoker`, or a materialised view exists;
   - `portal_app` owns anything, can write to any table, view or sequence in any schema beyond its two permitted writes, or can read the audit log or the sync counts and changes;
   - a foreign key into a customer table does not match `customer_id` to `customer_id` (the one exception: `customer_id` pointing at `customers`).
