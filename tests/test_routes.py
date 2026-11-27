@@ -609,7 +609,7 @@ def test_order_register_shows_course_names_without_thumbnails(client, callers):
 def test_order_register_keeps_booked_quantities_when_catalogue_format_changes(client, callers, urls):
     def order_line(page):
         assert page.status_code == 200
-        assert "Course formats come from the current catalogue." in page.text
+        assert "Course formats come from the current catalogue" in page.text
         row = next(row for row in re.findall(r'<a class="row catalogue-order-row\b.*?</a>', page.text, re.S)
                    if "SO-73EQ97" in row)
         assert "Health and Safety Refresher" in row
@@ -663,7 +663,7 @@ def test_order_help_uses_scoped_contact_and_honours_override(client, callers, mo
     assert 'brindlemoor-orders-hannah.webp' not in page.text
     monkeypatch.setenv("PORTAL_CONTACT_OVERRIDE", "Alternative Contact|Support|help@example.invalid|")
     page = client.get("/orders", headers=callers["A"])
-    assert 'Contact Alternative Contact' in page.text
+    assert "<span class=\"sheet-row-title\">Alternative Contact</span>" in page.text
     assert 'brindlemoor-orders-hannah.webp' not in page.text
     monkeypatch.delenv("PORTAL_CONTACT_OVERRIDE")
     monkeypatch.setattr(data, "read_point_of_contact", lambda conn: None)

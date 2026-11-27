@@ -266,15 +266,9 @@
     animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
   }
 
-  /* Pair each paid amount and receipt with the bar as its evidence becomes visible. */
-  .js .catalogue-paid-spend [data-chart].is-seen > li > div:first-child > strong,
-  .js .catalogue-paid-spend [data-chart].is-seen > li > :is(a, details) {
-    animation: settle-detail var(--dur-value) var(--ease-out);
-    animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
-  }
-  /* Arriving by a page transition or Back, the figures are already in place. */
-  :root.skip-entrance .catalogue-paid-spend [data-chart].is-seen > li > div:first-child > strong,
-  :root.skip-entrance .catalogue-paid-spend [data-chart].is-seen > li > :is(a, details) { animation: none; }
+  /* Meters grow from the left once, when first seen; arriving by a page transition or Back they are in place. */
+  .js [data-chart].is-seen .meter-fill { animation: grow-right var(--dur-show) var(--ease-snappy) backwards; }
+  :root.skip-entrance [data-chart].is-seen .meter-fill { animation: none; }
 
   /* Journey: Next lights the node and draws the connector into it at the showcase speed; the card swaps. */
   .journey-node-fill { transition: opacity var(--dur-show) var(--ease-out); }

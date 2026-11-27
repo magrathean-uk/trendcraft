@@ -2,7 +2,7 @@
     Rendered by reports_page in app/main.py. Both charts are drawn on the server as SVG; app.js adds their first-time
     draw-in and the attendance readout when a chart is first seen or pointed at. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_header, section_head, programme_register, learning_sync_status %}
+{% from "_parts.html" import page_head, figures as figures_strip, section_head, programme_register, learning_sync_status %}
 {% from "_role_coverage.html" import role_coverage %}
 {% from "_programme_handover.html" import programme_handover %}
 {% macro opened_figures() -%}
@@ -25,6 +25,10 @@
 </div>
 {%- endmacro %}
 {% from "_activity.html" import monthly_chart %}
+{% block band %}
+{{ page_head("Reports", parent=user.customer_name, stamp=stamp, meta=(summary[1] ~ " across programmes") if summary else "No programmes yet") }}
+{{ figures_strip(figures) }}
+{% endblock %}
 {% block content %}
 {%- set active = programmes | selectattr("state.label", "equalto", "Running") | selectattr("follow_up_text") | list %}
 {%- set remaining = programmes | rejectattr("state.label", "equalto", "Running") | list %}
@@ -32,16 +36,11 @@
 {%- set register_programmes = active + other_running + remaining %}
 {%- set first_handover = register_programmes | selectattr("handover", "defined") | selectattr("handover") | first | default(none) %}
 {%- set primary_review = primary_report.follow_up_text if primary_report else none %}
-{% call page_header("Reports", rise=true) %}
-  {%- if summary %}
-  <p class="page-sub tabular">{{ summary[1] }} across programmes</p>
-  {%- endif %}
-  {%- if primary_review and not primary_report.handover and not primary_report.worklist %}
-  {{ report_check(primary_report) }}
-  {%- elif not primary_review and not (learning_sync and first_handover) %}
-  {{ learning_sync_status(learning_sync) }}
-  {%- endif %}
-{% endcall %}
+{%- if primary_review and not primary_report.handover and not primary_report.worklist %}
+<div class="report-head-check">{{ report_check(primary_report) }}</div>
+{%- elif not primary_review and not (learning_sync and first_handover) %}
+<div class="report-head-check">{{ learning_sync_status(learning_sync) }}</div>
+{%- endif %}
 
 {%- if programmes %}
 <div class="page-columns">
@@ -208,19 +207,6 @@
 {%- endif %}
 </div>
 
-<section class="section learning-report-summary" aria-label="Training totals">
-  <div class="stats learning-stats rise" style="--i: 1">
-    {%- for total in totals %}
-    <div class="stat">
-      <span class="stat-value"><span data-roll>{{ total.value }}</span>{% if total.unit %}<span class="metric-unit">{{ total.unit }}</span>{% endif %}</span>
-      <span class="stat-label">{{ total.label }}</span>
-      {%- if total.label == "Completion" and completion_detail is defined and completion_detail %}
-      <span class="learning-completion-detail">{{ completion_detail }}</span>
-      {%- endif %}
-    </div>
-    {%- endfor %}
-  </div>
-</section>
 
 <section class="section learning-analysis" id="compare-results" tabindex="-1" aria-labelledby="analysis-heading">
   <div class="rise" style="--i: {{ programmes | length + 1 }}">{{ section_head("Analysis", "analysis-heading") }}</div>

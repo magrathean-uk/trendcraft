@@ -1,10 +1,13 @@
 {#- Searchable directory of the customer's contacts and learners. Profiles carry contact details. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_header, section_head %}
+{% from "_parts.html" import page_head, figures as figures_strip, section_head %}
 {% from "_activity.html" import ranked_chart %}
+{% block band %}
+{{ page_head("People", parent=user.customer_name, stamp=stamp, meta="Organisation contacts and learners") }}
+{{ figures_strip(figures) }}
+{% endblock %}
 {% block content %}
 <div class="annual-masthead annual-masthead--people">
-{{ page_header("People", rise=true) }}
 <div class="annual-masthead-copy">
 
 {%- if query or has_records %}

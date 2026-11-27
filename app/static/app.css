@@ -170,18 +170,39 @@ a.row:focus-visible::after,
   .back-link:hover span { text-decoration: underline; }
 }
 
-/* ---------- Shell ----------
-   Phones: one column and a tab bar. From 768px: a sidebar, and the content starts one gutter to its right and
-   runs to a fixed maximum width, so every page hangs from the same left edge. */
+/* ---------- Shell: the one skeleton every page fills ----------
+   The rail and the header band share --frame and form one L around the worksheet. Phones: no rail, a tab bar,
+   rules 4px from the screen edge and text 16px in. From 768px: a 176px rail; from 1024px: 240px. The band and the
+   worksheet share one centred 1128px wrap (12 columns of 72px, 24px gutters), so every page hangs from the same
+   two left edges: the rule edge and, 12px inside it, the text edge. */
 .shell { min-height: 100dvh; }
 
 .page {
   position: relative;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 100dvh;
   padding: max(var(--s4), env(safe-area-inset-top)) max(var(--s4), env(safe-area-inset-right)) calc(var(--tabbar-h) + var(--s3) + var(--s5) + env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left));
 }
+.has-nav .page {
+  padding: 0 0 calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  background: var(--worksheet);
+}
+.wrap { width: 100%; max-width: var(--content-max); margin: 0 auto; }
+
+.band {
+  padding: max(var(--s4), env(safe-area-inset-top)) max(var(--s1), env(safe-area-inset-right)) var(--s5) max(var(--s1), env(safe-area-inset-left));
+  background: var(--frame);
+  border-bottom: var(--rule-w) solid var(--edge);
+}
+.has-nav .worksheet {
+  flex: 1;
+  padding: var(--s4) max(var(--s1), env(safe-area-inset-right)) var(--s8) max(var(--s1), env(safe-area-inset-left));
+}
+/* Pages not yet moved onto the skeleton keep their own layout, with their text on the page's text edge. */
+.has-nav .worksheet-legacy > .wrap { padding-inline: var(--s3); }
+.has-nav .page:not(:has(.band)) > .worksheet { padding-top: max(var(--s4), env(safe-area-inset-top)); }
 
 .sidebar { display: none; }
 
@@ -189,8 +210,13 @@ a.row:focus-visible::after,
   .has-nav .shell {
     display: grid;
     grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+    background: var(--frame); /* the rail's colour continues below it on a long page */
   }
-  .page { padding: var(--s6) var(--s6) var(--s4); }
+  .has-nav .page { padding: 0; }
+  .band { padding: var(--s5) var(--gutter) var(--s6); }
+  .has-nav .worksheet { padding: var(--s6) var(--gutter) var(--s10); }
+  .has-nav .worksheet-legacy > .wrap { padding-inline: 0; }
+  .has-nav .page:not(:has(.band)) > .worksheet { padding-top: var(--s5); }
   .sidebar {
     position: sticky;
     top: 0;
@@ -198,18 +224,11 @@ a.row:focus-visible::after,
     flex-direction: column;
     gap: var(--s1);
     height: 100dvh;
-    padding: var(--s4) var(--s3) var(--s3);
-    background: var(--surface-2);
+    padding: var(--s5) var(--s3);
+    background: var(--frame);
+    border-right: var(--rule-w) solid var(--edge);
     overflow-y: auto;
   }
-}
-@media (min-width: 1024px) {
-  .has-nav .page {
-    padding: var(--s8) max(var(--s10), calc((100% - var(--content-max)) / 2)) var(--s4);
-  }
-}
-@media (min-width: 768px) {
-  body .overview-shift-example-grid--four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 /* Pages with no navigation (public and system pages): one centred column, text left-aligned inside it. */
@@ -224,17 +243,17 @@ a.row:focus-visible::after,
   .no-nav .page { padding: var(--s6) var(--s4) var(--s4); }
 }
 
-/* Sidebar */
+/* Rail */
 .sidebar-brand {
   display: flex;
   align-items: center;
-  min-height: var(--hit);
+  min-height: var(--lh-title);
   padding: 0 var(--s3);
-  margin-bottom: var(--s3);
+  margin-bottom: var(--s4);
 }
 .brand-name { font-weight: var(--fw-semibold); }
 
-.sidebar-list { display: flex; flex-direction: column; }
+.sidebar-list { display: flex; flex-direction: column; gap: var(--stack-gap); }
 .sidebar-heading {
   margin: var(--s4) 0 var(--s1);
   padding: 0 var(--s3);
@@ -249,13 +268,13 @@ a.row:focus-visible::after,
   gap: var(--s3);
   min-height: var(--hit);
   padding: 0 var(--s3);
-  border-radius: var(--radius);
+  border-radius: var(--radius-hover);
   font-size: var(--fs-nav);
   line-height: var(--lh-nav);
-  font-weight: var(--fw-regular);
+  font-weight: var(--fw-medium);
 }
 @media (hover: hover) and (pointer: fine) {
-  .nav-item { min-height: var(--nav-row-h); }
+  .nav-item { min-height: var(--rail-row-h); }
 }
 @media (any-pointer: coarse) {
   .nav-item { min-height: var(--hit); }
@@ -267,7 +286,38 @@ a.row:focus-visible::after,
 }
 .nav-item[aria-current="page"] .icon { color: var(--nav-accent); }
 
-/* Account button: at the foot of the sidebar from 768px, top right of the page below it */
+/* The foot of the rail: Light / Dark directly above the account button. */
+.rail-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin-top: auto;
+}
+.theme-control { display: flex; gap: var(--stack-gap); }
+.theme-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--theme-button-w);
+  min-height: var(--hit);
+  border-radius: var(--radius-hover);
+  color: var(--text-2);
+}
+@media (hover: hover) and (pointer: fine) {
+  .theme-button { min-height: var(--rail-row-h); }
+  .theme-button:hover { background: var(--tint-hover); color: var(--text); }
+}
+@media (any-pointer: coarse) {
+  .theme-button { min-height: var(--hit); }
+}
+.theme-button[aria-pressed="true"] { background: var(--tint-hover); color: var(--text); }
+/* On a phone the control lives on My account instead of the rail. */
+.account-theme { margin-top: var(--s4); }
+@media (min-width: 768px) {
+  .account-theme { display: none; }
+}
+
+/* Account button: at the foot of the rail from 768px, top right of the band below it */
 .avatar {
   display: grid;
   place-items: center;
@@ -285,36 +335,34 @@ a.row:focus-visible::after,
 .account-button-wide {
   display: flex;
   align-items: center;
-  gap: var(--s2);
+  gap: var(--s3);
   width: 100%;
   min-height: var(--hit);
-  margin-top: auto;
-  padding: var(--s1) var(--s2);
-  border-radius: var(--radius);
+  padding: 0 var(--s3);
+  border-radius: var(--radius-hover);
   text-align: left;
 }
+@media (hover: hover) and (pointer: fine) {
+  .account-button-wide { min-height: var(--rail-row-h); }
+}
+@media (any-pointer: coarse) {
+  .account-button-wide { min-height: var(--hit); }
+}
+.account-button-wide .avatar { width: var(--icon); height: var(--icon); }
 .account-text { flex: 1; min-width: 0; font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
 .account-chevron { color: var(--text-2); }
 
-/* The narrower sidebar keeps the avatar and account menu affordance together. */
-@media (min-width: 768px) and (max-width: 1023px) {
-  .account-button-wide { width: fit-content; gap: var(--s2); }
-  .account-button-wide .account-text { display: none; }
-}
-
 .account-button-compact {
   position: absolute;
-  top: calc(max(var(--s4), env(safe-area-inset-top)) + (var(--lh-title) - var(--hit)) / 2);
-  right: max(var(--s4), env(safe-area-inset-right));
+  top: max(var(--s1), env(safe-area-inset-top));
+  right: max(var(--s1), env(safe-area-inset-right));
   z-index: 2;
   display: grid;
   place-items: center;
   width: var(--hit);
   height: var(--hit);
-  margin-right: calc((var(--avatar) - var(--hit)) / 2);
   border-radius: var(--radius);
 }
-.page:has(.page-head-detail) .account-button-compact { top: calc(max(var(--s4), env(safe-area-inset-top)) - var(--s3)); }
 
 @media (min-width: 768px) {
   .account-button-compact { display: none; }
@@ -368,7 +416,7 @@ a.row:focus-visible::after,
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .tabbar, .sidebar {
+  .tabbar {
     border-color: var(--border-strong);
     background: var(--surface);
     -webkit-backdrop-filter: none;
@@ -384,35 +432,6 @@ a.row:focus-visible::after,
     opacity: 1;
   }
 }
-
-/* Footer: the same on every page. Links are spaced by a gap, never by a separator that could end a line. */
-.footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--s4);
-  margin-top: auto;
-  padding-top: var(--s8);
-  font-size: var(--fs-caption);
-  line-height: var(--lh-caption);
-  color: var(--text-2);
-}
-.footer-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--hit);
-}
-/* The local test users (ENV=local only). Each label carries its own side padding, so one-letter labels still
-   have something to hit; the line is pulled left by that padding so its first word meets the page edge. */
-.footer-users {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  flex-basis: 100%;
-  margin-left: calc(var(--s2) * -1);
-}
-.footer-users > * { padding: 0 var(--s2); }
 
 /* ---------- Page header ---------- */
 .page-head {
@@ -472,6 +491,341 @@ a.row:focus-visible::after,
 .vt-title { display: inline-block; max-width: 100%; }
 
 .text-link { color: var(--accent); overflow-wrap: anywhere; }
+
+/* ---------- The page head: always three lines, with the data stamp on the right ----------
+   Parent (customer name, or the link back), the h1, one line of meta. The band is therefore one height on every
+   page, and the figures and both worksheet columns start at the same y everywhere. */
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s2) var(--s6);
+  min-height: var(--head-min-h);
+  padding: 0 var(--inset);
+}
+.head-text { min-width: 0; }
+.head-parent {
+  display: flex;
+  align-items: center;
+  min-height: var(--lh-label);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+/* The back link keeps a 44px target inside the 18px line, its chevron's stroke on the text edge. */
+.head-parent .back-link {
+  margin: calc((var(--lh-label) - var(--hit)) / 2) 0 calc((var(--lh-label) - var(--hit)) / 2) calc(var(--s1) * -1);
+}
+.head-title {
+  margin: var(--s1) 0;
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-bold);
+}
+.head-meta { color: var(--text-2); overflow-wrap: anywhere; }
+.head-stamp {
+  display: flex;
+  flex: none;
+  align-items: center;
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.head-stamp time { color: var(--text); font-weight: var(--fw-semibold); }
+.head-stamp .head-stamp-age { color: var(--text-2); font-weight: var(--fw-medium); }
+@media (max-width: 767px) {
+  .head { flex-direction: column; align-items: flex-start; padding-inline-end: calc(var(--hit) + var(--s1)); }
+}
+
+/* ---------- Figures: four to a page, three columns each, each opened by a rule ---------- */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--grid-gap);
+  margin: var(--s5) 0 0;
+}
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stack-gap);
+  min-width: 0;
+  min-height: var(--figure-min-h);
+  padding: var(--s3) var(--inset) 0;
+  border-top: var(--rule-w) solid var(--rule);
+}
+.figure-label { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
+.figure-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  font-size: var(--fs-metric);
+  line-height: var(--lh-metric);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+.figure-sign { color: var(--text-2); }
+.figure-unit {
+  margin-left: var(--s1);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  font-weight: var(--fw-medium);
+  color: var(--text-2);
+}
+.figure-note { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text-2); overflow-wrap: anywhere; }
+.figure-meter { margin-top: auto; }
+@media (max-width: 767px) {
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s2); margin-top: var(--s4); }
+}
+
+/* ---------- Worksheet grid: main column 8, side column 4, both starting on the same y ---------- */
+.sheet-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s6);
+  align-items: start;
+}
+.sheet-main, .sheet-aside { display: flex; flex-direction: column; gap: var(--s6); min-width: 0; }
+@media (min-width: 1024px) {
+  .sheet-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--grid-gap); }
+  .sheet-main { grid-column: span 8; gap: var(--s8); }
+  .sheet-aside { grid-column: span 4; gap: var(--s8); }
+  .sheet-aside:only-child { grid-column: 1 / span 8; }
+}
+
+/* ---------- Section: a rule on the grid, a 48px heading line, a hairline, then content. No box. ---------- */
+.sheet-section { min-width: 0; border-top: var(--rule-w) solid var(--rule); }
+.sheet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--s3);
+  min-height: var(--section-head-h);
+  padding: var(--stack-gap) var(--inset);
+  border-bottom: var(--hairline-w) solid var(--hairline);
+}
+.sheet-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-width: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+.sheet-count { color: var(--text-2); font-weight: var(--fw-medium); }
+.sheet-meta { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
+.sheet-link { display: inline-flex; align-items: center; flex: none; min-height: var(--hit); }
+.sheet-control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--hit);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.sheet-control input { margin: 0; }
+.sheet-body { padding: var(--s4) var(--inset); }
+.sheet-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s1);
+  min-height: var(--hit);
+  padding: var(--s1) var(--inset);
+  border-top: var(--hairline-w) solid var(--hairline);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+}
+.sheet-foot a { display: inline-flex; align-items: center; min-height: var(--hit); }
+.sheet-contact-actions { flex-direction: column; align-items: flex-start; }
+.sheet-stack { display: flex; flex-direction: column; gap: var(--s3); }
+.sheet-stack > a { align-self: flex-start; }
+.sheet-split { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); }
+.sheet-split > * { min-width: 0; overflow-wrap: anywhere; }
+.sheet-thirds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
+.sheet-thirds > :nth-child(2) { text-align: center; }
+.sheet-thirds > :nth-child(3) { text-align: right; }
+.programme-dates { margin-top: var(--s2); }
+.sheet-quiet { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
+.sheet-quiet strong { color: var(--text); font-weight: var(--fw-semibold); }
+.sheet-quiet a, a.sheet-quiet {
+  display: inline-block;
+  padding-block: calc((var(--hit) - var(--lh-label)) / 2);
+  margin-block: calc((var(--lh-label) - var(--hit)) / 2);
+}
+.sheet-row-title { display: block; color: var(--text); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.sheet-row-sub { display: block; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); overflow-wrap: anywhere; }
+
+/* Small lists in the side column. A linked row is tinted as wide as the column on hover. */
+.sheet-list > li { border-bottom: var(--hairline-w) solid var(--hairline); }
+.sheet-list > li:last-child { border-bottom: 0; }
+.sheet-list-link,
+.sheet-list-static > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-height: var(--hit);
+  padding: var(--s3) var(--inset);
+}
+.sheet-list-link { position: relative; isolation: isolate; color: var(--text); }
+.sheet-list-link > .sheet-row-sub { margin-top: calc(var(--s2) * -1); }
+.sheet-list-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-hover);
+  background: var(--tint-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.sheet-list-link:focus-visible::after { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .sheet-list-link:hover::after { opacity: 1; }
+  .sheet-link:hover, .sheet-foot a:hover, .sheet-quiet a:hover, a.sheet-quiet:hover { text-decoration: underline; }
+}
+
+/* Facts in the side column: a label column of fixed width, the value beside it. */
+.sheet-facts > div {
+  display: grid;
+  grid-template-columns: var(--def-label-w) minmax(0, 1fr);
+  gap: var(--s3);
+  padding: var(--s3) var(--inset);
+  border-bottom: var(--hairline-w) solid var(--hairline);
+}
+.sheet-facts > div:last-child { border-bottom: 0; }
+.sheet-facts dt { color: var(--text-2); }
+.sheet-facts dd { min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- Status: a word and a mark, never colour alone ---------- */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--status-dot);
+  font-size: var(--fs-label);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.status::before {
+  content: "";
+  flex: none;
+  width: var(--status-dot);
+  height: var(--status-dot);
+  border-radius: var(--radius-dot);
+  background: currentColor;
+}
+.status-accent { color: var(--info); }
+.status-success { color: var(--success); }
+.status-warning { color: var(--warning); }
+.status-danger { color: var(--danger); }
+.status-neutral { color: var(--text-2); }
+
+/* ---------- Marks: meter and learner segments ---------- */
+.meter { display: block; height: var(--meter-h); overflow: hidden; background: var(--track); }
+.meter-fill {
+  display: block;
+  width: calc(var(--meter) * 100%);
+  height: 100%;
+  background: var(--meter-ink, var(--series-progress));
+  transform-origin: left center;
+}
+.seg-marks { display: flex; gap: var(--stack-gap); height: var(--stack-h); }
+.seg-mark { flex: 1 1 0; min-width: 0; background: var(--series-progress); }
+.seg-mark-done { background: var(--success); }
+.seg-mark-out { background: var(--series-withdrawn); }
+
+/* ---------- Register: the list every set of records uses ----------
+   One column per kind of value, so each sits in the same place on every row; fixed widths are shared by every
+   register of the same kind (Overview's recent orders and Orders). Rows are top-aligned and tinted whole on hover. */
+.register-orders { --register-columns: minmax(0, 1fr) var(--col-ref) var(--col-date) var(--col-status) var(--col-total) var(--col-go); }
+.register-lines { --register-columns: minmax(0, 1fr) var(--col-qty) var(--col-date) var(--col-go); }
+.register > li { position: relative; border-bottom: var(--hairline-w) solid var(--hairline); }
+.register > li:last-child { border-bottom: 0; }
+.register > li + li { border-top: 0; }
+.register-head,
+.register a.register-row,
+.register-total {
+  display: grid;
+  grid-template-columns: var(--register-columns);
+  column-gap: 0;
+  row-gap: 0;
+  align-items: start;
+  min-height: 0;
+  padding: 0;
+}
+.register-head > span {
+  padding: var(--s2) var(--inset);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+}
+.register .num { text-align: right; }
+.register a.register-row > * { min-width: 0; padding: var(--s3) var(--inset); overflow-wrap: anywhere; }
+.register a.register-row::after { inset: 0; border-radius: var(--radius-hover); outline-width: 0; }
+.register a.register-row > .record-chevron {
+  justify-self: end;
+  align-self: start;
+  margin: 0;
+  box-sizing: content-box;
+  padding: calc(var(--s3) + (var(--lh-body) - var(--icon-sm)) / 2) var(--inset) 0 0;
+  color: var(--text-3);
+}
+.register-group {
+  padding: var(--s2) var(--inset);
+  background: var(--frame);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+}
+.register-group-title { font-weight: var(--fw-semibold); }
+.register-total > span { padding: var(--s3) var(--inset); }
+.register-total > :first-child { grid-column: 1 / 3; font-size: var(--fs-label); color: var(--text-2); }
+.register-total > :nth-child(2) { grid-column: 3; text-align: right; font-weight: var(--fw-semibold); }
+
+/* Cells of the order register */
+.catalogue-order-course { color: var(--text); }
+.catalogue-purchase-lines { display: grid; gap: var(--s2); }
+.catalogue-purchase-name { display: block; font-weight: var(--fw-semibold); }
+.catalogue-purchase-details, .catalogue-order-po { display: block; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); font-weight: var(--fw-medium); }
+.catalogue-order-amount { text-align: right; font-weight: var(--fw-semibold); }
+.catalogue-order-reference, .catalogue-order-date { color: var(--text); }
+.catalogue-order-reference > .vt-title, .catalogue-order-date { white-space: nowrap; }
+/* Order items */
+.register a.register-row > .catalogue-line-amount { grid-column: 3; text-align: right; font-weight: var(--fw-semibold); }
+.catalogue-paid-return { margin: 0 0 var(--s2) var(--inset); }
+
+/* Phones and the 768px rail: the same cells, stacked into two lines so nothing is squeezed. Course first, then
+   reference and date on the left, status and total on the right. */
+@media (max-width: 1023px) {
+  .register-head { display: none; }
+  .register-orders { --register-columns: minmax(0, 1fr) minmax(0, 1fr) var(--col-go); }
+  .register-orders a.register-row > .catalogue-order-course { grid-column: 1 / 3; grid-row: 1; padding-bottom: var(--s1); }
+  .register-orders a.register-row > .catalogue-order-reference { grid-column: 1; grid-row: 2; padding-block: 0; }
+  .register-orders a.register-row > .catalogue-order-date { grid-column: 1; grid-row: 3; padding-block: 0 var(--s3); font-size: var(--fs-label); color: var(--text-2); }
+  .register-orders a.register-row > .catalogue-order-status { grid-column: 2; grid-row: 3; padding-block: 0 var(--s3); justify-self: end; }
+  .register-orders a.register-row > .catalogue-order-amount { grid-column: 2; grid-row: 2; padding-block: 0; }
+  .register-orders a.register-row > .record-chevron { grid-column: 3; grid-row: 1; }
+  .register-lines { --register-columns: minmax(0, 1fr) auto var(--col-go); }
+  .register-lines a.register-row > .order-line-title { grid-column: 1 / 3; grid-row: 1; padding-bottom: var(--s1); }
+  .register-lines a.register-row > .order-line-qty { grid-column: 1; grid-row: 2; padding-top: 0; font-size: var(--fs-label); color: var(--text-2); }
+  .register-lines a.register-row > .catalogue-line-amount { grid-column: 2; grid-row: 2; padding-top: 0; }
+  .register-lines a.register-row > .record-chevron { grid-column: 3; grid-row: 1; }
+  .register-lines .register-total > :first-child { grid-column: 1; }
+  .register-lines .register-total > :nth-child(2) { grid-column: 2; }
+}
+
+/* Hover: a soft tint as wide as the row, never as narrow as the words. Pointer devices only. */
+@media (hover: hover) and (pointer: fine) {
+  .register a.register-row:hover::after { opacity: 1; }
+}
 
 /* ---------- A line of short facts ----------
    Each fact after the first on a line is led by a dot. The dot sits in the fact's own left padding, and the line
@@ -1689,7 +2043,7 @@ body .service-avatar, body .service-state-page .state > .icon { background: tran
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .tabbar, .sidebar, .popover { background: var(--surface); }
+  .tabbar, .popover { background: var(--surface); }
 }
 
 /* Monthly and ranked graphs share labels, baseline and series colours. */
@@ -1716,9 +2070,18 @@ body .service-avatar, body .service-state-page .state > .icon { background: tran
   padding: 0;
   list-style: none;
 }
+/* Twelve months are always one row. A narrow chart labels each month by its initial instead of wrapping. */
+.activity-month-initial { display: none; }
 @container activity (max-width: 29rem) {
-  .activity-months { grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: var(--s3); }
+  .activity-month-name { display: none; }
+  .activity-month-initial { display: inline; }
 }
+/* Inside a worksheet section the section heading names the chart and carries its period. */
+.month-bars .activity-months { margin: 0; }
+.month-bars .activity-plot { height: var(--bars-h); border-bottom-color: var(--ref); }
+.month-bars-short .activity-plot { height: var(--bars-aside-h); }
+.month-bars .activity-year { display: none; }
+.month-bars .activity-column { width: min(64%, var(--chart-bar-w)); }
 .activity-month {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

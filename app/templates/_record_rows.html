@@ -1,35 +1,56 @@
-{#- Link rows for navigable records related to the current record. -#}
-{% from "_parts.html" import attendance_mark, pounds %}
+{#- Link rows for records: the order register shared by Overview and Orders, and rows for related records.
+    Imported by overview.html, orders.html and the learning pages. Without it the order lists would each lay out
+    their own columns and stop lining up with one another. -#}
+{% from "_parts.html" import attendance_mark, pounds, status %}
 
+{#- One order as a register row: Course, Reference, Booked, Status, Total and a chevron, each in its own column so
+    every value sits in the same place on every row. show_labels lists each course line with its format and units. -#}
 {% macro order_row(order, from_overview=false, show_labels=false) -%}
-<a class="row catalogue-order-row{% if from_overview %} overview-order{% else %} record-return-target{% endif %} press"
+<a class="row catalogue-order-row register-row{% if from_overview %} overview-order{% else %} record-return-target{% endif %} press"
    href="{{ order.href }}{% if from_overview %}?from=overview{% endif %}"{% if not from_overview %} id="{{ order.target }}"{% endif %}>
   <span class="catalogue-order-course">
     {%- if show_labels and order.purchase_lines %}
     <span class="catalogue-purchase-lines">
       {%- for line in order.purchase_lines %}
       <span class="catalogue-purchase-line">
-        <span class="catalogue-purchase-description">
-          <span class="catalogue-purchase-name">{{ line.name }}</span>
-          <span class="catalogue-purchase-details">{% if line.format %}<span>{{ line.format }}</span><span aria-hidden="true"> · </span>{% endif %}<span class="catalogue-purchase-quantity">{{ line.quantity_label }}</span></span>
-          {%- if order.show_recorded_prices and line.unit_price is not none %}<span class="catalogue-purchase-unit-price">{{ pounds(line.unit_price) }} each{% if line.quantity > 1 %} · {{ pounds(line.line_amount) }} line total{% endif %}</span>{% endif %}
-        </span>
+        <span class="catalogue-purchase-name">{{ line.name }}</span>
+        <span class="catalogue-purchase-details">{% if line.format %}<span>{{ line.format }}</span><span aria-hidden="true"> · </span>{% endif %}<span class="catalogue-purchase-quantity">{{ line.quantity_label }}</span></span>
+        {%- if order.show_recorded_prices and line.unit_price is not none %}<span class="catalogue-purchase-unit-price">{{ pounds(line.unit_price) }} each{% if line.quantity > 1 %} · {{ pounds(line.line_amount) }} line total{% endif %}</span>{% endif %}
       </span>
       {%- endfor %}
     </span>
-    {%- elif order.product_names %}{{ order.product_names | join(", ") }}
-    {%- else %}No course lines
+    {%- elif order.product_names %}<span class="catalogue-purchase-name">{{ order.product_names | join(", ") }}</span>
+    {%- else %}<span class="catalogue-purchase-name">No course lines</span>
     {%- endif %}
   </span>
-  {%- if show_labels %}<span class="catalogue-order-meta">{% endif %}
-  <span class="catalogue-order-reference tabular"><span class="visually-hidden{% if show_labels %} catalogue-order-label{% endif %}">Order </span><span class="vt-title" data-vt-title>{{ order.title }}</span></span>
-  {%- if show_labels and order.purchase_order %}<span class="catalogue-order-po tabular"><span class="visually-hidden">Purchase order </span>{% if not order.purchase_order.upper().startswith('PO') %}<span aria-hidden="true">PO </span>{% endif %}{{ order.purchase_order }}</span>{% endif %}
-  {%- if show_labels %}</span>{% endif %}
-  <span class="catalogue-order-date tabular"><span class="visually-hidden{% if show_labels %} catalogue-order-label{% endif %}">{% if show_labels %}Booked{% else %}Ordered{% endif %} </span>{{ order.date_text }}</span>
-  <span class="catalogue-order-amount tabular">{% if show_labels %}<span class="visually-hidden catalogue-order-label">Total </span>{% endif %}{{ pounds(order.amount) }}</span>
-  <span class="badge tone-{{ order.tone }} catalogue-order-status">{% if show_labels %}<span class="visually-hidden catalogue-order-label">Status </span>{% endif %}{{ order.status }}</span>
-  <svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+  <span class="catalogue-order-reference tabular"><span class="visually-hidden">Order </span><span class="vt-title" data-vt-title>{{ order.title }}</span>
+    {%- if show_labels and order.purchase_order %}<span class="catalogue-order-po"><span class="visually-hidden">Purchase order </span>{% if not order.purchase_order.upper().startswith('PO') %}<span aria-hidden="true">PO </span>{% endif %}{{ order.purchase_order }}</span>{% endif %}</span>
+  <span class="catalogue-order-date tabular"><span class="visually-hidden">{% if show_labels %}Booked{% else %}Ordered{% endif %} </span>{{ order.date_text }}</span>
+  <span class="catalogue-order-status"><span class="visually-hidden">Status </span>{{ status(order.status, order.tone) }}</span>
+  <span class="catalogue-order-amount tabular"><span class="visually-hidden">Total </span>{{ pounds(order.amount) }}</span>
+  <svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
 </a>
+{%- endmacro %}
+
+{#- The register every list of orders uses (Overview's recent orders and Orders): one header row, then the rows,
+    optionally split by group rows ("Open 4", "Closed 1") inside the one list. groups is a list of
+    {title, orders}; without it, orders is one ungrouped run. -#}
+{% macro order_register(orders=none, groups=none, from_overview=false, show_labels=false) -%}
+<ul class="register register-orders" role="list">
+  <li class="register-head" aria-hidden="true"><span>Course</span><span>Reference</span><span>Booked</span><span>Status</span><span class="num">Total</span><span></span></li>
+  {%- if groups %}
+  {%- for group in groups if group.orders %}
+  <li class="register-group"><h3 class="register-group-title" id="orders-{{ loop.index }}">{{ group.title }} <span class="sheet-count tabular">{{ group.orders | length }}</span></h3></li>
+  {%- for order in group.orders %}
+  <li>{{ order_row(order, from_overview, show_labels) }}</li>
+  {%- endfor %}
+  {%- endfor %}
+  {%- else %}
+  {%- for order in orders %}
+  <li>{{ order_row(order, from_overview, show_labels) }}</li>
+  {%- endfor %}
+  {%- endif %}
+</ul>
 {%- endmacro %}
 
 {% macro related_row(title, href, subtitle, status, tone, target=none) -%}

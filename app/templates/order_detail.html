@@ -1,72 +1,64 @@
-{#- One order in full, presented as a receipt: identity, total and state, order facts and course lines,
-    with scenes from the purchased courses when available. -#}
+{#- One order in full: its order items as a register with the total, the order summary and who to ask about it.
+    Rendered by order_page in app/main.py; the order is read inside the customer's own transaction.
+    Without it an order reference in the register would lead nowhere. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_header, id_text, section_head, pounds, workplace_examples %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, id_text, pounds %}
+
+{% block sheet_class %}{% endblock %}
+
+{% block band %}
+{{ page_head(order.title, crumbs=crumbs, stamp=stamp, transition=true,
+             meta="Purchase order " ~ order.purchase_order if order.purchase_order else "No purchase order recorded") }}
+{{ figures_strip(figures) }}
+{% endblock %}
+
 {% block content %}
-<div class="narrow catalogue-detail{% if order.artwork %} catalogue-receipt--illustrated{% endif %}">
-  {{ page_header(order.title, crumbs=crumbs, status=(order.status, order.tone), class_name="catalogue-receipt-head tabular", transition=true, rise=true) }}
-  <div class="page-columns">
-  <aside class="page-rail" aria-labelledby="receipt-summary">
-    <div class="catalogue-receipt-summary">
-      {{ section_head("Order summary", "receipt-summary") }}
-
-      <div class="catalogue-receipt-total rise" style="--i: 1">
-        <span class="catalogue-receipt-total-label" id="receipt-total-label">Order total</span>
-        <h2 class="catalogue-receipt-total-heading{% if order.amount | length > 13 %} catalogue-receipt-total-heading--long{% endif %}" aria-labelledby="receipt-total-label receipt-total-value">
-          <span class="catalogue-receipt-total-value" id="receipt-total-value"><span class="amount-sign">£</span><span data-roll>{{ order.amount }}</span></span>
-        </h2>
-      </div>
-
-      <dl class="def catalogue-receipt-facts rise" style="--i: 0" aria-label="Order summary">
-        <div><dt>Ordered</dt><dd class="tabular">{{ order.date_text }}</dd></div>
-        {%- if order.purchase_order %}<div><dt>Purchase order</dt><dd class="tabular">{{ order.purchase_order }}</dd></div>{% endif %}
-        <div><dt>Quantity</dt><dd class="tabular">{{ order.quantity }}</dd></div>
-      </dl>
-    </div>
-  </aside>
-  <div class="page-primary">
-  {%- set ns = namespace(i=1) %}
-  <section class="section catalogue-receipt-section" aria-labelledby="lines-heading">
-    <div class="rise" style="--i: {{ ns.i }}">{{ section_head("Order items", "lines-heading", order.line_count) }}</div>
-    {%- set ns.i = ns.i + 1 %}
+<div class="sheet-grid">
+<div class="sheet-main">
+  {% call sheet_section("Order items", "lines-heading", count=order.line_count, extra_class="catalogue-receipt-section") %}
     {%- if order.lines %}
-    {%- set lead_line = order.lines | selectattr("cover") | first | default(none) %}
-    <ul class="card list catalogue-receipt-lines">
-      <li class="list-head catalogue-receipt-columns" aria-hidden="true">
-        <span>Course</span><span>Quantity and unit price</span><span>Amount</span><span></span>
-      </li>
+    <ul class="register register-lines catalogue-receipt-lines" role="list">
+      <li class="register-head" aria-hidden="true"><span>Course</span><span>Quantity and unit price</span><span class="num">Amount</span><span></span></li>
       {%- for line in order.lines %}
-      <li class="rise" style="--i: {{ ns.i }}">
-        <a class="row catalogue-receipt-line press record-return-target" href="{{ line.href }}" id="{{ line.target }}">
-          <span class="cell-title catalogue-line-title">
-            {%- if line.cover %}
-            <span class="catalogue-line-cover" data-vt-cover>
-              <img src="/static/{{ line.cover }}" alt="" width="768" height="512" decoding="async"{% if lead_line and line.target == lead_line.target %} data-vt-order-cover{% endif %}>
-            </span>
-            {%- endif %}
-            <span class="vt-title" data-vt-title>{{ line.title }}</span>
-          </span>
-          <span class="cell-meta catalogue-line-facts facts-line">
-            <span>{{ id_text(line.reference) }}</span>
-            <span>{{ line.quantity }} at {{ pounds(line.unit_price) }}</span>
-          </span>
-          <span class="cell-end catalogue-line-amount">{{ pounds(line.amount) }}</span>
-          <svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+      <li>
+        <a class="row register-row catalogue-receipt-line press record-return-target" href="{{ line.href }}" id="{{ line.target }}">
+          <span class="order-line-title"><span class="sheet-row-title vt-title" data-vt-title>{{ line.title }}</span><span class="sheet-row-sub">{{ id_text(line.reference) }}</span></span>
+          <span class="order-line-qty tabular">{{ line.quantity }} at {{ pounds(line.unit_price) }}</span>
+          <span class="cell-end catalogue-line-amount tabular">{{ pounds(line.amount) }}</span>
+          <svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
         </a>
         {%- if paid_line and line.target == paid_line %}
         <a class="text-link press catalogue-paid-return" href="{{ paid_return_href }}">Back to paid spend</a>
         {%- endif %}
       </li>
-      {%- set ns.i = ns.i + 1 %}
       {%- endfor %}
+      <li class="register-total"><span>Order total</span><span class="tabular catalogue-receipt-total-value"><span class="amount-sign">£</span><span data-roll>{{ order.amount }}</span></span></li>
     </ul>
     {%- else %}
-    <p class="empty-text">No course lines are recorded for this order.</p>
+    <p class="sheet-body sheet-quiet empty-text">No course lines are recorded for this order.</p>
     {%- endif %}
-  </section>
-  </div>
-  </div>
+  {% endcall %}
+</div>
 
-  {% if order.artwork %}{{ workplace_examples(order.artwork, caption="Illustrative course materials") }}{% endif %}
+<aside class="sheet-aside">
+  {% call sheet_section("Order summary", "receipt-summary", extra_class="order-summary") %}
+    <dl class="sheet-facts" aria-label="Order summary">
+      <div><dt>Reference</dt><dd class="tabular">{{ id_text(order.title) }}</dd></div>
+      {%- if order.purchase_order %}<div><dt>Purchase order</dt><dd class="tabular">{{ order.purchase_order }}</dd></div>{% endif %}
+      <div><dt>Ordered</dt><dd class="tabular">{{ order.date_text }}</dd></div>
+      <div><dt>Quantity</dt><dd class="tabular">{{ order.quantity }}</dd></div>
+      <div><dt>Status</dt><dd>{{ status(order.status, order.tone) }}</dd></div>
+    </dl>
+  {% endcall %}
+
+  {%- if order_contact %}
+  {% call sheet_section("A question about this order?", "order-contact-title") %}
+    <a class="sheet-list-link press" href="{{ order_contact.href }}">
+      <span class="sheet-row-title">{{ order_contact.name }}</span>
+      {%- if order_contact.role %}<span class="sheet-row-sub">{{ order_contact.role }}</span>{% endif %}
+    </a>
+  {% endcall %}
+  {%- endif %}
+</aside>
 </div>
 {% endblock %}

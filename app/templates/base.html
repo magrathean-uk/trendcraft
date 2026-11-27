@@ -1,4 +1,10 @@
-{# Shared navigation and account shell. #}
+{#- The page skeleton every screen extends: rail, header band, worksheet, tab bar and account menu.
+    Rendered through render_page in app/main.py; pages fill the band block (page head and figures) and the content block.
+    Without it no page would have navigation, a theme, or the one grid every page shares.
+
+    Context it reads: user (signed-in shell or none), active_nav, page_title, theme ("light" or "dark", from the
+    theme cookie; light when nothing is stored) and sign_out_url. -#}
+{%- set theme = theme if theme in ("light", "dark") else "light" -%}
 {%- set portal_name = portal_name or "Client Portal" -%}
 {%- set shell_navigation = [
     {"key": "overview", "label": "Overview", "href": "/", "icon": "layout-grid"},
@@ -17,18 +23,21 @@
   {%- if item.key == navigation_source_key -%}{%- set navigation_source.value = item -%}{%- endif -%}
 {%- endfor -%}
 {%- set help_from = navigation_source.value.key if navigation_source.value else none -%}
-{%- from "_parts.html" import account_avatar -%}
+{%- from "_parts.html" import account_avatar, theme_control -%}
 <!doctype html>
-<html lang="en-GB" class="skip-entrance" data-theme="system">
+<html lang="en-GB" class="skip-entrance" data-theme="{{ theme }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#151922" media="(prefers-color-scheme: dark)">
-<style media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="{{ theme }}">
+{%- if theme == "dark" %}
+<meta name="theme-color" content="#0E151A">
+<style>
   html { color-scheme: dark; background-color: Canvas; color: CanvasText; }
 </style>
+{%- else %}
+<meta name="theme-color" content="#F2F8FA">
+{%- endif %}
 <title>{% if page_title %}{{ page_title }} · {% endif %}{{ portal_name }}</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/static/favicon.png" type="image/png" sizes="32x32">
@@ -64,11 +73,14 @@
       <li><a class="nav-item press" href="/admin"{% if active_nav == "admin" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span>Admin</span></a></li>
     </ul>
     {%- endif %}
+    <div class="rail-foot">
+    {{ theme_control(theme) }}
     <button class="account-button account-button-wide press" type="button" aria-label="My account: {{ user.display_name or 'Signed in' }}{% if user.customer_name %}, {{ user.customer_name }}{% endif %}" aria-haspopup="dialog" aria-expanded="false" aria-controls="account-popover" data-popover-for="account-popover">
       {{ account_avatar(user) }}
       <span class="account-text">{{ user.display_name or "Signed in" }}</span>
       <svg class="icon icon-sm account-chevron" aria-hidden="true"><use href="#i-chevrons-up-down"/></svg>
     </button>
+    </div>
   </nav>
   {%- endif %}
 
@@ -88,9 +100,13 @@
     {%- elif not user and navigation_source.value and is_public_help %}
     <a class="back-link press" href="{{ navigation_source.value.href }}"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>{{ navigation_source.value.label }}</span></a>
     {%- endif %}
-    <div class="portal-content">
+    {%- set band = self.band() %}
+    {%- if band | trim %}
+    <div class="band"><div class="wrap">{{ band }}</div></div>
+    {%- endif %}
+    <div class="worksheet{% block sheet_class %} worksheet-legacy{% endblock %}"><div class="wrap portal-content">
     {% block content %}{% endblock %}
-    </div>
+    </div></div>
 
   </main>
 
@@ -103,6 +119,7 @@
   {%- endif %}
 </div>
 
+{% if false %}{% block band %}{% endblock %}{% endif %}
 {%- if user %}
 <div class="scrim" aria-hidden="true"></div>
 <div class="popover" id="account-popover" role="dialog" aria-label="Account" inert>

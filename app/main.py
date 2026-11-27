@@ -268,9 +268,15 @@ UK_TIME = zoneinfo.ZoneInfo("Europe/London")
 AUDIT_ROWS_SHOWN = 12
 
 
+THEMES = ("light", "dark")
+
+
 def render_page(request, template, status=200, **values):
     """Every HTML page goes through here: the template, the shell values, and no caching."""
     values["sign_out_url"] = "/signed-out" if identity.shim_is_enabled() else PLATFORM_SIGN_OUT
+    # Light unless the person chose dark in the rail or on My account; read here so the first paint is right.
+    theme = request.cookies.get("theme", "light")
+    values["theme"] = theme if theme in THEMES else "light"
     return TEMPLATES.TemplateResponse(request, template, values, status_code=status, headers=NO_STORE)
 
 
@@ -359,6 +365,21 @@ def updated_values(synced_at, age_seconds):
         return None
     return {"iso": synced_at.isoformat(timespec="seconds"), "time_text": time_or_date_text(synced_at),
             "age_text": describe_age(age_seconds)}
+
+
+SYNC_OVERDUE_SECONDS = 2 * 3600  # syncs run every half hour; four missed in a row is no longer "connected"
+
+
+def stamp_values(stamp):
+    """The data stamp at the right of every page head: "Connected · updated 14:05" after a recent sync,
+    otherwise the plain truth (never synced, or the last sync is overdue)."""
+    if not stamp or stamp["synced_at"] is None:
+        return {"ok": False, "label": "Not synced yet", "time_text": None, "iso": None}
+    when = {"time_text": time_or_date_text(stamp["synced_at"]), "iso": stamp["synced_at"].isoformat(timespec="seconds"),
+            "age_text": describe_age(stamp["age_seconds"])}
+    if (stamp["age_seconds"] or 0) > SYNC_OVERDUE_SECONDS:
+        return {"ok": False, "label": "Sync overdue", **when}
+    return {"ok": True, "label": "Connected", **when}
 
 
 def plural(count, one, many):
@@ -505,6 +526,17 @@ def order_detail_values(order, from_overview):
             "line_count": number_text(len(lines)),
             "amount": pounds_text(order["total_pence"]), "date_text": short_date(order["ordered_on"]),
             "lines": lines, "artwork": artwork}
+
+
+def order_figures(order):
+    """Order total, Ordered, Order items and Booked units, from the order's own lines."""
+    lines = len(order["lines"])
+    return [
+        {"label": "Order total", "sign": "£", "value": order["amount"], "note": plural(lines, "order item", "order items")},
+        {"label": "Ordered", "value": order["date_text"], "note": order["status"]},
+        {"label": "Order items", "value": order["line_count"], "note": "Courses on this order"},
+        {"label": "Booked units", "value": order["quantity"], "note": f"Across {plural(lines, 'course', 'courses')}"},
+    ]
 
 
 def read_course_order_context(conn, request, product_id, source_key):
@@ -995,9 +1027,12 @@ def handover_dates(programme, today):
             label += f" {day.year}"
         return {"iso": day.isoformat(), "label": label}
 
+    total_days = (end - start).days
     return {
         "start": point(start), "end": point(end),
         "remaining_days": (end - today).days,
+        "elapsed_days": (today - start).days, "total_days": total_days,
+        "elapsed_share": share((today - start).days, total_days),
     }
 
 
@@ -1075,6 +1110,8 @@ def overview_programmes(programmes):
             "completion_text": f"{completed:,} of {enrolled:,}" if enrolled else "No learners enrolled",
             "follow_up_text": f"{plural(in_progress, 'learner', 'learners')} in progress" if in_progress else None,
             "in_progress": in_progress,
+            "completed": completed,
+            "withdrawn": programme.get("withdrawn") or 0,
             "enrolled": enrolled,
             "register": register,
             "role_coverage": role_coverage_values(programme, "overview"),
@@ -1316,24 +1353,80 @@ def switch_local_user(label: str):
 # Customer pages
 # ---------------------------------------------------------------------------
 
+def overview_meta(running):
+    """"1 programme running · 14 learners enrolled" under the Overview title."""
+    if not running:
+        return "No programmes running"
+    learners = sum(programme["enrolled"] for programme in running)
+    return (f"{plural(len(running), 'programme', 'programmes')} running · "
+            f"{plural(learners, 'learner', 'learners')} enrolled")
+
+
+def overview_figures(running):
+    """The four Overview figures, all about the programme ending soonest (the one the first section shows)."""
+    lead = running[0] if running else None
+    if lead is None:
+        none = "No programme running"
+        return [{"label": "In progress", "value": "0", "unit": "learners", "note": none},
+                {"label": "Completed", "value": "0", "unit": "learners", "note": none},
+                {"label": "Average attendance", "value": "-", "note": none},
+                {"label": "Days left", "value": "-", "note": none}]
+    dates = lead["handover"]
+    attendance = lead["attendance"]
+    return [
+        {"label": "In progress", "value": f"{lead['in_progress']:,}",
+         "unit": "learner" if lead["in_progress"] == 1 else "learners", "note": lead["name"]},
+        {"label": "Completed", "value": f"{lead['completed']:,}", "unit": f"of {lead['enrolled']:,}",
+         "meter": {"share": lead["completed_share"], "series": "success",
+                   "label": f"{lead['completed']:,} of {lead['enrolled']:,} learners completed"}},
+        {"label": "Average attendance", "value": "-" if attendance is None else f"{attendance}%",
+         **({"note": "Not recorded"} if attendance is None else
+            {"meter": {"share": attendance, "series": "series-attendance",
+                       "label": f"{attendance}% average attendance"}})},
+        {"label": "Days left", "value": f"{dates['remaining_days']:,}" if dates else "-",
+         "note": f"Ends {lead['end_text']}"},
+    ]
+
+
 def overview_page(request: Request):
     today = datetime.datetime.now(UK_TIME).date()
     period = activity.month_start(today, -11), today
     caller, user, (page, stamp) = run_customer_request(
         request, lambda conn: read_consistent_learning(conn, lambda c: data.read_overview_page(c, period)))
     next_session = os.environ.get("PORTAL_NEXT_SESSION", "").strip()
+    running = overview_programmes(page["programmes"])
     return render_page(
         request, "overview.html", **signed_in_values(caller, user, page["customer"], "overview", "Overview"),
-        updated=updated_values(stamp["synced_at"], stamp["age_seconds"]),
+        updated=updated_values(stamp["synced_at"], stamp["age_seconds"]), stamp=stamp_values(stamp),
+        figures=overview_figures(running), head_meta=overview_meta(running),
         recent_orders=[order_row(o) for o in page["recent_orders"]],
-        running_programmes=overview_programmes(page["programmes"]),
+        running_programmes=running,
         training=activity.training_series(page["training_months"], today),
         contact=contact_values(contact_override() or page["contact"]),
         next_session={"title": next_session} if next_session else None)
 
 
+def orders_figures(orders):
+    """Orders, Open, Total value and Paid, from the customer's own orders."""
+    total = sum(o["total_pence"] for o in orders)
+    paid = sum(o["total_pence"] for o in orders if o["status"] == "paid")
+    open_count = sum(1 for o in orders if o["status"] in data.OPEN_ORDER_STATUSES)
+    dates = [o["ordered_on"] for o in orders if o["ordered_on"]]
+    return [
+        {"label": "Orders", "value": f"{len(orders):,}",
+         "note": f"Latest {short_date(max(dates))}" if dates else "None placed yet"},
+        {"label": "Open", "value": f"{open_count:,}", "unit": f"of {len(orders):,}",
+         "meter": {"share": share(open_count, len(orders)), "label": f"{open_count:,} of {len(orders):,} orders open"}},
+        {"label": "Total value", "sign": "£", "value": pounds_text(total), "note": "All orders"},
+        {"label": "Paid", "sign": "£", "value": pounds_text(paid),
+         "meter": {"share": share(paid, total), "series": "success",
+                   "label": f"£{pounds_text(paid)} of £{pounds_text(total)} paid"}},
+    ]
+
+
 def orders_page(request: Request):
-    caller, user, page = run_customer_request(request, data.read_orders_page)
+    caller, user, (page, stamp) = run_customer_request(
+        request, lambda conn: (data.read_orders_page(conn), data.read_sync_stamp(conn)))
     values = orders_values(page["orders"])
     requested_source = request.query_params.get("paid_source")
     paid_source = next(
@@ -1344,7 +1437,8 @@ def orders_page(request: Request):
     override = contact_override()
     contact = contact_values(override or page["contact"])
     return render_page(request, "orders.html", **signed_in_values(caller, user, page["customer"], "orders", "Orders"),
-                       order_contact=contact, paid_source=paid_source,
+                       order_contact=contact, paid_source=paid_source, stamp=stamp_values(stamp),
+                       figures=orders_figures(page["orders"]),
                        order_activity=activity.order_series(page["orders"], datetime.datetime.now(UK_TIME).date()),
                        **values)
 
@@ -1359,6 +1453,8 @@ def order_page(request: Request, order_id: str):
 
     def read(conn):
         page = data.read_order_page(conn, wanted)
+        page["stamp"] = data.read_sync_stamp(conn)
+        page["contact"] = data.read_point_of_contact(conn) if page["order"] else None
         page["paid_source"] = None
         page["paid_line"] = None
         if not from_overview and course and page["order"] and page["order"]["status"] == "paid":
@@ -1387,14 +1483,33 @@ def order_page(request: Request, order_id: str):
             crumbs = [(paid_return_href, "Paid spend")]
     return render_page(request, "order_detail.html",
                        **signed_in_values(caller, user, page["customer"], section, order["title"]),
-                       crumbs=crumbs, order=order, paid_line=page["paid_line"], paid_return_href=paid_return_href)
+                       crumbs=crumbs, order=order, paid_line=page["paid_line"], paid_return_href=paid_return_href,
+                       stamp=stamp_values(page["stamp"]), figures=order_figures(order),
+                       order_contact=contact_values(contact_override() or page["contact"]))
+
+
+def figure(label, value, unit=None, note=None, meter=None):
+    """One figure for the strip under a page head (see figures in _parts.html)."""
+    return {"label": label, "value": value, "unit": unit, "note": note, "meter": meter}
 
 
 def products_page(request: Request):
-    caller, user, page = run_customer_request(request, data.read_products_page)
+    caller, user, (page, stamp) = run_customer_request(
+        request, lambda conn: (data.read_products_page(conn), data.read_sync_stamp(conn)))
     products = page["products"]
+    booked = [product for product in products if page["bookings"].get(product["product_id"])]
+    units = sum(page["bookings"].get(product["product_id"]) or 0 for product in products)
+    formats = {product["format"] for product in products if product["format"]}
+    figures = [
+        figure("Products", number_text(len(products)), note="In your catalogue"),
+        figure("Booked", number_text(len(booked)), f"of {len(products):,}",
+               meter={"share": share(len(booked), len(products)), "label": f"{len(booked):,} of {len(products):,} products booked"}),
+        figure("Booked units", number_text(units), note="Across all orders not cancelled"),
+        figure("Formats", number_text(len(formats)), note="Ways the courses are delivered"),
+    ]
     return render_page(request, "products.html",
                        **signed_in_values(caller, user, page["customer"], "products", "Products"),
+                       stamp=stamp_values(stamp), figures=figures,
                        products=[product_row(product) for product in products],
                        course_usage=activity.ranked_series((product["name"], page["bookings"][product["product_id"]])
                            for product in products if product["product_id"] in page["bookings"]),
@@ -1427,8 +1542,17 @@ def product_page(request: Request, product_id: str):
 
 
 def people_page(request: Request):
-    caller, user, page = run_customer_request(request, data.read_people_page)
+    caller, user, (page, stamp) = run_customer_request(
+        request, lambda conn: (data.read_people_page(conn), data.read_sync_stamp(conn)))
     context = people_context(request)
+    learner_roles = {(person["job_title"] or "").strip().casefold() for person in page["learners"]
+                     if (person["job_title"] or "").strip()}
+    people_figures = [
+        figure("People", number_text(len(page["contacts"]) + len(page["learners"])), note="Contacts and learners"),
+        figure("Contacts", number_text(len(page["contacts"])), note="People you work with"),
+        figure("Learners", number_text(len(page["learners"])), note="Enrolled in training"),
+        figure("Roles", number_text(len(learner_roles)), note="Recorded learner roles"),
+    ]
     view = context["view"] or "all"
     query = context["q"]
     search_context = {**context, "role": ""}
@@ -1460,6 +1584,7 @@ def people_page(request: Request):
     visible_learners = next((section["people"] for section in sections if section["key"] == "learners"), [])
     roles = Counter(row["job_title"] or "No role recorded" for row in visible_learners)
     return render_page(request, "people.html", **signed_in_values(caller, user, page["customer"], "people", "People"),
+                       stamp=stamp_values(stamp), figures=people_figures,
                        query=query, view=view, views=views, sections=sections,
                        role=context["role"], role_count=plural(len(role_people), "learner", "learners"),
                        role_options=role_options, role_activity=activity.ranked_series(roles.most_common(8)),
@@ -1595,7 +1720,23 @@ def reports_page(request: Request):
                        training=activity.training_series(page["training_months"], today),
                        **signed_in_values(caller, user, page["customer"], "reports", "Reports"),
                        learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"]),
+                       stamp=stamp_values(stamp), figures=reports_figures(values["totals"], page["learners"], values["completion_detail"]),
                        **values)
+
+
+def reports_figures(totals, learners, completion_detail):
+    """Programmes, Enrolments, Completion (with its meter) and Learners, from the totals Reports already shows."""
+    by_label = {total["label"]: total for total in totals}
+    completion = by_label["Completion"]
+    share_value = int(completion["value"]) if completion["unit"] == "%" else None
+    return [
+        figure("Programmes", by_label["Programmes"]["value"], note="Running and finished"),
+        figure("Enrolments", by_label["Enrolments"]["value"], note="Across programmes"),
+        figure("Completion", completion["value"] + completion["unit"],
+               meter={"share": share_value, "series": "success", "label": completion_detail}
+               if share_value is not None else None, note=None if share_value is not None else "No enrolments"),
+        figure("Learners", number_text(learners), note="Enrolled at least once"),
+    ]
 
 
 def contact_page(request: Request):

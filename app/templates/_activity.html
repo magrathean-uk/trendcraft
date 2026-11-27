@@ -1,12 +1,16 @@
-{# Shared record-based charts. The text values remain available to assistive technology. #}
-{% macro monthly_chart(heading, id, series, colour, description="", extra_class="") -%}
+{#- Shared record-based charts: twelve months in one row that never wraps, and ranked bars. Every value is also text
+    for assistive technology. Imported by the Overview, Orders, Reports, People, Products and programme templates.
+    Without it each page would draw its own chart and the month columns would stop lining up. -#}
+{% macro monthly_chart(heading, id, series, colour, description="", extra_class="", caption=true) -%}
 {%- if series %}
 <figure class="activity-figure activity-{{ colour }}{% if extra_class %} {{ extra_class }}{% endif %}" aria-labelledby="{{ id }}">
+  {%- if caption %}
   <figcaption class="activity-caption">
     <span class="section-title" id="{{ id }}">{{ heading }}</span>
     <span class="activity-period">{{ series.period }}</span>
     {% if description %}<span class="activity-description">{{ description }}</span>{% endif %}
   </figcaption>
+  {%- endif %}
   <ol class="activity-months" aria-label="{{ heading }}" style="--activity-peak: {{ series.peak }}">
     {%- for item in series["items"] %}
     <li class="activity-month{% if item.value is none %} activity-month-missing{% endif %}">
@@ -18,13 +22,18 @@
         <span class="activity-missing">·</span>
         {%- endif %}
       </span>
-      <span class="activity-month-label" aria-hidden="true">{{ item.label }}</span>
+      <span class="activity-month-label" aria-hidden="true"><span class="activity-month-name">{{ item.label }}</span><span class="activity-month-initial">{{ item.label[:1] }}</span></span>
       <span class="activity-year" aria-hidden="true">{% if item.year %}{{ item.year }}{% endif %}</span>
     </li>
     {%- endfor %}
   </ol>
 </figure>
 {%- endif %}
+{%- endmacro %}
+
+{#- The same chart inside a worksheet section, whose heading (id) names it; short draws the side-column size. -#}
+{% macro month_bars(series, id, colour, short=false) -%}
+{{ monthly_chart("", id, series, colour, extra_class="month-bars" ~ (" month-bars-short" if short else ""), caption=false) }}
 {%- endmacro %}
 
 {% macro ranked_chart(heading, id, series, colour, description="") -%}

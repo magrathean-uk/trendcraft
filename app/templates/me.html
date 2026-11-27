@@ -4,7 +4,7 @@
 
     Context it expects: only base.html's (user carries every value shown) and back_href ("/"). -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_header, account_avatar, id_text %}
+{% from "_parts.html" import page_header, account_avatar, id_text, theme_control %}
 {% block content %}
 <div class="narrow service-page service-account">
 {{ page_header("My account", back=(back_href or "/", back_label or "Overview")) }}
@@ -24,6 +24,7 @@
   <button class="button button-secondary press" type="button" data-copy-support hidden>Copy support details</button>
   <p role="status" aria-live="polite" data-copy-support-status></p>
 </details>
+{{ theme_control(theme, "account-theme") }}
 <nav class="section service-account-links" aria-label="Help and privacy">
   <a class="text-link press" href="/how-it-works?from=account{% if active_nav %}&amp;section={{ active_nav }}{% endif %}">How it works</a>
   <a class="text-link press" href="/privacy?from=account{% if active_nav %}&amp;section={{ active_nav }}{% endif %}">Privacy</a>

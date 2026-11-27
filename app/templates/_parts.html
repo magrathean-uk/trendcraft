@@ -1,7 +1,80 @@
-{#- Small pieces several pages share: an identifier shown whole, a line of facts, a section heading, a list's header
-    row, a pound amount, a system-page state and a back link.
-    Imported by the page templates with {% from "_parts.html" import ... %}; never rendered on its own.
-    Without it each page would repeat the same markup and drift apart in small ways. -#}
+{#- The skeleton's shared pieces (page head, figures strip, section, status word, meter, theme control) and the
+    small parts several pages share: an identifier shown whole, a line of facts, a pound amount, a back link.
+    Imported by base.html and the page templates; never rendered on its own. Without it each page would compose
+    its own head and sections and the pages would drift apart, which is the problem the skeleton exists to solve. -#}
+
+{#- Light / Dark in the rail (and on My account on phones). Two plain buttons with aria-pressed; app.js stores the
+    choice in the theme cookie, which the server reads, so the next page paints in the right theme at once. -#}
+{% macro theme_control(theme, extra_class="") -%}
+<div class="theme-control{% if extra_class %} {{ extra_class }}{% endif %}" role="group" aria-label="Appearance" data-theme-control>
+  <button class="theme-button press" type="button" aria-label="Light" aria-pressed="{{ 'false' if theme == 'dark' else 'true' }}" data-theme-value="light"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-sun"/></svg></button>
+  <button class="theme-button press" type="button" aria-label="Dark" aria-pressed="{{ 'true' if theme == 'dark' else 'false' }}" data-theme-value="dark"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-moon"/></svg></button>
+</div>
+{%- endmacro %}
+
+{#- A status: a word and a 6px mark in the same colour, never colour alone. tone: accent (shown in --info),
+    success, warning, danger or neutral. -#}
+{% macro status(label, tone="neutral", extra_class="") -%}
+<span class="status status-{{ tone }}{% if extra_class %} {{ extra_class }}{% endif %}">{{ label }}</span>
+{%- endmacro %}
+
+{#- A 6px meter. share is 0 to 100; series names a token (success, series-progress, series-attendance, ...). -#}
+{% macro meter(share, label, series="series-progress") -%}
+<span class="meter" role="img" aria-label="{{ label }}" style="--meter-ink: var(--{{ series }})"><span class="meter-fill" style="--meter: {{ ((share or 0) / 100) | round(4) }}"></span></span>
+{%- endmacro %}
+
+{#- The page head: always three lines (parent, h1, one line of meta) with the data stamp on the right, so the band
+    is one height on every page. parent is the customer's name on a root page; on a record page pass back=(href,
+    label) or crumbs, and the parent line is the link back. The caller, if any, is the meta line. -#}
+{% macro page_head(title, parent=none, back=none, crumbs=none, stamp=none, transition=false, meta=none) -%}
+<header class="head" data-page-header>
+  <div class="head-text">
+    <p class="head-parent">
+      {%- if crumbs %}{{ back_link(crumbs[-1][0], crumbs[-1][1]) }}
+      {%- elif back %}{{ back_link(back[0], back[1]) }}
+      {%- else %}<span>{{ parent or " " }}</span>{% endif -%}
+    </p>
+    <h1 class="page-title head-title">{% if transition %}<span class="vt-title" data-vt-title>{{ title }}</span>{% else %}{{ title }}{% endif %}</h1>
+    <p class="head-meta">{% if caller %}{{ caller() }}{% elif meta %}{{ meta }}{% else %}&nbsp;{% endif %}</p>
+  </div>
+  {%- if stamp %}
+  <p class="head-stamp">
+    {{- status(stamp.label, "success" if stamp.ok else "warning") }}
+    {%- if stamp.time_text %}<span class="head-stamp-time">&nbsp;· {{ "updated" if stamp.ok else "last updated" }} <time class="tabular" datetime="{{ stamp.iso }}">{{ stamp.time_text }}</time> · <time class="age head-stamp-age" datetime="{{ stamp.iso }}">{{ stamp.age_text }}</time></span>{% endif -%}
+  </p>
+  {%- endif %}
+</header>
+{%- endmacro %}
+
+{#- The figures strip: exactly four figures, three grid columns each, each opened by a rule. Each item: label,
+    value, optional unit (drawn smaller), then either note (one caption line) or meter (share, label, series). -#}
+{% macro figures(items, label="Key figures") -%}
+<dl class="figures" aria-label="{{ label }}">
+  {%- for item in items %}
+  <div class="figure">
+    <dt class="figure-label">{{ item.label }}</dt>
+    <dd class="figure-value tabular">{% if item.sign %}<span class="figure-sign">{{ item.sign }}</span>{% endif %}<span data-roll>{{ item.value }}</span>{% if item.unit %}<span class="figure-unit">{{ item.unit }}</span>{% endif %}</dd>
+    {%- if item.meter %}
+    <dd class="figure-meter">{{ meter(item.meter.share, item.meter.label, item.meter.series or "series-progress") }}</dd>
+    {%- elif item.note %}
+    <dd class="figure-note">{{ item.note }}</dd>
+    {%- endif %}
+  </div>
+  {%- endfor %}
+</dl>
+{%- endmacro %}
+
+{#- A worksheet section: a rule on the grid, a 48px heading line (title and count on the left, one action or meta on
+    the right, given as end), a hairline, then the caller's content. -#}
+{% macro sheet_section(title, id, count=none, end=none, extra_class="", heading_extra="") -%}
+<section class="sheet-section{% if extra_class %} {{ extra_class }}{% endif %}" aria-labelledby="{{ id }}">
+  <div class="sheet-head">
+    <h2 class="sheet-title" id="{{ id }}">{{ title }}{% if count is not none %} <span class="sheet-count tabular">{{ count }}</span>{% endif %}{{ heading_extra }}</h2>
+    {%- if end %}{{ end }}{% endif %}
+  </div>
+  {{ caller() if caller else "" }}
+</section>
+{%- endmacro %}
 
 {% macro account_avatar(user, size_class="avatar") -%}
 <span class="{{ size_class }} account-avatar" aria-hidden="true">

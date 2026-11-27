@@ -1,13 +1,13 @@
-{#- Course catalogue: each linked course pairs a demo exercise with its format, reference and list price. -#}
+{#- Course catalogue: each linked course pairs a sample exercise with its format, reference and list price.
+    Rendered by products_page in app/main.py. Without it a customer could not see what they can book. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_header, facts_line, id_text, pounds, section_head %}
+{% from "_parts.html" import page_head, figures as figures_strip, facts_line, id_text, pounds, section_head %}
 {% from "_activity.html" import ranked_chart %}
+{% block band %}
+{{ page_head("Products", parent=user.customer_name, stamp=stamp, meta=summary | join(" · ") if summary else "No products yet") }}
+{{ figures_strip(figures) }}
+{% endblock %}
 {% block content %}
-{% call page_header("Products", class_name="catalogue-products-head", rise=true) %}
-  {%- if summary %}
-  <p class="page-sub tabular">{{ facts_line(summary) }}</p>
-  {%- endif %}
-{% endcall %}
 
 <div class="page-columns">
 <div class="page-primary">

@@ -518,6 +518,41 @@
     if (event.persisted) setPopoverOpen(false);
   });
 
+  /* ---------- Theme: Light / Dark ---------- */
+  // The choice goes into the theme cookie, which the server reads, so the next page paints in it with no flash.
+  // The page crossfades at swap speed (motion.css) where the browser has view transitions.
+
+  /** @param {string} name */
+  function chromeColour(name) {
+    return getComputedStyle(root).getPropertyValue(name).trim();
+  }
+
+  /** @param {string} theme */
+  function applyTheme(theme) {
+    root.dataset.theme = theme;
+    var scheme = document.querySelector("meta[name='color-scheme']");
+    if (scheme) scheme.setAttribute("content", theme);
+    document.querySelectorAll("meta[name='theme-color']").forEach(function (meta) {
+      meta.setAttribute("content", chromeColour(theme === "dark" ? "--chrome-dark" : "--chrome-light"));
+    });
+    document.querySelectorAll("[data-theme-value]").forEach(function (button) {
+      button.setAttribute("aria-pressed", button.getAttribute("data-theme-value") === theme ? "true" : "false");
+    });
+    document.cookie = "theme=" + theme + "; path=/; max-age=31536000; samesite=lax";
+  }
+
+  document.querySelectorAll("[data-theme-value]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var theme = button.getAttribute("data-theme-value") === "dark" ? "dark" : "light";
+      if (root.dataset.theme === theme) return;
+      if (!document.startViewTransition || document.hidden) {
+        applyTheme(theme);
+        return;
+      }
+      document.startViewTransition(function () { applyTheme(theme); });
+    });
+  });
+
   /* ---------- "Updated" age ---------- */
 
   // The same wording as describe_age in app/main.py, so the age never changes style when it ticks over.

@@ -45,13 +45,6 @@
   opacity: 1;
 }
 
-.catalogue-order-course {
-  font-size: var(--fs-row);
-  line-height: var(--lh-row);
-  font-weight: var(--fw-semibold);
-  overflow-wrap: anywhere;
-}
-
 .catalogue-detail { max-width: var(--roster-max); }
 @media (min-width: 1200px) {
   .catalogue-course-detail { max-width: var(--content-max); }
@@ -359,135 +352,6 @@ a.record-row:has(.record-metrics) > .record-chevron { grid-row: 1 / 3; }
 .record-metrics dd { font-weight: var(--fw-semibold); }
 .course-programme-metrics dd { font-size: var(--fs-chart-figure); }
 
-/* Both order registers use the same cells at every width. Long titles wrap without
-   moving the reference, date, total or status into another row's column. */
-a.catalogue-order-row {
-  grid-template-columns: minmax(0, 1fr) var(--order-compact-date-w) var(--order-total-w) var(--icon-xs);
-  column-gap: var(--s2);
-  row-gap: var(--s2);
-  padding: var(--s4) var(--s3);
-  align-items: start;
-}
-.catalogue-order-course { grid-column: 1 / 3; grid-row: 1; min-width: 0; }
-.section-head:has(.catalogue-price-control) .section-title { white-space: nowrap; }
-.catalogue-price-control {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  min-height: var(--hit);
-  padding: var(--s2);
-  border-radius: var(--radius-hover);
-  color: var(--text-2);
-  cursor: pointer;
-}
-.catalogue-price-toggle { accent-color: var(--accent); }
-.catalogue-purchase-unit-price { display: none; color: var(--text-2); font-size: var(--fs-label); font-weight: var(--fw-regular); }
-.section:has(.catalogue-price-toggle:checked) .catalogue-purchase-unit-price { display: block; }
-@media (prefers-reduced-motion: no-preference) {
-  .section:has(.catalogue-price-toggle:checked) .catalogue-purchase-unit-price {
-    animation: paid-line-reveal var(--dur-reduce) var(--ease-out);
-  }
-}
-@keyframes paid-line-reveal { from { opacity: var(--o-press); } }
-.catalogue-purchase-lines { display: grid; gap: var(--s3); }
-.catalogue-purchase-line { min-width: 0; }
-.catalogue-order-row:has(.catalogue-purchase-cover) .catalogue-purchase-line {
-  display: grid;
-  grid-template-columns: calc(var(--hit) + var(--s6)) minmax(0, 1fr);
-  align-items: center;
-  gap: var(--s3);
-}
-.catalogue-order-row:has(.catalogue-purchase-cover) .catalogue-purchase-description { grid-column: 2; }
-.catalogue-purchase-cover { display: block; width: calc(var(--hit) + var(--s6)); height: calc(var(--hit) + var(--s3)); object-fit: cover; }
-.catalogue-purchase-description { display: block; min-width: 0; overflow-wrap: anywhere; }
-.catalogue-purchase-name, .catalogue-purchase-details { display: block; }
-.catalogue-purchase-details, .catalogue-purchase-quantity { color: var(--text-2); font-size: var(--fs-label); font-weight: var(--fw-regular); }
-.catalogue-order-meta {
-  grid-column: 1;
-  grid-row: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--s1) var(--s2);
-  min-width: 0;
-}
-.catalogue-order-po {
-  min-width: 0;
-  padding-inline-start: var(--s2);
-  border-inline-start: var(--hairline-w) solid var(--border-neutral);
-  color: var(--text-2);
-  font-size: var(--fs-label);
-  line-height: var(--lh-label);
-  overflow-wrap: anywhere;
-}
-.catalogue-order-reference,
-.catalogue-order-date {
-  grid-row: 2;
-  min-width: 0;
-  color: var(--text-2);
-  font-size: var(--fs-label);
-  line-height: var(--lh-label);
-  overflow-wrap: anywhere;
-}
-.catalogue-order-reference { grid-column: 1; }
-.catalogue-order-date { grid-column: 2; }
-.catalogue-order-amount { grid-column: 3; grid-row: 1; justify-self: end; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: right; font-weight: var(--fw-semibold); }
-.catalogue-order-status { grid-column: 3; grid-row: 2; justify-self: end; }
-a.catalogue-order-row > .record-chevron { grid-column: 4; grid-row: 1 / span 2; align-self: center; }
-
-/* Lists choose their layout from available content width, including the overview aside. */
-.catalogue-order-list,
-.overview-order-list {
-  container: register / inline-size;
-  --register-columns: minmax(0, 4fr) minmax(var(--order-date-w), 1fr) minmax(var(--order-date-w), 1fr) minmax(var(--order-total-w), 1fr) var(--icon-xs);
-}
-/* The column headings and records share a grid, with a light rule between rows. */
-:is(.catalogue-order-group, .overview-section) .section-head {
-  align-items: center;
-  min-height: var(--hit);
-  margin-bottom: var(--s2);
-}
-:is(.catalogue-order-list, .overview-order-list) > .list-head { border-bottom: var(--hairline-w) solid var(--hairline); }
-.catalogue-receipt-lines > li + li { border-top: 0; }
-
-@container register (min-width: 30rem) {
-  .catalogue-order-list .list-head,
-  .overview-order-list .list-head,
-  a.catalogue-order-row {
-    display: grid;
-    grid-template-columns: var(--register-columns);
-    column-gap: var(--s2);
-    padding: var(--s3);
-    align-items: center;
-  }
-  .list-head {
-    color: var(--text-2);
-    font-size: var(--fs-label);
-    line-height: var(--lh-label);
-  }
-  .list-head .num { text-align: right; }
-  .catalogue-order-course { grid-column: 1; grid-row: 1; }
-  .catalogue-order-reference { grid-column: 1; grid-row: 2; }
-  .catalogue-order-date { grid-column: 2; grid-row: 1 / 3; }
-  .catalogue-order-status { grid-column: 3; grid-row: 1 / 3; justify-self: start; }
-  .catalogue-order-amount { grid-column: 4; grid-row: 1 / 3; }
-  a.catalogue-order-row > .record-chevron { grid-column: 5; }
-}
-@container register (min-width: 56rem) {
-  .catalogue-purchase-lines:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .catalogue-order-row:has(.catalogue-purchase-cover) .catalogue-purchase-line {
-    grid-template-columns: calc(var(--s8) * 5) minmax(0, 1fr);
-  }
-  .catalogue-order-row:has(.catalogue-purchase-cover) .catalogue-purchase-lines:has(> :nth-child(2)) .catalogue-purchase-line {
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    gap: var(--s2);
-  }
-  .catalogue-order-row:has(.catalogue-purchase-cover) .catalogue-purchase-lines:has(> :nth-child(2)) .catalogue-purchase-description { grid-column: 1; }
-  .catalogue-purchase-cover { width: calc(var(--s8) * 5); height: calc(var(--s10) * 3); }
-}
-
-.catalogue-orders-head + .section { margin-top: 0; }
 .catalogue-format-provenance { color: var(--text-2); font-size: var(--fs-label); line-height: var(--lh-label); }
 .catalogue-detail > .workplace-examples { margin-top: var(--s8); }
 .catalogue-receipt--illustrated > .workplace-examples .programme-gallery {
@@ -508,39 +372,16 @@ a.catalogue-order-row > .record-chevron { grid-column: 4; grid-row: 1 / span 2; 
   }
 }
 
-/* Orders are a compact register: the course and reference lead, while the
-   booking date, state and total remain in consistent positions within each list. */
-.catalogue-order-list .catalogue-order-row { padding-block: var(--s4); }
-@container register (width < 30rem) {
-  .catalogue-order-list .catalogue-order-course { grid-column: 1 / 4; padding-inline-end: var(--s4); }
-  .catalogue-order-list .catalogue-order-amount { grid-row: 2; }
-  .catalogue-order-list .catalogue-order-status { grid-row: 3; }
-  .catalogue-order-list .catalogue-order-meta { flex-direction: column; align-items: start; }
-  .catalogue-order-list .catalogue-order-po { padding-inline-start: 0; border-inline-start: 0; }
-  .catalogue-order-list a.catalogue-order-row > .record-chevron { grid-row: 1; }
-  .catalogue-order-row:has(.catalogue-purchase-cover) .catalogue-purchase-line {
-    grid-template-columns: var(--hit) minmax(0, 1fr);
-    gap: var(--s2);
-  }
-  .catalogue-purchase-cover { width: var(--hit); height: var(--hit); }
-  .catalogue-order-label.visually-hidden {
-    position: static;
-    display: block;
-    width: auto;
-    height: auto;
-    margin: 0;
-    overflow: visible;
-    clip-path: none;
-    white-space: normal;
-    color: var(--text-2);
-    font-size: var(--fs-label);
-    font-weight: var(--fw-medium);
-  }
-  .catalogue-order-list .catalogue-order-status {
-    flex-direction: column;
-    align-items: flex-end;
+/* Recorded unit prices on paid orders: hidden until the register's toggle is on. */
+.catalogue-price-toggle { accent-color: var(--accent); }
+.catalogue-purchase-unit-price { display: none; color: var(--text-2); font-size: var(--fs-label); font-weight: var(--fw-regular); }
+.sheet-section:has(.catalogue-price-toggle:checked) .catalogue-purchase-unit-price { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-section:has(.catalogue-price-toggle:checked) .catalogue-purchase-unit-price {
+    animation: paid-line-reveal var(--dur-reduce) var(--ease-out);
   }
 }
+@keyframes paid-line-reveal { from { opacity: var(--o-press); } }
 
 /* Products invite comparison by course. The same facts occupy the same place
    on every card, including courses without a photograph. */
@@ -627,30 +468,11 @@ a.catalogue-product-card {
   .catalogue-product-facts { grid-column: 3; margin: 0; padding: 0; }
 }
 
-.catalogue-paid-spend { container: spend / inline-size; }
-.catalogue-paid-spend > p { margin: var(--s1) 0 var(--s3); color: var(--text-2); font-size: var(--fs-label); }
-.catalogue-paid-spend ul { display: grid; gap: var(--s3); padding: 0; margin: 0; list-style: none; }
-.catalogue-paid-spend li > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); }
-.catalogue-paid-spend li > div:first-child > span { min-width: 0; overflow-wrap: anywhere; }
-.catalogue-paid-spend-track { height: var(--s2); margin-top: var(--s1); background: var(--surface-2); }
-.catalogue-paid-spend-track .stack { display: block; height: 100%; background: var(--accent); transform-origin: left; }
-.catalogue-paid-spend-source, .catalogue-paid-spend-sources summary { display: inline-flex; align-items: center; min-height: var(--hit); max-width: 100%; overflow-wrap: anywhere; }
+/* Paid spend by course (Orders side column): the receipt links and the fold for several receipts. */
+.catalogue-paid-spend-source, .catalogue-paid-spend-sources summary { display: inline-flex; align-items: center; align-self: flex-start; min-height: var(--hit); max-width: 100%; overflow-wrap: anywhere; }
 details.learning-role.catalogue-paid-spend-sources { background: transparent; }
 .catalogue-paid-spend-sources summary { color: var(--accent); cursor: pointer; }
-.catalogue-paid-spend-sources ul { gap: 0; }
-@container spend (min-width: 28rem) {
-  .catalogue-paid-spend > ul > li:has(> .catalogue-paid-spend-source) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: var(--s4);
-  }
-  .catalogue-paid-spend > ul > li > .catalogue-paid-spend-source { grid-area: 1 / 2; }
-  .catalogue-paid-spend-track { grid-column: 1 / -1; }
-}
-.catalogue-order-help > div { min-width: 0; overflow-wrap: anywhere; }
-.catalogue-order-help p { color: var(--text-2); margin-block: var(--s1) var(--s2); }
-.catalogue-order-help a { display: inline-flex; align-items: center; min-height: var(--hit); max-width: 100%; overflow-wrap: anywhere; }
+.catalogue-paid-spend-sources ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 
 /* Handoff readings stay visible while the buyer explores either change. */
 .catalogue-decision { display: grid; gap: var(--s3); min-width: 0; }

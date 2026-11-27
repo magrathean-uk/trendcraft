@@ -1,264 +1,150 @@
-{#- The account overview: customer, running programmes, recent orders and account contact.
+{#- The account overview: the running programme, completions by month, recent orders, follow-up by role and contact.
     Rendered by overview_page in app/main.py with values already limited to the signed-in customer.
-    Without it a customer would have no useful landing page.
+    Without it a customer would have no landing page and no single view of what needs following up.
 
     Context it expects, on top of base.html's:
-      updated           dict: iso, time_text and age_text, refreshed by app.js while the page is open
-      running_programmes list of dicts: name, reference, completion_text ("7 of 14"), enrolled (integer),
-                         register (exact completed, in-progress and withdrawn counts, or None),
-                         completed_share (0 to 100), end_text (UK date) and attendance (integer or None)
-      recent_orders     three order dicts: href, title (full reference), date_text, amount,
-                         status, tone and product_names (course names)
+      stamp, figures, head_meta  the page head's data stamp, the four figures and the meta line (see app/main.py)
+      running_programmes  list of dicts: name, href, enrolled, completed, in_progress, withdrawn, register,
+                          role_coverage, latest_completion, handover (dates and elapsed share, or None), attendance
+      training          completions and attendance month series (app/activity.py)
+      recent_orders     three order dicts (order_row in app/main.py)
       next_session      None, or dict: title and optional when_text
-      contact           None, or dict: name, initial, role, email, phone, phone_href (tel:…) and href -#}
+      contact           None, or dict: name, role, email, phone, phone_href and href -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_header, section_head, list_head, learning_sync_status, programme_register %}
-{% from "_record_rows.html" import order_row %}
-{% macro overview_role_register(programme) -%}
-{%- set coverage = programme.role_coverage %}
-{%- set roles = coverage.groups[:4] %}
-{%- set columns = roles | selectattr("total", "le", 12) | map(attribute="total") | max | default(1) %}
-{%- set return_id = 'overview-' ~ programme.href.split('?')[0].rsplit('/', 1)[-1] %}
-<section class="role-coverage overview-role-register" aria-label="Roles with learners in progress for {{ programme.name }}" style="--role-columns: {{ columns }}">
-  <div class="overview-role-register-head rise" style="--i: 1">
-    <h4 class="role-coverage-heading">Follow up by role</h4>
-    <p class="overview-role-register-key">In progress / enrolled</p>
-  </div>
-  <ul class="role-coverage-list">
-    {%- for group in roles %}
-    <li class="role-coverage-row rise" style="--i: {{ loop.index + 2 }}">
-      <a class="role-coverage-lane role-coverage-lane--link press record-return-target" id="{{ return_id }}-role-{{ group.name | urlencode }}" href="{{ group.href }}" aria-label="View {{ group.name }}, {{ group.in_progress }} of {{ group.total }} {{ "learner" if group.total == 1 else "learners" }} in progress">
-        <span class="role-coverage-name">{{ group.name }}</span>
-        <span class="overview-role-register-marks" aria-hidden="true">
-          {%- if 0 <= group.in_progress <= group.total <= 12 %}
-          {%- for mark in range(group.in_progress) %}<span class="overview-role-register-mark overview-role-register-mark--progress"></span>{% endfor %}
-          {%- for mark in range(group.total - group.in_progress) %}<span class="overview-role-register-mark"></span>{% endfor %}
-          {%- endif %}
-        </span>
-        <span class="role-coverage-count tabular"><strong>{{ group.in_progress }}</strong> of {{ group.total }}</span>
-        <svg class="icon icon-xs role-coverage-arrow" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-      </a>
-    </li>
-    {%- endfor %}
-  </ul>
-  <a class="text-link press role-coverage-link rise record-return-target" id="{{ return_id }}-all-roles" style="--i: {{ roles | length + 3 }}" href="{{ coverage.href }}">View all roles<svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
-</section>
-{%- endmacro %}
-{% from "_activity.html" import monthly_chart %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter %}
+{% from "_record_rows.html" import order_register %}
+{% from "_activity.html" import month_bars %}
+
+{% block sheet_class %}{% endblock %}
+
+{% block band %}
+{{ page_head("Overview", parent=user.customer_name, stamp=stamp, meta=head_meta) }}
+{{ figures_strip(figures) }}
+{% endblock %}
+
 {% block content %}
-{%- set first_handover = running_programmes | selectattr("handover", "defined") | selectattr("handover") | first | default(none) %}
-<div class="overview-layout">
-<div class="overview-hero">
-{% call page_header(user.customer_name if user else "Overview", rise=true) %}
-  {%- if updated and not first_handover %}
-  <p class="page-sub tabular">Updated {{ updated.time_text }}, <time class="age" datetime="{{ updated.iso }}">{{ updated.age_text }}</time></p>
-  {%- endif %}
-{% endcall %}
-<div class="overview-hero-copy">
-
-<section class="section overview-section overview-programmes" aria-labelledby="running-programmes-heading">
-  {{ section_head("Running programmes", "running-programmes-heading") }}
-  {%- if running_programmes %}
-  <ul class="programme-list">
-    {%- for programme in running_programmes %}
-    <li class="programme-item rise" style="--i: {{ loop.index0 + 1 }}">
-      <article class="overview-shift-board">
-        <div class="overview-shift-content">
-          <h3 class="programme-entry-title" id="overview-programme-name-{{ loop.index0 }}"><a class="programme-name press" href="{{ programme.href }}"><span class="vt-title" data-vt-title>{{ programme.name }}</span><svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></h3>
-          {%- if programme.handover %}
-          {%- set timeline = programme.handover %}
-          {%- set latest = programme.latest_completion | default(none) %}
-          <section class="overview-training-brief" aria-label="Programme handover">
-            {%- set calendar = training.completions if programme is sameas first_handover else none %}
-            <div class="overview-brief-heading">
-              <div class="overview-brief-review">
-                {%- if programme.in_progress > 0 %}
-                <a class="overview-brief-review-link press" href="{{ programme.href }}#roster-in-progress" aria-label="Review {{ programme.in_progress }} {{ 'learner' if programme.in_progress == 1 else 'learners' }} in progress in {{ programme.name }}"><span class="overview-brief-review-count tabular">{{ programme.in_progress }}</span> <span>{{ 'learner' if programme.in_progress == 1 else 'learners' }} in progress</span><svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
-                {%- else %}
-                <p class="overview-brief-no-review">No learners in progress</p>
-                {%- endif %}
-                {%- if programme.register and not (programme.role_coverage and programme.role_coverage.groups) %}
-                {%- set completed, in_progress, withdrawn = programme.register %}
-                <div class="overview-brief-marks" aria-hidden="true">
-                  {%- for status, count in [('completed', completed), ('progress', in_progress), ('withdrawn', withdrawn)] %}
-                  {%- for mark in range(count) %}<span class="programme-register-mark programme-register-mark--{{ status }}"></span>{% endfor %}
-                  {%- endfor %}
-                </div>
-                {%- elif not programme.register and programme.enrolled > 0 %}
-                <div class="programme-track overview-brief-track" role="progressbar" aria-label="{{ programme.name }} learners completed" aria-valuenow="{{ programme.completed_share }}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="{{ programme.completion_text }} learners completed" style="--completion: {{ (programme.completed_share / 100) | round(3) }}"><span class="programme-progress-fill"></span></div>
-                {%- endif %}
-                {%- if programme.register and programme.register[2] > 0 %}
-                <a class="text-link press overview-brief-withdrawn-link" href="{{ programme.href }}#roster-withdrawn" aria-label="{{ programme.register[2] }} withdrawn in {{ programme.name }}">{{ programme.register[2] }} withdrawn<svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
-                {%- endif %}
-              </div>
-              {%- if not calendar %}
-              <div class="overview-brief-deadline">
-                <time class="tabular" datetime="{{ timeline.end.iso }}">{{ timeline.end.label }}</time>
-                <span class="tabular">{% if timeline.remaining_days == 0 %}Programme ends today{% elif timeline.remaining_days > 0 %}Programme ends · {{ timeline.remaining_days }} {{ 'day' if timeline.remaining_days == 1 else 'days' }} left{% else %}Programme ended{% endif %}</span>
-              </div>
-              {%- endif %}
-              <div class="overview-brief-stats" aria-label="Cohort results">
-                {%- if programme.enrolled > 0 %}
-                <div class="overview-brief-stat">
-                  {%- if programme.register and programme.register[0] > 0 %}
-                  <a class="overview-brief-completed-link press" href="{{ programme.href }}#roster-completed" aria-label="{{ programme.register[0] }} completed in {{ programme.name }}">
-                    <strong class="tabular">{{ programme.completion_text }}</strong>
-                    <span>{{ 'learner' if programme.enrolled == 1 else 'learners' }} completed</span>
-                  </a>
-                  {%- else %}
-                  <strong class="tabular">{{ programme.completion_text }}</strong>
-                  <span>{{ 'learner' if programme.enrolled == 1 else 'learners' }} completed</span>
-                  {%- endif %}
-                </div>
-                {%- else %}
-                <div class="overview-brief-stat"><strong>No learners enrolled</strong></div>
-                {%- endif %}
-                {%- if programme.attendance is not none %}
-                <div class="overview-brief-stat">
-                  <a class="overview-brief-completed-link overview-attendance-link press" href="{{ programme.href }}#attendance">
-                    <strong class="tabular">{{ programme.attendance }}%</strong>
-                    <span>Average attendance</span>
-                  </a>
-                </div>
-                {%- endif %}
-              </div>
-            {%- if calendar %}
-            <p class="overview-programme-period tabular"><time datetime="{{ timeline.start.iso }}">{{ timeline.start.label }}</time> to <time datetime="{{ timeline.end.iso }}">{{ timeline.end.label }}</time> · {% if timeline.remaining_days == 0 %}Ends today{% else %}{{ timeline.remaining_days }} {{ 'day' if timeline.remaining_days == 1 else 'days' }} left{% endif %}</p>
-            {%- endif %}
-            </div>
-            <div class="overview-brief-details">
-              {%- if programme.role_coverage and programme.role_coverage.groups %}
-              {{ overview_role_register(programme) }}
-              {%- endif %}
-              <div class="overview-brief-results">
-                <div class="report-latest-completion programme-handover-latest">
-                  <span id="overview-latest-{{ loop.index0 }}">Latest recorded completion</span>
-                  {%- if latest %}
-                  <a class="text-link press report-latest-link overview-latest-link" href="{{ latest.href }}" aria-describedby="overview-latest-{{ loop.index0 }} overview-programme-name-{{ loop.index0 }}"><span>{{ latest.name }}</span><time class="learning-result-time tabular" datetime="{{ latest.iso }}">{{ latest.date_text }}</time></a>
-                  {%- else %}
-                  <span class="report-latest-empty">No completion date recorded</span>
-                  {%- endif %}
-                </div>
-                {{ learning_sync_status(updated if programme is sameas first_handover else none) }}
-              </div>
-            </div>
-            {{ monthly_chart("Completions across programmes", "overview-completions", calendar, "completion", extra_class="overview-calendar") }}
-            {%- if not calendar %}
-            <span class="visually-hidden">Started <time datetime="{{ timeline.start.iso }}">{{ timeline.start.label }}</time></span>
-            {%- endif %}
-          </section>
-          {%- else %}
-          {%- set latest = programme.latest_completion | default(none) %}
-          <div class="overview-shift-decision">
-            <div class="overview-shift-reading">
-              <dl class="overview-shift-deadline">
-                <dt>Programme ends</dt><dd class="tabular">{{ programme.end_text | default(none) or "Not scheduled" }}</dd>
-              </dl>
-              {%- if programme.register %}
-              {{ programme_register(programme.register, programme.href, programme.name, review=true, primary=loop.first) }}
-              {%- else %}
-              <p class="overview-shift-queue tabular">{{ programme.follow_up_text or "0 learners in progress" }}</p>
-              {%- endif %}
-            </div>
-            {%- if not programme.follow_up_text or not programme.register or latest or (programme.handover is defined and programme.handover) %}
-            <div class="overview-shift-actions">
-              {%- if programme.follow_up_text and not programme.register %}
-              <a class="button button-primary programme-follow-up press" href="{{ programme.href }}#roster-in-progress" aria-label="Review learners in progress for {{ programme.name }}">Review learners<svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
-              {%- elif not programme.follow_up_text %}
-              <a class="text-link press overview-shift-link" href="{{ programme.href }}">View programme</a>
-              {%- endif %}
-              {%- if latest %}
-              <div class="report-latest-completion">
-                <span id="overview-latest-{{ loop.index0 }}">Latest recorded completion</span>
-                <a class="text-link press report-latest-link overview-latest-link" href="{{ latest.href }}" aria-describedby="overview-latest-{{ loop.index0 }} overview-programme-name-{{ loop.index0 }}"><span>{{ latest.name }}</span><time class="learning-result-time tabular" datetime="{{ latest.iso }}">{{ latest.date_text }}</time></a>
-              </div>
-              {%- endif %}
-            </div>
-            {%- endif %}
-          </div>
-          <div class="overview-shift-proof">
-            <p class="programme-completion tabular">{% if programme.enrolled == 0 %}{{ programme.completion_text }}{% else %}{{ programme.completion_text }} learners completed{% endif %}</p>
-            {%- if programme.attendance is not none %}<p class="tabular">{{ programme.attendance }}% attendance</p>{% endif %}
-            {%- if not programme.register and programme.enrolled > 0 %}
-            <div class="programme-track" role="progressbar" aria-label="{{ programme.name }} learners completed" aria-valuenow="{{ programme.completed_share }}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="{{ programme.completion_text }} learners completed" style="--completion: {{ (programme.completed_share / 100) | round(3) }}"><span class="programme-progress-fill"></span></div>
-            {%- endif %}
-          </div>
-          {%- endif %}
-        </div>
-        {%- if programme.role_coverage and programme.role_coverage.groups and not programme.handover %}
-        {{ overview_role_register(programme) }}
+<div class="sheet-grid">
+<div class="sheet-main">
+  {%- for programme in running_programmes %}
+  {%- set slug = programme.href.split('?')[0].rsplit('/', 1)[-1] %}
+  {%- set name_id = "overview-programme-name-" ~ loop.index0 %}
+  {%- set view_link %}<a class="sheet-link text-link press" href="{{ programme.href }}">View programme</a>{% endset %}
+  {%- set running_mark %} {{ status("Running", "accent") }}{% endset %}
+  {% call sheet_section(programme.name, name_id, end=view_link, extra_class="overview-programme", heading_extra=running_mark) %}
+    <div class="sheet-body sheet-stack">
+      {%- if programme.enrolled > 0 %}
+      <div class="sheet-split sheet-quiet tabular">
+        {%- if programme.completed > 0 %}
+        <a class="text-link press" href="{{ programme.href }}#roster-completed" aria-label="{{ programme.completed }} completed in {{ programme.name }}"><strong>{{ programme.completed }}</strong> completed</a>
+        {%- else %}<span><strong>0</strong> completed</span>{% endif %}
+        {%- if programme.in_progress > 0 %}
+        <a class="text-link press" href="{{ programme.href }}#roster-in-progress" aria-label="Review {{ programme.in_progress }} {{ 'learner' if programme.in_progress == 1 else 'learners' }} in progress in {{ programme.name }}"><strong>{{ programme.in_progress }}</strong> in progress</a>
+        {%- else %}<span><strong>0</strong> in progress</span>{% endif %}
+      </div>
+      {%- set total = programme.enrolled %}
+      <div class="seg-marks" role="img" aria-label="{{ total }} {{ 'learner' if total == 1 else 'learners' }}: {{ programme.completed }} completed, {{ programme.in_progress }} in progress{% if programme.withdrawn %}, {{ programme.withdrawn }} withdrawn{% endif %}">
+        {%- if total <= 48 %}
+        {%- for mark in range(programme.completed) %}<span class="seg-mark seg-mark-done"></span>{% endfor %}
+        {%- for mark in range(programme.in_progress) %}<span class="seg-mark"></span>{% endfor %}
+        {%- for mark in range(programme.withdrawn) %}<span class="seg-mark seg-mark-out"></span>{% endfor %}
+        {%- else %}
+        <span class="seg-mark seg-mark-done" style="flex-grow: {{ programme.completed }}"></span><span class="seg-mark" style="flex-grow: {{ programme.in_progress }}"></span><span class="seg-mark seg-mark-out" style="flex-grow: {{ programme.withdrawn }}"></span>
         {%- endif %}
-      </article>
-    </li>
-    {%- endfor %}
-  </ul>
+      </div>
+      {%- if programme.withdrawn > 0 %}
+      <a class="text-link press sheet-quiet" href="{{ programme.href }}#roster-withdrawn" aria-label="{{ programme.withdrawn }} withdrawn in {{ programme.name }}">{{ programme.withdrawn }} withdrawn</a>
+      {%- endif %}
+      {%- else %}
+      <p class="sheet-quiet">No learners enrolled</p>
+      {%- endif %}
+      {%- if programme.handover %}
+      {%- set dates = programme.handover %}
+      <div class="sheet-thirds sheet-quiet tabular programme-dates">
+        <time datetime="{{ dates.start.iso }}">{{ dates.start.label }}</time>
+        <strong>{% if dates.remaining_days == 0 %}Ends today{% else %}{{ dates.remaining_days }} {{ 'day' if dates.remaining_days == 1 else 'days' }} left{% endif %}</strong>
+        <time datetime="{{ dates.end.iso }}">{{ dates.end.label }}</time>
+      </div>
+      {{ meter(dates.elapsed_share, "Programme dates: " ~ dates.elapsed_days ~ " of " ~ dates.total_days ~ " days elapsed", "text-2") }}
+      {%- else %}
+      <p class="sheet-quiet tabular">Programme ends {{ programme.end_text }}</p>
+      {%- endif %}
+      {%- if programme.attendance is not none %}
+      <a class="text-link press sheet-quiet" href="{{ programme.href }}#attendance"><strong class="tabular">{{ programme.attendance }}%</strong> average attendance</a>
+      {%- endif %}
+    </div>
+    {%- set latest = programme.latest_completion %}
+    <p class="sheet-foot tabular">
+      <span id="overview-latest-{{ loop.index0 }}">Latest recorded completion</span>
+      {%- if latest %}
+      <span aria-hidden="true"> · </span><a class="text-link press overview-latest-link" href="{{ latest.href }}" aria-describedby="overview-latest-{{ loop.index0 }} {{ name_id }}">{{ latest.name }}</a><span aria-hidden="true"> · </span><time datetime="{{ latest.iso }}">{{ latest.date_text }}</time>
+      {%- else %}
+      <span aria-hidden="true"> · </span><span>None recorded</span>
+      {%- endif %}
+    </p>
+  {% endcall %}
   {%- else %}
-  <div class="overview-shift-empty"><p>No programmes are running.</p><a class="text-link press" href="/reports">View reports</a></div>
+  {% call sheet_section("Running programmes", "running-programmes-heading") %}
+    <p class="sheet-body sheet-quiet">No programmes are running. <a class="text-link press" href="/reports">View reports</a></p>
+  {% endcall %}
+  {%- endfor %}
+
+  {%- if training.completions %}
+  {%- set period %}<span class="sheet-meta">{{ training.completions.period }}</span>{% endset %}
+  {% call sheet_section("Completions across programmes", "overview-completions", end=period) %}
+    <div class="sheet-body">{{ month_bars(training.completions, "overview-completions", "completion") }}</div>
+  {% endcall %}
   {%- endif %}
-</section>
-{%- if not first_handover %}
-<div class="section page-columns">
-  <div class="page-primary">{{ monthly_chart("Completions across programmes", "overview-completions", training.completions, "completion") }}</div>
-  {%- if training.attendance %}
-  <aside class="page-rail">{{ monthly_chart("Attendance by completion month", "overview-attendance", training.attendance, "attendance") }}</aside>
+
+  {%- if recent_orders %}
+  {%- set all_orders %}<a class="sheet-link text-link press" href="/orders">All orders</a>{% endset %}
+  {% call sheet_section("Recent orders", "recent-heading", end=all_orders) %}
+    {{ order_register(recent_orders, from_overview=true) }}
+  {% endcall %}
   {%- endif %}
-</div>
-{%- endif %}
-</div>
 </div>
 
-{%- if recent_orders or next_session or contact %}
-<div class="page-columns overview-columns">
-{%- if recent_orders %}
-<div class="page-primary overview-primary">
-  <section class="section overview-section overview-orders" aria-labelledby="recent-heading">
-    {% call section_head("Recent orders", "recent-heading") %}
-      <a class="section-link press" href="/orders">All orders</a>
-    {% endcall %}
-    <ul class="card list overview-order-list">
-      {{ list_head(["Course and reference", "Booked", "Status", ("Total", "num"), ""]) }}
-      {%- for order in recent_orders %}
+<aside class="sheet-aside">
+  {%- set lead = running_programmes[0] if running_programmes else none %}
+  {%- if lead and lead.role_coverage and lead.role_coverage.groups %}
+  {%- set coverage = lead.role_coverage %}
+  {%- set return_id = 'overview-' ~ lead.href.split('?')[0].rsplit('/', 1)[-1] %}
+  {%- set key %}<span class="sheet-meta">In progress / enrolled</span>{% endset %}
+  {% call sheet_section("Follow up by role", "overview-roles", end=key, extra_class="overview-roles") %}
+    <ul class="sheet-list" aria-label="Roles with learners in progress for {{ lead.name }}">
+      {%- for group in coverage.groups[:4] %}
       <li>
-        {{ order_row(order, true) }}
+        <a class="sheet-list-link press record-return-target" id="{{ return_id }}-role-{{ group.name | urlencode }}" href="{{ group.href }}" aria-label="View {{ group.name }}, {{ group.in_progress }} of {{ group.total }} {{ 'learner' if group.total == 1 else 'learners' }} in progress">
+          <span class="sheet-split"><span class="sheet-row-title">{{ group.name }}</span><span class="tabular"><strong>{{ group.in_progress }}</strong> of {{ group.total }}</span></span>
+          {{ meter(100 * group.in_progress / group.total if group.total else 0, group.in_progress ~ " of " ~ group.total ~ " in progress") }}
+        </a>
       </li>
       {%- endfor %}
     </ul>
-  </section>
-</div>
-{%- endif %}
-
-  {%- if next_session or contact %}
-  <aside class="page-rail overview-aside">
-    {%- if next_session %}
-    <section class="section overview-section" aria-labelledby="next-heading">
-      {{ section_head("Next session", "next-heading") }}
-      <div class="card card-pad">
-        <p class="card-title">{{ next_session.title }}</p>
-        {%- if next_session.when_text %}<p class="statement-text tabular">{{ next_session.when_text }}</p>{% endif %}
-      </div>
-    </section>
-    {%- endif %}
-
-    {%- if contact %}
-    <section class="section overview-section overview-contact" aria-labelledby="contact-heading">
-      {{ section_head("Point of contact", "contact-heading") }}
-      <a class="card contact press" href="{{ contact.href }}">
-        <span class="avatar" aria-hidden="true">{{ contact.initial }}</span>
-        <span class="contact-text">
-          <span class="contact-name"><span class="vt-title" data-vt-title>{{ contact.name }}</span></span>
-          {%- if contact.role %}<span class="contact-role">{{ contact.role }}</span>{% endif %}
-        </span>
-        <svg class="icon icon-xs chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-      </a>
-      <div class="overview-contact-actions">
-        {%- if contact.email %}<a class="text-link" href="mailto:{{ contact.email }}">{{ contact.email.split("@")[0] }}<wbr>{% if "@" in contact.email %}@{{ contact.email.split("@", 1)[1] }}{% endif %}</a>{% endif %}
-        {%- if contact.phone %}<a class="text-link tabular" href="{{ contact.phone_href }}">{{ contact.phone }}</a>{% endif %}
-      </div>
-    </section>
-    {%- endif %}
-  </aside>
+    <p class="sheet-foot"><a class="text-link press record-return-target" id="{{ return_id }}-all-roles" href="{{ coverage.href }}">View all roles</a></p>
+  {% endcall %}
   {%- endif %}
-</div>
-{%- endif %}
+
+  {%- if next_session %}
+  {% call sheet_section("Next session", "next-heading") %}
+    <div class="sheet-body">
+      <p class="sheet-row-title">{{ next_session.title }}</p>
+      {%- if next_session.when_text %}<p class="sheet-row-sub tabular">{{ next_session.when_text }}</p>{% endif %}
+    </div>
+  {% endcall %}
+  {%- endif %}
+
+  {%- if contact %}
+  {% call sheet_section("Point of contact", "contact-heading", extra_class="overview-contact") %}
+    <a class="sheet-list-link sheet-contact press" href="{{ contact.href }}">
+      <span class="sheet-row-title"><span class="vt-title" data-vt-title>{{ contact.name }}</span></span>
+      {%- if contact.role %}<span class="sheet-row-sub">{{ contact.role }}</span>{% endif %}
+    </a>
+    <p class="sheet-foot sheet-contact-actions">
+      {%- if contact.email %}<a class="text-link press" href="mailto:{{ contact.email }}">{{ contact.email.split("@")[0] }}<wbr>{% if "@" in contact.email %}@{{ contact.email.split("@", 1)[1] }}{% endif %}</a>{% endif %}
+      {%- if contact.phone %}<a class="text-link press tabular" href="{{ contact.phone_href }}">{{ contact.phone }}</a>{% endif %}
+    </p>
+  {% endcall %}
+  {%- endif %}
+</aside>
 </div>
 {% endblock %}
