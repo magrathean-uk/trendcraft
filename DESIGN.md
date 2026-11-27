@@ -43,7 +43,7 @@ Training buyers use the portal to find orders, courses, people and programme res
 
 ## Colors
 
-Use the light and dark pairs in [tokens.css](app/static/tokens.css). The accent is the training provider's green, and completed and paid use it too. Confirmed, delivered and running use the info teal-blue. The rail and header band share the pale frame colour. Light is the default theme; Light / Dark is stored in a cookie. Average score has its own series colour. Keep labels and exact values visible with the chart marks.
+Use the light and dark pairs in [tokens.css](app/static/tokens.css). The accent is the training provider's green, and completed and paid use it too. Confirmed, delivered and running use the info teal-blue. The rail and header band share the pale frame colour. Light is the default theme; Light / Dark is stored in a cookie. Average score has its own series colour; learners by role on People use one slate series colour. Keep labels and exact values visible with the chart marks.
 
 ## Layout
 
@@ -52,9 +52,9 @@ One skeleton for every signed-in page: rail and header band form one frame aroun
 ## Components
 
 - **Sections.** A rule, a 48px heading line, a hairline, then content. No boxes, no pills.
-- **Figures.** Exactly four per page, each opened by a rule: label, value with its unit smaller, then a caption or a 6px meter.
-- **Register.** One column per kind of value, fixed widths shared between lists of the same kind, top-aligned rows, status as a word with a 6px mark, whole-row hover tint with 10px corners. Restore row focus on return.
-- **Roster.** Align Attendance and Score across groups. Keep the programme name in the sticky phone header. Use an opaque background so learner values stay clear of the labels.
+- **Figures.** Exactly four per page, each opened by a rule: label, value with its unit smaller, then a caption or a 6px meter. A figure that opens another page is a link as large as the figure, with a 12px chevron (Overview's Average attendance opens Reports' attendance chart).
+- **Register.** One column per kind of value, fixed widths shared between lists of the same kind, top-aligned rows, group rows on the frame colour, status as a word with a 6px mark, whole-row hover tint with 10px corners. Restore row focus on return. Orders, the programme roster, a learner's enrolments, People and Reports' roles are registers.
+- **Roster.** One register grouped by status or by role: Learner, Role, Completed, Attendance (meter and figure), Score. Its column labels stay in view and are frosted; on phones the group row carries the programme name and stays in view instead.
 
 ## Do's and Don'ts
 

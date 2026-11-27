@@ -17,12 +17,12 @@ Everything raw lives in one file, `app/static/tokens.css`. Everything else refer
 |---|---|
 | `app/static/tokens.css` | Every colour, size, radius, speed, curve and opacity. Nothing else may contain a raw value. |
 | `app/static/app.css` | Layout and components: shell, cards, tiles, lists that become tables, facts, buttons, account menu, states. Names only. |
-| `app/static/catalogue.css`, `learning.css`, `service.css` | Page layouts for orders and courses, people and reports, and account, staff and public pages. They use the shared tokens and motion. |
+| `app/static/catalogue.css`, `learning.css`, `service.css` | Page layouts for orders and courses, people and reports, and account, staff and public pages. They use the shared tokens and motion. `learning.css` holds only what Reports, the programme page, People and the person page add to the shared pieces (their register columns, the roster's frosted labels, the live search field), plus the few rules Point of contact still borrows. |
 | `app/static/motion.css` | Every animation and transition, including page-to-page transitions. Names only. |
 | `app/static/transitions.js` | Runs before first paint, coordinates page arrival and restores focus to the selected record on return. |
 | `app/static/app.js` | Digit roll, account menu, Light / Dark, "Updated" age, chart draw-in and readout, the "How it works" steps, and the live staff page. |
 | `app/templates/_icons.html` | The icon set as an inline SVG sprite. |
-| `app/templates/_parts.html` | The skeleton's shared macros (`page_head`, `figures`, `sheet_section`, `status`, `meter`, `theme_control`) and small shared pieces: an identifier shown whole, a line of facts, the system-page state, the back link. |
+| `app/templates/_parts.html` | The skeleton's shared macros (`page_head`, `figures`, `sheet_section`, `status`, `meter`, `theme_control`) and small shared pieces: an identifier shown whole, a line of facts, the system-page state, the back link. `figures` takes an optional `href` per figure; `sheet_section` takes a `section_id` (a focusable link target), extra `attrs` and a `mark` (a status beside the heading that is not part of its name). |
 | `app/templates/_record_rows.html` | The order register (`order_register`, `order_row`) shared by Overview and Orders, and related-record rows. |
 | `app/templates/base.html` | The skeleton every page extends: rail, band, worksheet, tab bar, account menu. Pages fill the `band` and `content` blocks. |
 | `app/templates/*.html` | Page templates lay out the values passed by `app/main.py`. |
@@ -61,7 +61,13 @@ Every signed-in page is the same four zones, filled differently:
 - **Figures.** Four, each three grid columns wide and opened by a rule: a 13px label, a 22px semibold value with its
   unit split off smaller, then one caption line or a 6px meter. Values come from the views; none is invented.
   Overview: In progress, Completed (n of n), Average attendance, Days left. Orders: Orders, Open, Total value, Paid.
-  An order: Order total, Ordered, Order items, Booked units. Products, People and Reports have their own four.
+  An order: Order total, Ordered, Order items, Booked units. Reports: Programmes, Enrolments, Completion, Learners.
+  People: People, Contacts, Learners, Roles. A programme: Enrolled, Completed (n of n), Average attendance, then Days
+  left while it runs or Average score once it has finished. A learner: Enrolments, Completed (n of n), Average
+  attendance, Average score; an organisation contact has no enrolments, so the same four read 0 and "-" with "Not
+  recorded" rather than invent a number. Products has its own four. A figure can be a link to the page behind it:
+  the whole figure is the target, takes the hover tint and shows a focus ring, and a 12px chevron sits beside its
+  label. Overview's Average attendance opens `/reports#attendance`.
 - **Worksheet.** White (dark: `--bg`). One centred 1128px wrap shared with the band: 12 columns of 72px with 24px
   gutters, a 36px page gutter either side. From 1024px the main column spans 8 and the side column 4 (the 360px
   aside); below 1024px they stack in one column. Below 768px rules sit 4px from the screen edge and text 16px.
@@ -73,11 +79,23 @@ words.
 **Sections** (`sheet_section`): a rule, a 48px heading line (title and count on the left, one action or meta on the
 right), a hairline, then content: a body, a list, a register, and optionally a foot.
 
-**The register** (`order_register` and the Order items list): one column per kind of value, so each value is in the
-same place on every row. Orders and Overview's recent orders share fixed widths: Course, Reference 120px, Booked
-96px, Status 108px, Total 88px, chevron 40px. Rows are top-aligned; the whole row is the link and takes the hover
-tint with 10px corners. Orders is one register with "Open n" and "Closed n" group rows on `--frame`. Below 1024px a
-row stacks into course, then reference and date on the left with total and status on the right.
+**The register** (`order_register`, the Order items list and the training pages' lists): one column per kind of
+value, so each value is in the same place on every row. Orders and Overview's recent orders share fixed widths:
+Course, Reference 120px, Booked 96px, Status 108px, Total 88px, chevron 40px. Rows are top-aligned; the whole row is
+the link and takes the hover tint with 10px corners. Orders is one register with "Open n" and "Closed n" group rows
+on `--frame`. Below 1024px a row stacks into course, then reference and date on the left with total and status on
+the right. The training pages use the same widths where a value repeats:
+
+- Programme roster: Learner, Role 200px, Completed 96px, Attendance 136px (a 6px meter and the figure), Score 72px,
+  chevron. Group rows are the status ("In progress 7", "Completed 7", "Withdrawn 1") or, in the By role view, the
+  role with its counts. The column labels stick to the top of the window and are frosted; below 1024px a row stacks
+  and on phones each group row sticks instead, carrying "Programme · Group".
+- A learner's enrolments: Programme (dates as its second line), Status 108px, Attendance 136px, Score 72px,
+  Completed 96px, chevron. The enrolment the visitor came from is marked for assistive technology only.
+- People: Name and Role in two equal columns, chevron; group rows "Organisation contacts n" and "Learners n" in the
+  All view only. The search field sits directly under the heading line and filters as you type.
+- Reports' In progress by role: Role, In progress 136px, chevron; a role opens its learners in place (learner and
+  attendance in the same two columns).
 
 **Status** is a word with a 6px mark in the same colour, never colour alone: confirmed, delivered and running in
 `--info`, paid and completed in the green, invoiced in the warning colour.
@@ -85,9 +103,17 @@ row stacks into course, then reference and date on the left with total and statu
 **Charts.** Twelve months are always one row; a narrow chart labels months by initial instead of wrapping. Each
 value sits above its bar as its own line, so a bar narrower than its value never squeezes it.
 
-**Pages not yet on the skeleton.** Products, People and Reports use the shared head and figures, with their former
-content in the worksheet. Detail pages for people, programmes and courses, Point of contact, My account and Admin
-keep their former layout inside the new shell.
+**The training pages.** Reports is one section per programme (the running one first) with its learner segments,
+dates meter and latest recorded completion; then In progress by role and Attendance and score in the main column,
+and the two twelve-month charts and Completion by programme in the side column. The report check ("Check for
+updates") sits once, in the running programme's foot. "Compare results" is the head's meta-line link. A programme's
+band holds its course, dates and reference; its side column has Average attendance by role and Programme details. A
+person's side column has the completion record of the programme they were opened from (with Previous / Next while
+reviewing learners in progress), their details and the point of contact. People's side column is Learners by role,
+each row a link to that role's filter. There are no pictures or video on these pages.
+
+**Pages not yet on the skeleton.** Products uses the shared head and figures with its former content in the
+worksheet. Course detail, Point of contact, My account and Admin keep their former layout inside the new shell.
 
 Pages with no navigation (public and system pages) are one column of 680px (880px for "How it works"), centred in
 the window with its text left-aligned.
@@ -104,7 +130,8 @@ Facts in a card, including My account and Point of contact, put each value besid
 changing `color-scheme` alone. The accent is the training provider's green, `#038008` in light and `#5BD88A` in
 dark, and success (completed, paid) is the same green. `--info` (`#1F6F86` / `#7CC7DC`) marks confirmed, delivered and
 running. Series: completed green, in progress `#2B7F97` / `#7CC7DC`, attendance `#0086CC` / `#5DB9F0`, orders and
-spend `#C77700` / `#FFA603`; withdrawn and average score keep their values. `--frame` (`#F2F8FA` / `#0E151A`) is the
+spend `#C77700` / `#FFA603`, learners by role on People `#5B6B8C` / `#A4B3D1`; withdrawn and average score keep
+their values. `--frame` (`#F2F8FA` / `#0E151A`) is the
 rail and band; `--rule` (the strong border value) opens a section. Secondary text uses slate values in both appearances. Status colours (success, warning, danger) are the app's darker text values. Tints are a hue
 at 10% over whatever is beneath. Hover uses a 6% neutral tint. Sidebar icons use the secondary text colour. The
 selected label and icon use the accent and the label has weight 600.
@@ -263,8 +290,9 @@ identity shim and the throwaway test database), opens every page as a customer, 
 WebKit and Firefox at 390, 820 and 1440px in light and dark, and checks: no sideways scroll, no clipped or shortened
 text, no console or network error, no layout shift after load, text contrast, clickable targets and response to the first
 real click, only transform and opacity animate, reduced motion means nothing moves, the first paint follows the
-stored theme (light when none is stored), the skeleton holds (one band height, one rule edge, one text edge, level
-column tops, a one-row twelve-month chart),
+stored theme (light when none is stored), the skeleton holds on the root pages and on every record page (one band
+height, one rule edge, one text edge, side headings 12px inside their rule, level column tops and heading hairlines,
+every twelve-month chart in one row),
 page transitions run in both directions, the charts and the "How it works" steps animate as described, and the staff
 page updates in place. The page sweep runs one browser per thread, so the whole suite takes a few minutes.
 
