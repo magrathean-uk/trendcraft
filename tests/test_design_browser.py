@@ -969,13 +969,13 @@ def test_page_transitions_run_both_ways(portal, browsers, engine):
     expect(page.locator("#roster-in-progress")).to_be_focused()
     assert page.evaluate("scrollY") > 0
     assert fade_signature() == standard_fade
-    row = page.locator('[aria-labelledby="roster-in-progress"] .learning-roster-row:has([data-vt-attendance])').first
+    row = page.locator('[aria-labelledby="roster-in-progress"] .learning-roster-row:has(.meter-fill)').first
     row_id = row.get_attribute("id")
-    attendance_style = row.locator("[data-vt-attendance]").evaluate("mark => mark.style.getPropertyValue('--attendance').trim()")
+    attendance_style = row.locator(".meter-fill").evaluate("mark => mark.style.getPropertyValue('--meter').trim()")
     row.press("Enter")
     page.wait_for_url("**/people/*")
-    mark = page.locator(".learning-selected-enrolment [data-vt-attendance]")
-    assert mark.evaluate("mark => mark.style.getPropertyValue('--attendance').trim()") == attendance_style
+    mark = page.locator(".learning-selected-enrolment .meter-fill")
+    assert mark.evaluate("mark => mark.style.getPropertyValue('--meter').trim()") == attendance_style
     settle(page)
     assert fade_signature() == standard_fade
     page.locator("a.back-link").press("Enter")
@@ -1041,7 +1041,7 @@ def test_customer_record_links_keep_the_path_and_restore_the_selected_row(portal
         views.get_by_role("link", name="Learners").click(no_wait_after=True)
         page.wait_for_url("**/people?view=learners", wait_until="commit")
         expect(views.locator('[aria-current="page"]')).to_contain_text("Learners")
-        assert page.locator(".learning-directory h2").count() == 0
+        assert page.locator(".people-group-title").count() == 0
 
         for root, first, deep in (
             ("/orders", "a.catalogue-order-row", "a.catalogue-receipt-line"),
@@ -1071,15 +1071,14 @@ def test_customer_record_links_keep_the_path_and_restore_the_selected_row(portal
             else:
                 row.press("Enter")
             page.wait_for_url(record_url)
-            crumbs = page.get_by_role("navigation", name="Breadcrumb")
-            back = crumbs.locator(".back-link")
+            back = page.locator("[data-page-header] .back-link")
             expect(page.locator("h1 [data-vt-title]")).to_have_text(name)
             if not javascript and root == "/reports":
-                effects = page.locator(".learning-profile .page-head, .learning-selected-enrolment .record-status")
+                effects = page.locator(".head, .learning-selected-enrolment .record-status")
                 assert effects.count() >= 2
                 assert set(effects.evaluate_all("elements => elements.map(el => getComputedStyle(el).animationName)")) == {"none"}
             expect(back).to_have_text(parent_name)
-            assert crumbs.get_by_role("link").count() == (2 if width >= 768 else 1)
+            expect(back).to_have_count(1)
             main_nav = page.get_by_role("navigation", name="Main", exact=True)
             expect(main_nav.locator(f'a[href="{root}"]')).to_have_attribute("aria-current", "page")
 
@@ -1398,7 +1397,7 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
         completion_date = completion.get_by_text("Recorded completion date", exact=True).locator("xpath=following-sibling::dd")
         expect(completion_date).to_have_text("Not recorded")
         provider = context.new_page()
-        provider_href = completion.get_by_role("link", name="Contact Priya Raman").get_attribute("href")
+        provider_href = page.get_by_role("link", name="Contact Priya Raman").get_attribute("href")
         provider.goto(base + provider_href)
         provider_record = provider.get_by_role("region", name="Completion record")
         expect(provider_record.locator(".service-result-date dd")).to_have_text("Not recorded")

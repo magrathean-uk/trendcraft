@@ -730,6 +730,7 @@ a.row:focus-visible::after,
 /* A link among the facts keeps a 44px target: it reaches into its row's 12px padding without making the row taller. */
 .sheet-facts dd a {
   display: inline-block;
+  overflow-wrap: normal;
   padding-block: var(--s3);
   margin-block: calc(var(--s3) * -1);
 }

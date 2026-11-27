@@ -60,6 +60,7 @@
 
   --series-progress: light-dark(#2B7F97, #7CC7DC); /* in progress */
   --series-withdrawn: light-dark(#4F4F53, #77777D);
+  --series-people: light-dark(#5B6B8C, #A4B3D1); /* learners by role on People */
   --grid: light-dark(rgba(60, 60, 67, .18), rgba(235, 235, 245, .18));
   --ref: light-dark(rgba(60, 60, 67, .35), rgba(235, 235, 245, .35));
   --track: color-mix(in srgb, var(--text-2) 18%, transparent); /* empty progress track and unlit journey line */

@@ -902,10 +902,10 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     products_profile = client.get(f"{person_href}?programme={programme['programme_id']}&from=products", headers=headers)
     assert f'href="{path}?from=products#{target}">{programme_link_title}' in products_profile.text
     directory_profile = client.get(person_href, headers=headers)
-    assert f'class="row record-row press" href="{path}"' in directory_profile.text
+    assert f'class="register-row enrolment-row press" href="{path}"' in directory_profile.text
     assert f'{enrolled["attendance_pct"]}%' in profile.text
     assert enrolled["score"] is None
-    assert "<dt>Score</dt><dd>Not recorded</dd>" in profile.text
+    assert '<span class="visually-hidden">Score not recorded</span>' in profile.text
     assert report.text.index('id="roster-in-progress"') < report.text.index('id="roster-completed"')
     assert re.search(r'id="roster-in-progress" tabindex="-1">\s*<span class="roster-group-name"><span class="roster-group-label">In progress</span> <span class="sheet-count tabular">7</span>', report.text)
     assert re.search(r'id="roster-completed" tabindex="-1">\s*<span class="roster-group-name"><span class="roster-group-label">Completed</span> <span class="sheet-count tabular">7</span>', report.text)
@@ -917,12 +917,11 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     assert f'class="back-link press" href="/reports#{report_target}"' in reports_programme.text
     assert 'class="tab press" href="/reports" aria-current="page"' in reports_programme.text
     reports_profile = client.get(f"{person_href}?programme={programme['programme_id']}", headers=headers)
-    assert 'class="text-link press" href="/reports">Reports</a>' in reports_profile.text
     assert f'class="back-link press" href="{path}#{target}"' in reports_profile.text
     assert 'class="tab press" href="/reports" aria-current="page"' in reports_profile.text
     foreign_programme = first_id("programmes", "programme_id", customers["B"])
     spoofed = client.get(person_href, params={"programme": foreign_programme}, headers=headers)
-    assert 'class="back-link press" href="/people"' in spoofed.text
+    assert 'class="back-link press" href="/people#person-' in spoofed.text
     assert f'/programmes/{foreign_programme}' not in spoofed.text
 
     contact_href = f"/people/{contact['person_id']}"
@@ -938,7 +937,7 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     assert contact["full_name"] in contact_page.text
     assert f'href="mailto:{contact["email"]}"' in contact_page.text
     local, domain = contact["email"].split("@", 1)
-    assert f'{escape(local)}<wbr>@{escape(domain)}</a>' in contact_page.text
+    assert f'{escape(local)}<wbr>@{"<wbr>.".join(escape(part) for part in domain.split("."))}</a>' in contact_page.text
     assert "Employer" in contact_page.text
     # The fictional Reports excerpt can name the metric. The contact has no learner record section.
     assert 'id="enrolments-heading"' not in contact_page.text
@@ -961,7 +960,7 @@ def test_people_search_filters_names_and_roles(client, callers, customers, owner
     assert "No organisation contacts match your search." in response.text
     assert 'href="/people">Clear</a>' in response.text
     profile = client.get(href + suffix, headers=headers)
-    assert f'class="back-link press" href="/people{suffix}"' in profile.text
+    assert f'class="back-link press" href="/people{suffix}#person-' in profile.text
     returned = client.get("/people" + suffix, headers=headers)
     assert f'name="q" value="{escape(query)}"' in returned.text
     none = client.get("/people", params={"q": "no match for this string"}, headers=headers)
@@ -982,7 +981,7 @@ def test_people_tabs_filter_and_keep_the_search_and_view(client, callers, custom
     assert 'href="/people?view=contacts" aria-current="page"' in directory.text
     for label, count in (("All people", len(people)), ("Contacts", len(contacts))):
         assert f'<span>{label}</span> <span class="learning-people-count tabular">{count:,}</span>' in directory.text
-    assert not re.search(r"<h2[^>]*>Organisation contacts", directory.text)
+    assert not re.search(r"<h[23][^>]*>Organisation contacts <", directory.text)
     assert set(re.findall(r'href="/people/([^?]+)\?view=contacts"', directory.text)) == {str(id_) for id_ in contacts}
 
     query = learner["full_name"]
@@ -993,9 +992,9 @@ def test_people_tabs_filter_and_keep_the_search_and_view(client, callers, custom
     assert f'href="{escape(profile)}"' in result.text
     assert 'href="/people?view=learners">Clear</a>' in result.text
     assert '<span>Contacts</span> <span class="learning-people-count tabular">0</span>' in result.text
-    assert not re.search(r"<h2[^>]*>Learners", result.text)
+    assert not re.search(r"<h[23][^>]*>Learners <", result.text)
     detail = client.get(profile, headers=headers)
-    assert f'class="back-link press" href="/people?{escape(context)}"' in detail.text
+    assert f'class="back-link press" href="/people?{escape(context)}#person-' in detail.text
     assert "<span>Learners</span></a>" in detail.text
     no_match = client.get("/people", params={"q": "no learner has this name", "view": "learners"}, headers=headers)
     assert "No learners match your search." in no_match.text
@@ -1010,7 +1009,8 @@ def test_people_role_filter_matches_the_complete_recorded_role(client, callers):
     result = client.get("/people", params={"view": "learners", "role": "Line Manager"}, headers=headers)
     assert result.status_code == 200
     assert "4 learners" in result.text
-    assert "Claims Team Leader" not in result.text
+    results = result.text.split("data-people-results", 1)[1].split("data-people-roles", 1)[0]
+    assert "Claims Team Leader" not in results
     assert 'name="role" value="Line Manager"' in result.text
     unfiltered = client.get("/people?view=learners", headers=headers)
     for label in ("All people", "Contacts", "Learners"):
@@ -1115,7 +1115,7 @@ def test_training_provider_returns_to_the_people_view_that_opened_it(client, cal
     for origin, target, label, active_href, link_text in paths:
         start = client.get(origin, headers=headers)
         if origin.startswith("/people/"):
-            assert f'href="{escape(target)}">{link_text}</a>' in start.text
+            assert f'id="provider-contact" class="sheet-list-link press record-return-target" href="{escape(target)}"' in start.text
         else:
             assert "Contact training provider" not in start.text
         provider = client.get(target, headers=headers)
@@ -1383,15 +1383,15 @@ def test_learner_metrics_show_zero_as_a_value(client, callers, customers, owner_
     try:
         profile = client.get(f"/people/{enrolled['person_id']}", headers=callers["A"])
         assert profile.status_code == 200
-        assert "<dt>Attendance</dt><dd>0%</dd>" in profile.text
-        assert "<dt>Score</dt><dd>0%</dd>" in profile.text
+        assert '<span class="visually-hidden">Attendance </span>0%' in profile.text
+        assert '<span class="visually-hidden">Score </span>0%' in profile.text
         context_profile = client.get(
             f"/people/{enrolled['person_id']}?programme={enrolled['programme_id']}", headers=callers["A"]
         )
         assert context_profile.status_code == 200
-        assert '<dd class="record-attendance-value">' in context_profile.text
-        assert "<span>0%</span>" in context_profile.text
-        assert 'style="--attendance: 0.0" data-vt-attendance' in context_profile.text
+        selected = context_profile.text.split('class="learning-selected-enrolment"', 1)[1].split("</li>", 1)[0]
+        assert '<span class="visually-hidden">Attendance </span>0%' in selected
+        assert 'class="meter-fill" style="--meter: 0.0"' in selected
         roster = client.get(f"/programmes/{enrolled['programme_id']}", headers=callers["A"])
         assert roster.status_code == 200
         assert "Attendance </span>0%" in roster.text

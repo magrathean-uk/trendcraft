@@ -623,28 +623,6 @@ _RECEIPT_IMAGES = {
 
 
 
-_LEARNER_SCENES = {
-    "b5fb77ef-c508-45b3-ab07-4368a0104466": ("safety-study-screen.webp", "safety-study-workbook.webp",
-                  "safety-study-desk.webp", "safety-study-plan.webp"),
-    "b402093e-c086-4ed0-bb78-91b0737586c2": (
-        "learner-operations-workbook.webp", "learner-operations-review.webp",
-        "learner-operations-process.webp", "learner-operations-notes.webp",
-    ),
-    "fc0d7a05-f1e6-4f71-9312-131c529e2f07": (
-        "learner-fern-regulatory-compare.webp", "learner-fern-regulatory-questions.webp",
-        "learner-fern-regulatory-source.webp", "learner-fern-regulatory-follow-up.webp",
-    ),
-    "73590516-6738-478f-8b8c-7fc8015fe41a": (
-        "learner-fern-hybrid-missed.webp", "learner-fern-hybrid-note.webp",
-        "learner-fern-hybrid-call.webp", "learner-fern-hybrid-next.webp",
-    ),
-    "17715c14-d1c9-4601-84c7-cc611605ff75": (
-        "learner-brindle-supervision-schedule.webp", "learner-brindle-supervision-check.webp",
-        "learner-brindle-supervision-handover.webp", "learner-brindle-supervision-update.webp",
-    ),
-}
-
-
 _CATALOGUE_EXERCISE_IMAGES = {
     "04a27267-e1bd-4be6-9e34-2f13e354d7b8": "brindlemoor-catalogue-food-log.webp",
     "79c9acc8-55d5-4926-a62c-b1f024c150f0": "brindlemoor-catalogue-lean-counts.webp",
@@ -740,27 +718,6 @@ def learning_href(path, context):
 
 PEOPLE_VIEWS = {"all": "All people", "contacts": "Contacts", "learners": "Learners"}
 
-PEOPLE_ROLE_IMAGES = {
-    "1fe52838-127f-42fd-bd21-e6ef4db35835": (
-        ("Operations Coordinator", "warehouse-scanner"),
-        ("Account Executive", "workplace-paperwork"),
-        ("Compliance Officer", "workplace-checklist"),
-        ("Shift Supervisor", "warehouse-briefing"),
-    ),
-    "c09c7126-4eb7-4aea-a050-49270530f689": (
-        ("Line Manager", "people-ferncastle-line-manager"),
-        ("Operations Coordinator", "people-ferncastle-operations-coordinator"),
-        ("Claims Handler", "people-ferncastle-claims-handler"),
-        ("Risk Analyst", "people-ferncastle-risk-analyst"),
-    ),
-    "f9dcac25-0858-4338-accb-362bdc3e8f68": (
-        ("Food Safety Analyst", "people-brindlemoor-food-safety-analyst"),
-        ("Hygiene Supervisor", "people-brindlemoor-hygiene-supervisor"),
-        ("Production Team Leader", "people-brindlemoor-production-team-leader"),
-        ("Quality Technician", "people-brindlemoor-quality-technician"),
-    ),
-}
-
 
 def people_context(request):
     query = request.query_params.get("q", "").strip()
@@ -793,6 +750,11 @@ def person_href(person_id, context):
     return learning_href(f"/people/{person_id}", context)
 
 
+def person_target(person_id):
+    """The id of a person's row in the People register, so Back from the person returns to it."""
+    return f"person-{person_id}"
+
+
 def person_rows(people, context):
     search_terms = context["q"].casefold().split()
     rows = []
@@ -801,7 +763,7 @@ def person_rows(people, context):
         same_role = not context["role"] or (person["job_title"] or "").strip().casefold() == context["role"].casefold()
         if same_role and all(term in searchable for term in search_terms):
             rows.append({"href": person_href(person["person_id"], context), "name": person["full_name"],
-                         "job_title": person["job_title"]})
+                         "job_title": person["job_title"], "target": person_target(person["person_id"])})
     return rows
 
 
@@ -852,13 +814,9 @@ def email_action(email):
 def person_detail_values(person, origin_programme_id, origin_href):
     email = (person["email"] or "").strip()
     enrolments = []
-    artwork = ()
     for row in person.get("enrolments", []):
         programme_id = row["programme_id"]
         selected = programme_id == origin_programme_id
-        if selected:
-            product_id = str(row.get("product_id"))
-            artwork = tuple(filter(tenant_illustration, _LEARNER_SCENES.get(product_id, ())))
         href = origin_href if selected else programme_href(programme_id)
         enrolments.append({"name": row["name"], "href": href, "selected": selected,
                            "checkpoint": programme_checkpoint(row) if selected else None,
@@ -866,11 +824,41 @@ def person_detail_values(person, origin_programme_id, origin_href):
                            "dates_text": date_range(row["starts_on"], row["ends_on"]), **enrolment_values(row)})
     return {"name": person["full_name"], "role": person["job_title"], "reference": person["reference"],
             "kind": person["kind"].capitalize(), "email": email, "email_href": email_action(email),
-            "from_roster": origin_programme_id is not None, "artwork": artwork,
+            "from_roster": origin_programme_id is not None,
             "enrolments": sorted(enrolments, key=lambda enrolment: not enrolment["selected"])}
 
 
 ENROLMENT_TONES = {"in progress": "accent", "completed": "success", "withdrawn": "neutral"}
+
+
+def person_figures(person):
+    """A learner's Enrolments, Completed (n of n), Average attendance and Average score, from the enrolments the page
+    lists. An organisation contact has no enrolments, so the same four figures say so rather than show a number."""
+    enrolments = person["enrolments"]
+    if person["kind"] != "Learner":
+        none = "Not recorded"
+        return [figure("Enrolments", "0", note="Not enrolled in training"),
+                figure("Completed", "-", note=none), figure("Average attendance", "-", note=none),
+                figure("Average score", "-", note=none)]
+    total = len(enrolments)
+    completed = sum(1 for enrolment in enrolments if enrolment["status"] == "Completed")
+    in_progress = sum(1 for enrolment in enrolments if enrolment["status"] == "In progress")
+    attendance = rounded_average(enrolment["attendance"] for enrolment in enrolments)
+    scores = [enrolment["score"] for enrolment in enrolments if enrolment["score"] is not None]
+    score = rounded_average(scores)
+    return [
+        figure("Enrolments", number_text(total), "programme" if total == 1 else "programmes",
+               note=f"{in_progress:,} in progress" if total else "Not enrolled yet"),
+        figure("Completed", number_text(completed), f"of {total:,}",
+               meter={"share": share(completed, total), "series": "success",
+                      "label": f"{completed:,} of {total:,} programmes completed"}),
+        figure("Average attendance", "-" if attendance is None else f"{attendance}%",
+               note="Not recorded" if attendance is None else None,
+               meter=None if attendance is None else {"share": attendance, "series": "series-attendance",
+                                                      "label": f"{attendance}% average attendance"}),
+        figure("Average score", "-" if score is None else f"{score}%",
+               note="Not recorded" if score is None else plural(len(scores), "recorded score", "recorded scores")),
+    ]
 
 
 def enrolment_values(row):
@@ -1609,22 +1597,18 @@ def people_page(request: Request):
     ]
     if view != "all":
         sections = [section for section in sections if section["key"] == view]
-    role_images = PEOPLE_ROLE_IMAGES.get(str(page["customer"]["customer_id"]),
-                                         PEOPLE_ROLE_IMAGES["1fe52838-127f-42fd-bd21-e6ef4db35835"])
-    role_options = [
-        {"name": role, "image": image if image.startswith(("people-ferncastle-", "people-brindlemoor-")) else None, "count": count,
-         "href": learning_href("/people", {"view": "learners", "role": role})}
-        for role, image in role_images
-        if (count := sum(1 for person in page["learners"]
-                         if (person["job_title"] or "").strip().casefold() == role.casefold()))
+    role_counts = Counter(recorded_role(person["job_title"]) for person in page["learners"])
+    most = max(role_counts.values(), default=0)
+    learners_by_role = [
+        {"name": name, "count": count, "share": share(count, most), "current": name.casefold() == context["role"].casefold(),
+         "href": learning_href("/people", {"view": "learners", "role": name}) if name != "No role recorded" else None}
+        for name, count in sorted(role_counts.items(), key=lambda item: (-item[1], item[0].casefold()))
     ]
-    visible_learners = next((section["people"] for section in sections if section["key"] == "learners"), [])
-    roles = Counter(row["job_title"] or "No role recorded" for row in visible_learners)
     return render_page(request, "people.html", **signed_in_values(caller, user, page["customer"], "people", "People"),
                        stamp=stamp_values(stamp), figures=people_figures,
                        query=query, view=view, views=views, sections=sections,
                        role=context["role"], role_count=plural(len(role_people), "learner", "learners"),
-                       role_options=role_options, role_activity=activity.ranked_series(roles.most_common(8)),
+                       learners_by_role=learners_by_role,
                        clear_href=learning_href("/people", {"view": context["view"]}),
                        has_records=bool(page["contacts"] or page["learners"]) if view == "all" else bool(page[view]))
 
@@ -1678,13 +1662,17 @@ def person_page(request: Request, person_id: str):
     else:
         provider_context = people_context(request)
         crumbs, active_nav = people_crumbs(provider_context), "people"
+        # Back returns to this person's row in the People register, which takes focus there.
+        crumbs[-1] = (f"{crumbs[-1][0]}#{person_target(wanted)}", crumbs[-1][1])
     provider_href = None
     provider = contact_values(contact_override() or page["contact"])
     if person["kind"] == "learner" and provider:
         provider_href = learning_href("/contact", {"from": "people", "person": wanted, **provider_context})
+    person_values = person_detail_values(person, programme_id, programme_return)
     return render_page(request, "person_detail.html",
                        **signed_in_values(caller, user, page["customer"], active_nav, person["full_name"]),
-                       employer=page["customer"]["name"], person=person_detail_values(person, programme_id, programme_return),
+                       employer=page["customer"]["name"], person=person_values, figures=person_figures(person_values),
+                       stamp=stamp_values(stamp) if stamp else None,
                        crumbs=crumbs, provider_href=provider_href, provider=provider, review=review,
                        programme_return=programme_return,
                        learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"]) if programme and stamp else None,

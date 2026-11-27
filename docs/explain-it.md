@@ -77,7 +77,7 @@ Open:
 - `check.sh` line 59 (`new_password`, random passwords per run) and lines 77-78 (`new_password`, used for both logins).
 - `.github/workflows/deploy.yml` lines 5-9 (`Rules this file keeps`) and lines 79-99 (`OWNER_DATABASE_URL`, given only to the wait, migrate and build-check steps).
 - `infra/README.md` lines 99-100 (`Key Vault`: what it holds and the app's two readable secrets).
-- `app/main.py` lines 1971-1980 (`generic_server_error` logs the error type and page path, then serves a generic error page).
+- `app/main.py` lines 1959-1968 (`generic_server_error` logs the error type and page path, then serves a generic error page).
 
 ## 9. What would you change for production?
 

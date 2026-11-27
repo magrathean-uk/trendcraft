@@ -1,114 +1,105 @@
-{#- Searchable directory of the customer's contacts and learners. Profiles carry contact details. -#}
+{#- People: the customer's organisation contacts and learners as one register with a live search, and learners by
+    role in the side column. Rendered by people_page in app/main.py with the customer's own people only.
+    app.js replaces the four data-people regions as the visitor types; without JavaScript the form submits as usual.
+    Without it a buyer could not find a learner or a contact. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, section_head %}
-{% from "_activity.html" import ranked_chart %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, meter %}
+
+{% block sheet_class %}{% endblock %}
+
 {% block band %}
 {{ page_head("People", parent=user.customer_name, stamp=stamp, meta="Organisation contacts and learners") }}
 {{ figures_strip(figures) }}
 {% endblock %}
+
 {% block content %}
-<div class="annual-masthead annual-masthead--people">
-<div class="annual-masthead-copy">
-
-{%- if query or has_records %}
-<form class="learning-people-search" action="/people" method="get" role="search" aria-label="People">
-  <label for="people-search">Search by name or role</label>
-  <div class="learning-search-controls">
-    <div class="learning-search-field">
-      <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
-      <input id="people-search" type="search" name="q" value="{{ query }}">
-    </div>
-    <button class="button button-secondary press" type="submit">Search</button>
-    <span data-people-clear{% if not (query or role) %} hidden{% endif %}>
-      {%- if query or role %}<a class="text-link press learning-search-clear" href="{{ clear_href }}">Clear</a>{% endif %}
-    </span>
-  </div>
-  {%- if view != "all" %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
-  {%- if role %}<input type="hidden" name="role" value="{{ role }}">{% endif %}
-</form>
-{%- endif %}
-<div data-people-filters>
-{%- if role %}
-<p class="learning-people-role-filter"><strong>{{ role_count }}</strong> with role {{ role }}</p>
-{%- endif %}
-
-<nav class="learning-people-views" aria-label="People views">
-  {%- for tab in views %}
-  <a class="learning-people-view press" href="{{ tab.href }}"{% if tab.key == view %} aria-current="page"{% endif %}>
-    <span>{{ tab.label }}</span> <span class="learning-people-count tabular">{{ tab.count }}</span>
-  </a>
-  {%- endfor %}
-</nav>
-</div>
-
-</div>
-<div data-people-roles>
-{%- set learners = sections | selectattr("key", "equalto", "learners") | first | default(none) %}
-{%- if not query and not role and learners %}
-  {%- if role_options %}
-  <nav class="learning-role-finder" aria-labelledby="people-roles">
-    <h2 id="people-roles" class="section-title">Find learners by role</h2>
-    <ul class="learning-role-options">
-      {%- for option in role_options %}
-      <li>
-        <a class="learning-role-option press" href="{{ option.href }}">
-          {% if option.image %}<img class="learning-role-image rise" style="--i: {{ loop.index }}" src="/static/{{ option.image }}.webp" width="768" height="512" alt="" decoding="async">{% endif %}
-          <span class="learning-role-label">{{ option.name }} <span class="learning-role-count tabular">{{ option.count }} {{ "learner" if option.count == 1 else "learners" }}</span></span>
-        </a>
-      </li>
-      {%- endfor %}
-    </ul>
+{%- set shown = sections | sum(attribute="people", start=[]) | length %}
+<div class="sheet-grid">
+<div class="sheet-main">
+  {%- set people_views %}
+  <nav class="people-views" aria-label="People views" data-people-views>
+    {%- for tab in views %}
+    <a class="people-view press" href="{{ tab.href }}"{% if tab.key == view %} aria-current="page"{% endif %}><span>{{ tab.label }}</span> <span class="learning-people-count tabular">{{ tab.count }}</span></a>
+    {%- endfor %}
   </nav>
-  {%- endif %}
-{%- endif %}
-</div>
+  {%- endset %}
+  {% call sheet_section("People", "people-heading", end=people_views, extra_class="people") %}
+    {%- if query or has_records %}
+    <form class="people-search" action="/people" method="get" role="search" aria-label="People">
+      <label class="visually-hidden" for="people-search">Search by name or role</label>
+      <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+      <input id="people-search" type="search" name="q" value="{{ query }}" placeholder="Search by name or role" autocomplete="off">
+      <button class="text-link press people-search-submit" type="submit">Search</button>
+      <span class="people-search-clear" data-people-clear{% if not (query or role) %} hidden{% endif %}>
+        {%- if query or role %}<a class="text-link press learning-search-clear" href="{{ clear_href }}">Clear</a>{% endif %}
+      </span>
+      {%- if view != "all" %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
+      {%- if role %}<input type="hidden" name="role" value="{{ role }}">{% endif %}
+    </form>
+    {%- endif %}
+    <div class="people-filters" data-people-filters{% if not role %} hidden{% endif %}>
+      {%- if role %}<p class="sheet-quiet people-role-filter"><strong>{{ role_count }}</strong> with role {{ role }}</p>{% endif %}
+    </div>
+    <div data-people-results>
+      {%- if view == "all" and query and not shown %}
+      <p class="sheet-body sheet-quiet empty-text">No organisation contacts or learners match your search.</p>
+      {%- else %}
+      <div class="register register-people">
+        <div class="register-head" aria-hidden="true"><span>Name</span><span>Role</span><span></span></div>
+        {%- for section in sections %}
+        <section class="people-group" data-people-key="{{ section.key }}" {% if view == "all" %}aria-labelledby="people-{{ section.key }}"{% else %}aria-label="{{ section.title }}"{% endif %}>
+          {%- if view == "all" %}
+          <h3 class="register-group people-group-title" id="people-{{ section.key }}">{{ section.title }} <span class="sheet-count tabular">{{ section.people | length }}</span></h3>
+          {%- endif %}
+          {%- if section.people %}
+          <ul class="people-rows" role="list">
+            {%- for person in section.people %}
+            <li><a class="register-row learning-person-row press record-return-target" href="{{ person.href }}" id="{{ person.target }}">
+              <span class="people-name"><span class="sheet-row-title vt-title" data-vt-title>{{ person.name }}</span></span>
+              <span class="people-role">{% if person.job_title %}<span class="visually-hidden">Role </span>{{ person.job_title }}{% else %}<span class="visually-hidden">No role recorded</span>{% endif %}</span>
+              <svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+            </a></li>
+            {%- endfor %}
+          </ul>
+          {%- elif role and not query %}
+          <p class="sheet-body sheet-quiet empty-text">No learners match this role.</p>
+          {%- elif query %}
+          <p class="sheet-body sheet-quiet empty-text">No {{ section.title | lower }} match your search.</p>
+          {%- else %}
+          <p class="sheet-body sheet-quiet empty-text">No {{ section.title | lower }} are recorded.</p>
+          {%- endif %}
+        </section>
+        {%- endfor %}
+      </div>
+      {%- endif %}
+    </div>
+  {% endcall %}
 </div>
 
-<div data-people-results>
-<div class="page-columns people-page-columns">
-<div class="page-primary">
-{%- if view == "all" and query and not (sections | selectattr("people") | list) %}
-<p class="empty-text">No organisation contacts or learners match your search.</p>
-{%- else %}
-<div class="learning-directory{% if view != "all" %} learning-directory-single{% endif %}">
-  {%- for section in sections %}
-  <section class="section learning-people-section" data-people-key="{{ section.key }}" {% if view == "all" %}aria-labelledby="people-{{ section.key }}"{% else %}aria-label="{{ section.title }}"{% endif %}>
-    {%- if view == "all" %}
-    <div class="rise" style="--i: {{ loop.index0 }}">{{ section_head(section.title, "people-" ~ section.key) }}</div>
-    {%- endif %}
-    {%- if section.people %}
-    <ul class="card list learning-people-list rise" style="--i: {{ loop.index }}">
-      <li class="learning-people-columns" aria-hidden="true"><span><span>Name</span><span>Role</span></span><span></span></li>
-      {%- for person in section.people %}
+<aside class="sheet-aside" data-people-roles>
+  {%- if learners_by_role %}
+  {% call sheet_section("Learners by role", "people-roles") %}
+    <ul class="sheet-list" aria-label="Learners by role">
+      {%- for item in learners_by_role %}
       <li>
-        <a class="row learning-person-row press" href="{{ person.href }}">
-          <span class="learning-person-identity">
-            <span class="learning-person-name vt-title" data-vt-title>{{ person.name }}</span>
-            {%- if person.job_title %}<span class="learning-person-meta">{{ person.job_title }}</span>{% endif %}
-          </span>
-          <svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        {%- set label = item.count ~ (" learner" if item.count == 1 else " learners") %}
+        {%- if item.href %}
+        <a class="sheet-list-link press" href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %} aria-label="{{ item.name }}, {{ label }}">
+          <span class="sheet-split"><span class="sheet-row-title">{{ item.name }}</span><strong class="tabular">{{ item.count }}</strong></span>
+          {{ meter(item.share, label, "series-people") }}
         </a>
+        {%- else %}
+        <span class="sheet-list-link people-role-static">
+          <span class="sheet-split"><span class="sheet-row-title">{{ item.name }}</span><strong class="tabular">{{ item.count }}</strong></span>
+          {{ meter(item.share, label, "series-people") }}
+        </span>
+        {%- endif %}
       </li>
       {%- endfor %}
     </ul>
-    {%- elif role and not query %}
-    <p class="empty-text">No learners match this role.</p>
-    {%- elif query %}
-    <p class="empty-text">No {{ section.title | lower }} match your search.</p>
-    {%- else %}
-    <p class="empty-text">No {{ section.title | lower }} are recorded.</p>
-    {%- endif %}
-  </section>
-  {%- endfor %}
-</div>
-{%- endif %}
-</div>
-{%- if role_activity %}
-<aside class="page-rail">
-  {{ ranked_chart("Top learner roles", "learner-roles", role_activity, "people") }}
+  {% endcall %}
+  {%- endif %}
 </aside>
-{%- endif %}
-</div>
 </div>
 <p class="visually-hidden" role="status" data-people-search-status></p>
 {% endblock %}

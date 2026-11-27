@@ -400,15 +400,6 @@ a.learning-roster-row {
 }
 .learning-follow-up-contact > span { color: var(--text-2); }
 .learning-follow-up-contact a { text-align: end; overflow-wrap: anywhere; }
-.learning-review-sequence {
-  display: grid;
-  gap: var(--s2);
-  margin-block-start: var(--s3);
-  padding: var(--s3) var(--s3) var(--s1);
-  border-radius: var(--radius);
-  background: var(--surface-2);
-}
-.learning-review-position { margin: 0; font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
 .learning-review-links {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1805,3 +1796,150 @@ a.learning-programme-link > .record-chevron {
   .learning-roster-programme-title { display: block; order: 1; min-width: 0; flex: 1 1 auto; font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
   .roster-group-facts { order: 3; flex-basis: 100%; }
 }
+
+/* People: the filter is the section's one control; the search field sits on the grid under the heading line and
+   filters as the visitor types (app.js); the register lists contacts, then learners. */
+.people-views { display: flex; flex-wrap: wrap; gap: 0 var(--s3); }
+.people-views a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: var(--hit);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+}
+.people-views [aria-current="page"] { color: var(--text); font-weight: var(--fw-semibold); }
+.people-views .learning-people-count { color: var(--text-2); font-weight: var(--fw-medium); }
+.people-search {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--hit);
+  padding: 0 var(--inset);
+  border-bottom: var(--hairline-w) solid var(--hairline);
+  color: var(--text-2);
+}
+.people-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.people-search input::placeholder { color: var(--text-2); opacity: 1; }
+.people-search-submit, .people-search-clear a { display: inline-flex; align-items: center; min-height: var(--hit); font-size: var(--fs-label); }
+.people-filters { padding: var(--s3) var(--inset) 0; }
+.people-role-filter { margin: 0; }
+.register-people { --register-columns: minmax(0, 1fr) minmax(0, 1fr) var(--col-go); }
+.people-rows > li { position: relative; border-top: var(--hairline-w) solid var(--hairline); }
+.people-rows > li:first-child { border-top: 0; }
+.register-people .register-row {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: var(--register-columns);
+  align-items: start;
+  color: var(--text);
+}
+.register-people .register-row > * { min-width: 0; padding: var(--s3) var(--inset); overflow-wrap: anywhere; }
+.register-people .register-row > .record-chevron {
+  justify-self: end;
+  box-sizing: content-box;
+  padding: calc(var(--s3) + (var(--lh-body) - var(--icon-sm)) / 2) var(--inset) 0 0;
+  color: var(--text-3);
+}
+.register-people .register-row::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-hover);
+  background: var(--tint-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.register-people .register-row:focus-visible::after { opacity: 1; }
+.people-role { color: var(--text-2); }
+.people-role-static::after { display: none; }
+.sheet-list-link[aria-current="page"] .sheet-row-title { color: var(--accent); }
+@media (hover: hover) and (pointer: fine) {
+  .register-people .register-row:hover::after { opacity: 1; }
+  .people-views a:hover { color: var(--text); }
+}
+@media (any-pointer: coarse) {
+  .people-search input { font-size: var(--fs-input); }
+}
+@media (max-width: 1023px) {
+  .register-people .register-head { display: none; }
+  .register-people { --register-columns: minmax(0, 1fr) var(--col-go); }
+  .register-people .register-row > .people-name { grid-column: 1; grid-row: 1; padding-bottom: 0; }
+  .register-people .register-row > .people-role { grid-column: 1; grid-row: 2; padding-top: 0; font-size: var(--fs-label); line-height: var(--lh-label); }
+  .register-people .register-row > .record-chevron { grid-column: 2; grid-row: 1; }
+}
+
+/* The person page: a learner's enrolments as one register (Programme with its dates, Status, Attendance, Score,
+   Completed, chevron); the completion record of the programme they came from, their details and who to ask in the
+   side column. */
+.register-enrolments { --register-columns: minmax(0, 1fr) var(--col-status) var(--col-meter) var(--col-score) var(--col-date) var(--col-go); }
+.register-enrolments .register-row {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: var(--register-columns);
+  align-items: start;
+  color: var(--text);
+}
+.register-enrolments .register-row > * { min-width: 0; padding: var(--s3) var(--inset); overflow-wrap: anywhere; }
+.register-enrolments .register-row > .record-chevron {
+  justify-self: end;
+  box-sizing: content-box;
+  padding: calc(var(--s3) + (var(--lh-body) - var(--icon-sm)) / 2) var(--inset) 0 0;
+  color: var(--text-3);
+}
+.register-enrolments .register-row::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-hover);
+  background: var(--tint-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.register-enrolments .register-row:focus-visible::after { opacity: 1; }
+.enrolment-completed { color: var(--text-2); }
+@media (hover: hover) and (pointer: fine) {
+  .register-enrolments .register-row:hover::after { opacity: 1; }
+}
+@media (max-width: 1023px) {
+  .register-enrolments { --register-columns: minmax(0, 1fr) minmax(0, 1fr) var(--col-go); }
+  .register-enrolments .register-row > .enrolment-programme { grid-column: 1 / 3; grid-row: 1; padding-bottom: var(--s1); }
+  .register-enrolments .register-row > .enrolment-status { grid-column: 1; grid-row: 2; padding-block: 0; }
+  .register-enrolments .register-row > .enrolment-completed { grid-column: 2; grid-row: 2; padding-block: 0; text-align: right; font-size: var(--fs-label); line-height: var(--lh-body); }
+  .register-enrolments .register-row > .roster-attendance { grid-column: 1; grid-row: 3; padding-block: var(--s1) var(--s3); }
+  .register-enrolments .register-row > .roster-score { grid-column: 2; grid-row: 3; padding-block: var(--s1) var(--s3); }
+  .register-enrolments .register-row > .record-chevron { grid-column: 3; grid-row: 1; }
+}
+.person-record-notice:empty { display: none; }
+.person-record-notice { margin: 0; padding: var(--s3) var(--inset) 0; font-weight: var(--fw-semibold); color: var(--success); }
+.sheet-facts dd.status { justify-self: start; font-size: inherit; line-height: inherit; }
+.person-record-foot { justify-content: space-between; }
+.person-record-foot .learning-sync-status { display: flex; flex-wrap: wrap; gap: 0 var(--s1); margin: 0; }
+.learning-review-sequence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s4);
+  padding: var(--s1) var(--inset);
+  border-top: var(--hairline-w) solid var(--hairline);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+}
+.learning-review-sequence .learning-review-position { flex-basis: 100%; margin: 0; padding-top: var(--s2); font-weight: var(--fw-medium); color: var(--text-2); overflow-wrap: anywhere; }
+.learning-review-sequence a { display: inline-flex; align-items: center; min-height: var(--hit); }
+.person-records .record-chevron { flex: none; align-self: center; color: var(--text-3); }

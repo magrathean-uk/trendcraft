@@ -19,7 +19,7 @@
   if (peopleInput instanceof HTMLInputElement && peopleInput.form && isHtmlElement(peopleStatus)) {
     const form = peopleInput.form;
     const status = peopleStatus;
-    const regions = ["[data-people-clear]", "[data-people-filters]", "[data-people-roles]", "[data-people-results]"];
+    const regions = ["[data-people-views]", "[data-people-clear]", "[data-people-filters]", "[data-people-roles]", "[data-people-results]"];
     let pending = 0;
     /** @type {AbortController | undefined} */
     let request;
@@ -406,7 +406,7 @@
       }
     } catch (_) { /* Storage may be unavailable or contain an invalid marker. */ }
     if (!(notice instanceof HTMLElement) || notice.dataset.completionRecorded !== "no") return;
-    var link = notice.closest(".learning-completion-record")?.querySelector(".learning-status-recheck");
+    var link = notice.closest(".learning-completion-record, .person-record")?.querySelector(".learning-status-recheck");
     if (!(link instanceof HTMLAnchorElement)) return;
     const recheckLink = link;
     recheckLink.addEventListener("click", function (event) {
