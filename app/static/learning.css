@@ -461,7 +461,11 @@
 /* Reports: a programme section's foot holds the latest completion and, once per page, the report check. */
 .report-foot { justify-content: space-between; gap: 0 var(--s4); }
 .report-latest { margin: 0; overflow-wrap: anywhere; }
-.report-latest a { display: inline; }
+.report-latest a {
+  display: inline-block;
+  padding-block: calc((var(--hit) - var(--lh-label)) / 2);
+  margin-block: calc((var(--lh-label) - var(--hit)) / 2);
+}
 .report-check-link { flex: none; }
 .report-opened { color: var(--warning); }
 .report-check-result {
@@ -524,7 +528,8 @@
 }
 .report-worklist-role:not([open]) > .report-role-summary > .record-chevron { transform: none; }
 .report-role-learners > li { border-top: var(--hairline-w) solid var(--hairline); }
-.report-worklist-person { font-size: var(--fs-label); line-height: var(--lh-label); }
+.report-worklist-role:not([open]) > .report-role-learners { display: none; }
+.register-roles a.report-worklist-person { min-height: var(--hit); font-size: var(--fs-label); line-height: var(--lh-label); }
 .report-worklist-person .num { color: var(--text-2); white-space: nowrap; }
 .report-worklist-person > .record-chevron { padding-top: calc(var(--s3) + (var(--lh-label) - var(--icon-sm)) / 2); }
 .report-learner-name { color: var(--accent); font-weight: var(--fw-semibold); }
