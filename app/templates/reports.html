@@ -1,224 +1,154 @@
-{#- Reports: a linked programme register, training totals and analysis.
-    Rendered by reports_page in app/main.py. Both charts are drawn on the server as SVG; app.js adds their first-time
-    draw-in and the attendance readout when a chart is first seen or pointed at. -#}
+{#- Reports: one section per programme (the running one first), its learners in progress by role, attendance and score
+    per programme, and the month and completion charts in the side column.
+    Rendered by reports_page in app/main.py with the customer's own programmes. Both bar charts are drawn on the server
+    as SVG; app.js adds their first-time draw-in, the attendance readout and the report check (compare with a fresh
+    read without changing the figures on screen). Without it a buyer could not see how their programmes are going. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, section_head, programme_register, learning_sync_status %}
-{% from "_role_coverage.html" import role_coverage %}
-{% from "_programme_handover.html" import programme_handover %}
-{% macro opened_figures() -%}
-<p class="report-opened-figures" data-report-opened-figures hidden>Figures when you opened this report</p>
-{%- endmacro %}
-{% macro report_check(programme, compact=false) -%}
-<div class="report-freshness">
-  {{ learning_sync_status(learning_sync, "Synced" if compact else "Portal last synced") }}
-  <a class="text-link press report-freshness-check" href="/reports?refresh={{ '0' if request.query_params.get('refresh') == '1' else '1' }}#programme-{{ programme.reference }}" data-report-check>Check for updates</a>
-  <div class="report-freshness-result">
-    <span role="status" aria-live="polite" data-report-check-status></span>
-    <span role="status" aria-live="polite"><a class="text-link press" data-report-check-completion hidden></a></span>
-    <table class="report-role-changes tabular" data-report-role-changes hidden>
-      <caption>Follow-up by role <span class="report-role-unit">Learners in progress</span></caption>
-      <thead><tr><th scope="col">Role</th><th scope="col">When opened</th><th scope="col">Now</th></tr></thead>
-      <tbody></tbody>
-    </table>
-    <a class="text-link press" href="/reports?refresh={{ '0' if request.query_params.get('refresh') == '1' else '1' }}#programme-{{ programme.reference }}" data-report-check-reload hidden>Show updated report</a>
-  </div>
-</div>
-{%- endmacro %}
-{% from "_activity.html" import monthly_chart %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter %}
+{% from "_activity.html" import month_bars %}
+
+{% block sheet_class %}{% endblock %}
+
 {% block band %}
-{{ page_head("Reports", parent=user.customer_name, stamp=stamp, meta=(summary[1] ~ " across programmes") if summary else "No programmes yet") }}
+{%- call page_head("Reports", parent=user.customer_name, stamp=stamp) -%}
+{%- if summary %}{{ summary | join(" · ") }}<span aria-hidden="true"> · </span><a class="text-link press head-meta-link" href="#compare-results">{{ "View results" if programmes | length == 1 else "Compare results" }}</a>
+{%- else %}No programmes yet{% endif -%}
+{%- endcall %}
 {{ figures_strip(figures) }}
 {% endblock %}
+
 {% block content %}
 {%- set active = programmes | selectattr("state.label", "equalto", "Running") | selectattr("follow_up_text") | list %}
 {%- set remaining = programmes | rejectattr("state.label", "equalto", "Running") | list %}
 {%- set other_running = programmes | selectattr("state.label", "equalto", "Running") | rejectattr("follow_up_text") | list %}
 {%- set register_programmes = active + other_running + remaining %}
-{%- set first_handover = register_programmes | selectattr("handover", "defined") | selectattr("handover") | first | default(none) %}
 {%- set primary_review = primary_report.follow_up_text if primary_report else none %}
-{%- if primary_review and not primary_report.handover and not primary_report.worklist %}
-<div class="report-head-check">{{ report_check(primary_report) }}</div>
-{%- elif not primary_review and not (learning_sync and first_handover) %}
-<div class="report-head-check">{{ learning_sync_status(learning_sync) }}</div>
-{%- endif %}
-
-{%- if programmes %}
-<div class="page-columns">
-<div class="page-primary">
-<section class="section learning-programmes" id="programmes" tabindex="-1" aria-labelledby="programmes-heading">
-  <div class="rise" style="--i: 0">
-    {% call section_head("Programmes", "programmes-heading", programmes | length) %}
-    <a class="button button-primary press learning-programme-jump" href="#compare-results">{{ "View results" if programmes | length == 1 else "Compare results" }}</a>
-    {% endcall %}
-  </div>
-  <ul class="learning-programme-list{% if programmes | length == 1 %} learning-programme-list--single{% endif %}">
-    {%- if not primary_review or register_programmes | length > 1 %}
-    <li class="learning-programme-columns" aria-hidden="true">
-      <span>Programme</span><span>Dates</span><span>Enrolments</span><span>Attendance</span><span>Completed</span><span>Status</span><span></span>
-    </li>
-    {%- endif %}
-    {%- for programme in register_programmes %}
-    {%- set is_priority = loop.first and primary_review %}
-    {%- set return_id = 'report-' ~ programme.href.split('?')[0].rsplit('/', 1)[-1] %}
-    <li class="rise" style="--i: {{ loop.index0 }}">
-      <article class="card learning-programme{% if is_priority %} learning-programme--priority{% endif %}{% if programme.role_coverage and programme.role_coverage.groups %} learning-programme--has-role{% endif %}" id="programme-{{ programme.reference }}" tabindex="-1" aria-labelledby="programme-name-{{ loop.index0 }}" data-report-programme="{{ programme.href.split('?')[0] }}" data-report-completed="{{ programme.completed | replace(',', '') }}" data-report-enrolled="{{ programme.enrolled | replace(',', '') }}"{% if programme.report_role_counts is not none %} data-report-in-progress="{{ programme.in_progress | replace(',', '') }}" data-report-role-counts="{{ programme.report_role_counts | tojson | forceescape }}"{% endif %}>
-        {%- if is_priority and programme.worklist %}
-        <div class="report-worklist-card">
-          <a class="learning-programme-link report-worklist-title press record-return-target" id="{{ return_id }}-programme" href="{{ programme.href }}" aria-labelledby="programme-name-{{ loop.index0 }}" aria-describedby="report-worklist-facts-{{ loop.index0 }}">
-            <h3 id="programme-name-{{ loop.index0 }}">{{ programme.name }}</h3>
-            <span class="tone-{{ programme.state.tone }}">{{ programme.state.label }}</span>
-            <span class="visually-hidden" id="report-worklist-facts-{{ loop.index0 }}">Dates {{ programme.dates_text }}. Enrolments {{ programme.learners_text }}. Attendance {{ (programme.attendance ~ '%') if programme.attendance is not none else 'not recorded' }}. Learner status {{ programme.register[0] }} completed, {{ programme.register[1] }} in progress, {{ programme.register[2] }} withdrawn. Status {{ programme.state.label }}.</span>
-            <svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-          </a>
-          <div class="report-worklist-main">
-            <div class="report-worklist-evidence">
-              <dl class="report-worklist-facts">
-                <div><dt>Enrolments</dt><dd class="tabular">{{ programme.enrolled }}</dd></div>
-                <div><dt>Attendance</dt><dd class="tabular">{{ (programme.attendance ~ '%') if programme.attendance is not none else 'No data' }}</dd></div>
-                <div><dt>Reference</dt><dd>{{ programme.reference }}</dd></div>
-              </dl>
-              {{ opened_figures() }}
-              {{ programme_register(programme.register, programme.href, programme.name, review=true, primary=true, return_id=return_id) }}
-              {%- if programme.handover %}
-              <p class="report-worklist-date">Ends <time datetime="{{ programme.handover.end.iso }}">{{ programme.handover.end.label }}</time> · <strong>{% if programme.handover.remaining_days == 0 %}Ends today{% else %}{{ programme.handover.remaining_days }} {{ 'day' if programme.handover.remaining_days == 1 else 'days' }} left{% endif %}</strong></p>
-              <span class="visually-hidden">Started <time datetime="{{ programme.handover.start.iso }}">{{ programme.handover.start.label }}</time></span>
-              {%- else %}
-              <p class="report-worklist-date">Dates {{ programme.dates_text | replace("\u00a0", " ") }}</p>
-              {%- endif %}
-              <div class="report-worklist-freshness">{{ report_check(programme, compact=true) }}</div>
-            </div>
-            <section class="report-worklist" aria-labelledby="{{ return_id }}-worklist-heading">
-              <h4 id="{{ return_id }}-worklist-heading">In progress by role</h4>
-              <p class="report-opened-roles" data-report-opened-roles hidden>When you opened this report</p>
-              {%- for group in programme.worklist %}
-              <details class="learning-role report-worklist-role"{% if loop.first %} open{% endif %}>
-                <summary class="report-worklist-summary press"><span>{{ group.name }}</span><span class="tabular"><strong>{{ group.learners | length }}</strong> in progress</span><svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
-                <ul>
-                  {%- for learner in group.learners %}
-                  <li><a class="report-worklist-person press record-return-target" id="{{ return_id }}-learner-{{ learner.id }}" href="{{ learner.href }}"><span>{{ learner.name }}</span><span class="tabular">{% if learner.attendance is not none %}<strong>{{ learner.attendance }}%</strong> attendance{% else %}Attendance not recorded{% endif %}<svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></span></a></li>
-                  {%- endfor %}
-                </ul>
-              </details>
-              {%- endfor %}
-              <a class="text-link press report-worklist-all-roles record-return-target" id="{{ return_id }}-all-roles" href="{{ programme.role_coverage.href }}">View all roles <svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
-            </section>
-            <div class="report-worklist-helpers">
-              <div class="report-latest-completion report-worklist-latest">
-                <span id="programme-latest-{{ loop.index0 }}" data-report-displayed-completion>Latest recorded completion</span>
-                {%- if programme.latest_completion %}
-                <a class="text-link press report-latest-link record-return-target" id="{{ return_id }}-latest-{{ programme.latest_completion.href.split('?')[0].rsplit('/', 1)[-1] }}" href="{{ programme.latest_completion.href }}" aria-describedby="programme-latest-{{ loop.index0 }} programme-name-{{ loop.index0 }}"><span>{{ programme.latest_completion.name }}</span><time class="learning-result-time tabular" datetime="{{ programme.latest_completion.iso }}">{{ programme.latest_completion.date_text }}</time></a>
-                {%- else %}
-                <span class="report-latest-empty">No completion date recorded</span>
-                {%- endif %}
-              </div>
-            </div>
-          </div>
-        </div>
-        {%- else %}
-        {%- if is_priority %}
-        {{ opened_figures() }}
-        {%- endif %}
-        <a class="row learning-programme-link press record-return-target" id="{{ return_id }}-programme" href="{{ programme.href }}"
-           aria-labelledby="programme-name-{{ loop.index0 }}"
-           aria-describedby="programme-facts-{{ loop.index0 }} programme-completion-{{ loop.index0 }} programme-state-{{ loop.index0 }}">
-        <header class="learning-programme-head">
-          <div class="learning-programme-identity">
-            <h3 class="learning-programme-name" id="programme-name-{{ loop.index0 }}"><span class="vt-title" data-vt-title>{{ programme.name }}</span></h3>
-            <p class="learning-programme-reference"><span class="visually-hidden">Reference </span><span class="id">{{ programme.reference }}</span></p>
-          </div>
-          <span class="badge tone-{{ programme.state.tone }} learning-programme-state" id="programme-state-{{ loop.index0 }}"><span class="visually-hidden">Status </span>{{ programme.state.label }}</span>
-        </header>
-
-        <dl class="learning-programme-facts" id="programme-facts-{{ loop.index0 }}">
-          <div class="learning-programme-date{% if programme.handover %} visually-hidden{% endif %}"><dt>Dates</dt><dd class="tabular">{{ programme.dates_text | replace("\u00a0", " ") }}</dd></div>
-          {%- set enrolled, enrolment_unit = programme.learners_text.split(" ", 1) %}
-          <div class="report-enrolments"><dt>Enrolments</dt><dd class="tabular"><span class="report-enrolment-count">{{ enrolled }}</span><span class="visually-hidden"> {{ enrolment_unit }}</span></dd></div>
-          <div><dt>Attendance</dt><dd class="tabular">{% if programme.attendance is not none %}{{ programme.attendance }}%{% else %}<span class="learning-no-data">No data</span>{% endif %}</dd></div>
-        </dl>
-
-        <div class="learning-programme-completion{% if programme.register %} visually-hidden{% endif %}">
-          <div class="learning-completion-copy" id="programme-completion-{{ loop.index0 }}">
-            <span class="learning-completion-label">{{ "Learner status" if programme.register else "Completed" }}</span>
-            {%- if programme.register %}
-            {%- set completed, in_progress, withdrawn = programme.register %}
-            <span class="visually-hidden">{{ completed }} completed, {{ in_progress }} in progress, {{ withdrawn }} withdrawn</span>
-            {%- elif programme.enrolled | replace(',', '') | int > 0 %}
-            <span class="learning-completion-value tabular">{{ programme.completion_text }}</span>
-            {%- else %}
-            <span class="learning-completion-value">No learners enrolled</span>
-            {%- endif %}
-          </div>
-          {%- if not programme.register and programme.enrolled | replace(',', '') | int > 0 %}
-          <div class="learning-completion-track" role="progressbar" aria-label="{{ programme.name }} learner completion" aria-valuenow="{{ programme.completed_share }}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="{{ programme.completion_text }} learners completed" style="--completion: {{ (programme.completed_share / 100) | round(3) }}">
-            <span class="programme-progress-fill" style="--i: {{ loop.index0 }}"></span>
-          </div>
-          {%- endif %}
-        </div>
-        {%- if programme.register %}
-        <span class="learning-programme-register-summary tabular" aria-hidden="true">{{ programme.completion_text }}</span>
-        {%- endif %}
-        <svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-        </a>
-        {%- if programme.register %}
-        {{ programme_register(programme.register, programme.href, programme.name, review=true, primary=is_priority, return_id=return_id) }}
-        {%- endif %}
-        {%- set latest = programme.latest_completion | default(none) %}
-        {%- if (programme.follow_up_text and not programme.register) or latest or (programme.handover is defined and programme.handover) %}
-        <div class="learning-programme-follow-up{% if is_priority %} learning-programme-follow-up--priority{% else %} learning-programme-follow-up--compact{% endif %}">
-          {%- if programme.follow_up_text and not programme.register %}
-          <a class="{{ 'button button-primary' if is_priority else 'text-link' }} press tabular record-return-target" id="{{ return_id }}-in-progress" href="{{ programme.href }}#roster-in-progress"
-             aria-label="Review {{ programme.follow_up_text }} in {{ programme.name }}">
-            Review {{ programme.follow_up_text }}
-            <svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-          </a>
-          {%- endif %}
-          {%- if programme.handover is defined and programme.handover %}
-          {{ programme_handover(programme, 'programme-latest-' ~ loop.index0, 'programme-name-' ~ loop.index0, sync=learning_sync if not primary_review and programme is sameas first_handover else none, return_id=return_id) }}
-          {%- if is_priority %}{{ report_check(programme) }}{% endif %}
-          {%- elif latest or is_priority %}
-          <div class="report-latest-completion">
-            <span id="programme-latest-{{ loop.index0 }}">Latest recorded completion</span>
-            {%- if latest %}
-            <a class="text-link press report-latest-link record-return-target" id="{{ return_id }}-latest-{{ latest.href.split('?')[0].rsplit('/', 1)[-1] }}" href="{{ latest.href }}" aria-describedby="programme-latest-{{ loop.index0 }} programme-name-{{ loop.index0 }}">
-              <span>{{ latest.name }}</span><time class="learning-result-time tabular" datetime="{{ latest.iso }}">{{ latest.date_text }}</time>
-            </a>
-            {%- else %}
-            <span class="report-latest-empty">No completion date recorded</span>
-            {%- endif %}
-          </div>
-          {%- endif %}
-        </div>
-        {%- endif %}
-        {%- if programme.role_coverage and programme.role_coverage.groups and not programme.handover %}
-        {{ role_coverage(programme.role_coverage, programme.name, return_id=return_id) }}
-        {%- endif %}
-        {%- endif %}
-      </article>
-    </li>
-    {%- endfor %}
-  </ul>
-</section>
-</div>
-{%- if training.completions or training.attendance %}
-<aside class="page-rail">
-  {{ monthly_chart("Completions across programmes", "report-completions", training.completions, "completion") }}
-  {{ monthly_chart("Attendance by completion month", "report-attendance", training.attendance, "attendance", "Average recorded attendance for learners who completed in each month.") }}
-</aside>
-{%- endif %}
-</div>
-
-
-<section class="section learning-analysis" id="compare-results" tabindex="-1" aria-labelledby="analysis-heading">
-  <div class="rise" style="--i: {{ programmes | length + 1 }}">{{ section_head("Analysis", "analysis-heading") }}</div>
-  <div class="chart-pair">
-    <section class="card chart-card rise" style="--i: {{ programmes | length + 2 }}" aria-labelledby="chart-scores-title">
-      <div class="chart-head">
-        <h3 class="card-title" id="chart-scores-title">Attendance and score</h3>
-        <ul class="legend" aria-hidden="true">
-          <li><span class="swatch series-attendance"></span>Attendance</li>
-          <li><span class="swatch series-score"></span>Average score</li>
-        </ul>
+{%- set refresh = '0' if request.query_params.get('refresh') == '1' else '1' %}
+<div class="sheet-grid">
+<div class="sheet-main">
+  {%- for programme in register_programmes %}
+  {%- set is_priority = loop.first and primary_review %}
+  {%- set name_id = "programme-name-" ~ loop.index0 %}
+  {%- set return_id = 'report-' ~ programme.href.split('?')[0].rsplit('/', 1)[-1] %}
+  {%- set view_link %}<a class="sheet-link text-link press report-programme-link record-return-target" id="{{ return_id }}-programme" href="{{ programme.href }}" aria-describedby="{{ name_id }}">View programme</a>{% endset %}
+  {%- set state_mark %}{{ status(programme.state.label, programme.state.tone) }}{% endset %}
+  {%- set attrs %} data-report-programme="{{ programme.href.split('?')[0] }}" data-report-completed="{{ programme.completed | replace(',', '') }}" data-report-enrolled="{{ programme.enrolled | replace(',', '') }}"{% if programme.report_role_counts is not none %} data-report-in-progress="{{ programme.in_progress | replace(',', '') }}" data-report-role-counts="{{ programme.report_role_counts | tojson | forceescape }}"{% endif %}{% endset %}
+  {%- set title %}<span class="vt-title" data-vt-title>{{ programme.name }}</span>{% endset %}
+  {% call sheet_section(title, name_id, end=view_link, mark=state_mark, section_id="programme-" ~ programme.reference,
+                        extra_class="report-programme" ~ (" report-programme--priority" if is_priority else ""), attrs=attrs) %}
+    {%- set completed = programme.completed | replace(',', '') | int %}
+    {%- set in_progress = programme.in_progress | replace(',', '') | int %}
+    {%- set withdrawn = programme.withdrawn | replace(',', '') | int %}
+    {%- set total = programme.enrolled | replace(',', '') | int %}
+    <div class="sheet-body sheet-stack">
+      {%- if is_priority %}
+      <p class="sheet-quiet report-opened" data-report-opened-figures hidden>Figures when you opened this report</p>
+      {%- endif %}
+      {%- if total > 0 %}
+      <div class="sheet-split sheet-quiet tabular">
+        {%- if completed > 0 %}
+        <a class="text-link press record-return-target" id="{{ return_id }}-completed" href="{{ programme.href }}#roster-completed" aria-label="{{ completed }} completed in {{ programme.name }}"><strong>{{ programme.completed }}</strong> completed</a>
+        {%- else %}<span><strong>0</strong> completed</span>{% endif %}
+        {%- if in_progress > 0 %}
+        <a class="text-link press record-return-target" id="{{ return_id }}-in-progress" href="{{ programme.href }}#roster-in-progress" aria-label="Review {{ programme.follow_up_text }} in {{ programme.name }}"><strong>{{ programme.in_progress }}</strong> in progress</a>
+        {%- else %}<span><strong>0</strong> in progress</span>{% endif %}
       </div>
+      <div class="seg-marks" role="img" aria-label="{{ programme.learners_text }}: {{ programme.completed }} completed, {{ programme.in_progress }} in progress{% if withdrawn %}, {{ programme.withdrawn }} withdrawn{% endif %}">
+        {%- if total <= 48 %}
+        {%- for mark in range(completed) %}<span class="seg-mark seg-mark-done"></span>{% endfor %}
+        {%- for mark in range(in_progress) %}<span class="seg-mark"></span>{% endfor %}
+        {%- for mark in range(withdrawn) %}<span class="seg-mark seg-mark-out"></span>{% endfor %}
+        {%- else %}
+        <span class="seg-mark seg-mark-done" style="flex-grow: {{ completed }}"></span><span class="seg-mark" style="flex-grow: {{ in_progress }}"></span><span class="seg-mark seg-mark-out" style="flex-grow: {{ withdrawn }}"></span>
+        {%- endif %}
+      </div>
+      {%- if withdrawn > 0 %}
+      <a class="text-link press sheet-quiet record-return-target" id="{{ return_id }}-withdrawn" href="{{ programme.href }}#roster-withdrawn" aria-label="{{ withdrawn }} withdrawn in {{ programme.name }}">{{ programme.withdrawn }} withdrawn</a>
+      {%- endif %}
+      {%- else %}
+      <p class="sheet-quiet">No learners enrolled</p>
+      {%- endif %}
+      {%- if programme.handover %}
+      {%- set dates = programme.handover %}
+      <div class="sheet-thirds sheet-quiet tabular programme-dates">
+        <time datetime="{{ dates.start.iso }}">{{ dates.start.label }}</time>
+        <strong>{% if dates.remaining_days == 0 %}Ends today{% else %}{{ dates.remaining_days }} {{ 'day' if dates.remaining_days == 1 else 'days' }} left{% endif %}</strong>
+        <time datetime="{{ dates.end.iso }}">{{ dates.end.label }}</time>
+      </div>
+      {{ meter(dates.elapsed_share, "Programme dates: " ~ dates.elapsed_days ~ " of " ~ dates.total_days ~ " days elapsed", "text-2") }}
+      {%- else %}
+      <p class="sheet-quiet tabular">{{ programme.dates_text | replace(" ", " ") }}</p>
+      {%- endif %}
+    </div>
+    {%- set latest = programme.latest_completion %}
+    <div class="sheet-foot tabular report-foot">
+      <p class="report-latest">
+        <span id="programme-latest-{{ loop.index0 }}"{% if is_priority %} data-report-displayed-completion{% endif %}>Latest recorded completion</span>
+        {%- if latest %}
+        <span aria-hidden="true"> · </span><a class="text-link press report-latest-link record-return-target" id="{{ return_id }}-latest-{{ latest.href.split('?')[0].rsplit('/', 1)[-1] }}" href="{{ latest.href }}" aria-describedby="programme-latest-{{ loop.index0 }} {{ name_id }}"><span>{{ latest.name }}</span><span aria-hidden="true">&nbsp;· </span><time datetime="{{ latest.iso }}">{{ latest.date_text }}</time></a>
+        {%- else %}
+        <span aria-hidden="true"> · </span><span>None recorded</span>
+        {%- endif %}
+      </p>
+      {%- if is_priority %}
+      <a class="text-link press report-check-link" href="/reports?refresh={{ refresh }}#programme-{{ programme.reference }}" data-report-check>Check for updates</a>
+      {%- endif %}
+    </div>
+    {%- if is_priority %}
+    <div class="report-check-result">
+      <span role="status" aria-live="polite" data-report-check-status></span>
+      <span role="status" aria-live="polite"><a class="text-link press" data-report-check-completion hidden></a></span>
+      <table class="report-role-changes tabular" data-report-role-changes hidden>
+        <caption>Follow-up by role <span class="report-role-unit">Learners in progress</span></caption>
+        <thead><tr><th scope="col">Role</th><th scope="col">When opened</th><th scope="col">Now</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <a class="text-link press" href="/reports?refresh={{ refresh }}#programme-{{ programme.reference }}" data-report-check-reload hidden>Show updated report</a>
+    </div>
+    {%- endif %}
+  {% endcall %}
+  {%- else %}
+  {% call sheet_section("Programmes", "programmes-heading") %}
+    <p class="sheet-body sheet-quiet empty-text">Reports appear here once your first programme has learners enrolled.</p>
+  {% endcall %}
+  {%- endfor %}
+
+  {%- set lead = register_programmes[0] if register_programmes else none %}
+  {%- if lead and (lead.worklist or (lead.role_coverage and lead.role_coverage.groups)) %}
+  {%- set return_id = 'report-' ~ lead.href.split('?')[0].rsplit('/', 1)[-1] %}
+  {%- set all_roles %}<a class="sheet-link text-link press record-return-target" id="{{ return_id }}-all-roles" href="{{ lead.role_coverage.href }}">View all roles</a>{% endset %}
+  {% call sheet_section("In progress by role", "report-roles-heading", end=all_roles, extra_class="report-roles") %}
+    {%- if lead is sameas primary_report %}
+    <p class="sheet-quiet report-opened" data-report-opened-roles hidden>When you opened this report</p>
+    {%- endif %}
+    <ul class="register register-roles" role="list" aria-label="Learners in progress by role in {{ lead.name }}">
+      <li class="register-head" aria-hidden="true"><span>Role</span><span class="num">In progress</span><span></span></li>
+      {%- if lead.worklist %}
+      {%- for group in lead.worklist %}
+      <li>
+        <details class="learning-role report-worklist-role"{% if loop.first %} open{% endif %}>
+          <summary class="register-row report-role-summary press"><span class="report-role-name">{{ group.name }}</span><span class="num tabular"><strong>{{ group.learners | length }}</strong><span class="visually-hidden"> in progress</span></span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
+          <ul class="report-role-learners" role="list">
+            {%- for learner in group.learners %}
+            <li><a class="register-row report-worklist-person press record-return-target" id="{{ return_id }}-learner-{{ learner.id }}" href="{{ learner.href }}"><span class="report-learner-name">{{ learner.name }}</span><span class="num tabular">{% if learner.attendance is not none %}<strong>{{ learner.attendance }}%</strong> attendance{% else %}Attendance not recorded{% endif %}</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></li>
+            {%- endfor %}
+          </ul>
+        </details>
+      </li>
+      {%- endfor %}
+      {%- else %}
+      {%- for group in lead.role_coverage.groups %}
+      <li><a class="register-row report-role-link press record-return-target" id="{{ return_id }}-role-{{ group.name | urlencode }}" href="{{ group.href }}" aria-label="View {{ group.name }}, {{ group.in_progress }} of {{ group.total }} {{ 'learner' if group.total == 1 else 'learners' }} in progress"><span class="report-role-name">{{ group.name }}</span><span class="num tabular"><strong>{{ group.in_progress }}</strong> of {{ group.total }}</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></li>
+      {%- endfor %}
+      {%- endif %}
+    </ul>
+  {% endcall %}
+  {%- endif %}
+
+  {%- if programmes %}
+  {%- set legend %}<ul class="legend sheet-meta" aria-hidden="true"><li><span class="swatch series-attendance"></span>Attendance</li><li><span class="swatch series-score"></span>Average score</li></ul>{% endset %}
+  {% call sheet_section("Attendance and score", "chart-scores-title", end=legend, section_id="compare-results", extra_class="report-scores") %}
+    <div class="sheet-body">
       <div class="chart" data-chart>
         <div class="chart-plot" data-chart-plot>
           <svg class="chart-grid" aria-hidden="true">
@@ -245,67 +175,80 @@
           {%- for programme in programmes %}<span>{{ programme.name }}</span>{% endfor %}
         </div>
       </div>
-      <div class="chart-values">
-        <table>
-          <caption class="visually-hidden">Attendance and average score per programme</caption>
-          <thead><tr><th scope="col">Programme</th><th scope="col">Attendance</th><th scope="col">Average score</th></tr></thead>
-          <tbody>
-            {%- for programme in programmes %}
-            <tr><th scope="row">{{ programme.name }}</th><td>{% if programme.attendance is not none %}{{ programme.attendance }}%{% else %}Not available{% endif %}</td><td>{% if programme.score is not none %}{{ programme.score }}%{% else %}Not available{% endif %}</td></tr>
-            {%- endfor %}
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="card chart-card rise" style="--i: {{ programmes | length + 3 }}" aria-labelledby="chart-completion-title">
-      <div class="chart-head">
-        <h3 class="card-title" id="chart-completion-title">Completion</h3>
-        <ul class="legend" aria-hidden="true">
-          <li><span class="swatch series-completed"></span>Completed</li>
-          <li><span class="swatch series-progress"></span>In progress</li>
-          <li><span class="swatch series-withdrawn"></span>Withdrawn</li>
-        </ul>
-      </div>
-      <ul class="stack-list" data-chart>
+    </div>
+    <table class="register-table report-score-table tabular">
+      <caption class="visually-hidden">Attendance and average score per programme</caption>
+      <thead><tr><th scope="col">Programme</th><th scope="col" class="num">Attendance</th><th scope="col" class="num">Average score</th></tr></thead>
+      <tbody>
         {%- for programme in programmes %}
-        <li class="stack-row">
-          <span class="stack-text">
-            <span class="stack-name">{{ programme.name }}</span>
-            <span class="stack-note facts-line">
-              {%- for count, label in ((programme.completed, "completed"), (programme.in_progress, "in progress"), (programme.withdrawn, "withdrawn")) %}
-              <span><span class="chart-figure">{{ count }}</span> {{ label }}</span>
-              {%- endfor %}
-            </span>
-          </span>
-          <svg class="stack" style="--i: {{ programme.index }}" aria-hidden="true">
-            {%- set ns = namespace(x=0) %}
-            {%- for series, width in (("completed", programme.completed_share), ("progress", programme.in_progress_share), ("withdrawn", programme.withdrawn_share)) if width %}
-            <rect class="series-{{ series }}" x="{{ ns.x }}%" y="0" width="{{ width }}%" height="100%"/>
-            {%- set ns.x = ns.x + width %}
-            {%- endfor %}
-          </svg>
-        </li>
+        <tr><th scope="row">{{ programme.name }}</th><td class="num">{% if programme.attendance is not none %}{{ programme.attendance }}%{% else %}Not available{% endif %}</td><td class="num">{% if programme.score is not none %}{{ programme.score }}%{% else %}Not available{% endif %}</td></tr>
         {%- endfor %}
-      </ul>
-      <div class="visually-hidden">
-        <table>
-          <caption>Learner completion by programme</caption>
-          <thead><tr><th scope="col">Programme</th><th scope="col">Completed</th><th scope="col">In progress</th><th scope="col">Withdrawn</th></tr></thead>
-          <tbody>
-            {%- for programme in programmes %}
-            <tr><th scope="row">{{ programme.name }}</th><td>{{ programme.completed }}</td><td>{{ programme.in_progress }}</td><td>{{ programme.withdrawn }}</td></tr>
+      </tbody>
+    </table>
+  {% endcall %}
+  {%- endif %}
+</div>
+
+{%- if programmes or training.completions or training.attendance %}
+<aside class="sheet-aside">
+  {%- if training.completions %}
+  {% call sheet_section("Completions across programmes", "report-completions") %}
+    <div class="sheet-body sheet-stack">
+      <p class="sheet-quiet">{{ training.completions.period }}</p>
+      {{ month_bars(training.completions, "report-completions", "completion", short=true) }}
+    </div>
+  {% endcall %}
+  {%- endif %}
+
+  {%- if training.attendance %}
+  {% call sheet_section("Attendance by completion month", "report-attendance", section_id="attendance") %}
+    <div class="sheet-body sheet-stack">
+      <p class="sheet-quiet">{{ training.attendance.period }} · average recorded attendance, in percent, of learners who completed in each month</p>
+      {{ month_bars(training.attendance, "report-attendance", "attendance", short=true, unitless=true) }}
+    </div>
+  {% endcall %}
+  {%- endif %}
+
+  {%- if programmes %}
+  {% call sheet_section("Completion by programme", "chart-completion-title", extra_class="report-completion") %}
+    <ul class="legend sheet-legend" aria-hidden="true">
+      <li><span class="swatch series-completed"></span>Completed</li>
+      <li><span class="swatch series-progress"></span>In progress</li>
+      <li><span class="swatch series-withdrawn"></span>Withdrawn</li>
+    </ul>
+    <ul class="sheet-list sheet-list-static stack-list" data-chart>
+      {%- for programme in programmes %}
+      <li class="stack-row">
+        <span class="stack-text">
+          <span class="sheet-row-title">{{ programme.name }}</span>
+          <span class="sheet-row-sub facts-line tabular">
+            {%- for count, label in ((programme.completed, "completed"), (programme.in_progress, "in progress"), (programme.withdrawn, "withdrawn")) %}
+            <span>{{ count }} {{ label }}</span>
             {%- endfor %}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  </div>
-</section>
-{%- else %}
-<section class="empty rise" style="--i: 0">
-  <p class="empty-title">No programmes yet</p>
-  <p class="empty-text">Reports appear here once your first programme has learners enrolled.</p>
-</section>
+          </span>
+        </span>
+        <svg class="stack" style="--i: {{ programme.index }}" aria-hidden="true">
+          {%- set ns = namespace(x=0) %}
+          {%- for series, width in (("completed", programme.completed_share), ("progress", programme.in_progress_share), ("withdrawn", programme.withdrawn_share)) if width %}
+          <rect class="series-{{ series }}" x="{{ ns.x }}%" y="0" width="{{ width }}%" height="100%"/>
+          {%- set ns.x = ns.x + width %}
+          {%- endfor %}
+        </svg>
+      </li>
+      {%- endfor %}
+    </ul>
+    <div class="visually-hidden"><table>
+      <caption>Learner completion by programme</caption>
+      <thead><tr><th scope="col">Programme</th><th scope="col">Completed</th><th scope="col">In progress</th><th scope="col">Withdrawn</th></tr></thead>
+      <tbody>
+        {%- for programme in programmes %}
+        <tr><th scope="row">{{ programme.name }}</th><td>{{ programme.completed }}</td><td>{{ programme.in_progress }}</td><td>{{ programme.withdrawn }}</td></tr>
+        {%- endfor %}
+      </tbody>
+    </table></div>
+  {% endcall %}
+  {%- endif %}
+</aside>
 {%- endif %}
+</div>
 {% endblock %}

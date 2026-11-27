@@ -843,10 +843,10 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     assert f'href="{path}?view=roles#roles"' in reports_index.text
     assert 'In progress by role' in reports_index.text
     assert 'Shift Supervisor</span>' in reports_index.text
-    assert '<strong>3</strong> in progress' in reports_index.text
+    assert '<strong>3</strong><span class="visually-hidden"> in progress</span>' in reports_index.text
     assert 'Compliance Officer</span>' in reports_index.text
-    assert '<strong>2</strong> in progress' in reports_index.text
-    assert reports_index.text.count('class="report-worklist-person press record-return-target"') == 7
+    assert '<strong>2</strong><span class="visually-hidden"> in progress</span>' in reports_index.text
+    assert reports_index.text.count('report-worklist-person press record-return-target"') == 7
     assert f'href="{path}?from=overview&amp;view=roles#roles"' in overview.text
     assert '<strong>3</strong> of 3' in overview.text
     assert '<strong>2</strong> of 2' in overview.text

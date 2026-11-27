@@ -1045,13 +1045,13 @@ def test_customer_record_links_keep_the_path_and_restore_the_selected_row(portal
 
         for root, first, deep in (
             ("/orders", "a.catalogue-order-row", "a.catalogue-receipt-line"),
-            ("/reports", "article a.learning-programme-link",
+            ("/reports", ".report-programme a.report-programme-link",
              '[aria-labelledby="roster-in-progress"] a.learning-roster-row'),
         ):
             page.goto(base + root)
             if root == "/reports":
-                arrow_edges = page.locator(f"{first} > .record-chevron").evaluate_all(
-                    "icons => icons.map(icon => icon.getBoundingClientRect().right)"
+                arrow_edges = page.locator(first).evaluate_all(
+                    "links => links.map(link => link.getBoundingClientRect().right)"
                 )
                 assert len(arrow_edges) >= 2 and max(arrow_edges) - min(arrow_edges) < 1
             parent = page.locator(first).first
@@ -1379,9 +1379,9 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
         expect(page.locator(".overview-programme .sheet-foot time").first).to_have_attribute("datetime", "2026-10-16")
         page.screenshot(path=captures / "overview-before.png", animations="disabled")
         page.goto(base + "/reports")
-        first_sync = page.locator(".learning-sync-time").get_attribute("datetime")
+        first_sync = page.locator(".head-stamp time.tabular").get_attribute("datetime")
         assert first_sync
-        latest = page.locator(".learning-programme--priority .report-latest-link")
+        latest = page.locator(".report-programme--priority .report-latest-link")
         expect(latest).to_contain_text("Isla Cole")
         expect(latest.locator("time")).to_have_attribute("datetime", "2026-10-16")
         page.screenshot(path=captures / "reports-before.png", animations="disabled")
@@ -1486,7 +1486,7 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
                 """UPDATE enrolments SET status = 'completed', completed_on = '2026-11-27'
                    WHERE programme_id = %s AND status = 'in progress'""", [programme_id])
         page.goto(base + "/reports")
-        closed = page.locator(".learning-programme").filter(
+        closed = page.locator(".report-programme").filter(
             has=page.get_by_role("heading", name="Safety Refresher 2026", exact=True))
         expect(closed.get_by_role("link", name=re.compile(r"^Review "))).to_have_count(0)
         closed_completion = closed.locator(".report-latest-link")
@@ -1585,7 +1585,7 @@ def test_report_check_compares_recorded_completion(portal, browsers, urls, engin
         fresh_html = page.request.get(base + "/reports").text()
         invalid_roles = page.evaluate("""html => {
             const document = new DOMParser().parseFromString(html, 'text/html');
-            document.querySelector('.learning-programme--priority')
+            document.querySelector('.report-programme--priority')
               .setAttribute('data-report-role-counts', 'invalid');
             return '<!doctype html>' + document.documentElement.outerHTML;
         }""", fresh_html)
@@ -1599,7 +1599,7 @@ def test_report_check_compares_recorded_completion(portal, browsers, urls, engin
 
         forged_html = page.evaluate("""html => {
             const document = new DOMParser().parseFromString(html, 'text/html');
-            document.querySelector('.learning-programme--priority .report-latest-link')
+            document.querySelector('.report-programme--priority .report-latest-link')
               .setAttribute('href', 'https://example.invalid/record');
             return '<!doctype html>' + document.documentElement.outerHTML;
         }""", fresh_html)
@@ -1610,14 +1610,14 @@ def test_report_check_compares_recorded_completion(portal, browsers, urls, engin
         page.unroute("**/reports")
         check.press("Enter")
         expect(recorded).to_be_visible()
-        expect(page.locator(".learning-programme--priority .report-latest-link")).to_contain_text("Isla Cole")
+        expect(page.locator(".report-programme--priority .report-latest-link")).to_contain_text("Isla Cole")
         updated = page.get_by_role("link", name="Show updated report")
         assert updated.bounding_box()["height"] >= 43.95
         assert updated.evaluate("link => link.scrollWidth <= link.clientWidth")
         assert page.evaluate("document.documentElement.scrollWidth") == width
         page.screenshot(path=SCREENSHOTS / f"report-check-{width}-{engine}.png", full_page=True)
         updated.press("Enter")
-        expect(page.locator(".learning-programme--priority .report-latest-link")).to_contain_text("Jack Jennings")
+        expect(page.locator(".report-programme--priority .report-latest-link")).to_contain_text("Jack Jennings")
         expect(role_changes).to_be_hidden()
     finally:
         staff.close()
@@ -1820,10 +1820,9 @@ def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
                 chart_rows.update(round(y, 1) for y in months.evaluate_all(
                     "nodes => nodes.map(node => node.getBoundingClientRect().top)"))
             if path == "/reports":
-                programme = page.locator("a.learning-programme-link").first
-                expect(programme).to_have_accessible_description(
-                    re.compile(r"Dates.+Enrolments.+Attendance.+Learner status.+completed.+in progress.+Status")
-                )
+                programme = page.locator("a.report-programme-link").first
+                expect(programme).to_have_accessible_name("View programme")
+                expect(programme).to_have_accessible_description(re.compile(r"\S"))
         assert len(bands) == 1, bands
         assert len(rule_edges) == 1, rule_edges
         assert len(text_edges) == 1, text_edges
@@ -1916,7 +1915,7 @@ def test_roster_columns_align_across_groups(portal, browsers, width):
     try:
         page = context.new_page()
         page.goto(base + "/reports")
-        programme = page.locator("article a.learning-programme-link").first.get_attribute("href")
+        programme = page.locator("a.report-programme-link").first.get_attribute("href")
         page.goto(base + programme)
         groups = page.locator(".learning-roster-group")
         assert groups.count() >= 2

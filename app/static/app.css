@@ -576,6 +576,26 @@ a.row:focus-visible::after,
 }
 .figure-note { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text-2); overflow-wrap: anywhere; }
 .figure-meter { margin-top: auto; }
+/* A figure that opens the page behind it: the whole figure is the link (laid over it, so every point of the figure
+   takes the click), tinted on hover with 10px corners and outlined on keyboard focus; a 12px chevron beside the
+   label says it goes somewhere. */
+.figure-linked { position: relative; isolation: isolate; }
+.figure-go { display: contents; }
+.figure-link {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding: calc(var(--s3) + (var(--lh-label) - var(--icon-xs)) / 2) var(--inset) 0 0;
+  border-radius: var(--radius-hover);
+  color: var(--text-3);
+}
+.figure-link:focus-visible { outline-offset: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .figure-link:hover { background: var(--tint-hover); }
+}
 @media (max-width: 767px) {
   .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s2); margin-top: var(--s4); }
 }
@@ -604,7 +624,7 @@ a.row:focus-visible::after,
   justify-content: space-between;
   gap: 0 var(--s3);
   min-height: var(--section-head-h);
-  padding: var(--stack-gap) var(--inset);
+  padding: 0 var(--inset);
   border-bottom: var(--hairline-w) solid var(--hairline);
 }
 .sheet-title {
@@ -618,6 +638,7 @@ a.row:focus-visible::after,
   font-weight: var(--fw-semibold);
   overflow-wrap: anywhere;
 }
+.sheet-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-width: 0; }
 .sheet-count { color: var(--text-2); font-weight: var(--fw-medium); }
 .sheet-meta { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
 .sheet-link { display: inline-flex; align-items: center; flex: none; min-height: var(--hit); }

@@ -1,7 +1,7 @@
 {#- Shared record-based charts: twelve months in one row that never wraps, and ranked bars. Every value is also text
     for assistive technology. Imported by the Overview, Orders, Reports, People, Products and programme templates.
     Without it each page would draw its own chart and the month columns would stop lining up. -#}
-{% macro monthly_chart(heading, id, series, colour, description="", extra_class="", caption=true) -%}
+{% macro monthly_chart(heading, id, series, colour, description="", extra_class="", caption=true, unitless=false) -%}
 {%- if series %}
 <figure class="activity-figure activity-{{ colour }}{% if extra_class %} {{ extra_class }}{% endif %}" aria-labelledby="{{ id }}">
   {%- if caption %}
@@ -17,7 +17,7 @@
       <span class="visually-hidden">{{ item.full }}: {{ item.text }}</span>
       <span class="activity-plot" aria-hidden="true">
         {%- if item.value is not none and item.value > 0 %}
-        <span class="activity-value">{{ item.text }}</span><span class="activity-column" style="--activity-value: {{ item.value }}"></span>
+        <span class="activity-value">{{ item.text[:-1] if unitless and item.text.endswith("%") else item.text }}</span><span class="activity-column" style="--activity-value: {{ item.value }}"></span>
         {%- elif item.value is none %}
         <span class="activity-missing">·</span>
         {%- endif %}
@@ -31,9 +31,11 @@
 {%- endif %}
 {%- endmacro %}
 
-{#- The same chart inside a worksheet section, whose heading (id) names it; short draws the side-column size. -#}
-{% macro month_bars(series, id, colour, short=false) -%}
-{{ monthly_chart("", id, series, colour, extra_class="month-bars" ~ (" month-bars-short" if short else ""), caption=false) }}
+{#- The same chart inside a worksheet section, whose heading (id) names it; short draws the side-column size.
+    unitless drops a trailing % from the value over each bar (the section says the unit), so twelve narrow columns
+    keep their values apart; the full value stays in the text for assistive technology. -#}
+{% macro month_bars(series, id, colour, short=false, unitless=false) -%}
+{{ monthly_chart("", id, series, colour, extra_class="month-bars" ~ (" month-bars-short" if short else ""), caption=false, unitless=unitless) }}
 {%- endmacro %}
 
 {% macro ranked_chart(heading, id, series, colour, description="") -%}

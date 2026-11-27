@@ -71,7 +71,7 @@
   }
 
   /* Keep restored role, learner and receipt links above the phone navigation. */
-  if (document.querySelector(".overview-role-register, .report-worklist-card, .catalogue-paid-spend")) {
+  if (document.querySelector(".overview-role-register, .report-roles, .catalogue-paid-spend")) {
     window.addEventListener("pageshow", function () {
       requestAnimationFrame(function () {
         var row = document.activeElement;
@@ -109,7 +109,7 @@
 
   /* Compare the opened report with a fresh read without changing the figures already on screen. */
   var reportCheck = document.querySelector("[data-report-check]");
-  var reportProgramme = document.querySelector(".learning-programme--priority[data-report-programme]");
+  var reportProgramme = document.querySelector(".report-programme--priority[data-report-programme]");
   var reportStatus = document.querySelector("[data-report-check-status]");
   var reportReload = document.querySelector("[data-report-check-reload]");
   var reportCompletion = document.querySelector("[data-report-check-completion]");
@@ -171,7 +171,7 @@
       completion.hidden = true;
       completion.removeAttribute("href");
       completion.textContent = "";
-      const openedRolesLabel = programme.querySelector("[data-report-opened-roles]");
+      const openedRolesLabel = document.querySelector("[data-report-opened-roles]");
       const openedFigures = programme.querySelector("[data-report-opened-figures]");
       const displayedCompletion = programme.querySelector("[data-report-displayed-completion]");
       if (reportRoleChanges instanceof HTMLTableElement) {
@@ -263,7 +263,7 @@
                 const learner = /^#learner-([a-f0-9-]{36})$/i.exec(target.hash);
                 const name = latest.querySelector("span");
                 const date = latest.querySelector("time");
-                const previous = learner && Array.from(programme.querySelectorAll(".report-worklist-person")).find(function (row) {
+                const previous = learner && Array.from(document.querySelectorAll(".report-worklist-person")).find(function (row) {
                   if (!(row instanceof HTMLAnchorElement)) return false;
                   const person = new URL(row.getAttribute("href") || "", location.href);
                   return person.origin === location.origin && person.pathname === "/people/" + learner[1] &&

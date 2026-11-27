@@ -1596,3 +1596,111 @@ a.learning-programme-link > .record-chevron {
 }
 .learning-review-mark { height: var(--s1); background: var(--track); }
 .learning-review-mark--current { background: var(--series-progress); }
+
+/* ---------- Reports, programme, People and person on the skeleton ----------
+   Built from the shared pieces in app.css (sheet-section, register, facts, meter, status). Only what those pages
+   add lives here. */
+
+/* A link in the head's meta line keeps a 44px target without making the line taller. */
+.head-meta-link {
+  display: inline-block;
+  padding-block: calc((var(--hit) - var(--lh-body)) / 2);
+  margin-block: calc((var(--lh-body) - var(--hit)) / 2);
+}
+
+/* Reports: a programme section's foot holds the latest completion and, once per page, the report check. */
+.report-foot { justify-content: space-between; gap: 0 var(--s4); }
+.report-latest { margin: 0; overflow-wrap: anywhere; }
+.report-latest a { display: inline; }
+.report-check-link { flex: none; }
+.report-opened { color: var(--warning); }
+.report-check-result {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0 var(--inset);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+}
+/* Empty until the check runs, so it adds no space; each result line keeps 8px below it once it has content. */
+.report-check-result > [data-report-check-status]:not(:empty),
+.report-check-result > span:has(> a:not([hidden])),
+.report-check-result > :is(table, a):not([hidden]) { margin-bottom: var(--s2); }
+.report-check-result a:not([hidden]) { display: inline-flex; align-items: center; min-height: var(--hit); }
+.report-role-changes { width: 100%; border-collapse: collapse; }
+.report-role-changes caption { padding-block: var(--s2); text-align: left; font-weight: var(--fw-semibold); color: var(--text); }
+.report-role-unit { font-weight: var(--fw-medium); color: var(--text-2); }
+.report-role-changes th, .report-role-changes td { padding: var(--s2) 0; border-top: var(--hairline-w) solid var(--hairline); text-align: left; }
+.report-role-changes td { text-align: right; }
+
+/* In progress by role: one register; a role opens its learners in place. */
+.register-roles { --register-columns: minmax(0, 1fr) var(--col-meter) var(--col-go); }
+.register-roles .register-row {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: var(--register-columns);
+  align-items: start;
+  color: var(--text);
+  cursor: pointer;
+  list-style: none;
+}
+.register-roles summary.register-row::-webkit-details-marker { display: none; }
+.register-roles .register-row > * { min-width: 0; padding: var(--s3) var(--inset); overflow-wrap: anywhere; }
+.register-roles .register-row > .record-chevron {
+  justify-self: end;
+  box-sizing: content-box;
+  padding: calc(var(--s3) + (var(--lh-body) - var(--icon-sm)) / 2) var(--inset) 0 0;
+  color: var(--text-3);
+}
+.register-roles .register-row::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-hover);
+  background: var(--tint-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.register-roles .register-row:focus-visible::after { opacity: 1; }
+.report-role-name { font-weight: var(--fw-semibold); }
+.register-roles .num strong { font-weight: var(--fw-semibold); }
+.register-roles .report-role-summary > .record-chevron {
+  padding: 0;
+  margin: calc(var(--s3) + (var(--lh-body) - var(--icon-sm)) / 2) var(--inset) 0 0;
+  transform: rotate(90deg);
+}
+.report-worklist-role:not([open]) > .report-role-summary > .record-chevron { transform: none; }
+.report-role-learners > li { border-top: var(--hairline-w) solid var(--hairline); }
+.report-worklist-person { font-size: var(--fs-label); line-height: var(--lh-label); }
+.report-worklist-person .num { color: var(--text-2); white-space: nowrap; }
+.report-worklist-person > .record-chevron { padding-top: calc(var(--s3) + (var(--lh-label) - var(--icon-sm)) / 2); }
+.report-learner-name { color: var(--accent); font-weight: var(--fw-semibold); }
+@media (hover: hover) and (pointer: fine) {
+  .register-roles .register-row:hover::after { opacity: 1; }
+}
+
+/* Attendance and score: the values under the chart on the register's grid. */
+.report-scores .chart { padding-right: var(--inset); }
+.register-table { width: 100%; border-collapse: collapse; }
+.register-table th, .register-table td {
+  padding: var(--s3) var(--inset);
+  border-top: var(--hairline-w) solid var(--hairline);
+  text-align: left;
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+.register-table thead th {
+  padding-block: var(--s2);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+}
+.register-table tbody th { font-weight: var(--fw-semibold); }
+.register-table .num { width: var(--col-count); text-align: right; }
+
+/* Completion by programme: a legend, then one stacked bar per programme. */
+.sheet-legend { padding: var(--s3) var(--inset) 0; }
+.report-completion .stack-row { gap: var(--s2); }

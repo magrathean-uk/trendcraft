@@ -1380,6 +1380,7 @@ def overview_figures(running):
          "meter": {"share": lead["completed_share"], "series": "success",
                    "label": f"{lead['completed']:,} of {lead['enrolled']:,} learners completed"}},
         {"label": "Average attendance", "value": "-" if attendance is None else f"{attendance}%",
+         "href": "/reports#attendance", "link_label": "Average attendance, by completion month in Reports",
          **({"note": "Not recorded"} if attendance is None else
             {"meter": {"share": attendance, "series": "series-attendance",
                        "label": f"{attendance}% average attendance"}})},
