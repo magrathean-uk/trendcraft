@@ -527,6 +527,16 @@
     return getComputedStyle(root).getPropertyValue(name).trim();
   }
 
+  // The pressed button and the stored choice change at once, so the click answers immediately; the colours
+  // follow in the crossfade, which may first wait for the browser to capture the page.
+  /** @param {string} theme */
+  function markTheme(theme) {
+    document.querySelectorAll("[data-theme-value]").forEach(function (button) {
+      button.setAttribute("aria-pressed", button.getAttribute("data-theme-value") === theme ? "true" : "false");
+    });
+    document.cookie = "theme=" + theme + "; path=/; max-age=31536000; samesite=lax";
+  }
+
   /** @param {string} theme */
   function applyTheme(theme) {
     root.dataset.theme = theme;
@@ -535,15 +545,12 @@
     document.querySelectorAll("meta[name='theme-color']").forEach(function (meta) {
       meta.setAttribute("content", chromeColour(theme === "dark" ? "--chrome-dark" : "--chrome-light"));
     });
-    document.querySelectorAll("[data-theme-value]").forEach(function (button) {
-      button.setAttribute("aria-pressed", button.getAttribute("data-theme-value") === theme ? "true" : "false");
-    });
-    document.cookie = "theme=" + theme + "; path=/; max-age=31536000; samesite=lax";
   }
 
   document.querySelectorAll("[data-theme-value]").forEach(function (button) {
     button.addEventListener("click", function () {
       var theme = button.getAttribute("data-theme-value") === "dark" ? "dark" : "light";
+      markTheme(theme);
       // Choosing the theme already shown confirms it (and refreshes the stored cookie) without a crossfade.
       if (root.dataset.theme === theme || !document.startViewTransition || document.hidden) {
         applyTheme(theme);
