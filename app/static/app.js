@@ -544,8 +544,8 @@
   document.querySelectorAll("[data-theme-value]").forEach(function (button) {
     button.addEventListener("click", function () {
       var theme = button.getAttribute("data-theme-value") === "dark" ? "dark" : "light";
-      if (root.dataset.theme === theme) return;
-      if (!document.startViewTransition || document.hidden) {
+      // Choosing the theme already shown confirms it (and refreshes the stored cookie) without a crossfade.
+      if (root.dataset.theme === theme || !document.startViewTransition || document.hidden) {
         applyTheme(theme);
         return;
       }

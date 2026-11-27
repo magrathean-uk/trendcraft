@@ -17,7 +17,7 @@
       <span class="visually-hidden">{{ item.full }}: {{ item.text }}</span>
       <span class="activity-plot" aria-hidden="true">
         {%- if item.value is not none and item.value > 0 %}
-        <span class="activity-column" style="--activity-value: {{ item.value }}"><span>{{ item.text }}</span></span>
+        <span class="activity-value">{{ item.text }}</span><span class="activity-column" style="--activity-value: {{ item.value }}"></span>
         {%- elif item.value is none %}
         <span class="activity-missing">·</span>
         {%- endif %}

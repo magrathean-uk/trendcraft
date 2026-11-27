@@ -313,6 +313,7 @@ a.row:focus-visible::after,
 .theme-button[aria-pressed="true"] { background: var(--tint-hover); color: var(--text); }
 /* On a phone the control lives on My account instead of the rail. */
 .account-theme { margin-top: var(--s4); }
+.account-theme .theme-button { min-height: var(--hit); }
 @media (min-width: 768px) {
   .account-theme { display: none; }
 }
@@ -787,8 +788,8 @@ a.row:focus-visible::after,
 }
 .register-group-title { font-weight: var(--fw-semibold); }
 .register-total > span { padding: var(--s3) var(--inset); }
-.register-total > :first-child { grid-column: 1 / 3; font-size: var(--fs-label); color: var(--text-2); }
-.register-total > :nth-child(2) { grid-column: 3; text-align: right; font-weight: var(--fw-semibold); }
+.register-total > :first-child { grid-column: 1; font-size: var(--fs-label); color: var(--text-2); }
+.register-total > :nth-child(2) { grid-column: 2 / 4; text-align: right; font-weight: var(--fw-semibold); white-space: nowrap; }
 
 /* Cells of the order register */
 .catalogue-order-course { color: var(--text); }
@@ -820,6 +821,7 @@ a.row:focus-visible::after,
   .register-lines a.register-row > .record-chevron { grid-column: 3; grid-row: 1; }
   .register-lines .register-total > :first-child { grid-column: 1; }
   .register-lines .register-total > :nth-child(2) { grid-column: 2; }
+  .register-lines .register-total { grid-template-columns: minmax(0, 1fr) auto var(--col-go); }
 }
 
 /* Hover: a soft tint as wide as the row, never as narrow as the words. Pointer devices only. */
@@ -2076,6 +2078,10 @@ body .service-avatar, body .service-state-page .state > .icon { background: tran
   .activity-month-name { display: none; }
   .activity-month-initial { display: inline; }
 }
+/* Years under the months only where a column has room for four digits; the caption always gives the period. */
+@container activity (max-width: 40rem) {
+  .activity-year { display: none; }
+}
 /* Inside a worksheet section the section heading names the chart and carries its period. */
 .month-bars .activity-months { margin: 0; }
 .month-bars .activity-plot { height: var(--bars-h); border-bottom-color: var(--ref); }
@@ -2091,8 +2097,9 @@ body .service-avatar, body .service-state-page .state > .icon { background: tran
 .activity-plot {
   position: relative;
   display: flex;
-  align-items: end;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
   height: calc(var(--s10) * 2);
   margin-block-end: var(--s1);
   border-bottom: var(--rule-w) solid var(--border-neutral);
@@ -2105,18 +2112,17 @@ body .service-avatar, body .service-state-page .state > .icon { background: tran
 }
 .activity-column {
   position: relative;
+  flex: none;
   width: min(64%, var(--s8));
   height: calc((100% - var(--lh-label) - var(--s1)) * var(--activity-value) / var(--activity-peak));
   background: var(--activity-ink);
 }
-.activity-column > span {
-  position: absolute;
-  inset: auto 0 calc(100% + var(--s1));
-  display: flex;
-  justify-content: center;
+/* The value sits above its bar as the plot's own line, so a bar narrower than its value never squeezes it. */
+.activity-value {
   font-variant-numeric: tabular-nums;
   font-size: var(--fs-caption);
   line-height: var(--lh-label);
+  margin-bottom: var(--s1);
 }
 .activity-missing, .activity-month-label, .activity-year {
   color: var(--text-2);

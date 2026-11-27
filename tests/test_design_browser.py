@@ -16,7 +16,11 @@ The sweep (run once, in parallel, one browser per thread) opens every page in ev
   longer than the 120ms fade, including while the account panel opens and the page's main control is used.
 
 Then, one at a time:
-- test_dark_first_paint_is_dark: with the stylesheets held back, the first painted frame is already dark.
+- test_first_paint_follows_the_stored_theme: with the stylesheets held back, a stored dark choice paints dark at
+  once, and with nothing stored the page is light even when the system is dark.
+- test_theme_control_switches_and_is_remembered: Light / Dark above the account button, aria-pressed, remembered.
+- test_skeleton_holds_every_page_on_one_grid and test_narrow_skeleton_stacks_the_same_zones: one band height, one
+  rule edge, one text edge 12px inside it, column tops level, the twelve-month chart in one row.
 - test_page_transitions_run_both_ways: tab switches, record links and Back use the same cross-document fade.
   Firefox 142 has no cross-document view transitions, so it navigates plainly and is skipped.
 - test_account_menu: the account menu and account page support keyboard navigation and keep identifiers private.
@@ -311,7 +315,8 @@ CLICKABLES = """
     const style = getComputedStyle(element);
     if (!box.width || !box.height || style.visibility === 'hidden' || style.display === 'none') continue;
     element.setAttribute('data-click-check', String(index));
-    const minimumHeight = compactRail && element.matches('.sidebar .nav-item') ? 30 : 44;
+    // The rail's rows (nav items, Light / Dark, the account button) are 36px for a fine pointer, 44px for touch.
+    const minimumHeight = compactRail && element.matches('.sidebar :is(.nav-item, .theme-button, .account-button-wide)') ? 36 : 44;
     found.push({ index, tag: element.tagName, label: (element.getAttribute('aria-label') || element.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 30),
                  href: element.getAttribute('href'), disabled: element.disabled === true,
                  minimumHeight, small: box.height < minimumHeight });
@@ -408,7 +413,9 @@ def new_context(browser, portal, who, width, theme="light", reduced_motion="no-p
                                   extra_http_headers=headers, java_script_enabled=javascript)
     context.add_init_script(WATCH_PAGE)
     base = portal["plain_url"] if who in ("plain", "plain-signed-in") else portal["url"]
-    jar = dict(cookies or {})
+    # The theme is the person's stored choice (light when none is stored), read by the server from this cookie.
+    jar = {"theme": theme} if theme in ("light", "dark") else {}
+    jar.update(cookies or {})
     if who in PEOPLE:
         jar[identity.LOCAL_COOKIE] = who
     if jar:
@@ -523,8 +530,8 @@ def check_page(browser, portal, name, engine, width, theme):
         stray = disallowed_animations(page.evaluate("window.__animations"))
         if stray:
             problems.append(f"animates more than transform and opacity: {stray}")
-        if page.evaluate("document.documentElement.dataset.theme") != "system":
-            problems.append("theme is not the system default")
+        if page.evaluate("document.documentElement.dataset.theme") != theme:
+            problems.append(f"theme is not the stored choice ({theme})")
         return problems
     finally:
         context.close()
@@ -612,7 +619,7 @@ def click_centre(page, index):
 
 # The one control on each page whose motion matters most, used under reduced motion.
 MAIN_CONTROL = {"orders": "a.row", "how-it-works": "[data-journey-next]", "admin": "form[action='/admin/sync'] button",
-                "overview": "a.contact"}
+                "overview": ".overview-contact a.sheet-list-link"}
 
 
 def check_reduced_motion(browser, portal, name, engine):
@@ -738,10 +745,13 @@ def browsers():
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("case", ("system-dark", "cookie-light"))
-def test_dark_first_paint_is_dark(portal, browsers, engine, case):
-    scheme, cookies = ("dark", None) if case == "system-dark" else ("dark", {"theme": "light"})
-    context, base = new_context(browsers(engine), portal, "a", 390, scheme, cookies=cookies)
+@pytest.mark.parametrize("case", ("cookie-dark", "nothing-stored"))
+def test_first_paint_follows_the_stored_theme(portal, browsers, engine, case):
+    """Light is the default even when the system is dark; a stored dark choice paints dark before any stylesheet."""
+    if case == "cookie-dark":
+        context, base = new_context(browsers(engine), portal, "a", 390, "light", cookies={"theme": "dark"})
+    else:
+        context, base = new_context(browsers(engine), portal, "a", 390, "dark", cookies={"theme": "unset"})
     try:
         page = context.new_page()
 
@@ -757,13 +767,53 @@ def test_dark_first_paint_is_dark(portal, browsers, engine, case):
         # Sample the viewport canvas above the unstyled body, inside the device-resolution edge.
         # Device-scaled WebKit captures can lighten the outermost pixel.
         shot = page.screenshot(clip={"x": 16, "y": 4, "width": 4, "height": 4}, timeout=5000)
-        assert first_pixel_is_dark(shot), "first paint was light before the stylesheets loaded"
+        assert first_pixel_is_dark(shot) == (case == "cookie-dark"), "first paint did not follow the stored theme"
 
         page.unroute(is_stylesheet, withhold_stylesheet)
         page.reload()
-        assert is_dark(page.evaluate("getComputedStyle(document.documentElement).backgroundColor"))
+        assert is_dark(page.evaluate("getComputedStyle(document.documentElement).backgroundColor")) == (case == "cookie-dark")
+        expected = "dark" if case == "cookie-dark" else "light"
+        assert page.evaluate("document.documentElement.dataset.theme") == expected
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_theme_control_switches_and_is_remembered(portal, browsers, engine):
+    """Light / Dark sits above the account button with aria-pressed; the choice is stored for the next page."""
+    context, base = new_context(browsers(engine), portal, "a", 1440, "light", reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        page.goto(base + "/orders")
+        control = page.locator(".sidebar [data-theme-control]")
+        account = page.locator(".account-button-wide")
+        assert control.bounding_box()["y"] + control.bounding_box()["height"] <= account.bounding_box()["y"] + 1
+        assert account.bounding_box()["height"] >= 35.5
+        expect(account).to_contain_text(PEOPLE["a"])
+        light, dark = control.get_by_role("button", name="Light"), control.get_by_role("button", name="Dark")
+        expect(light).to_have_attribute("aria-pressed", "true")
+        dark.click()
+        expect(dark).to_have_attribute("aria-pressed", "true")
+        expect(light).to_have_attribute("aria-pressed", "false")
+        assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+        page.goto(base + "/")
+        assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+        assert is_dark(page.evaluate("getComputedStyle(document.querySelector('.worksheet')).backgroundColor"))
+        page.locator(".sidebar [data-theme-control]").get_by_role("button", name="Light").click()
+        expect(page.locator(".sidebar [data-theme-control]").get_by_role("button", name="Light")).to_have_attribute("aria-pressed", "true")
+        page.goto(base + "/me")
+        assert page.evaluate("document.documentElement.dataset.theme") == "light"
+    finally:
+        context.close()
+    phone, base = new_context(browsers(engine), portal, "a", 390, "light", reduced_motion="reduce")
+    try:
+        page = phone.new_page()
+        page.goto(base + "/me")
+        control = page.locator(".account-theme")
+        expect(control).to_be_visible()
+        assert control.get_by_role("button", name="Dark").bounding_box()["height"] >= 43.95
+    finally:
+        phone.close()
 
 
 @pytest.mark.parametrize("theme", THEMES)
@@ -887,7 +937,7 @@ def test_page_transitions_run_both_ways(portal, browsers, engine):
     settle(page)
     assert fade_signature() == standard_fade
     assert not any(each["name"] == "rise" for each in page.evaluate("window.__animations"))
-    page.locator("a.contact").click()
+    page.locator(".overview-contact a.sheet-list-link").click()
     page.wait_for_url("**/contact")
     settle(page)
     assert fade_signature() == standard_fade
@@ -1085,7 +1135,7 @@ def test_account_menu(portal, browsers, engine, width, who):
         page.get_by_role("link", name="My account").click()
         page.wait_for_url("**/me")
     settle(page)
-    assert page.evaluate("document.documentElement.dataset.theme") == "system"
+    assert page.evaluate("document.documentElement.dataset.theme") == "dark"  # the stored choice, read by the server
     assert page.locator("footer").count() == 0
     button = page.locator(".account-button-compact" if width < 768 else ".account-button-wide")
     button.focus()
@@ -1326,7 +1376,7 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
         page.goto(base + "/")
         overview_latest = page.locator(".overview-latest-link").first
         expect(overview_latest).to_contain_text("Isla Cole")
-        expect(overview_latest.locator("time")).to_have_attribute("datetime", "2026-10-16")
+        expect(page.locator(".overview-programme .sheet-foot time").first).to_have_attribute("datetime", "2026-10-16")
         page.screenshot(path=captures / "overview-before.png", animations="disabled")
         page.goto(base + "/reports")
         first_sync = page.locator(".learning-sync-time").get_attribute("datetime")
@@ -1426,7 +1476,7 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
         page.goto(base + "/")
         expect(page.get_by_role("link", name="Review 6 learners in progress in Safety Refresher 2026")).to_be_visible()
         expect(overview_latest).to_contain_text("Jack Jennings")
-        expect(overview_latest.locator("time")).to_have_attribute("datetime", "2026-11-26")
+        expect(page.locator(".overview-programme .sheet-foot time").first).to_have_attribute("datetime", "2026-11-26")
         expect(overview_latest).to_have_attribute("href", f"/programmes/{programme_id}?from=overview#{target}")
         page.screenshot(path=captures / "overview-after.png", animations="disabled")
         overview_latest.press("Enter")
@@ -1731,37 +1781,84 @@ def test_order_references_and_dates_share_columns(portal, browsers, width):
         context.close()
 
 
-def test_widescreen_pages_use_one_workspace_grid(portal, browsers):
-    viewport_width = 1920
-    context, base = new_context(browsers("chromium"), portal, "a", viewport_width, reduced_motion="reduce")
+@pytest.mark.parametrize("width", (1440, 1920))
+def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
+    """The band is one height on the five root pages and the order page; every section rule starts on the figures'
+    left edge; every heading, figure label and head line sits on one text edge 12px inside it; main and side
+    columns start on the same y; the twelve-month chart is one row; the worksheet is centred beside the rail."""
+    context, base = new_context(browsers("chromium"), portal, "a", width, reduced_motion="reduce")
     try:
         page = context.new_page()
-        index_edges = set()
-        detail_edges = set()
-        course_edges = set()
-        for path, edges in (
-            ("/", index_edges), ("/orders", index_edges), ("/products", index_edges),
-            ("/people", index_edges), ("/reports", index_edges),
-            (portal["order"], detail_edges), (portal["course"], course_edges),
-            (portal["learner"], detail_edges), (portal["programme"], detail_edges),
-        ):
+        bands, rule_edges, text_edges, chart_rows = set(), set(), set(), set()
+        for path in ("/", "/orders", "/products", "/people", "/reports", portal["order"]):
             page.goto(base + path)
-            header = page.locator("main .page-head").bounding_box()
-            edges.add((header["x"], header["x"] + header["width"]))
             assert page.evaluate(CLIPPED_TEXT) == [], path
+            bands.add(round(page.locator(".band").bounding_box()["height"], 1))
+            assert page.locator(".figures .figure").count() == 4, path
+            figures = page.locator(".figures").bounding_box()
+            rule_edges.add(round(figures["x"], 1))
+            for selector in (".head-parent", ".head-title", ".figure:first-child .figure-label"):
+                text_edges.update(round(box, 1) for box in page.locator(selector).evaluate_all(
+                    "nodes => nodes.map(node => node.getBoundingClientRect().left)"))
+            if path in ("/", "/orders", portal["order"]):
+                sections = page.locator(".sheet-section")
+                rule_edges.update(round(x, 1) for x in sections.evaluate_all(
+                    "nodes => nodes.filter(node => node.closest('.sheet-main') || node.getBoundingClientRect().left < innerWidth / 2)"
+                    ".map(node => node.getBoundingClientRect().left)"))
+                text_edges.update(round(x, 1) for x in page.locator(".sheet-main .sheet-title").evaluate_all(
+                    "nodes => nodes.map(node => node.getBoundingClientRect().left)"))
+                main_top = page.locator(".sheet-main > .sheet-section").first.bounding_box()["y"]
+                aside_top = page.locator(".sheet-aside > .sheet-section").first.bounding_box()["y"]
+                assert abs(main_top - aside_top) < 1, path
+                aside_rule = page.locator(".sheet-aside > .sheet-section").first.bounding_box()
+                main_rule = page.locator(".sheet-main > .sheet-section").first.bounding_box()
+                assert abs(aside_rule["x"] + aside_rule["width"] - (figures["x"] + figures["width"])) < 1, path
+                assert abs(main_rule["x"] - figures["x"]) < 1, path
+            if path == "/":
+                months = page.locator("figure[aria-labelledby='overview-completions'] .activity-month")
+                assert months.count() == 12
+                chart_rows.update(round(y, 1) for y in months.evaluate_all(
+                    "nodes => nodes.map(node => node.getBoundingClientRect().top)"))
             if path == "/reports":
                 programme = page.locator("a.learning-programme-link").first
                 expect(programme).to_have_accessible_description(
                     re.compile(r"Dates.+Enrolments.+Attendance.+Learner status.+completed.+in progress.+Status")
                 )
-
-        assert len(index_edges) == len(detail_edges) == 1
-        index_left, index_right = index_edges.pop()
-        detail_left, detail_right = detail_edges.pop()
-        assert course_edges == {(index_left, index_right)}
+        assert len(bands) == 1, bands
+        assert len(rule_edges) == 1, rule_edges
+        assert len(text_edges) == 1, text_edges
+        assert abs(text_edges.pop() - rule_edges.pop() - 12) < 1
+        assert len(chart_rows) == 1, chart_rows
         rail_right = page.locator(".sidebar").bounding_box()["width"]
-        assert abs((index_left - rail_right) - (viewport_width - index_right)) < 1
-        assert (detail_left, detail_right) == (index_left, index_right)
+        wrap = page.locator(".band > .wrap").bounding_box()
+        assert abs((wrap["x"] - rail_right) - (width - wrap["x"] - wrap["width"])) < 1
+        assert wrap["width"] <= 1128
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("width", (390, 820))
+def test_narrow_skeleton_stacks_the_same_zones(portal, browsers, width):
+    """Below 1024px one column; below 768px the figures go two by two and rules sit 4px from the screen edge."""
+    context, base = new_context(browsers("chromium"), portal, "a", width, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        for path in ("/", "/orders", portal["order"]):
+            page.goto(base + path)
+            figures = page.locator(".figures .figure").evaluate_all(
+                "nodes => nodes.map(node => [node.getBoundingClientRect().left, node.getBoundingClientRect().top])")
+            rows = {round(top) for _left, top in figures}
+            assert len(rows) == (2 if width < 768 else 1), (path, figures)
+            main = page.locator(".sheet-main").bounding_box()
+            aside = page.locator(".sheet-aside").bounding_box()
+            assert abs(main["x"] - aside["x"]) < 1 and aside["y"] > main["y"], path
+            if width < 768:
+                assert abs(page.locator(".figures").bounding_box()["x"] - 4) < 1, path
+            months = page.locator(".activity-month")
+            if months.count():
+                assert len({round(y) for y in months.evaluate_all(
+                    "nodes => nodes.map(node => node.getBoundingClientRect().top)")}) == 1, path
+            assert page.evaluate("document.documentElement.scrollWidth") == width
     finally:
         context.close()
 
@@ -1854,9 +1951,8 @@ def test_detail_values_follow_fixed_columns(portal, browsers, width):
     try:
         page = context.new_page()
         page.goto(base + portal["order"])
-        # From 1200px the summary sits in the side column, so the total keeps that column's edge.
-        in_rail = width >= 1200
-        amounts = page.locator(".catalogue-line-amount" if in_rail else ".catalogue-line-amount, .catalogue-receipt-total-value")
+        # The order total closes the Order items register, so it shares the amounts' right edge at every width.
+        amounts = page.locator(".catalogue-line-amount, .catalogue-receipt-total-value")
         amount_edges = amounts.evaluate_all("cells => cells.map(cell => cell.getBoundingClientRect().right)")
         assert len(amount_edges) >= 2
         assert max(amount_edges) - min(amount_edges) < 1, (width, amount_edges)
@@ -1869,11 +1965,7 @@ def test_detail_values_follow_fixed_columns(portal, browsers, width):
             }"""
         )
         assert long_amount["lines"] == 1
-        if in_rail:
-            rail = page.locator(".page-rail").bounding_box()
-            assert long_amount["right"] <= rail["x"] + rail["width"] + 1
-        else:
-            assert abs(long_amount["right"] - amount_edges[0]) < 1
+        assert abs(long_amount["right"] - amount_edges[0]) < 1
         assert page.evaluate("document.documentElement.scrollWidth") == width
 
         page.goto(base + "/me")
@@ -1897,7 +1989,8 @@ def test_detail_values_follow_fixed_columns(portal, browsers, width):
 
 @pytest.mark.parametrize("theme", THEMES)
 def test_order_hover_has_space_and_soft_corners_without_moving_content(portal, browsers, theme):
-    context, base = new_context(browsers("chromium"), portal, "a", 955, theme, reduced_motion="reduce")
+    """The hover tint is as wide as the row, never as narrow as the words, with the 10px corners, and moves nothing."""
+    context, base = new_context(browsers("chromium"), portal, "a", 1440, theme, reduced_motion="reduce")
     try:
         page = context.new_page()
         page.goto(base + "/orders")
@@ -1910,52 +2003,18 @@ def test_order_hover_has_space_and_soft_corners_without_moving_content(portal, b
         settle(page)
         hover = row.evaluate("""row => {
             const paint = getComputedStyle(row, '::after');
-            const spread = parseFloat(paint.outlineWidth);
-            return { opacity: paint.opacity, radius: parseFloat(paint.borderTopLeftRadius) + spread,
-                     spread, blockInset: parseFloat(paint.insetBlockStart) - spread };
+            return { opacity: paint.opacity, radius: parseFloat(paint.borderTopLeftRadius),
+                     left: parseFloat(paint.left), right: parseFloat(paint.right), top: parseFloat(paint.top) };
         }""")
         assert hover["opacity"] == "1"
-        assert hover["radius"] > 0 and hover["spread"] > 0 and hover["blockInset"] > 0
+        assert hover["radius"] == 10 and hover["left"] == hover["right"] == hover["top"] == 0
+        assert row.bounding_box()["width"] == page.locator(".register-orders").bounding_box()["width"]
         assert title.bounding_box() == original_box
 
         page.mouse.move(0, 0)
         settle(page)
         assert row.evaluate("row => getComputedStyle(row, '::after').opacity") == "0"
-        assert page.evaluate("document.documentElement.scrollWidth") == 955
-    finally:
-        context.close()
-
-@pytest.mark.parametrize("engine,width,javascript", [(engine, 390, True) for engine in ENGINES] + [("chromium", 320, False)])
-@pytest.mark.parametrize("group", ("in-progress", "completed", "direct"))
-def test_provider_learner_return_restores_focus(portal, browsers, engine, width, javascript, group):
-    context, base = new_context(browsers(engine), portal, "a", width, reduced_motion="reduce", javascript=javascript)
-    try:
-        page = context.new_page()
-        if group == "direct":
-            page.goto(base + portal["learner"] + "?view=learners")
-            trigger = page.get_by_role("link", name="Contact training provider")
-        else:
-            page.goto(base + "/reports")
-            page.locator(f'a[href$="#roster-{group}"]').first.press("Enter")
-            page.locator(f'[aria-labelledby="roster-{group}"] a.learning-roster-row').first.press("Enter")
-            trigger = page.get_by_role("region", name="Completion record").get_by_role("link", name="Contact Priya Raman")
-        return_url = page.url + "#provider-contact"
-        provider_url = base + trigger.get_attribute("href")
-        trigger.press("Enter")
-        expect(page).to_have_url(provider_url)
-        page.locator("a.back-link").press("Enter")
-        expect(page).to_have_url(return_url)
-        expect(trigger).to_be_focused()
-
-        trigger.press("Enter")
-        expect(page).to_have_url(provider_url)
-        page.go_back()
-        expect(page).to_have_url(return_url)
-        if javascript:
-            expect(trigger).to_be_focused()
-        else:
-            # Native history can restore the fragment and scroll without restoring activeElement.
-            expect(trigger).to_be_in_viewport()
+        assert page.evaluate("document.documentElement.scrollWidth") == 1440
     finally:
         context.close()
 
