@@ -1,7 +1,7 @@
 {#- Link rows for records: the order register shared by Overview and Orders, and rows for related records.
     Imported by overview.html, orders.html and the learning pages. Without it the order lists would each lay out
     their own columns and stop lining up with one another. -#}
-{% from "_parts.html" import attendance_mark, pounds, status %}
+{% from "_parts.html" import pounds, status %}
 
 {#- One order as a register row: Course, Reference, Booked, Status, Total and a chevron, each in its own column so
     every value sits in the same place on every row. show_labels lists each course line with its format and units. -#}
@@ -65,19 +65,3 @@
 </a>
 {%- endmacro %}
 
-{% macro enrolment_row(title, href, subtitle, enrolment) -%}
-{% call related_row(title, href, subtitle, enrolment.status, enrolment.tone) %}
-  <dl class="record-metrics tabular">
-    <div><dt>Attendance</dt>
-      {%- if enrolment.selected and enrolment.attendance is not none %}
-      <dd class="record-attendance-value">
-        <span>{{ enrolment.attendance }}%</span>
-        {{ attendance_mark(enrolment.attendance) }}
-      </dd>
-      {%- else %}<dd>{% if enrolment.attendance is not none %}{{ enrolment.attendance }}%{% else %}Not recorded{% endif %}</dd>{% endif %}
-    </div>
-    <div><dt>Score</dt><dd>{% if enrolment.score is not none %}{{ enrolment.score }}%{% else %}Not recorded{% endif %}</dd></div>
-    {%- if enrolment.completed_on %}<div><dt>Completed on</dt><dd>{{ enrolment.completed_on }}</dd></div>{% endif %}
-  </dl>
-{% endcall %}
-{%- endmacro %}
