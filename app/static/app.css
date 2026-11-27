@@ -705,6 +705,7 @@ a.row:focus-visible::after,
 .sheet-facts > div:last-child { border-bottom: 0; }
 .sheet-facts dt { color: var(--text-2); }
 .sheet-facts dd { min-width: 0; overflow-wrap: anywhere; }
+.sheet-facts .id { font-size: inherit; line-height: inherit; }
 
 /* ---------- Status: a word and a mark, never colour alone ---------- */
 .status {

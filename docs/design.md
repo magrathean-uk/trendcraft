@@ -2,9 +2,11 @@
 
 The root [DESIGN.md](../DESIGN.md) summarises the visual system and provides design tokens for Impeccable.
 
-The portal uses a Stripe-led workspace: a white canvas, ink and slate text, a compact navigation rail and clear
-rules between records. It keeps the portal's own blue accent, system font, 4px grid, motion and device appearance.
-On dark devices the workspace is a flat dark slate with readable text and controls.
+Every signed-in page fills one skeleton: a rail and a header band in one pale frame colour form an L around a white
+worksheet (dark slate in the dark theme). The band holds the page head and four figures; the worksheet holds a main
+column of eight grid columns and a side column of four. There are no boxes: structure comes from rules that sit on
+the grid, with text 12px inside them. The accent is the training provider's green. One system font, a 4px grid,
+the motion ladder below, and a Light / Dark choice that defaults to light.
 
 Everything raw lives in one file, `app/static/tokens.css`. Everything else refers to its names, and
 `checks/design_lint.py` fails the build if it does not.
@@ -18,10 +20,11 @@ Everything raw lives in one file, `app/static/tokens.css`. Everything else refer
 | `app/static/catalogue.css`, `learning.css`, `service.css` | Page layouts for orders and courses, people and reports, and account, staff and public pages. They use the shared tokens and motion. |
 | `app/static/motion.css` | Every animation and transition, including page-to-page transitions. Names only. |
 | `app/static/transitions.js` | Runs before first paint, coordinates page arrival and restores focus to the selected record on return. |
-| `app/static/app.js` | Digit roll, account menu, "Updated" age, chart draw-in and readout, the "How it works" steps, and the live staff page. |
+| `app/static/app.js` | Digit roll, account menu, Light / Dark, "Updated" age, chart draw-in and readout, the "How it works" steps, and the live staff page. |
 | `app/templates/_icons.html` | The icon set as an inline SVG sprite. |
-| `app/templates/_parts.html` | Small shared pieces: an identifier shown whole, a line of facts, a section heading, a list's header row, the system-page state, the back link, an order row. |
-| `app/templates/base.html` | The shell every page extends; documents the context it expects at the top. |
+| `app/templates/_parts.html` | The skeleton's shared macros (`page_head`, `figures`, `sheet_section`, `status`, `meter`, `theme_control`) and small shared pieces: an identifier shown whole, a line of facts, the system-page state, the back link. |
+| `app/templates/_record_rows.html` | The order register (`order_register`, `order_row`) shared by Overview and Orders, and related-record rows. |
+| `app/templates/base.html` | The skeleton every page extends: rail, band, worksheet, tab bar, account menu. Pages fill the `band` and `content` blocks. |
 | `app/templates/*.html` | Page templates lay out the values passed by `app/main.py`. |
 
 The templates cover Overview, Orders, Products, People, Reports and their detail pages, plus Point of contact, My
@@ -40,21 +43,54 @@ about 30 characters.
 Three things keep it that way: the lint refuses `text-overflow: ellipsis`, line clamps and a typed ellipsis; the
 browser suite measures every element holding text on every page; and `app/main.py` passes identifiers whole.
 
-## Layout
+## Layout: the skeleton
 
-One grid for every signed-in page. Under 768px, use one column, a 16px page edge and a tab bar at the bottom. From
-768px, use a 176px sidebar followed by the content. From 1024px, use a 240px sidebar and at least 40px on both sides of the workspace
-and centre it up to 1120px wide within the area beside the sidebar. Orders, courses, profiles and programme detail
-share the left workspace edge and an 880px detail width when space permits.
+Every signed-in page is the same four zones, filled differently:
+
+- **Rail.** `--frame` background, 176px from 768px and 240px from 1024px. Brand, the five sections (and Admin for
+  staff), then at the foot Light / Dark directly above the account button, which shows the person's full name. The
+  current item is shown by colour and weight only; the others take the hover tint. Rows are 36px for a fine pointer
+  and 44px for touch. Below 768px the rail gives way to the frosted tab bar and a compact account button.
+- **Band.** The same `--frame`, so rail and band read as one L. It holds the page head (`page_head`) and the figures
+  strip (`figures`). The head is always three lines: the parent line (the customer's name on the five root pages, the
+  link back on a record page), the 28/34 `h1`, and one line of meta. The data stamp sits on the right: "Connected ·
+  updated 14:05 · 3 minutes ago" with the success mark after a recent sync, "Sync overdue" or "Not synced yet" in the
+  warning colour when not. No greeting and no status badge beside the title. Because the head always has three
+  lines and every page has exactly four figures, the band is one height everywhere and both worksheet columns start
+  at the same y on every page.
+- **Figures.** Four, each three grid columns wide and opened by a rule: a 13px label, a 22px semibold value with its
+  unit split off smaller, then one caption line or a 6px meter. Values come from the views; none is invented.
+  Overview: In progress, Completed (n of n), Average attendance, Days left. Orders: Orders, Open, Total value, Paid.
+  An order: Order total, Ordered, Order items, Booked units. Products, People and Reports have their own four.
+- **Worksheet.** White (dark: `--bg`). One centred 1128px wrap shared with the band: 12 columns of 72px with 24px
+  gutters, a 36px page gutter either side. From 1024px the main column spans 8 and the side column 4 (the 360px
+  aside); below 1024px they stack in one column. Below 768px rules sit 4px from the screen edge and text 16px.
+
+**Two left edges.** Every rule (figures, sections) starts on the grid's edge; every line of text sits 12px
+(`--inset`) inside it, the page head included. A hover tint therefore reaches the rule edge and is wider than the
+words.
+
+**Sections** (`sheet_section`): a rule, a 48px heading line (title and count on the left, one action or meta on the
+right), a hairline, then content: a body, a list, a register, and optionally a foot.
+
+**The register** (`order_register` and the Order items list): one column per kind of value, so each value is in the
+same place on every row. Orders and Overview's recent orders share fixed widths: Course, Reference 120px, Booked
+96px, Status 108px, Total 88px, chevron 40px. Rows are top-aligned; the whole row is the link and takes the hover
+tint with 10px corners. Orders is one register with "Open n" and "Closed n" group rows on `--frame`. Below 1024px a
+row stacks into course, then reference and date on the left with total and status on the right.
+
+**Status** is a word with a 6px mark in the same colour, never colour alone: confirmed, delivered and running in
+`--info`, paid and completed in the green, invoiced in the warning colour.
+
+**Charts.** Twelve months are always one row; a narrow chart labels months by initial instead of wrapping. Each
+value sits above its bar as its own line, so a bar narrower than its value never squeezes it.
+
+**Pages not yet on the skeleton.** Products, People and Reports use the shared head and figures, with their former
+content in the worksheet. Detail pages for people, programmes and courses, Point of contact, My account and Admin
+keep their former layout inside the new shell.
 
 Pages with no navigation (public and system pages) are one column of 680px (880px for "How it works"), centred in
 the window with its text left-aligned.
-
-Orders, receipt lines and courses use linked rows with hairline separators. People shares the workspace width and
-keeps its name and role search at up to 680px. Its view tabs use a text-coloured active underline. Rules mark the
-contacts and learners groups. On Reports, each programme row opens its roster and shares a grid with the other
-programmes. Labels stay with their values on narrow screens. Roster headings stay in view on an opaque strip as the group
-scrolls. The staff page's lists keep labelled facts at every width.
 
 A line of facts ("5 orders · £13,994 in total") draws its dots in the stylesheet, in each fact's own left padding;
 the line is pulled left by that padding and clipped there, so a fact that wraps to a new line never starts with a dot
@@ -65,20 +101,27 @@ Facts in a card, including My account and Point of contact, put each value besid
 ## Tokens
 
 **Colour.** Each colour token holds its light and dark value together with `light-dark()`, so a page switches theme by
-changing `color-scheme` alone. The accent is `#1C5DBB` in light and `#62A3FF` in dark. Secondary text uses slate values in both appearances. Status colours (success, warning, danger) are the app's darker text values. Tints are a hue
+changing `color-scheme` alone. The accent is the training provider's green, `#038008` in light and `#5BD88A` in
+dark, and success (completed, paid) is the same green. `--info` (`#1F6F86` / `#7CC7DC`) marks confirmed, delivered and
+running. Series: completed green, in progress `#2B7F97` / `#7CC7DC`, attendance `#0086CC` / `#5DB9F0`, orders and
+spend `#C77700` / `#FFA603`; withdrawn and average score keep their values. `--frame` (`#F2F8FA` / `#0E151A`) is the
+rail and band; `--rule` (the strong border value) opens a section. Secondary text uses slate values in both appearances. Status colours (success, warning, danger) are the app's darker text values. Tints are a hue
 at 10% over whatever is beneath. Hover uses a 6% neutral tint. Sidebar icons use the secondary text colour. The
 selected label and icon use the accent and the label has weight 600.
 
-**Background.** Light is flat `#FFFFFF`; dark is flat `#151922`. The background stays fixed and does not animate.
+**Background.** The worksheet is flat `#FFFFFF` in light and `#151922` in dark; the frame is `#F2F8FA` / `#0E151A`,
+which is also the browser chrome colour (`theme-color`).
 
-**Shape.** Controls, status labels and records sit flat at rest. Grouping comes from spacing, type and rules.
-Hover on a record brings in a rounded wash that extends beyond the text. The People register uses text feedback
-and its search field has a single baseline. The desktop sidebar is flat. The phone bar and account menu use a
-subtle frosted surface, with an opaque fallback for increased contrast. Progress bars use square-ended tracks.
+**Shape.** No boxes, borders or rounded shapes around text, and no pill shapes. Surfaces have a 0 radius. The only
+rounded shape is the hover tint (10px), as wide as its row or column. Meters and bars are square-ended; the status
+mark is a 6px dot. Frost only where content really passes under something: the phone tab bar, the account menu on
+wide screens and the sticky roster labels. No pictures except people's account photos on the pages on the skeleton.
 
 **Space.** 4, 8, 12, 16 and 20px inside components. Wide screens add 24, 32 and 40px on the same 4px grid for page
 gutters and the gap between sections (32px), which the phone scale has no step for. 12 between tiles, 44px minimum
-hit target except the 30px sidebar rows on devices with a fine pointer and no touch input, 52px minimum row height, 78px minimum tile height.
+hit target except the 36px rail rows (nav, Light / Dark, account) on devices with a fine pointer and no touch input. The
+skeleton adds a 36px page gutter, 24px grid gutters, the 12px text inset, a 48px section heading line and an 86px
+minimum figure height.
 
 **Type.** One system font (`system-ui, -apple-system, "Segoe UI", sans-serif`), weights 400 for sidebar labels and 500, 600 and 700 elsewhere, sizes
 in rem so browser zoom works. The compact scale:
@@ -168,22 +211,25 @@ move within their reserved track. Press reduces the opacity to 80%.
 
 ## Appearance and account
 
-The browser follows the device's light or dark appearance from the first paint. The `color-scheme` meta tag and
-media-specific `theme-color` tags match the page and browser chrome.
+Light is the default when nothing is stored, whatever the device's setting. Light / Dark sits directly above the
+account button in the rail (on phones, on My account): two buttons with `aria-pressed`. The choice is stored in the
+`theme` cookie, which the server reads, so the next page paints in the chosen theme with no flash; the switch itself
+crossfades at the 300ms swap speed. The `color-scheme` and `theme-color` metas match the chosen theme.
 
-The account menu opens My account and offers Sign out. Staff also have an Admin link. My account links to the public
-Privacy and "How it works" pages and shows the signed-in person's identifiers under Support details.
+The account menu opens My account and offers Sign out. Staff also have an Admin link. There is no page footer on
+signed-in pages: My account links to the public Privacy and "How it works" pages (the sign-in pages link to them too)
+and shows the signed-in person's identifiers under Support details.
 
 ## Rules
 
-1. Square, unframed controls and records; frosted navigation surfaces and visible progress tracks.
+1. One skeleton: rail, band (head and four figures), worksheet (main 8, side 4). No boxes; rules on the grid.
 2. Compact type, nothing below 12px; one font.
 3. Spacing only from the 4px scale; same controls are the same size; edges line up.
 4. Labels are one to three words in sentence case (only the product name, people's names and job titles, and
    product names keep their capitals); descriptions are one sentence. No exclamation marks, no "Welcome back", no
    "Oops", no "Please".
 5. No fake loading: pages are rendered on the server, so there are no skeletons where nothing is being waited for.
-6. Every control responds on the first click and has at least a 44px target, except the 30px desktop sidebar rows on devices with a fine pointer and no touch input.
+6. Every control responds on the first click and has at least a 44px target, except the 36px rail rows on devices with a fine pointer and no touch input.
 7. Both themes reach 4.5:1 text contrast.
 8. Empty and error states are designed: one sentence saying why, one action if there is one. An empty list is a
    sentence on the page, never a card at the weight of data.
@@ -216,7 +262,9 @@ It fails, naming the file and line, on:
 identity shim and the throwaway test database), opens every page as a customer, as staff and as nobody on Chromium,
 WebKit and Firefox at 390, 820 and 1440px in light and dark, and checks: no sideways scroll, no clipped or shortened
 text, no console or network error, no layout shift after load, text contrast, clickable targets and response to the first
-real click, only transform and opacity animate, reduced motion means nothing moves, the dark first paint is dark,
+real click, only transform and opacity animate, reduced motion means nothing moves, the first paint follows the
+stored theme (light when none is stored), the skeleton holds (one band height, one rule edge, one text edge, level
+column tops, a one-row twelve-month chart),
 page transitions run in both directions, the charts and the "How it works" steps animate as described, and the staff
 page updates in place. The page sweep runs one browser per thread, so the whole suite takes a few minutes.
 
@@ -228,5 +276,5 @@ account menu open and on the staff page after a sync, at 1440px and at 390px.
 ## Seeing it
 
 Run the portal locally as the README describes. Use `/local/switch/client` and `/local/switch/staff` to switch users
-and your device's appearance setting to change between light and dark. `./check.sh` saves screenshots to
+and Light / Dark in the rail (or on My account on a phone) to change theme. `./check.sh` saves screenshots to
 `artifacts/screenshots` (set `DESIGN_SCREENSHOTS` to put them elsewhere).

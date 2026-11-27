@@ -150,3 +150,12 @@ One line per decision, newest last. Date, decision, reason.
 - 27/11/26: Keep dated proof in its programme when a Reports queue clears or a different programme becomes the priority.
 - 27/11/26: Keep the mobile roster's programme and group title in its sticky header at all scroll positions, so the first scroll cannot move a learner under the pointer.
 - 27/11/26: Crossfade the viewport at its captured scroll position on every page link, so an anchored roster fades in place when opening a learner.
+- 27/11/26: Give every signed-in page one skeleton: a rail and header band in one frame colour around a white worksheet, a three-line page head with the data stamp on the right, exactly four figures, and sections opened by a rule on a 12-column 1128px grid. Text sits 12px inside every rule, so each page has two left edges.
+- 27/11/26: Make the training provider's green the accent and the success colour, add an info teal-blue for confirmed, delivered and running, and give in progress, attendance and orders their own series colours. All text colours reach 4.5:1 on the worksheet and on the frame in both themes.
+- 27/11/26: Default to light whatever the device setting. Light / Dark sits above the account button (on phones, on My account), stored in the server-read theme cookie so the first paint is right.
+- 27/11/26: Stack the main and side columns below 1024px rather than squeeze a four-column side column beside the 176px rail.
+- 27/11/26: Keep the age ("3 minutes ago") after the stamp's time, because it is the honest freshness signal and it ticks while the page is open. A sync older than two hours reads "Sync overdue" in the warning colour instead of "Connected".
+- 27/11/26: Overview's figures describe the programme ending soonest, the one its first section shows, so every number on the band has its source on the page.
+- 27/11/26: Orders is one register with Open and Closed group rows. Reference, Booked, Status and Total keep fixed widths shared with Overview's recent orders.
+- 27/11/26: Drop course pictures from the order page and the training totals strip from Reports (the band's figures now carry them).
+- 27/11/26: Products, People and Reports take the shared head and figures now; their content moves onto the skeleton in a later job. Person, programme and course detail, Point of contact, My account and Admin keep their layout inside the new shell.
