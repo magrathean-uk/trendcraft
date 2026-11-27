@@ -5,8 +5,291 @@
 (function () {
   "use strict";
 
+  /** @param {unknown} value @returns {value is HTMLElement} */
+  function isHtmlElement(value) {
+    return value instanceof HTMLElement;
+  }
+
   var root = document.documentElement;
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  // Use the directory's existing server-rendered search while preserving the input and its caret.
+  const peopleInput = document.querySelector("#people-search");
+  const peopleStatus = document.querySelector("[data-people-search-status]");
+  if (peopleInput instanceof HTMLInputElement && peopleInput.form && isHtmlElement(peopleStatus)) {
+    const form = peopleInput.form;
+    const status = peopleStatus;
+    const regions = ["[data-people-clear]", "[data-people-filters]", "[data-people-roles]", "[data-people-results]"];
+    let pending = 0;
+    /** @type {AbortController | undefined} */
+    let request;
+
+    async function updatePeople() {
+      const controller = new AbortController();
+      request = controller;
+      const url = new URL(form.action);
+      for (const [name, value] of new FormData(form)) {
+        if (typeof value === "string" && value.trim()) url.searchParams.set(name, value.trim());
+      }
+      try {
+        const response = await fetch(url, { signal: controller.signal, redirect: "error" });
+        if (!response.ok) throw new Error("Directory search failed");
+        const html = new DOMParser().parseFromString(await response.text(), "text/html");
+        if (controller.signal.aborted) return;
+        const nextRegions = regions.map(selector => html.querySelector(selector));
+        if (nextRegions.some(region => !region)) throw new Error("Directory search returned an unexpected page");
+
+        regions.forEach((selector, index) => {
+          const current = document.querySelector(selector);
+          const next = nextRegions[index];
+          if (!current || !next) return;
+          next.querySelectorAll(".rise").forEach(item => item.classList.remove("rise"));
+          current.replaceChildren(...Array.from(next.childNodes));
+          current.toggleAttribute("hidden", next.hasAttribute("hidden"));
+        });
+        history.replaceState(history.state, "", url);
+        const count = html.querySelectorAll(".learning-person-row").length;
+        status.classList.add("visually-hidden");
+        status.textContent = count === 1 ? "1 result" : count + " results";
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        status.classList.remove("visually-hidden");
+        status.textContent = "Live search is unavailable. Press Enter to retry.";
+      }
+    }
+
+    peopleInput.addEventListener("input", event => {
+      request?.abort();
+      window.clearTimeout(pending);
+      if (event instanceof InputEvent && event.isComposing) return;
+      pending = window.setTimeout(updatePeople, 180);
+    });
+    window.addEventListener("pagehide", () => {
+      request?.abort();
+      window.clearTimeout(pending);
+    });
+  }
+
+  /* Keep restored role, learner and receipt links above the phone navigation. */
+  if (document.querySelector(".overview-role-register, .report-worklist-card, .catalogue-paid-spend")) {
+    window.addEventListener("pageshow", function () {
+      requestAnimationFrame(function () {
+        var row = document.activeElement;
+        var tabbar = document.querySelector(".tabbar");
+        if (!(row instanceof HTMLElement) ||
+            !row.matches(".overview-role-register .record-return-target, .report-worklist-person, .catalogue-paid-spend-source") ||
+            !(tabbar instanceof HTMLElement) || getComputedStyle(tabbar).display === "none") return;
+        var styles = getComputedStyle(root);
+        var clearance = parseFloat(styles.getPropertyValue("--focus-w")) * 2 +
+          parseFloat(styles.getPropertyValue("--s1"));
+        var overlap = row.getBoundingClientRect().bottom + clearance - tabbar.getBoundingClientRect().top;
+        if (overlap > 0) window.scrollBy({ top: overlap, behavior: "instant" });
+      });
+    });
+  }
+
+  /* Keep the buyer's price view when they return from a receipt in this tab. */
+  var recordedPriceToggle = document.querySelector(".catalogue-price-toggle");
+  if (recordedPriceToggle instanceof HTMLInputElement) {
+    const toggle = recordedPriceToggle;
+    const key = "portal-recorded-unit-prices";
+    function restoreRecordedPrices() {
+      try {
+        const saved = sessionStorage.getItem(key);
+        if (saved === "true" || saved === "false") toggle.checked = saved === "true";
+      } catch (_) { /* The checkbox still works when storage is unavailable. */ }
+    }
+    restoreRecordedPrices();
+    window.addEventListener("pageshow", restoreRecordedPrices);
+    toggle.addEventListener("change", function () {
+      try { sessionStorage.setItem(key, String(toggle.checked)); }
+      catch (_) { /* The checkbox still works when storage is unavailable. */ }
+    });
+  }
+
+  /* Compare the opened report with a fresh read without changing the figures already on screen. */
+  var reportCheck = document.querySelector("[data-report-check]");
+  var reportProgramme = document.querySelector(".learning-programme--priority[data-report-programme]");
+  var reportStatus = document.querySelector("[data-report-check-status]");
+  var reportReload = document.querySelector("[data-report-check-reload]");
+  var reportCompletion = document.querySelector("[data-report-check-completion]");
+  var reportRoleChanges = document.querySelector("[data-report-role-changes]");
+  if (reportCheck instanceof HTMLAnchorElement && reportProgramme instanceof HTMLElement &&
+      reportStatus instanceof HTMLElement && reportReload instanceof HTMLAnchorElement &&
+      reportCompletion instanceof HTMLAnchorElement) {
+    const check = reportCheck;
+    const programme = reportProgramme;
+    const status = reportStatus;
+    const reload = reportReload;
+    const completion = reportCompletion;
+    const programmePath = programme.dataset.reportProgramme;
+    let checking = false;
+
+    /** @param {HTMLElement} row @returns {{completed: number, enrolled: number} | null} */
+    function completionCounts(row) {
+      var completed = row.dataset.reportCompleted;
+      var enrolled = row.dataset.reportEnrolled;
+      if (!completed || !enrolled || !/^\d+$/.test(completed) || !/^\d+$/.test(enrolled)) return null;
+      var counts = { completed: Number(completed), enrolled: Number(enrolled) };
+      if (!Number.isSafeInteger(counts.completed) || !Number.isSafeInteger(counts.enrolled) ||
+          counts.completed > counts.enrolled) return null;
+      return counts;
+    }
+
+    /** @param {HTMLElement} row @returns {Map<string, number> | null} */
+    function roleCounts(row) {
+      const raw = row.dataset.reportRoleCounts;
+      const expected = row.dataset.reportInProgress;
+      if (!raw || !expected || !/^\d+$/.test(expected)) return null;
+      const total = Number(expected);
+      if (!Number.isSafeInteger(total) || total < 0 || total > 24) return null;
+      try {
+        /** @type {unknown} */
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed) || parsed.length > 24) return null;
+        /** @type {Map<string, number>} */
+        const roles = new Map();
+        let sum = 0;
+        for (const entry of parsed) {
+          if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== "string" ||
+              !entry[0].trim() || entry[0] !== entry[0].trim() || roles.has(entry[0]) ||
+              typeof entry[1] !== "number" || !Number.isSafeInteger(entry[1]) ||
+              entry[1] < 1 || entry[1] > 24) return null;
+          roles.set(entry[0], entry[1]);
+          sum += entry[1];
+        }
+        return sum === total ? roles : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    check.addEventListener("click", async function (event) {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (checking) return;
+      completion.hidden = true;
+      completion.removeAttribute("href");
+      completion.textContent = "";
+      const openedRolesLabel = programme.querySelector("[data-report-opened-roles]");
+      const openedFigures = programme.querySelector("[data-report-opened-figures]");
+      const displayedCompletion = programme.querySelector("[data-report-displayed-completion]");
+      if (reportRoleChanges instanceof HTMLTableElement) {
+        reportRoleChanges.hidden = true;
+        reportRoleChanges.tBodies[0]?.replaceChildren();
+      }
+      const original = completionCounts(programme);
+      if (!original || !programmePath) {
+        status.textContent = "Couldn’t check for updates. Reload Reports to try again.";
+        reload.textContent = "Reload Reports";
+        reload.hidden = false;
+        return;
+      }
+      checking = true;
+      check.setAttribute("aria-busy", "true");
+      status.textContent = "Checking for updates";
+      reload.hidden = true;
+      try {
+        const response = await fetch("/reports", { cache: "no-store", credentials: "same-origin", redirect: "error" });
+        const responseUrl = new URL(response.url, location.href);
+        if (!response.ok || response.redirected || responseUrl.origin !== location.origin ||
+            responseUrl.pathname !== "/reports" ||
+            !response.headers.get("content-type")?.toLowerCase().includes("text/html")) throw new Error("Report unavailable");
+        const fresh = new DOMParser().parseFromString(await response.text(), "text/html");
+        const matches = Array.from(fresh.querySelectorAll("[data-report-programme]")).filter(function (row) {
+          return row instanceof HTMLElement && row.dataset.reportProgramme === programmePath;
+        });
+        if (matches.length !== 1 || !(matches[0] instanceof HTMLElement)) throw new Error("Programme unavailable");
+        const current = completionCounts(matches[0]);
+        if (!current) throw new Error("Completion unavailable");
+        const unchanged = original.completed === current.completed && original.enrolled === current.enrolled;
+        const openedRoles = roleCounts(programme);
+        const currentRoles = roleCounts(matches[0]);
+        let rolesChanged = false;
+        if (openedRoles && currentRoles && reportRoleChanges instanceof HTMLTableElement) {
+          const body = reportRoleChanges.tBodies[0];
+          if (body) {
+            const names = Array.from(new Set([...openedRoles.keys(), ...currentRoles.keys()]))
+              .sort((a, b) => a.localeCompare(b, "en-GB"));
+            for (const name of names) {
+              const before = openedRoles.get(name) || 0;
+              const after = currentRoles.get(name) || 0;
+              if (before === after) continue;
+              const tr = document.createElement("tr");
+              const role = document.createElement("th");
+              role.scope = "row";
+              role.textContent = name;
+              const opened = document.createElement("td");
+              opened.textContent = before.toLocaleString("en-GB");
+              const now = document.createElement("td");
+              now.textContent = after.toLocaleString("en-GB");
+              tr.append(role, opened, now);
+              body.append(tr);
+              rolesChanged = true;
+            }
+            reportRoleChanges.hidden = !rolesChanged;
+          }
+        }
+        const retainReference = (!openedRoles || !currentRoles) &&
+          openedFigures instanceof HTMLElement && !openedFigures.hidden;
+        const showReference = !unchanged || rolesChanged || retainReference;
+        if (openedFigures instanceof HTMLElement) openedFigures.hidden = !showReference;
+        if (openedRolesLabel instanceof HTMLElement) openedRolesLabel.hidden = !showReference;
+        if (displayedCompletion && showReference) {
+          displayedCompletion.textContent = "Latest completion when you opened this report";
+        }
+        if (showReference) {
+          reload.textContent = "Show updated report";
+          reload.hidden = false;
+        }
+        if (unchanged) {
+          if (rolesChanged) {
+            status.textContent = "Overall completion is unchanged. Follow-up changed by role.";
+          } else if (retainReference) {
+            status.textContent = "Overall completion is unchanged. Current follow-up counts could not be checked.";
+          } else {
+            status.textContent = "Completion unchanged since you opened this report";
+          }
+        } else {
+          status.textContent = "Since opening Reports, completion changed " + original.completed.toLocaleString("en-GB") +
+            " of " + original.enrolled.toLocaleString("en-GB") + " → " +
+            current.completed.toLocaleString("en-GB") + " of " + current.enrolled.toLocaleString("en-GB") +
+            ".";
+          if (current.completed > original.completed) {
+            try {
+              const latest = matches[0].querySelector(".report-latest-link");
+              if (latest instanceof HTMLAnchorElement) {
+                const target = new URL(latest.getAttribute("href") || "", location.href);
+                const learner = /^#learner-([a-f0-9-]{36})$/i.exec(target.hash);
+                const name = latest.querySelector("span");
+                const date = latest.querySelector("time");
+                const previous = learner && Array.from(programme.querySelectorAll(".report-worklist-person")).find(function (row) {
+                  if (!(row instanceof HTMLAnchorElement)) return false;
+                  const person = new URL(row.getAttribute("href") || "", location.href);
+                  return person.origin === location.origin && person.pathname === "/people/" + learner[1] &&
+                    person.searchParams.get("programme") === programmePath.split("/").pop();
+                });
+                if (learner && previous && name && date instanceof HTMLTimeElement && target.origin === location.origin &&
+                    target.pathname === programmePath && /^\d{4}-\d{2}-\d{2}$/.test(date.dateTime) &&
+                    name.textContent?.trim() && date.textContent?.trim()) {
+                  completion.href = target.pathname + target.hash;
+                  completion.textContent = name.textContent.trim() + " · completed " + date.textContent.trim();
+                  completion.hidden = false;
+                }
+              }
+            } catch (_) { /* The aggregate remains available if the completion link is malformed. */ }
+          }
+        }
+      } catch (error) {
+        status.textContent = "Couldn’t check for updates. Reload Reports to try again.";
+        reload.textContent = "Reload Reports";
+        reload.hidden = false;
+      } finally {
+        checking = false;
+        check.removeAttribute("aria-busy");
+      }
+    });
+  }
 
   // iOS Safari only shows :active press feedback when a touch listener exists.
   document.addEventListener("touchstart", function () {}, { passive: true });
@@ -15,6 +298,7 @@
 
   // Replace each digit with a strip 0..digit inside a one-line window, then slide the strips. The final number is
   // already on the page from the server, so nothing changes width or height.
+  /** @param {HTMLElement} element */
   function buildStrips(element) {
     var text = element.textContent;
     var holder = document.createElement("span");
@@ -45,6 +329,7 @@
     return { holder: holder, strips: strips, text: text };
   }
 
+  /** @param {HTMLElement} element */
   function rollDigits(element) {
     var built = buildStrips(element);
     if (!built.strips.length) return;
@@ -65,7 +350,7 @@
     // Two frames: the first paints the strips at zero, the second starts the slide.
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
-        built.strips.forEach(function (strip) { strip.style.transform = strip.dataset.rollTo; });
+        built.strips.forEach(function (strip) { strip.style.transform = strip.dataset.rollTo || ""; });
       });
     });
   }
@@ -78,6 +363,7 @@
       if (root.classList.contains("vt-slide")) { observer.disconnect(); return; }
       entries.forEach(function (entry) {
         if (!entry.isIntersecting || document.hidden) return;
+        if (!(entry.target instanceof HTMLElement)) return;
         observer.unobserve(entry.target);
         rollDigits(entry.target);
       });
@@ -85,27 +371,113 @@
     metrics.forEach(function (metric) { observer.observe(metric); });
   }
 
+  // Reveal a tenant photo only once the browser has an image to paint.
+  document.querySelectorAll(".account-avatar-photo").forEach(function (candidate) {
+    if (!(candidate instanceof HTMLImageElement)) return;
+    var photo = candidate;
+    function showPhoto() {
+      if (!photo.naturalWidth) return;
+      photo.hidden = false;
+      var initials = photo.previousElementSibling;
+      if (initials instanceof HTMLElement && initials.classList.contains("account-avatar-fallback")) initials.hidden = true;
+    }
+    photo.addEventListener("load", showPhoto, { once: true });
+    if (photo.complete) showPhoto();
+  });
+
+  /* ---------- One-use completion check ---------- */
+  // The server-rendered date is authoritative; storage only records intent and never learner data.
+  (function () {
+    var key = "portal-completion-check";
+    var notice = document.querySelector("[data-completion-recorded]");
+    try {
+      var raw = sessionStorage.getItem(key);
+      sessionStorage.removeItem(key);
+      if (raw && notice instanceof HTMLElement) {
+        /** @type {unknown} */
+        var marker = JSON.parse(raw);
+        if (marker && typeof marker === "object" && "url" in marker && "expires" in marker &&
+            typeof marker.url === "string" && typeof marker.expires === "number" &&
+            marker.url === location.href && document.referrer === marker.url && marker.expires >= Date.now() &&
+            notice.dataset.completionRecorded === "yes") {
+          const completionNotice = notice;
+          setTimeout(function () { completionNotice.textContent = "Completion now recorded"; }, 0);
+        }
+      }
+    } catch (_) { /* Storage may be unavailable or contain an invalid marker. */ }
+    if (!(notice instanceof HTMLElement) || notice.dataset.completionRecorded !== "no") return;
+    var link = notice.closest(".learning-completion-record")?.querySelector(".learning-status-recheck");
+    if (!(link instanceof HTMLAnchorElement)) return;
+    const recheckLink = link;
+    recheckLink.addEventListener("click", function (event) {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey ||
+          event.altKey || recheckLink.href !== location.href) return;
+      try {
+        sessionStorage.setItem(key, JSON.stringify({ url: recheckLink.href, expires: Date.now() + 15000 }));
+      } catch (_) { /* The normal link still works without storage. */ }
+    });
+    window.addEventListener("pageshow", function (event) {
+      if (event.persisted) {
+        try { sessionStorage.removeItem(key); } catch (_) { /* Storage is optional. */ }
+      }
+    });
+  })();
+
+  /* ---------- Copy account support details ---------- */
+
+  var supportDetails = document.querySelector(".service-account-identifiers");
+  if (supportDetails instanceof HTMLDetailsElement) {
+    var supportDisclosure = supportDetails;
+    var copySupport = supportDetails.querySelector("[data-copy-support]");
+    var copyStatus = supportDetails.querySelector("[data-copy-support-status]");
+    var supportRows = supportDetails.querySelectorAll("dl > div");
+    if (copySupport instanceof HTMLButtonElement && copyStatus instanceof HTMLElement && supportRows.length === 2) {
+      copySupport.hidden = false;
+      copySupport.addEventListener("click", function () {
+        if (!supportDisclosure.open) return;
+        var details = Array.from(supportRows, function (row) {
+          var label = row.querySelector("dt");
+          var value = row.querySelector("dd");
+          return (label ? label.textContent.trim() : "") + ": " + (value ? value.textContent.trim() : "");
+        }).join("\n");
+        function copyFailed() {
+          if (copyStatus instanceof HTMLElement) copyStatus.textContent = "Could not copy. Select the details above and copy them manually.";
+        }
+        if (!navigator.clipboard || !navigator.clipboard.writeText) { copyFailed(); return; }
+        navigator.clipboard.writeText(details).then(function () {
+          if (copyStatus instanceof HTMLElement) copyStatus.textContent = "Support details copied.";
+        }).catch(copyFailed);
+      });
+    }
+  }
+
   /* ---------- Account popover ---------- */
 
   var popover = document.getElementById("account-popover");
   var scrim = document.querySelector(".scrim");
+  /** @type {HTMLElement | null} */
   var openedBy = null;
 
+  /** @returns {HTMLElement[]} */
   function popoverButtons() {
-    return document.querySelectorAll("[data-popover-for='account-popover']");
+    return Array.from(document.querySelectorAll("[data-popover-for='account-popover']")).filter(isHtmlElement);
   }
 
   // From the sidebar, the popover opens a small gap above the account button's real top edge, so a button that
   // wraps the customer name onto two lines is never covered. The phone layout positions it from the top instead.
+  /** @param {HTMLElement} button */
   function anchorPopoverAbove(button) {
     if (!button.classList.contains("account-button-wide")) return;
+    if (!popover) return;
     var gap = parseFloat(getComputedStyle(root).getPropertyValue("--s2")) || 0;
     var bottom = window.innerHeight - button.getBoundingClientRect().top + gap;
     popover.style.setProperty("--popover-bottom", bottom + "px");
   }
 
+  /** @param {boolean} open @param {HTMLElement | null} [button] */
   function setPopoverOpen(open, button) {
     if (!popover) return;
+    var focusTarget = !open && openedBy && popover.contains(document.activeElement) ? openedBy : null;
     popover.classList.toggle("is-open", open);
     if (scrim) scrim.classList.toggle("is-open", open);
     if (open) popover.removeAttribute("inert"); else popover.setAttribute("inert", "");
@@ -113,24 +485,31 @@
     popoverButtons().forEach(function (each) { each.setAttribute("aria-expanded", open ? "true" : "false"); });
     if (open) {
       openedBy = button || null;
-    } else if (openedBy && popover.contains(document.activeElement)) {
-      openedBy.focus();
+      if (button && button.dataset.keyboardActivation === "true") {
+        var firstControl = popover.querySelector("button:not(:disabled), a[href], [tabindex]:not([tabindex='-1'])");
+        if (firstControl instanceof HTMLElement) firstControl.focus({ preventScroll: true });
+      }
+    } else if (focusTarget) {
+      focusTarget.focus();
     }
   }
 
   function popoverIsOpen() {
-    return popover && popover.classList.contains("is-open");
+    return Boolean(popover && popover.classList.contains("is-open"));
   }
 
   popoverButtons().forEach(function (button) {
     button.addEventListener("click", function (event) {
       event.stopPropagation();
+      button.dataset.keyboardActivation = event.detail === 0 ? "true" : "false";
       setPopoverOpen(!popoverIsOpen(), button);
+      delete button.dataset.keyboardActivation;
     });
   });
 
   document.addEventListener("click", function (event) {
-    if (popoverIsOpen() && !popover.contains(event.target)) setPopoverOpen(false);
+    if (!popover) return;
+    if (popoverIsOpen() && (!(event.target instanceof Node) || !popover.contains(event.target))) setPopoverOpen(false);
   });
   document.addEventListener("keydown", function (event) {
     if (event.key === "Escape" && popoverIsOpen()) setPopoverOpen(false);
@@ -139,72 +518,12 @@
     if (event.persisted) setPopoverOpen(false);
   });
 
-  /* ---------- Theme control ---------- */
-
-  function chromeColour(name) {
-    return getComputedStyle(root).getPropertyValue(name).trim();
-  }
-
-  // Keep the browser's own colours (status bar, overscroll) in step with the chosen theme.
-  function updateBrowserChrome(theme) {
-    var scheme = document.querySelector("meta[name='color-scheme']");
-    if (scheme) scheme.setAttribute("content", theme === "system" ? "light dark" : theme);
-    document.querySelectorAll("meta[name='theme-color']").forEach(function (meta) { meta.remove(); });
-    var pairs = theme === "system"
-      ? [["--chrome-light", "(prefers-color-scheme: light)"], ["--chrome-dark", "(prefers-color-scheme: dark)"]]
-      : [[theme === "dark" ? "--chrome-dark" : "--chrome-light", null]];
-    pairs.forEach(function (pair) {
-      var meta = document.createElement("meta");
-      meta.name = "theme-color";
-      meta.content = chromeColour(pair[0]);
-      if (pair[1]) meta.media = pair[1];
-      document.head.appendChild(meta);
-    });
-  }
-
-  function applyTheme(control, theme, index) {
-    root.dataset.theme = theme;
-    control.style.setProperty("--seg-index", String(index));
-    control.querySelectorAll("[data-theme-value]").forEach(function (segment) {
-      segment.setAttribute("aria-checked", segment.dataset.themeValue === theme ? "true" : "false");
-    });
-    updateBrowserChrome(theme);
-    document.cookie = "theme=" + theme + "; path=/; max-age=31536000; samesite=lax";
-  }
-
-  // The whole page crossfades between themes; the highlight is its own layer so it slides instead of fading.
-  function switchTheme(control, theme, index) {
-    var thumb = control.querySelector(".segmented-thumb");
-    if (!document.startViewTransition || document.hidden) {
-      applyTheme(control, theme, index);
-      return;
-    }
-    if (!reduceMotion.matches) {
-      thumb.style.viewTransitionName = "theme-thumb";
-      control.classList.add("is-instant");
-    }
-    var transition = document.startViewTransition(function () { applyTheme(control, theme, index); });
-    function tidy() {
-      thumb.style.viewTransitionName = "";
-      control.classList.remove("is-instant");
-    }
-    transition.finished.then(tidy, tidy);
-  }
-
-  document.querySelectorAll("[data-theme-control]").forEach(function (control) {
-    var segments = control.querySelectorAll("[data-theme-value]");
-    segments.forEach(function (segment, index) {
-      segment.addEventListener("click", function () {
-        if (segment.getAttribute("aria-checked") === "true") return;
-        switchTheme(control, segment.dataset.themeValue, index);
-      });
-    });
-  });
-
   /* ---------- "Updated" age ---------- */
 
   // The same wording as describe_age in app/main.py, so the age never changes style when it ticks over.
+  /** @param {string | null} isoTime @returns {string | null} */
   function describeAge(isoTime) {
+    if (isoTime === null) return null;
     var seconds = (Date.now() - new Date(isoTime).getTime()) / 1000;
     if (!isFinite(seconds)) return null;
     if (seconds < 90) return "just now";
@@ -216,10 +535,13 @@
   // A changed age is replaced with a short fade, the same way a sync replaces the whole stamp.
   function refreshAges() {
     if (document.hidden) return;
-    document.querySelectorAll("time.age[datetime]").forEach(function (time) {
+    document.querySelectorAll("time.age[datetime]").forEach(function (candidate) {
+      if (!(candidate instanceof HTMLTimeElement)) return;
+      var time = candidate;
       var text = describeAge(time.getAttribute("datetime"));
       if (!text || time.textContent === text) return;
       var fresh = time.cloneNode(false);
+      if (!(fresh instanceof HTMLTimeElement)) return;
       fresh.textContent = text;
       fresh.classList.add("swap-in");
       time.replaceWith(fresh);
@@ -231,11 +553,35 @@
 
   /* ---------- Tokens the scripts need (speeds live in tokens.css, never here) ---------- */
 
+  /** @param {string} name */
   function tokenMilliseconds(name) {
     var value = getComputedStyle(root).getPropertyValue(name).trim();
     var number = parseFloat(value);
     if (!isFinite(number)) return 0;
     return /ms$/.test(value) ? number : number * 1000;
+  }
+
+  // Connect each screenshot to its explanation when someone comes to the examples.
+  // Sign-out has a short return guide. Long guides leave initially visible examples still.
+  function cueEvidenceWhenSeen() {
+    if (reduceMotion.matches || location.hash || !("IntersectionObserver" in window)) return;
+    var examples = document.querySelectorAll(".service-privacy-example-grid figure, .service-access-example-grid figure, .service-sign-out-examples figure");
+    if (!examples.length) return;
+    var signOutGuide = document.querySelector(".service-sign-out-examples");
+    var navigation = performance.getEntriesByType("navigation")[0];
+    if (navigation && "type" in navigation && navigation.type === "back_forward") return;
+    var hasScrolled = false;
+    window.addEventListener("scroll", function () { hasScrolled = true; }, { once: true, passive: true });
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting || (!hasScrolled && !signOutGuide) || location.hash) return;
+        observer.unobserve(entry.target);
+        entry.target.classList.add("is-evidence-seen");
+      });
+    }, { threshold: 0.1 });
+    examples.forEach(function (example) {
+      if (signOutGuide || example.getBoundingClientRect().top >= window.innerHeight) observer.observe(example);
+    });
   }
 
   /* ---------- Charts: draw in once when first seen, and a readout that follows the pointer ---------- */
@@ -258,25 +604,31 @@
   }
 
   // The rule sits exactly under the pointer and the label names the programme beneath it. Nothing is animated.
+  /** @param {HTMLElement} plot */
   function followPointer(plot) {
     var columns = plot.querySelectorAll(".chart-column");
-    var rule = plot.querySelector("[data-chart-rule]");
-    var readout = plot.querySelector("[data-chart-readout]");
-    if (!columns.length || !rule || !readout) return;
-    var title = readout.querySelector(".chart-readout-title");
-    var text = readout.querySelector(".chart-readout-text");
-    function show(event) {
+    const rule = plot.querySelector("[data-chart-rule]");
+    const readout = plot.querySelector("[data-chart-readout]");
+    if (!columns.length || !(rule instanceof HTMLElement) || !(readout instanceof HTMLElement)) return;
+    const title = readout.querySelector(".chart-readout-title");
+    const text = readout.querySelector(".chart-readout-text");
+    if (!title || !text) return;
+    /** @param {PointerEvent} event */
+    const show = function (event) {
       var box = plot.getBoundingClientRect();
+      if (box.width <= 0) return;
       var x = Math.max(0, Math.min(box.width, event.clientX - box.left));
       var column = columns[Math.min(columns.length - 1, Math.floor(x / (box.width / columns.length)))];
-      title.textContent = column.dataset.readoutTitle;
-      text.textContent = column.dataset.readoutText;
-      var room = box.width - readout.offsetWidth;
-      var left = x + readout.offsetWidth + 8 > box.width ? x - readout.offsetWidth - 8 : x + 8;
+      if (!(column instanceof HTMLElement)) return;
+      title.textContent = column.dataset.readoutTitle || "";
+      text.textContent = column.dataset.readoutText || "";
+      var readoutWidth = readout.offsetWidth;
+      var room = box.width - readoutWidth;
+      var left = x + readoutWidth + 8 > box.width ? x - readoutWidth - 8 : x + 8;
       rule.style.transform = "translateX(" + x + "px)";
       readout.style.transform = "translateX(" + Math.max(0, Math.min(room, left)) + "px)";
       plot.classList.add("is-reading");
-    }
+    };
     plot.addEventListener("pointermove", show);
     plot.addEventListener("pointerdown", show);
     plot.addEventListener("pointerleave", function () { plot.classList.remove("is-reading"); });
@@ -284,6 +636,7 @@
 
   /* ---------- How It Works: one step at a time, Next and Back ---------- */
 
+  /** @param {HTMLElement} journey */
   function setUpJourney(journey) {
     var stops = journey.querySelectorAll("[data-journey-stop]");
     var steps = journey.querySelectorAll("[data-journey-step]");
@@ -292,26 +645,39 @@
     var nextLabel = journey.querySelector("[data-journey-next-label]");
     var status = journey.querySelector("[data-journey-status]");
     var controls = journey.querySelector("[data-journey-controls]");
+    if (!steps.length || !(back instanceof HTMLButtonElement) || !(next instanceof HTMLButtonElement) ||
+        !(nextLabel instanceof HTMLElement)) return;
+    var nextButton = next;
+    var journeyNextLabel = nextLabel;
+    if (!(controls instanceof HTMLElement)) controls = null;
+    if (!(status instanceof HTMLElement)) status = null;
     var at = 0;
     if (controls) controls.hidden = false;
 
+    /** @param {number} index */
     function show(index) {
       at = Math.max(0, Math.min(steps.length - 1, index));
+      if (at === 0 && document.activeElement === back) nextButton.focus({ preventScroll: true });
       journey.dataset.at = String(at);
-      stops.forEach(function (stop, i) { stop.classList.toggle("is-lit", i <= at); });
+      stops.forEach(function (stop, i) {
+        if (stop instanceof HTMLElement) stop.classList.toggle("is-lit", i <= at);
+      });
       steps.forEach(function (step, i) {
+        if (!(step instanceof HTMLElement)) return;
         var current = i === at;
         step.classList.toggle("is-current", current);
         if (current) step.removeAttribute("inert"); else step.setAttribute("inert", "");
       });
-      nextLabel.textContent = at === steps.length - 1 ? "Start again" : "Next";
-      if (status) status.textContent = "Step " + (at + 1) + " of " + steps.length;
+      journeyNextLabel.textContent = at === steps.length - 1 ? "Start again" : "Next";
+      var title = steps[at].querySelector(".journey-title");
+      if (status) status.textContent = "Step " + (at + 1) + " of " + steps.length +
+        (title ? ": " + title.textContent.trim() : "");
     }
 
     next.addEventListener("click", function () { show(at === steps.length - 1 ? 0 : at + 1); });
     back.addEventListener("click", function () { show(at - 1); });
     document.addEventListener("keydown", function (event) {
-      if (event.target.closest && event.target.closest("input, select, textarea")) return;
+      if (event.target instanceof Element && event.target.closest("input, select, textarea")) return;
       if (event.key === "ArrowRight") show(at + 1);
       if (event.key === "ArrowLeft") show(at - 1);
     });
@@ -322,18 +688,24 @@
 
   var liveRegions = "[data-live] > [data-key]";
 
+  /** @param {Element} element */
   function textOf(element) {
-    return element.textContent.replace(/\s+/g, " ").trim();
+    return (element.textContent || "").replace(/\s+/g, " ").trim();
   }
 
+  /** @returns {Map<string, RowPosition>} */
   function positionsNow() {
     var found = new Map();
-    document.querySelectorAll(liveRegions).forEach(function (element) {
-      found.set(element.dataset.key, { box: element.getBoundingClientRect(), text: textOf(element) });
+    document.querySelectorAll(liveRegions).forEach(function (candidate) {
+      if (!(candidate instanceof HTMLElement)) return;
+      var key = candidate.getAttribute("data-key");
+      if (key === null) return;
+      found.set(key, { box: candidate.getBoundingClientRect(), text: textOf(candidate) });
     });
     return found;
   }
 
+  /** @param {HTMLElement} element @param {string} className */
   function restartAnimation(element, className) {
     element.classList.remove(className);
     void element.offsetWidth; // a fresh start for an animation that ran before
@@ -342,10 +714,15 @@
 
   // Each kept row starts where it was and travels to where it is now (transform only), so its neighbours make room
   // smoothly; a new row slides in; a row whose words changed flashes a tint.
+  /** @param {Map<string, RowPosition>} before */
   function animateFrom(before) {
     var travel = !reduceMotion.matches;
-    document.querySelectorAll(liveRegions).forEach(function (element) {
-      var was = before.get(element.dataset.key);
+    document.querySelectorAll(liveRegions).forEach(function (candidate) {
+      if (!(candidate instanceof HTMLElement)) return;
+      var key = candidate.getAttribute("data-key");
+      if (key === null) return;
+      var element = candidate;
+      var was = before.get(key);
       if (!was) { restartAnimation(element, "live-arrive"); return; }
       if (was.text !== textOf(element)) restartAnimation(element, "live-flash");
       var box = element.getBoundingClientRect();
@@ -366,22 +743,29 @@
   }
 
   // Bring this page up to date from a freshly fetched copy of it, region by region, keeping unchanged rows.
+  /** @param {Document} nextDocument */
   function updatePageFrom(nextDocument) {
     var before = positionsNow();
     nextDocument.querySelectorAll("[data-live]").forEach(function (nextRegion) {
-      var region = document.querySelector("[data-live='" + nextRegion.dataset.live + "']");
+      var regionName = nextRegion.getAttribute("data-live");
+      if (regionName === null) return;
+      var region = document.querySelector("[data-live='" + CSS.escape(regionName) + "']");
       if (!region) return;
-      var children = Array.prototype.map.call(nextRegion.children, function (nextChild) {
-        var key = nextChild.dataset.key;
-        var kept = key && region.querySelector(":scope > [data-key='" + CSS.escape(key) + "']");
+      var currentRegion = region;
+      var children = Array.from(nextRegion.children, function (nextChild) {
+        var key = nextChild.getAttribute("data-key");
+        var kept = key && currentRegion.querySelector(":scope > [data-key='" + CSS.escape(key) + "']");
         return kept && textOf(kept) === textOf(nextChild) ? kept : document.importNode(nextChild, true);
       });
-      region.replaceChildren.apply(region, children);
+      currentRegion.replaceChildren(...children);
     });
     nextDocument.querySelectorAll("[data-swap]").forEach(function (nextElement) {
-      var element = document.querySelector("[data-swap='" + nextElement.dataset.swap + "']");
+      var swapName = nextElement.getAttribute("data-swap");
+      if (swapName === null) return;
+      var element = document.querySelector("[data-swap='" + CSS.escape(swapName) + "']");
       if (!element || element.innerHTML === nextElement.innerHTML) return; // the markup, so a new time counts too
       var fresh = document.importNode(nextElement, true);
+      if (!(fresh instanceof HTMLElement)) return;
       fresh.classList.add("swap-in");
       element.replaceWith(fresh);
     });
@@ -389,28 +773,35 @@
     trimAuditList();
   }
 
+  /** @param {HTMLButtonElement | null} button @param {boolean} busy */
   function setBusy(button, busy) {
     if (!button) return;
     button.classList.toggle("is-busy", busy);
     button.setAttribute("aria-busy", busy ? "true" : "false");
     var fill = button.querySelector(".activity-fill");
-    if (!fill) return;
+    if (!(fill instanceof HTMLElement)) return;
+    var activityFill = fill;
     // The sweep runs again for as long as the work does, and stops with it.
     // Two identical sweeps take turns: changing the animation's name starts it again without touching the label.
-    fill.onanimationend = busy ? function () { fill.classList.toggle("is-again"); } : null;
+    activityFill.onanimationend = busy ? function () { activityFill.classList.toggle("is-again"); } : null;
   }
 
+  /** @param {number} milliseconds */
   function pause(milliseconds) {
     return new Promise(function (resolve) { setTimeout(resolve, milliseconds); });
   }
 
+  /** @param {HTMLFormElement} form */
   function sendInBackground(form) {
-    var button = form.querySelector("button[type='submit']");
+    var buttonCandidate = form.querySelector("button[type='submit']");
+    var button = buttonCandidate instanceof HTMLButtonElement ? buttonCandidate : null;
     var started = performance.now();
     setBusy(button, true);
     fetch(form.action, {
       method: "POST",
-      body: new URLSearchParams(new FormData(form)),
+      body: new URLSearchParams(Array.from(new FormData(form).entries(), function (entry) {
+        return [entry[0], String(entry[1])];
+      })),
       headers: { "Accept": "text/html" },
       credentials: "same-origin"
     }).then(function (reply) {
@@ -432,6 +823,7 @@
     });
   }
 
+  /** @param {HTMLFormElement | null} except */
   function disarmAll(except) {
     document.querySelectorAll("form[data-confirm].is-armed").forEach(function (form) {
       if (form !== except) form.classList.remove("is-armed");
@@ -439,8 +831,9 @@
   }
 
   document.addEventListener("submit", function (event) {
+    if (!(event.target instanceof HTMLFormElement)) return;
     var form = event.target;
-    if (!form.matches || !form.matches("form[data-live-form]")) return;
+    if (!form.matches("form[data-live-form]")) return;
     event.preventDefault();
     if (form.matches("[data-confirm]") && !form.classList.contains("is-armed")) {
       disarmAll(form);
@@ -451,22 +844,67 @@
     sendInBackground(form);
   });
   document.addEventListener("click", function (event) {
-    if (!event.target.closest || !event.target.closest("form[data-confirm]")) disarmAll(null);
+    if (!(event.target instanceof Element) || !event.target.closest("form[data-confirm]")) disarmAll(null);
   });
 
   // The audit list: ask for new rows while the page is visible; new ones slide in at the top.
-  var auditList = document.querySelector("[data-audit-list]");
-  var auditTemplate = document.getElementById("audit-row-template");
+  var auditListCandidate = document.querySelector("[data-audit-list]");
+  var auditList = auditListCandidate instanceof HTMLUListElement ? auditListCandidate : null;
+  var auditTemplateCandidate = document.getElementById("audit-row-template");
+  var auditTemplate = auditTemplateCandidate instanceof HTMLTemplateElement ? auditTemplateCandidate : null;
+  /** @type {string | null} */
   var auditTag = null;
 
+  /** @typedef {{box: DOMRect, text: string}} RowPosition */
+  /** @typedef {{label: string, value: string, is_id: boolean}} AuditDetail */
+  /** @typedef {{key: string, event: string, icon: string, tone: string, outcome: string, time_text: string, date_text: string, details: AuditDetail[], classification: string, classification_tone: string}} AuditRow */
+
+  /** @param {unknown} value @returns {value is Record<string, unknown>} */
+  function isRecord(value) {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  }
+
+  /** @param {unknown} value @returns {value is unknown[]} */
+  function isUnknownArray(value) {
+    return Array.isArray(value);
+  }
+
+  /** @param {unknown} value @returns {value is AuditDetail} */
+  function isAuditDetail(value) {
+    return isRecord(value) && typeof value.label === "string" && typeof value.value === "string" && typeof value.is_id === "boolean";
+  }
+
+  /** @param {unknown} value @returns {value is AuditRow} */
+  function isAuditRow(value) {
+    if (!isRecord(value) || !isUnknownArray(value.details)) return false;
+    return typeof value.key === "string" && typeof value.event === "string" && typeof value.icon === "string" &&
+      typeof value.tone === "string" && typeof value.outcome === "string" && typeof value.time_text === "string" &&
+      typeof value.date_text === "string" && value.details.every(isAuditDetail) &&
+      typeof value.classification === "string" && typeof value.classification_tone === "string";
+  }
+
+  /** @param {unknown} value @returns {AuditRow[]} */
+  function auditRowsFrom(value) {
+    if (!isUnknownArray(value)) throw new TypeError("Invalid audit row response");
+    /** @type {AuditRow[]} */
+    var rows = [];
+    value.forEach(function (candidate) {
+      if (!isAuditRow(candidate)) throw new TypeError("Invalid audit row response");
+      rows.push(candidate);
+    });
+    return rows;
+  }
+
   function trimAuditList() {
-    if (!auditList) return;
-    var limit = Number(auditList.dataset.auditLimit) || 30;
-    var rows = auditList.querySelectorAll(":scope > [data-key]");
+    var list = auditList;
+    if (!list) return;
+    var limit = Number(list.dataset.auditLimit) || 30;
+    var rows = list.querySelectorAll(":scope > [data-key]");
     for (var i = limit; i < rows.length; i++) rows[i].remove();
   }
 
   // An identifier is always shown whole; like id_text in _parts.html, it may wrap after a hyphen.
+  /** @param {string} text */
   function wholeIdentifier(text) {
     var holder = document.createElement("span");
     holder.className = "id";
@@ -477,17 +915,33 @@
     return holder;
   }
 
-  function auditRowFrom(values) {
-    var row = auditTemplate.content.firstElementChild.cloneNode(true);
+  /** @param {HTMLTemplateElement} template @param {AuditRow} values @returns {HTMLLIElement} */
+  function auditRowFrom(template, values) {
+    var templateRow = template.content.firstElementChild;
+    if (!(templateRow instanceof HTMLLIElement)) throw new TypeError("Audit row template must start with a list item");
+    var row = templateRow.cloneNode(true);
+    if (!(row instanceof HTMLLIElement)) throw new TypeError("Audit row clone must remain a list item");
     row.dataset.key = values.key;
-    row.querySelectorAll("[data-field]").forEach(function (field) {
-      field.textContent = values[field.dataset.field] || "";
+    row.querySelectorAll("[data-field]").forEach(function (candidate) {
+      if (!(candidate instanceof HTMLElement)) return;
+      var field = candidate;
+      var name = field.getAttribute("data-field");
+      if (name === "event" || name === "outcome" || name === "time_text" || name === "date_text" || name === "classification") {
+        field.textContent = values[name];
+      }
     });
-    row.querySelectorAll("[data-field-tone]").forEach(function (field) {
-      field.className = field.className.replace(/\btone-\S+/, "tone-" + (values[field.dataset.fieldTone] || "neutral"));
+    row.querySelectorAll("[data-field-tone]").forEach(function (candidate) {
+      if (!(candidate instanceof HTMLElement)) return;
+      var field = candidate;
+      var name = field.getAttribute("data-field-tone");
+      if (name !== "tone" && name !== "classification_tone") return;
+      field.className = field.className.replace(/\btone-\S+/, "tone-" + (values[name] || "neutral"));
     });
-    row.querySelectorAll("[data-details]").forEach(function (list) {
-      var items = values[list.dataset.details] || [];
+    row.querySelectorAll("[data-details]").forEach(function (candidate) {
+      if (!(candidate instanceof HTMLElement)) return;
+      var list = candidate;
+      if (list.getAttribute("data-details") !== "details") return;
+      var items = values.details;
       list.replaceChildren();
       items.forEach(function (item) {
         var label = document.createElement("span");
@@ -502,36 +956,42 @@
       list.hidden = !items.length;
     });
     row.querySelectorAll("[data-field-icon]").forEach(function (use) {
-      use.setAttribute("href", "#i-" + values[use.dataset.fieldIcon]);
+      if (use.getAttribute("data-field-icon") === "icon") use.setAttribute("href", "#i-" + values.icon);
     });
     var badge = row.querySelector("[data-field='classification']");
-    if (badge) badge.hidden = !values.classification;
+    if (badge instanceof HTMLElement) badge.hidden = !values.classification;
     return row;
   }
 
+  /** @param {AuditRow[]} rows */
   function addNewAuditRows(rows) {
+    const list = auditList;
+    const template = auditTemplate;
+    if (!list || !template) return;
     var fresh = rows.filter(function (values) {
-      return !auditList.querySelector(":scope > [data-key='" + CSS.escape(values.key) + "']");
+      return !list.querySelector(":scope > [data-key='" + CSS.escape(values.key) + "']");
     });
     if (!fresh.length) return;
+    const templateElement = template;
+    var items = fresh.map(function (values) { return auditRowFrom(templateElement, values); });
     var before = positionsNow();
-    var empty = auditList.querySelector(":scope > .empty");
+    var empty = list.querySelector(":scope > .empty");
     if (empty) empty.remove();
-    auditList.prepend.apply(auditList, fresh.map(auditRowFrom));
+    list.prepend(...items);
     animateFrom(before);
     trimAuditList();
   }
 
   function pollAudit() {
     if (!auditList || !auditTemplate || document.hidden) return;
-    var headers = { "Accept": "application/json" };
-    if (auditTag) headers["If-None-Match"] = auditTag;
+    var headers = new Headers({ "Accept": "application/json" });
+    if (auditTag) headers.set("If-None-Match", auditTag);
     fetch("/admin/audit-rows", { headers: headers, credentials: "same-origin" }).then(function (reply) {
       if (reply.status !== 200) return null;
-      auditTag = reply.headers.get("ETag");
-      return reply.json();
-    }).then(function (rows) {
-      if (rows) addNewAuditRows(rows);
+      return reply.json().then(function (value) {
+        addNewAuditRows(auditRowsFrom(value));
+        auditTag = reply.headers.get("ETag");
+      });
     }).catch(function () { /* the next poll tries again */ });
   }
 
@@ -542,6 +1002,11 @@
 
   rollMetricsWhenSeen();
   drawChartsWhenSeen();
-  document.querySelectorAll("[data-chart-plot]").forEach(followPointer);
-  document.querySelectorAll("[data-journey]").forEach(setUpJourney);
+  cueEvidenceWhenSeen();
+  document.querySelectorAll("[data-chart-plot]").forEach(function (candidate) {
+    if (candidate instanceof HTMLElement) followPointer(candidate);
+  });
+  document.querySelectorAll("[data-journey]").forEach(function (candidate) {
+    if (candidate instanceof HTMLElement) setUpJourney(candidate);
+  });
 })();

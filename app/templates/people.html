@@ -1,38 +1,111 @@
-{#- People: the customer's contacts and learners. These are invented client records, never the portal's sign-ins.
-    Rendered by people_page in app/main.py.
-    Without it the People tab would lead nowhere.
-
-    Context it expects, on top of base.html's:
-      sections  list of dicts: title ("Contacts", "Learners"), key (for the heading id), people (list of dicts):
-                  name, job_title, reference, email_local and email_domain
-                  (the address split at its @, so a long one wraps there rather than mid-word)
-                A section with nobody in it shows its own empty line. -#}
+{#- Searchable directory of the customer's contacts and learners. Profiles carry contact details. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import section_head, list_head %}
+{% from "_parts.html" import page_header, section_head %}
+{% from "_activity.html" import ranked_chart %}
 {% block content %}
-<header class="page-head">
-  <h1 class="page-title">People</h1>
-  <p class="page-sub tabular facts-line">
-    {%- for section in sections %}<span>{{ section.people | length }} {{ section.title | lower }}</span>{% endfor -%}
-  </p>
-</header>
+<div class="annual-masthead annual-masthead--people">
+{{ page_header("People", rise=true) }}
+<div class="annual-masthead-copy">
 
-{%- for section in sections %}
-<section class="section" aria-labelledby="people-{{ section.key }}">
-  <div class="rise" style="--i: {{ loop.index0 * 2 }}">{{ section_head(section.title, "people-" ~ section.key, section.people | length if section.people else none) }}</div>
-  {%- if section.people %}
-  <ul class="card list table table-people rise" style="--i: {{ loop.index0 * 2 + 1 }}">
-    {{ list_head(["Name", "Job title", "Reference", "Email"]) }}
-    {%- for person in section.people %}
-    <li class="row">
-      <span class="cell-title">{{ person.name }}</span>
-      <span class="cell-meta"><span>{{ person.job_title }}</span><span>{{ person.reference }}</span><span>{{ person.email_local }}<wbr>@{{ person.email_domain }}</span></span>
-    </li>
-    {%- endfor %}
-  </ul>
-  {%- else %}
-  <p class="empty-text">No {{ section.title | lower }} are recorded for your organisation yet.</p>
+{%- if query or has_records %}
+<form class="learning-people-search" action="/people" method="get" role="search" aria-label="People">
+  <label for="people-search">Search by name or role</label>
+  <div class="learning-search-controls">
+    <div class="learning-search-field">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+      <input id="people-search" type="search" name="q" value="{{ query }}">
+    </div>
+    <button class="button button-secondary press" type="submit">Search</button>
+    <span data-people-clear{% if not (query or role) %} hidden{% endif %}>
+      {%- if query or role %}<a class="text-link press learning-search-clear" href="{{ clear_href }}">Clear</a>{% endif %}
+    </span>
+  </div>
+  {%- if view != "all" %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
+  {%- if role %}<input type="hidden" name="role" value="{{ role }}">{% endif %}
+</form>
+{%- endif %}
+<div data-people-filters>
+{%- if role %}
+<p class="learning-people-role-filter"><strong>{{ role_count }}</strong> with role {{ role }}</p>
+{%- endif %}
+
+<nav class="learning-people-views" aria-label="People views">
+  {%- for tab in views %}
+  <a class="learning-people-view press" href="{{ tab.href }}"{% if tab.key == view %} aria-current="page"{% endif %}>
+    <span>{{ tab.label }}</span> <span class="learning-people-count tabular">{{ tab.count }}</span>
+  </a>
+  {%- endfor %}
+</nav>
+</div>
+
+</div>
+<div data-people-roles>
+{%- set learners = sections | selectattr("key", "equalto", "learners") | first | default(none) %}
+{%- if not query and not role and learners %}
+  {%- if role_options %}
+  <nav class="learning-role-finder" aria-labelledby="people-roles">
+    <h2 id="people-roles" class="section-title">Find learners by role</h2>
+    <ul class="learning-role-options">
+      {%- for option in role_options %}
+      <li>
+        <a class="learning-role-option press" href="{{ option.href }}">
+          {% if option.image %}<img class="learning-role-image rise" style="--i: {{ loop.index }}" src="/static/{{ option.image }}.webp" width="768" height="512" alt="" decoding="async">{% endif %}
+          <span class="learning-role-label">{{ option.name }} <span class="learning-role-count tabular">{{ option.count }} {{ "learner" if option.count == 1 else "learners" }}</span></span>
+        </a>
+      </li>
+      {%- endfor %}
+    </ul>
+  </nav>
   {%- endif %}
-</section>
-{%- endfor %}
+{%- endif %}
+</div>
+</div>
+
+<div data-people-results>
+<div class="page-columns people-page-columns">
+<div class="page-primary">
+{%- if view == "all" and query and not (sections | selectattr("people") | list) %}
+<p class="empty-text">No organisation contacts or learners match your search.</p>
+{%- else %}
+<div class="learning-directory{% if view != "all" %} learning-directory-single{% endif %}">
+  {%- for section in sections %}
+  <section class="section learning-people-section" data-people-key="{{ section.key }}" {% if view == "all" %}aria-labelledby="people-{{ section.key }}"{% else %}aria-label="{{ section.title }}"{% endif %}>
+    {%- if view == "all" %}
+    <div class="rise" style="--i: {{ loop.index0 }}">{{ section_head(section.title, "people-" ~ section.key) }}</div>
+    {%- endif %}
+    {%- if section.people %}
+    <ul class="card list learning-people-list rise" style="--i: {{ loop.index }}">
+      <li class="learning-people-columns" aria-hidden="true"><span><span>Name</span><span>Role</span></span><span></span></li>
+      {%- for person in section.people %}
+      <li>
+        <a class="row learning-person-row press" href="{{ person.href }}">
+          <span class="learning-person-identity">
+            <span class="learning-person-name vt-title" data-vt-title>{{ person.name }}</span>
+            {%- if person.job_title %}<span class="learning-person-meta">{{ person.job_title }}</span>{% endif %}
+          </span>
+          <svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        </a>
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- elif role and not query %}
+    <p class="empty-text">No learners match this role.</p>
+    {%- elif query %}
+    <p class="empty-text">No {{ section.title | lower }} match your search.</p>
+    {%- else %}
+    <p class="empty-text">No {{ section.title | lower }} are recorded.</p>
+    {%- endif %}
+  </section>
+  {%- endfor %}
+</div>
+{%- endif %}
+</div>
+{%- if role_activity %}
+<aside class="page-rail">
+  {{ ranked_chart("Top learner roles", "learner-roles", role_activity, "people") }}
+</aside>
+{%- endif %}
+</div>
+</div>
+<p class="visually-hidden" role="status" data-people-search-status></p>
 {% endblock %}

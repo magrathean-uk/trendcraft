@@ -4,8 +4,7 @@
 """Rules (from the design brief, "Enforcement"):
 
 Outside app/static/tokens.css no stylesheet, inline style, script or template may contain a colour literal, or a
-corner radius, font size, font family, duration, delay, timing function or opacity that is not a token. SVG drawn in
-a template may round its corners only by the two radius tokens' values (5 and 10). Also banned
+corner radius, font size, font family, duration, delay, timing function or opacity that is not a token. Rectangular data marks use square corners. Icon drawings keep their own geometry. Also banned
 everywhere: the word `infinite`, `outline: none` with no focus-visible replacement, a `:hover` rule outside
 `@media (hover: hover) and (pointer: fine)`, `100vh`, emoji, and an exclamation mark in visible template text.
 Text is never cut: no `text-overflow: ellipsis`, no line clamp, and no ellipsis typed into a template, a script or
@@ -30,7 +29,6 @@ VAR_CALL = re.compile(r"var\([^()]*(\([^()]*\)[^()]*)*\)")
 EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿⭐-⭕️\U0001F1E6-\U0001F1FF]")
 VISIBLE_ATTRIBUTES = re.compile(r'\b(?:title|alt|aria-label|placeholder|value)\s*=\s*"([^"]*)"', re.I)
 POINTER_QUERY = "(hover:hover)and(pointer:fine)"
-RADIUS_TOKENS_PX = ("5", "10")  # --radius-bar and --radius: an SVG attribute cannot name a token
 ELLIPSIS = re.compile("\u2026|\\.\\.\\.")  # the single character, or three full stops
 
 
@@ -171,8 +169,8 @@ def check_template(text, report, tokens_text):
         report(match.start(), f"banned: {match.group(0)}")
     drawings = re.sub(r"<symbol\b.*?</symbol>", lambda m: re.sub(r"[^\n]", " ", m.group(0)), without_metas, flags=re.S | re.I)
     for match in re.finditer(r'<(?:rect|svg)\b[^>]*\s(rx|ry)="([^"]*)"', drawings, re.I):  # icon drawings exempt
-        if match.group(2).strip() not in RADIUS_TOKENS_PX:
-            report(match.start(), "SVG corner radius that is not --radius or --radius-bar")
+        if match.group(2).strip() != "0":
+            report(match.start(), "rounded SVG data mark")
     visible, attributes = visible_template_text(text)
     for match in re.finditer("!", visible):
         report(match.start(), "exclamation mark in visible text")

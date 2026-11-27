@@ -4,7 +4,9 @@
 {% extends "base.html" %}
 {% from "_parts.html" import state %}
 {% block content %}
+<div class="service-page service-state-page">
 {% call state("shield-x", "Not available", "You are signed in, but this portal is not available to your organisation.", "danger") %}
   <a class="button button-primary press rise" style="--i: 3" href="{{ sign_out_url }}">Sign out</a>
 {% endcall %}
+</div>
 {% endblock %}

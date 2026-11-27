@@ -25,6 +25,8 @@ _test_database = {}
 def pytest_configure(config):
     """Before any test module is imported: create the database and point the
     app's settings at it, so modules that read settings on import see it."""
+    if config.option.collectonly:
+        return
     admin_url = os.environ.get("ADMIN_DATABASE_URL") or DEFAULT_ADMIN_URL
     name = f"portal_test_{secrets.token_hex(4)}"
     app_url = make_conninfo(admin_url, user="portal_app", password=secrets.token_urlsafe(24), dbname=name)

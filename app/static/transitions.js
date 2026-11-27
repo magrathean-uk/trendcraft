@@ -1,105 +1,85 @@
-// Page-to-page motion: decides whether a navigation drills in, goes back or switches tab, and names the travelling title.
-// Loaded by base.html as an ordinary (not deferred) script in <head>, because the browser fires these events before the first paint.
-// Without it every page change is a plain crossfade and the order title no longer travels into the detail header.
+// The shared document crossfade and return focus for linked records.
+// Loaded in the head so navigation events are handled before first paint.
 (function () {
   "use strict";
 
-  // Marks the page as scripted before the first paint, so styles that depend on app.js (one How It Works step at a
-  // time, charts waiting until they are seen) apply from the first frame instead of after a jump.
+  // Enable the scripted presentation before app.js runs.
   document.documentElement.classList.add("js");
 
-  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  var lastClickedHref = null;
+  /** @type {ViewTransition | null} */
+  var activeReveal = null;
 
-  function pathOf(url) {
-    try { return new URL(url, location.href).pathname.replace(/\/+$/, "") || "/"; }
+  /** @param {string | URL | null | undefined} url */
+  function urlOf(url) {
+    if (!url) return null;
+    try { return new URL(url, location.href); }
     catch (error) { return null; }
   }
 
-  function segmentsOf(path) {
-    return path.split("/").filter(Boolean);
-  }
+  // Individual entrance effects are for direct visits with scripting available.
+  var referrer = urlOf(document.referrer);
+  var navigation = performance.getEntriesByType("navigation")[0];
+  var returning = navigation && "type" in navigation && navigation.type === "back_forward";
+  if (referrer?.origin !== location.origin && !returning) document.documentElement.classList.remove("skip-entrance");
 
-  // Pages that sit one level under the Overview although their address does not say so.
-  var parentOf = { "/contact": "/", "/me": "/" };
-
-  // Same section and one level deeper is a drill-in; one level shallower is back; anything else is a tab switch.
-  function directionBetween(fromPath, toPath) {
-    if (!fromPath || !toPath) return "swap";
-    if (parentOf[toPath] === fromPath) return "forward";
-    if (parentOf[fromPath] === toPath) return "back";
-    var from = segmentsOf(fromPath), to = segmentsOf(toPath);
-    if (from.length && to.length && from[0] === to[0]) {
-      if (to.length > from.length) return "forward";
-      if (to.length < from.length) return "back";
-    }
-    return "swap";
-  }
-
-  function titleInThisPageFor(path) {
-    var links = document.querySelectorAll("a[href]");
-    for (var i = 0; i < links.length; i++) {
-      if (pathOf(links[i].getAttribute("href")) === path) {
-        var title = links[i].querySelector("[data-vt-title]");
-        if (title) return title;
-      }
-    }
-    return null;
-  }
-
-  function headerTitle() {
-    return document.querySelector(".page-head [data-vt-title]");
-  }
-
-  function nameTitle(element) {
-    if (element && !reduceMotion.matches) element.style.viewTransitionName = "hero-title";
-  }
-
-  function clearTitleNames() {
-    var named = document.querySelectorAll("[data-vt-title]");
-    for (var i = 0; i < named.length; i++) named[i].style.viewTransitionName = "";
-    // "vt-slide" stays for the life of the page: removing it would start the arrival animations late.
-  }
-
+  // Keep the row in its own history entry for browser Back, without changing the URL.
   document.addEventListener("click", function (event) {
-    var link = event.target.closest && event.target.closest("a[href]");
-    if (link) lastClickedHref = link.href;
-  }, true);
-
-  // Old page, just before it is captured.
-  window.addEventListener("pageswap", function (event) {
-    var here = pathOf(location.href);
-    try { sessionStorage.setItem("vt-from", here); } catch (error) { /* storage blocked: fall back to a crossfade */ }
-    if (!event.viewTransition) return;
-    var target = event.activation && event.activation.entry ? event.activation.entry.url : lastClickedHref;
-    var direction = directionBetween(here, pathOf(target));
-    event.viewTransition.types.add(direction);
-    if (direction === "forward") nameTitle(titleInThisPageFor(pathOf(target)));
-    if (direction === "back") nameTitle(headerTitle());
-    event.viewTransition.finished.then(clearTitleNames, clearTitleNames);
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    var link = event.target instanceof Element ? event.target.closest("a.record-return-target[id][href]") : null;
+    if (!(link instanceof HTMLAnchorElement) || link.hasAttribute("download") || (link.target && link.target.toLowerCase() !== "_self")) return;
+    var target = urlOf(link.href);
+    if (!target || target.origin !== location.origin ||
+        (target.pathname === location.pathname && target.search === location.search)) return;
+    try {
+      /** @type {unknown} */
+      var state = history.state;
+      if (state !== null && (typeof state !== "object" || Array.isArray(state))) return;
+      history.replaceState(Object.assign({}, state, { __portalRecordReturnTarget: link.id }), "");
+    } catch (error) { /* Navigation still works when history state cannot be changed. */ }
   });
 
-  // New page, just before its first paint.
+  // Finish an interrupted reveal before the outgoing page is captured.
+  window.addEventListener("pageswap", function () {
+    if (activeReveal) {
+      activeReveal.skipTransition();
+      activeReveal = null;
+    }
+  });
+
+  // The document crossfade replaces individual arrival animations on navigation.
   window.addEventListener("pagereveal", function (event) {
     if (!event.viewTransition) return;
-    var here = pathOf(location.href);
-    var from = null;
-    if (window.navigation && navigation.activation && navigation.activation.from) from = pathOf(navigation.activation.from.url);
-    if (!from) { try { from = sessionStorage.getItem("vt-from"); } catch (error) { from = null; } }
-    var direction = directionBetween(from, here);
-    event.viewTransition.types.add(direction);
-    if (direction === "forward" || direction === "back") document.documentElement.classList.add("vt-slide");
-    if (direction === "forward") nameTitle(headerTitle());
-    if (direction === "back") nameTitle(titleInThisPageFor(from));
-    window.__lastViewTransition = { direction: direction, from: from, to: here };
-    event.viewTransition.finished.then(clearTitleNames, clearTitleNames);
+    var transition = event.viewTransition;
+    activeReveal = transition;
+    document.documentElement.classList.add("skip-entrance");
+    function clearReveal() {
+      if (activeReveal === transition) activeReveal = null;
+    }
+    transition.finished.then(clearReveal, clearReveal);
   });
 
-  // A page restored from the back-forward cache must not keep names from when it was left.
-  window.addEventListener("pagehide", function () {
-    try { sessionStorage.setItem("vt-from", pathOf(location.href)); } catch (error) { /* ignore */ }
-  });
   window.addEventListener("pageshow", function (event) {
-    if (event.persisted) clearTitleNames();
+    // On a fresh navigation, honour the fragment. History can restore the more recent row.
+    var fragment = location.hash && document.querySelector(":target");
+    if (document.activeElement !== document.body && document.activeElement !== fragment) return;
+    var target = fragment && fragment.matches("a.record-return-target[href]") ? fragment : null;
+    if (event.persisted || returning) {
+      /** @type {unknown} */
+      var state = history.state;
+      var id = state && typeof state === "object" && "__portalRecordReturnTarget" in state
+        ? state.__portalRecordReturnTarget
+        : null;
+      var remembered = typeof id === "string" && document.getElementById(id);
+      if (remembered && remembered.matches("a.record-return-target[href]")) target = remembered;
+    }
+    if (target instanceof HTMLElement) {
+      var role = target.closest("details.learning-role");
+      if (role instanceof HTMLDetailsElement) {
+        role.open = true;
+        target.focus();
+      } else {
+        target.focus({ preventScroll: true });
+      }
+    }
   });
 })();

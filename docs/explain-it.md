@@ -22,7 +22,7 @@ Every per-table isolation test first proves, through the owner connection, that 
 Open:
 - `tests/test_db_isolation.py` lines 93-102 (`b_has_rows`, run before every per-table test).
 - `tests/test_build_check.py` lines 11-176 (`test_the_build_check_names_each_defect`, after the list of defects it runs).
-- `tests/test_routes.py` lines 174-187 (`test_route_is_public_or_isolated`: an uncovered route fails).
+- `tests/test_routes.py` lines 380-393 (`test_route_is_public_or_isolated`: an uncovered route fails).
 
 ## 3. What happens on a pooled connection?
 
@@ -38,7 +38,7 @@ Open:
 Filtering in the application means every query, now and in future, must remember the right `WHERE customer_id = ...`, and one forgotten condition leaks a whole table. With row-level security the filter is applied by the database to every query on every customer table, including queries nobody has written yet, so the app's queries are deliberately written without it. The isolation tests then connect as the real app login and ask outright for B's rows, rows that are not A's, and everything, and check A gets exactly its own count.
 
 Open:
-- `app/data.py` lines 5-7 (`never filter on customer_id`) and lines 63-71 (`read_orders`: no condition on the customer; its only `customer_id` joins an order to its own lines).
+- `app/data.py` lines 5-7 (`never filter on customer_id`) and lines 63-96 (`_read_orders_with_product_names` joins each order to its own lines and products using customer keys).
 - `tests/test_db_isolation.py` lines 104-116 (`test_customer_a_reads_none_of_customer_bs_rows`).
 
 ## 5. What if someone adds a table and forgets the policy?
@@ -74,10 +74,10 @@ Open:
 There are no secrets in the repository: locally and in CI, `check.sh` invents fresh random database passwords on every run, and on Azure each password is generated once and kept in Key Vault, with each app able to read two secrets through Key Vault references: its own `portal_app` connection string and its own sign-in client secret. The owner connection string used for migrations is kept in Key Vault and copied into a GitHub environment secret that only the migration job's steps receive; the running app never holds it, and GitHub reaches Azure through OIDC with no stored password at all. The infra scripts mask anything ID-shaped in their own output, the allow-list is never logged, and an error page shows no detail; the server log gets the error type and the request path.
 
 Open:
-- `check.sh` line 53 (`new_password`, random passwords per run) and lines 71-72 (`new_password`, used for both logins).
+- `check.sh` line 59 (`new_password`, random passwords per run) and lines 77-78 (`new_password`, used for both logins).
 - `.github/workflows/deploy.yml` lines 5-9 (`Rules this file keeps`) and lines 79-99 (`OWNER_DATABASE_URL`, given only to the wait, migrate and build-check steps).
 - `infra/README.md` lines 99-100 (`Key Vault`: what it holds and the app's two readable secrets).
-- `app/main.py` lines 834-843 (`generic_server_error`: the page has no detail; the log gets the error type and path).
+- `app/main.py` lines 1792-1801 (`generic_server_error` logs the error type and page path, then serves a generic error page).
 
 ## 9. What would you change for production?
 

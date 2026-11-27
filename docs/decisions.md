@@ -109,3 +109,44 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: A non-portal role may hold an admin-only grant of a portal role (PostgreSQL 16+ gives a role's creator one; on Azure that is the server's admin login): it can hand the role out but cannot act as it or inherit its rights. Any grant that lets an outside role switch to or inherit a portal role fails the build check. The admin can always grant itself more; that sits with the cloud operator, not the app, and is listed as a known limit.
 - 26/11/26: The real sign-in header from the experiment app is kept only in redacted form (tests/fixtures/principal_captured.json); the identity tests run against it. Demo-account sign-ins are checked on test and prod, not on the experiment app. The experiment app is deleted once the header is captured, and its code is removed after the design pass merges so the two changes do not collide in app/main.py.
 - 26/11/26: Identifiers are shown whole on every screen, in a monospace style that wraps only at a hyphen if it must; this replaces the shortened and masked IDs recorded above, because cut-off text read as careless. Labels, headings and buttons use sentence case. Content hangs from one left edge beside the sidebar; buttons are as wide as their label, one filled button per page.
+- 26/11/26: Customer details follow stored record links. The portal follows device appearance and puts help, privacy and the signed-in person's Support details in My account.
+
+- 26/11/26: Show exact Reports chart values and give average score a distinct series colour. Use green for completion throughout. Use a 176px tablet rail and opaque sticky roster labels to give records more room and separate headings from values.
+
+- 26/11/26: Reports chart labels use 13px and exact chart figures use 14px for easier reading on screen shares and phones.
+- 26/11/26: The experimental editorial mastheads share the workspace header grid. Record titles get the full detail width and the keyboard skip link stays available on focus.
+- 26/11/26: Reports opens with its existing training totals and a link to the programme list. The artwork uses a shallower crop to give the register and charts more room.
+- 26/11/26: Overview links directly to the in-progress roster group when its stored learner count is greater than zero.
+- 26/11/26: Overview leads with the active programme and follow-up. Products places course illustrations next to their matching records, and the order and roster pages put the figures and rows before their supporting imagery.
+- 26/11/26: Match Orders and Reports illustrations to the recorded course reference. On People, role illustrations link to the existing learner search for that exact role.
+- 26/11/26: Reports links the stored in-progress count to its programme roster. Wide illustrated programme pages place course facts and scenes beside the roster so the two can be read together.
+- 26/11/26: A profile opened from a roster starts with the selected enrolment and shares its attendance mark on the way in and back. Direct People visits start with profile facts and keep the original enrolment order.
+- 26/11/26: Give the selected enrolment’s attendance more visual weight and use only scenes for its recorded course. Keep the wide profile on the roster’s two-column scale.
+- 26/11/26: Keep receipt amounts in one column, place illustrated course context beside wide receipts, and return to the selected order row. On wider layouts, let the matching course cover travel to the receipt and back.
+- 26/11/26: Size decorative programme photos from their crop ratios, contain them within the gallery and let pointer clicks reach nearby controls.
+- 26/11/26: Give dark-device browsers a dark system canvas directly in the document head, so the first frame follows the device while the full stylesheets load.
+- 26/11/26: Keep the mobile tab bar frosted and the account menu opaque, so the two surfaces never blur the page at the same time.
+- 26/11/26: Place the photographs with their programme records in Reports. Keep the comparison charts focused on reading attendance, scores and completion.
+- 26/11/26: Give the in-progress roster shortcut the 48px button height, so the touch target has room around its label.
+- 26/11/26: Show a mark for each enrolment in small Overview cohorts when the three recorded status counts reconcile; retain the progress display for other cohorts or inconsistent data.
+- 26/11/26: Use the same enrolment marks in Reports with labelled counts so a manager can compare cohorts and open the group that needs follow-up.
+- 26/11/26: Keep both phone Reports registers within the first viewport by moving the analysis link to the section heading and reserving programme photography for wider screens.
+- 26/11/26: Use a course-matched study sequence on learner profiles and a balanced contact sheet across purchased courses on receipts; leave a lone inline cover in the compact receipt layout.
+- 26/11/26: Mark the Reports follow-up as the filled action when the first cohort has learners in progress. Lead with the comparison action otherwise. Set record labels to 13px and figures to 14px across widths.
+- 27/11/26: Tie published workplace examples to stable product IDs and allow the warehouse clip to play on request. Keep the receipt total on the same edge as line amounts and settle related record details together.
+- 27/11/26: Keep the Overview action at its natural height when the photo gallery grows. Use the Enrolments label to give each visible Reports count its unit, with the full phrase available to assistive technology.
+- 27/11/26: Lead Overview with the recorded in-progress count and show the learner's attendance alongside the same rounded programme average used by Reports. Put the learner's named training contact with the selected enrolment.
+- 27/11/26: Use the full receipt grid for the total and purchased items, keep the total label beside its figure, and show the purchased course examples below the transaction.
+- 27/11/26: Put the Reports follow-up action next to the completion evidence. On entry to a roster group, show its record count and the programme end date.
+- 27/11/26: Group the order reference, status, booking details and total on one summary surface while retaining the shared heading and amount rails.
+- 27/11/26: Lead Reports with the running programme that needs follow-up and keep the precise aggregate enrolment denominator near its completion percentage.
+- 27/11/26: Give in-progress learner records a native review sequence in roster order, with named neighbours and a return to the current learner's row.
+- 27/11/26: Keep one primary action in Reports. Running programmes with follow-up lead with Review, otherwise Compare results leads and individual review links stay secondary.
+- 27/11/26: Move into an anchored roster as one surface so the programme title stays clear of the outgoing controls. Use the smaller Reports display title and give learner attendance and Next learner more room.
+- 27/11/26: At wide Reports sizes, lead with the recorded in-progress count and use the programme name to identify whose roster the action opens.
+- 27/11/26: Show the portal-wide applied sync time through Reports, programme and learner review. Check for updates rereads the same learner, and the recorded completion date follows their existing roster link into Completed.
+- 27/11/26: Reread training pages when a sync commits across their queries, so the applied date, learner results and review sequence describe one recorded snapshot.
+- 27/11/26: Pair the Overview deadline with the live follow-up count. Put the latest dated completion beside the active Reports review action and link to the original programme row.
+- 27/11/26: Keep dated proof in its programme when a Reports queue clears or a different programme becomes the priority.
+- 27/11/26: Keep the mobile roster's programme and group title in its sticky header at all scroll positions, so the first scroll cannot move a learner under the pointer.
+- 27/11/26: Crossfade the viewport at its captured scroll position on every page link, so an anchored roster fades in place when opening a learner.

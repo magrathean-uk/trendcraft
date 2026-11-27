@@ -6,25 +6,28 @@
   color-scheme: light dark;
 
   /* Colour. light-dark() picks the first value in light mode and the second in dark mode. */
-  --bg: light-dark(#F2F2F7, #000000);
-  --bg-fill: linear-gradient(to bottom, light-dark(#F2F2F7, #0B0B0B) 0%, light-dark(#F2F2F7, #030303) 50%, light-dark(#F2F2F7, #000000) 100%);
-  --surface: light-dark(#FFFFFF, #1C1C1E);
-  --surface-2: light-dark(#F2F2F7, #2C2C2E);
-  --neutral: light-dark(#E5E5EA, #2C2C2E);
+  --bg: light-dark(#FFFFFF, #151922);
+  --bg-fill: var(--bg);
+  --surface: light-dark(#FFFFFF, #1C222D);
+  --surface-2: light-dark(#F6F8FA, #252D3A);
+  --neutral: light-dark(#E5E9EF, #303A49);
   --hairline: light-dark(rgba(0, 0, 0, .08), rgba(255, 255, 255, .08));
-  --text: light-dark(#000000, #FFFFFF);
-  --text-2: light-dark(rgba(60, 60, 67, .76), rgba(235, 235, 245, .6));
-  --text-3: light-dark(rgba(60, 60, 67, .3), rgba(235, 235, 245, .3));
+  --text: light-dark(#202B3D, #F1F4F8);
+  --text-2: light-dark(#59677A, #B5C0CE);
+  --text-3: light-dark(#8893A2, #8996A7);
   --accent: light-dark(#1C5DBB, #62A3FF);
+  --nav-accent: light-dark(var(--accent), #78B0FF);
   --on-accent: light-dark(#FFFFFF, #000000);
   --success: light-dark(#086B33, #47E08C);
   --warning: light-dark(#8C5200, #FFB847);
   --danger: light-dark(#B81C17, #FF736B);
-  --material: light-dark(rgba(255, 255, 255, .97), rgba(28, 28, 30, .97)); /* near opaque: text under the tab bar must never be readable, blur or not */
+  --material: light-dark(rgba(246, 249, 255, .84), rgba(30, 40, 57, .86));
+  --roster-header: light-dark(#F6F9FF, #1E2839);
+  --tabbar-material: light-dark(rgba(240, 246, 255, .985), rgba(33, 47, 66, .985));
+  --rail-material: light-dark(rgba(255, 255, 255, .97), rgba(28, 28, 30, .97));
   --elevated: light-dark(#FFFFFF, #2C2C2E); /* the account menu and the chart readout: opaque, above the page */
   --border-strong: light-dark(rgba(0, 0, 0, .14), rgba(255, 255, 255, .16)); /* the edge of a floating surface */
-  --shadow-pop: 0 12px 32px light-dark(rgba(0, 0, 0, .14), rgba(0, 0, 0, .6)); /* the one shadow: the account menu */
-  --material-filter: blur(24px) saturate(1.6); /* the one material: the phone tab bar only */
+  --material-filter: blur(24px) saturate(1.6); /* shared navigation blur */
 
   /* Tints: a hue at 10% over whatever is beneath. Hover and selection use these. */
   --tint-accent: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -32,6 +35,7 @@
   --tint-warning: color-mix(in srgb, var(--warning) 10%, transparent);
   --tint-danger: color-mix(in srgb, var(--danger) 10%, transparent);
   --tint-neutral: color-mix(in srgb, var(--text-2) 10%, transparent);
+  --tint-hover: color-mix(in srgb, var(--text) 6%, transparent);
   --tint-accent-strong: color-mix(in srgb, var(--accent) 17%, transparent);
   --border-accent: color-mix(in srgb, var(--accent) 24%, transparent);
   --border-success: color-mix(in srgb, var(--success) 24%, transparent);
@@ -45,23 +49,25 @@
 
   /* Charts: series bind to a role, never a hue. Grid is the secondary label at 18%. */
   --series-attendance: var(--accent);
-  --series-score: var(--success);
+  --series-score: light-dark(#813E64, #F1A9C9);
   --series-completed: var(--success);
+  --series-bookings: light-dark(#8D5B17, #F7B765);
+
   --series-progress: var(--accent);
   --series-withdrawn: light-dark(#4F4F53, #77777D);
   --grid: light-dark(rgba(60, 60, 67, .18), rgba(235, 235, 245, .18));
   --ref: light-dark(rgba(60, 60, 67, .35), rgba(235, 235, 245, .35));
   --track: color-mix(in srgb, var(--text-2) 18%, transparent); /* empty progress track and unlit journey line */
-  --roll-mask: linear-gradient(to bottom, transparent 0%, #000000 18%, #000000 82%, transparent 100%); /* softens digits entering and leaving the roll window */
 
   /* Browser chrome colour (theme-color meta). Must equal the top of the page background. */
-  --chrome-light: #F2F2F7;
-  --chrome-dark: #0B0B0B;
+  --chrome-light: #FFFFFF;
+  --chrome-dark: #151922;
 
   /* Shape */
-  --radius: 10px;
-  --radius-bar: 5px;
-  --radius-tabbar: 999px; /* the phone tab bar is the only pill */
+  --radius: 0px;
+  --radius-hover: 10px;
+  --radius-bar: 0px;
+  --radius-tabbar: 0px;
   --hairline-w: .5px;
   --control-border-w: .8px;
   --focus-w: 2px;
@@ -82,9 +88,17 @@
   --button-h: 48px;
   --tile-min-h: 78px;
   --row-min-h: 52px;
-  --sidebar-w: 232px;
-  --content-max: 1128px; /* fills a 1440px window exactly: 232 sidebar, 40 gutter, 1128, 40 gutter */
+  --sidebar-w: 176px;
+  --nav-row-h: 30px; /* compact rail for fine pointers; touch retains --hit */
+  --content-max: 1120px; /* fills a 1440px window exactly: 240 sidebar, 40 gutter, 1120, 40 gutter */
   --detail-max: 680px;
+  --roster-max: 880px;
+  --roster-metric-min: 5rem;
+  --roster-metric-max: 7.5rem;
+  --roster-title-viewport-max: 25svh;
+  --order-date-w: 5rem;
+  --order-compact-date-w: 4rem;
+  --order-total-w: 5rem;
   --public-max: 680px;      /* the column of a page with no navigation */
   --public-wide-max: 880px; /* How it works */
   --aside-w: 360px;         /* the narrow column beside a main one; fits a contact email on one line */
@@ -101,7 +115,6 @@
   --icon-xs: 12px;
   --icon-lg: 24px;
   --icon-stroke: 1.75;
-  --mark: 28px;
   --tile-icon: 32px;
   --chart-plot-h: 160px;
   --chart-inset: 44px;
@@ -112,6 +125,7 @@
   --rule-w: 1px;
   --stack-h: 12px;
   --stack-gap: 2px;
+  --progress-track-h: 6px;
   --journey-node: 40px;
   --journey-line-w: 2px;
   --activity-h: 4px;
@@ -122,17 +136,27 @@
 
   /* Type: one system font, the compact scale */
   --font: system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; /* identifiers only */
+  --fs-masthead: clamp(2rem, 4.5vw, 4.5rem);
+  --fs-overview-date-max: 4.125rem;
+  --fs-report-programme-max: 4.125rem;
+  --lh-masthead: 1.05;
+  --fs-masthead-tablet: 2.25rem;
+  --fs-masthead-phone: 2rem;
+  --fs-record-title-compact: 1.5rem;
+  --lh-record-title-compact: 1.875rem;
   --fs-title: 1.75rem;    --lh-title: 2.125rem;    /* 28/34 */
   --fs-section: 1.25rem;  --lh-section: 1.5625rem; /* 20/25 */
   --fs-row: .9375rem;     --lh-row: 1.25rem;       /* 15/20 card and row title */
   --fs-body: .9375rem;    --lh-body: 1.25rem;      /* 15/20 */
+  --fs-nav: .875rem;      --lh-nav: 1.25rem;       /* 14/20 */
   --fs-label: .8125rem;   --lh-label: 1.125rem;    /* 13/18 */
+  --fs-chart-figure: .875rem; /* 14px exact figures next to charts */
   --fs-caption: .75rem;   --lh-caption: 1rem;      /* 12/16, the smallest size used */
   --fs-metric: 1.375rem;  --lh-metric: 1.75rem;    /* 22/28 */
   --fs-hero: 1.75rem;     --lh-hero: 2.125rem;     /* 28/34 */
   --fs-mono: .8125rem;    --lh-mono: 1.125rem;     /* 13/18 identifiers */
   --fs-input: 1rem; /* form fields on touch screens only: below 16px iPhone Safari zooms the page on focus */
+  --fw-regular: 400;
   --fw-medium: 500;
   --fw-semibold: 600;
   --fw-bold: 700;
@@ -152,7 +176,6 @@
   --rise: 8px;
   --pop-rise: 18px;
   --pop-scale: .985;
-  --parallax: 30%;
   --slide-in: -12px; /* a new live row starts this far above its place */
 
   /* Opacity */
@@ -164,6 +187,10 @@
 /* A stored choice overrides the system setting; "system" leaves color-scheme as light dark. */
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
+
+@media (min-width: 1024px) {
+  :root { --sidebar-w: 240px; }
+}
 
 /* On 1x screens a half-pixel line disappears or doubles, so use a full pixel. */
 @media (max-resolution: 1dppx) {

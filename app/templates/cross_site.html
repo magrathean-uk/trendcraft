@@ -4,7 +4,9 @@
 {% extends "base.html" %}
 {% from "_parts.html" import state %}
 {% block content %}
+<div class="service-page service-state-page">
 {% call state("shield-alert", "Request refused", "That form came from another website, so nothing was changed.", "danger") %}
   <a class="button button-primary press rise" style="--i: 3" href="/admin">Go to admin</a>
 {% endcall %}
+</div>
 {% endblock %}

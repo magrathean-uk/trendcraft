@@ -1,23 +1,68 @@
-{#- Who am I: what the portal knows about the signed-in person, the same facts as the account menu, as a page.
+{#- My account: what the portal knows about the signed-in person, the same facts as the account menu, as a page.
     Rendered by who_am_i_page in app/main.py (/me). Shows the two identifiers whole, never raw sign-in claims.
     Without it there would be no plain address to show which identity and customer the portal sees.
 
     Context it expects: only base.html's (user carries every value shown) and back_href ("/"). -#}
 {% extends "base.html" %}
-{% from "_parts.html" import back_link, id_text %}
+{% from "_parts.html" import page_header, account_avatar, id_text %}
 {% block content %}
-<div class="narrow">
-<header class="page-head page-head-detail">
-  {{ back_link(back_href or "/", "Overview") }}
-  <h1 class="page-title">Who am I</h1>
-  <p class="page-sub">What the portal reads from your sign-in, and the customer staff linked it to.</p>
-</header>
-<dl class="card def rise" style="--i: 0">
-  <div><dt>First name</dt><dd>{{ user.first_name or "-" }}</dd></div>
-  <div><dt>Role</dt><dd>{{ user.role_label }}</dd></div>
-  <div><dt>Customer</dt><dd>{{ user.customer_name }}</dd></div>
-  <div><dt>Tenant ID</dt><dd>{{ id_text(user.tenant_id) }}</dd></div>
-  <div><dt>Object ID</dt><dd>{{ id_text(user.object_id) }}</dd></div>
-</dl>
+<div class="narrow service-page service-account">
+{{ page_header("My account", back=(back_href or "/", back_label or "Overview")) }}
+<section class="service-identity rise" style="--i: 0" aria-label="Account details">
+  {{ account_avatar(user, "service-avatar") }}
+  <div class="service-identity-copy">
+    <p class="service-identity-name">{{ user.display_name or "My account" }}</p>
+    <p class="service-identity-role">{{ user.role_label }} <span aria-hidden="true">·</span> {{ user.customer_name }}</p>
+  </div>
+</section>
+<details class="section service-account-identifiers rise" style="--i: 1">
+  <summary class="press"><span>Support details</span><svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
+  <dl class="card def">
+    <div><dt>Tenant ID</dt><dd>{{ id_text(user.tenant_id) }}</dd></div>
+    <div><dt>Object ID</dt><dd>{{ id_text(user.object_id) }}</dd></div>
+  </dl>
+  <button class="button button-secondary press" type="button" data-copy-support hidden>Copy support details</button>
+  <p role="status" aria-live="polite" data-copy-support-status></p>
+</details>
+<nav class="section service-account-links" aria-label="Help and privacy">
+  <a class="text-link press" href="/how-it-works?from=account{% if active_nav %}&amp;section={{ active_nav }}{% endif %}">How it works</a>
+  <a class="text-link press" href="/privacy?from=account{% if active_nav %}&amp;section={{ active_nav }}{% endif %}">Privacy</a>
+</nav>
+<section class="service-guide service-access-guide" aria-labelledby="access-guide-title">
+  <div class="service-guide-intro">
+    <h2 class="section-title rise" style="--i: 2" id="access-guide-title">Access problems</h2>
+    <p class="rise" style="--i: 3">Match the message on your screen to the next step.</p>
+  </div>
+  <ul class="service-guide-list">
+    <li class="service-guide-item">
+      <div><h3 class="rise" style="--i: 3">Sign-in problem</h3><p class="rise" style="--i: 4">Choose “Sign in again”. If the problem continues, ask your organisation’s IT team to check your sign-in.</p></div>
+      <figure class="service-guide-example rise" style="--i: 5">
+        <figcaption>Example message</figcaption>
+        <p>Your sign-in could not be read, so the portal cannot tell who you are.</p>
+      </figure>
+    </li>
+    <li class="service-guide-item">
+      <div><h3 class="rise" style="--i: 6">Not yet assigned</h3><p class="rise" style="--i: 7">Ask your training provider to arrange access, sharing the identifiers on that page only if they ask. Choose “Check again” after they have checked.</p></div>
+      <figure class="service-guide-example rise" style="--i: 8">
+        <figcaption>Example message</figcaption>
+        <p>Staff have not yet assigned your account to a client organisation; quote these details if they ask which one is yours.</p>
+      </figure>
+    </li>
+    <li class="service-guide-item">
+      <div><h3 class="rise" style="--i: 9">Not available</h3><p class="rise" style="--i: 10">If you used the wrong work account, choose “Sign out” and try again. Otherwise, ask your training provider to check your organisation’s access.</p></div>
+      <figure class="service-guide-example rise" style="--i: 11">
+        <figcaption>Example message</figcaption>
+        <p>You are signed in, but this portal is not available to your organisation.</p>
+      </figure>
+    </li>
+    <li class="service-guide-item">
+      <div><h3 class="rise" style="--i: 12">Page unavailable</h3><p class="rise" style="--i: 13">Choose “Go to overview” to return to the portal home. If the problem continues, tell your training provider which page you tried and when it happened.</p></div>
+      <figure class="service-guide-example rise" style="--i: 14">
+        <figcaption>Example message</figcaption>
+        <p>The portal could not finish this request, so try again in a moment.</p>
+      </figure>
+    </li>
+  </ul>
+</section>
 </div>
 {% endblock %}

@@ -4,7 +4,9 @@
 {% extends "base.html" %}
 {% from "_parts.html" import state %}
 {% block content %}
+<div class="service-page service-state-page">
 {% call state("triangle-alert", "Sign-in problem", "Your sign-in could not be read, so the portal cannot tell who you are.", "warning") %}
   <a class="button button-primary press rise" style="--i: 3" href="/">Sign in again</a>
 {% endcall %}
+</div>
 {% endblock %}

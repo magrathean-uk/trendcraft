@@ -1,40 +1,73 @@
-{#- Point of contact: the customer's account manager (or the PORTAL_CONTACT_OVERRIDE person), opened from the Overview card.
+{#- Point of contact: the customer's account manager (or the PORTAL_CONTACT_OVERRIDE person), opened from Overview or People.
     Rendered by contact_page in app/main.py.
     Without it the Overview's contact card would lead nowhere.
 
     Context it expects, on top of base.html's:
-      back_href  "/" (the Overview, where the card is)
-      contact    None, or dict: name (travels in from the Overview card), initial, role, email, phone, phone_href ("tel:…") -#}
+      crumbs identify the return path to Overview, People or the learner
+      contact    None, or dict: name (travels in from Overview), role, email, phone, phone_href ("tel:…") -#}
 {% extends "base.html" %}
-{% from "_parts.html" import back_link %}
+{% from "_parts.html" import page_header, learning_sync_status %}
 {% block content %}
-<div class="narrow">
-<header class="page-head page-head-detail">
-  {{ back_link(back_href or "/", "Overview") }}
-  {%- if contact %}
-  <h1 class="page-title"><span class="vt-title" data-vt-title>{{ contact.name }}</span></h1>
-  {%- if contact.role %}<p class="page-sub">{{ contact.role }}</p>{% endif %}
-  {%- else %}
-  <h1 class="page-title">Point of contact</h1>
-  {%- endif %}
-</header>
+<div class="{% if contact and question_context %}service-page service-contact service-contact--context{% else %}narrow service-page service-contact{% endif %}"{% if contact and question_context %} role="region" aria-label="Your question"{% endif %}>
+{% call page_header(contact.name if contact else "Point of contact", crumbs=crumbs, class_name="service-contact-context-head" if contact and question_context else "", transition=contact is not none) %}
+  {%- if contact and contact.role %}<p class="page-sub">{{ contact.role }}</p>{% endif %}
+{% endcall %}
 
-{%- if contact %}
-{%- if contact.email or contact.phone %}
-<dl class="card def rise" style="--i: 0">
-  {%- if contact.email %}<div><dt>Email</dt><dd>{{ contact.email.split("@")[0] }}<wbr>{% if "@" in contact.email %}@{{ contact.email.split("@", 1)[1] }}{% endif %}</dd></div>{% endif %}
-  {%- if contact.phone %}<div><dt>Phone</dt><dd class="tabular">{{ contact.phone }}</dd></div>{% endif %}
-</dl>
-<div class="button-row section rise" style="--i: 1">
-  {%- if contact.email %}<a class="button button-primary press" href="mailto:{{ contact.email }}"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-mail"/></svg><span>Email</span></a>{% endif %}
-  {%- if contact.phone %}<a class="button button-secondary press" href="{{ contact.phone_href }}"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-phone"/></svg><span>Call</span></a>{% endif %}
+{%- if contact and question_context %}
+<section class="service-contact-context-question">
+<div class="service-question rise" style="--i: 0">
+  <section class="learning-completion-record" aria-label="Completion record">
+  <h2 class="learning-statement-title">{{ question_context.programme }}</h2>
+  <p class="service-question-learner">Learner: {{ question_context.learner }}</p>
+  <p class="learning-statement-reference"><span>Programme reference</span> {{ question_context.reference }}</p>
+  <dl class="learning-statement-outcome tabular" aria-label="Recorded result" data-vt-result>
+    <div><dt>Learner status</dt><dd class="record-status tone-{{ question_context.tone }}">{{ question_context.status }}</dd></div>
+    <div class="service-result-date"><dt>Recorded completion date</dt><dd>{% if question_context.completed_on_iso %}<time class="learning-result-time" datetime="{{ question_context.completed_on_iso }}">{{ question_context.completed_on }}</time>{% else %}Not recorded{% endif %}</dd></div>
+  </dl>
+  {{ learning_sync_status(learning_sync) }}
+  </section>
 </div>
+</section>
 {%- endif %}
+
+{%- set phone_href = contact.phone_href if contact and contact.phone_href != 'tel:' else none %}
+{%- if contact_email_href or phone_href %}
+<section class="card service-contact-card{% if contact and question_context %} service-contact-context-actions{% endif %} rise" style="--i: 0" aria-label="Point of contact">
+  <ul class="service-contact-methods" aria-label="Direct contact methods">
+    {%- if contact_email_href %}
+    <li><a class="service-contact-method press" href="{{ contact_email_href }}"><svg class="icon icon-sm tone-accent" aria-hidden="true"><use href="#i-mail"/></svg><span class="service-contact-copy"><span class="service-contact-label">Email</span><span class="service-contact-value">{{ contact.email.split("@")[0] }}<wbr>{% if "@" in contact.email %}@{{ contact.email.split("@", 1)[1] }}{% endif %}</span></span><svg class="icon icon-xs chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></li>
+    {%- endif %}
+    {%- if phone_href %}
+    <li><a class="service-contact-method press" href="{{ phone_href }}"><svg class="icon icon-sm tone-accent" aria-hidden="true"><use href="#i-phone"/></svg><span class="service-contact-copy"><span class="service-contact-label">Call</span><span class="service-contact-value tabular">{{ contact.phone }}</span></span><svg class="icon icon-xs chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></li>
+    {%- endif %}
+  </ul>
+  {%- if draft_href %}
+  <details class="service-enquiry-draft">
+    <summary class="press"><span>Prepare a completion enquiry</span><svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
+    <p>Review these details before opening your email app. You can edit the message there.</p>
+    <p class="service-enquiry-preview">{{ draft_body }}</p>
+    <a class="text-link press service-enquiry-open" href="{{ draft_href }}">Open email draft</a>
+  </details>
+  {%- endif %}
+</section>
+{%- elif contact %}
+<section class="empty{% if question_context %} service-contact-context-actions{% endif %} rise" style="--i: 0">
+  <p class="empty-title">No contact details yet</p>
+</section>
 {%- else %}
 <section class="empty rise" style="--i: 0">
   <p class="empty-title">No contact yet</p>
   <p class="empty-text">Your account manager appears here once one is assigned to your organisation.</p>
 </section>
 {%- endif %}
+
+{%- if contact and question_context %}
+<div class="service-question-details service-contact-context-details">
+  <dl class="learning-record-checkpoint tabular" aria-label="Programme record"><div><dt>Programme dates</dt><dd>{{ question_context.dates }}</dd></div></dl>
+  <p class="learning-result-source">This is the portal record. Include the programme reference above when you contact {{ contact.name.split(' ', 1)[0] }} so they can check the source.</p>
+</div>
+{%- endif %}
+
+{% include "_support_examples.html" %}
 </div>
 {% endblock %}

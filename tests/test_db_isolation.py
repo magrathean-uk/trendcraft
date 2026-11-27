@@ -24,7 +24,7 @@ def customer_tables_from_catalogue():
 
 
 def pytest_generate_tests(metafunc):
-    if "customer_table" in metafunc.fixturenames:
+    if "customer_table" in metafunc.fixturenames and not metafunc.config.option.collectonly:
         metafunc.parametrize("customer_table", customer_tables_from_catalogue(), ids=".".join)
 
 

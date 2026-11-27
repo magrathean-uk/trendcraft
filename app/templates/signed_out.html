@@ -1,10 +1,50 @@
-{#- Gives the next steps after sign-out. This page is public.
-    Rendered by signed_out_page in app/main.py; the platform's sign-out sends people here.
-    Without it signing out would end on a blank or unrelated page. -#}
+{# Public handoff after sign-out; this address can also be visited directly. #}
 {% extends "base.html" %}
 {% from "_parts.html" import state %}
+{% set return_messages = [
+  ("sign-in", "Sign-in problem"),
+  ("refused", "Not available"),
+  ("assigned", "Not yet assigned"),
+] %}
+{% set training_steps = [
+  ("Open Reports", "Choose Review in progress for your programme."),
+  ("Find a learner", "Open the in-progress roster and select a learner."),
+  ("Check their record", "See the recorded status and completion date."),
+] %}
 {% block content %}
-{% call state("log-out", "Portal sign-out", "After signing out on a shared computer, close the browser.", "neutral") %}
-  <a class="button button-primary press rise" style="--i: 3" href="/">Sign in</a>
-{% endcall %}
+<div class="service-page service-sign-out">
+  <div class="service-sign-out-intro">
+    <div class="service-state-page">
+      {% call state("log-out", "After signing out", "You can sign in again with your work account.", "neutral") %}
+        <a class="button button-primary press rise" style="--i: 3" href="/">Sign in</a>
+        <a class="text-link press" href="/how-it-works#access-help">Get help signing in</a>
+      {% endcall %}
+    </div>
+  </div>
+  <section class="service-sign-out-help" aria-labelledby="return-help-title">
+    <h2 class="section-title" id="return-help-title">Which sign-in message did you see?</h2>
+    <div class="service-sign-out-help-links">
+      {%- for key, link_text in return_messages %}
+      <a class="text-link press" href="/how-it-works#access-{{ key }}">{{ link_text }}</a>
+      {%- endfor %}
+    </div>
+  </section>
+  <section class="service-sign-out-training" aria-labelledby="return-training-title">
+    <h2 class="section-title" id="return-training-title">Find learner progress again</h2>
+    <p>After signing in, follow these steps.</p>
+    <ol class="service-sign-out-training-steps service-sign-out-examples">
+      {%- for title, instruction in training_steps %}
+      <li>
+        <figure>
+          <figcaption><h3>{{ title }}</h3><p>{{ instruction }}</p></figcaption>
+        </figure>
+      </li>
+      {%- endfor %}
+    </ol>
+  </section>
+  <figure class="service-sign-out-picture">
+    <figcaption>On a shared computer</figcaption>
+    <p>Open the account menu and choose <strong>Sign out</strong>, then close the browser.</p>
+  </figure>
+</div>
 {% endblock %}

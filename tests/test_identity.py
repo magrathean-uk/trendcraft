@@ -143,8 +143,8 @@ def test_the_record_is_frozen():
         who.tenant_id = TENANT_B
 
 
-def test_the_record_holds_only_tenant_object_and_first_name():
-    assert [name for name in identity.Identity.__dataclass_fields__] == ["tenant_id", "object_id", "first_name"]
+def test_the_record_holds_only_ids_and_display_names():
+    assert [name for name in identity.Identity.__dataclass_fields__] == ["tenant_id", "object_id", "first_name", "display_name"]
 
 
 # ---------- parser: first name ----------
@@ -152,7 +152,9 @@ def test_the_record_holds_only_tenant_object_and_first_name():
 
 def test_first_name_comes_from_given_name_when_present():
     header = encode(principal_with(("tid", TENANT_A), ("oid", OBJECT_A), ("name", "Kim Longname"), ("given_name", "Jo")))
-    assert identity.read_identity_from_header(header).first_name == "Jo"
+    who = identity.read_identity_from_header(header)
+    assert who.first_name == "Jo"
+    assert who.display_name == "Kim Longname"
 
 
 def test_first_name_falls_back_to_first_word_of_name():

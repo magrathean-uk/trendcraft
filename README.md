@@ -33,10 +33,10 @@ flowchart LR
 
 ## Run it locally
 
-Needs Python 3.13 (3.12 or later works) and PostgreSQL 16 or later running locally, for example on macOS:
+The portal needs Python 3.13 (3.12 or later works) and PostgreSQL 16 or later running locally. The checks also use Node.js and npm. For example, on macOS:
 
 ```bash
-brew install python@3.13 postgresql@18 && brew services start postgresql@18
+brew install python@3.13 postgresql@18 node && brew services start postgresql@18
 ```
 
 Then one command runs the build check and every test suite against a throwaway local database, with no cloud resource:
@@ -46,6 +46,8 @@ Then one command runs the build check and every test suite against a throwaway l
 ```
 
 The first run creates a private Python environment in `.venv` (ignored by git) and installs `requirements-dev.txt` into it; later runs reuse it. Set `PYTHON` to use another environment, or `ADMIN_DATABASE_URL` to point at a PostgreSQL superuser login other than the local socket.
+
+The JavaScript check uses a pinned TypeScript compiler and the strict settings in [jsconfig.json](jsconfig.json). The compiler emits no files. FastAPI still serves the original JavaScript directly.
 
 `./check.sh` and the test suites use the role names `portal_app` and `portal_owner` and give them new random passwords on whichever server `ADMIN_DATABASE_URL` reaches. If the local demo below runs on the same server, its logins fail the next time it opens a database connection; run its `bootstrap` line again to put the demo's passwords back (no data is lost), or point `ADMIN_DATABASE_URL` at a separate server.
 
@@ -69,7 +71,9 @@ export PORTAL_LOCAL_IDENTITY="staff=11111111-1111-4111-8111-111111111111:2222222
 .venv/bin/python -m uvicorn app.main:app --port 8000
 ```
 
-Open `http://127.0.0.1:8000`. The footer lists the local test users. Play `client` first: Alex is signed in but "not yet assigned". Switch to `staff`, open Admin, assign Alex to a customer, then switch back to `client`: Alex now sees that customer's pages. The local users only work when `ENV` is `local`; the app refuses to start with them on Azure.
+Open [the client switch](http://127.0.0.1:8000/local/switch/client) first. Alex is signed in but not yet assigned. Visit [the staff switch](http://127.0.0.1:8000/local/switch/staff), open Admin and assign Alex to a customer. Visit the client switch again to see that customer's pages. The local users work only when `ENV` is `local` and the app refuses to start with them on Azure.
+
+In People, search for a contact or learner and open their profile. Learner enrolments link to programme rosters, which are also available from Reports and the running programmes on Overview. A course in Products opens its related orders and programmes. Order receipts link to the courses on their lines. Open My account from the account button to find help, privacy and your own Support details. The portal follows your device's light or dark appearance.
 
 ## Monthly running cost
 

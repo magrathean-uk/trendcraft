@@ -24,6 +24,7 @@ FULL_NAME_CLAIMS = ("name", "http://schemas.xmlsoap.org/ws/2005/05/identity/clai
 
 LOCAL_COOKIE = "portal_local_user"
 MAX_FIRST_NAME_CHARS = 40
+MAX_DISPLAY_NAME_CHARS = 100
 
 UUID_PATTERN = re.compile(
     r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
@@ -43,11 +44,12 @@ class IdentityError(Exception):
 
 @dataclass(frozen=True)
 class Identity:
-    """Who is calling. The first name is for greeting only and never used to decide anything."""
+    """Who is calling. Names are display text only."""
 
     tenant_id: str
     object_id: str
     first_name: str
+    display_name: str = ""
 
 
 # ---------- reading the platform header ----------
@@ -59,7 +61,10 @@ def read_identity_from_header(header_value):
     claims = claims_of(principal)
     tenant_id = one_uuid_claim(claims, TENANT_CLAIMS, "tenant")
     object_id = one_uuid_claim(claims, OBJECT_CLAIMS, "object")
-    return Identity(tenant_id, object_id, first_name_from(claims))
+    first_name = first_name_from(claims)
+    names = values_of(claims, FULL_NAME_CLAIMS)
+    display_name = tidy_name(names[0], MAX_DISPLAY_NAME_CHARS) if names else ""
+    return Identity(tenant_id, object_id, first_name, display_name or first_name)
 
 
 def decode_principal(header_value):
@@ -135,7 +140,7 @@ def clean_uuid(value, label):
 
 
 def first_name_from(claims):
-    """For greeting only. Never fails: a missing or odd name just gives an empty string."""
+    """For display only. Never fails: a missing or odd name just gives an empty string."""
     given = values_of(claims, GIVEN_NAME_CLAIMS)
     if given:
         return tidy_name(given[0])
@@ -146,10 +151,10 @@ def first_name_from(claims):
     return ""
 
 
-def tidy_name(text):
+def tidy_name(text, limit=MAX_FIRST_NAME_CHARS):
     """Trim, drop control characters, cap the length."""
     text = "".join(ch for ch in text if ch.isprintable()).strip()
-    return text[:MAX_FIRST_NAME_CHARS]
+    return text[:limit]
 
 
 # ---------- tenant allow-list ----------
@@ -214,7 +219,9 @@ def local_identity_from(text):
         object_id = clean_uuid(parts[1].strip(), "object")
     except IdentityError:
         raise RuntimeError("PORTAL_LOCAL_IDENTITY holds an ID that is not a UUID.")
-    return Identity(tenant_id, object_id, tidy_name(parts[2]))
+    name = tidy_name(parts[2], MAX_DISPLAY_NAME_CHARS)
+    first = name.split(maxsplit=1)[0] if name else ""
+    return Identity(tenant_id, object_id, tidy_name(first), name)
 
 
 def read_identity_from_local_shim(chosen_label):

@@ -9,21 +9,163 @@
 #   - Staff routes: a customer gets exactly the not-found page; staff get through.
 #   - A route in none of the lists below fails the suite.
 import base64
+import datetime
 import json
 import os
+import re
 import uuid
+from html import escape, unescape
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
 from starlette.routing import Mount
 
 from app import cli, data, db, identity
-from app.main import create_app
+from app.main import create_app, orders_values, overview_programmes, reports_values
 from checks.build_check import customer_tables
 from tests.conftest import as_ops, connect
 
 ALLOWED_TENANT = str(uuid.uuid4())
 REFUSED_TENANT = str(uuid.uuid4())
+
+
+def test_paid_spend_receipt_returns_to_the_source(client, callers, customers, owner_conn):
+    headers = callers["A"]
+    register = client.get("/orders", headers=headers)
+    source = re.search(
+        r'id="(paid-spend-([a-f0-9-]{36}|other)-([a-f0-9-]{36}))" href="([^"]+)"',
+        register.text,
+    )
+    assert source
+    target, course_id, order_id, href = source.groups()
+    receipt = client.get(unescape(href), headers=headers)
+    expected = f"/orders?paid_source={target}#{target}"
+    assert f'href="{expected}"' in receipt.text
+    assert f'class="back-link press" href="/orders#order-{order_id}"' in receipt.text
+    assert f'class="text-link press catalogue-paid-return" href="{expected}"' in receipt.text
+    assert ">Back to paid spend</a>" in receipt.text
+    restored = client.get(f"/orders?paid_source={target}", headers=headers)
+    assert f'id="{target}"' in restored.text
+    missing = client.get(f"/orders/{order_id}?paid_course={uuid.uuid4()}", headers=headers)
+    assert f'href="/orders#order-{order_id}"' in missing.text
+    malformed = client.get(f"/orders/{order_id}?paid_course=unexpected", headers=headers)
+    assert f'href="/orders#order-{order_id}"' in malformed.text
+    overview = client.get(f"/orders/{order_id}?from=overview&paid_course={course_id}", headers=headers)
+    assert 'class="back-link press" href="/"' in overview.text
+    foreign_order = first_id("orders", "order_id", customers["B"])
+    foreign = client.get(f"/orders/{foreign_order}?paid_course={course_id}", headers=headers)
+    absent = client.get(f"/orders/{uuid.uuid4()}?paid_course={course_id}", headers=headers)
+    assert foreign.status_code == absent.status_code == 404
+    assert foreign.content == absent.content
+
+    with as_ops(owner_conn):
+        duplicate_order = owner_conn.execute(
+            """INSERT INTO orders (customer_id, reference, ordered_on, status, purchase_order)
+               VALUES (%s, %s, %s, 'paid', 'PO-DUPLICATE') RETURNING order_id""",
+            [customers["A"], f"SO-{uuid.uuid4()}", datetime.date(2026, 1, 1)],
+        ).fetchone()["order_id"]
+        owner_conn.execute(
+            """INSERT INTO order_lines (customer_id, order_id, product_id, quantity, unit_price_pence)
+               VALUES (%s, %s, %s, 1, 100)""",
+            [customers["A"], duplicate_order, course_id],
+        )
+    try:
+        grouped = client.get(f"/orders?paid_source={target}", headers=headers)
+        assert re.search(
+            r'<details class="learning-role catalogue-paid-spend-sources" open>.*?'
+            + re.escape(f'id="{target}"'),
+            grouped.text,
+            re.S,
+        )
+        assert f'href="{expected}"' in client.get(unescape(href), headers=headers).text
+        ordinary = client.get("/orders", headers=headers)
+        assert '<details class="learning-role catalogue-paid-spend-sources" open>' not in ordinary.text
+    finally:
+        with as_ops(owner_conn):
+            owner_conn.execute("DELETE FROM order_lines WHERE order_id = %s", [duplicate_order])
+            owner_conn.execute("DELETE FROM orders WHERE order_id = %s", [duplicate_order])
+
+
+def test_paid_spend_groups_recorded_lines_and_excludes_unpaid_orders():
+    def order(status, lines):
+        return {
+            "order_id": uuid.uuid4(),
+            "reference": "SO-EXAMPLE",
+            "ordered_on": datetime.date(2026, 1, 1),
+            "status": status,
+            "total_pence": sum((line.get("quantity") or 0) * (line.get("unit_price_pence") or 0) for line in lines),
+            "purchase_lines": lines,
+        }
+
+    def line(product_id, name, quantity, price):
+        return {"product_id": product_id, "name": name, "quantity": quantity, "unit_price_pence": price}
+
+    paid = order("paid", [
+        line("food", "Food Safety", 9, 41000),
+        line("lean", "Lean Production", 1, 156000),
+        line("lead", "Supervisory Skills", 1, 134000),
+    ])
+    duplicate = order("paid", [line("food", "Food Safety", 2, 25)])
+    paid_line_id = uuid.uuid4()
+    duplicate_line_id = uuid.uuid4()
+    paid["purchase_lines"][0]["line_id"] = paid_line_id
+    duplicate["purchase_lines"][0]["line_id"] = duplicate_line_id
+    unpaid = order("confirmed", [line("food", "Food Safety", 100, 41000)])
+    zero = order("paid", [line("free", "No charge", 1, 0)])
+    values = orders_values([paid, duplicate, unpaid, zero])
+    assert values["paid_spend_total"] == "6,590.50"
+    assert [(item["name"], item["amount"]) for item in values["paid_spend"]] == [
+        ("Food Safety", "3,690.50"), ("Lean Production", "1,560"), ("Supervisory Skills", "1,340")
+    ]
+    food_sources = values["paid_spend"][0]["sources"]
+    assert [source["amount"] for source in food_sources] == ["3,690", "0.50"]
+    assert [source["href"] for source in food_sources] == [
+        f"/orders/{paid['order_id']}?paid_course=food#line-{paid_line_id}",
+        f"/orders/{duplicate['order_id']}?paid_course=food#line-{duplicate_line_id}"
+    ]
+    two_lines = order("paid", [line("food", "Food Safety", 1, 100), line("food", "Food Safety", 2, 100)])
+    for purchase_line in two_lines["purchase_lines"]:
+        purchase_line["line_id"] = uuid.uuid4()
+    assert orders_values([two_lines])["paid_spend"][0]["sources"][0]["href"] == f"/orders/{two_lines['order_id']}?paid_course=food"
+    two_lines["purchase_lines"] = two_lines["purchase_lines"][:1]
+    two_lines["total_pence"] = 100
+    two_lines["purchase_lines"][0]["line_id"] = "not-a-uuid"
+    assert orders_values([two_lines])["paid_spend"][0]["sources"][0]["href"] == f"/orders/{two_lines['order_id']}?paid_course=food"
+    assert all(source["label"] == "SO-EXAMPLE" for source in food_sources)
+    assert all(source["date"] == "01/01/26" for source in food_sources)
+    assert all(source["target"] == f"paid-spend-food-{order_id}" for source, order_id in
+               zip(food_sources, (paid["order_id"], duplicate["order_id"])))
+    assert orders_values([unpaid, zero])["paid_spend"] == []
+    unnamed = order("paid", [line("unnamed", "", 1, 250)])
+    unnamed["ordered_on"] = None
+    unnamed["purchase_order"] = "  "
+    assert orders_values([unnamed])["paid_spend"][0]["name"] == "Unnamed course"
+    unnamed_source = orders_values([unnamed])["paid_spend"][0]["sources"][0]
+    assert unnamed_source["label"] == "SO-EXAMPLE" and unnamed_source["date"] == "-"
+    assert unnamed_source["href"] == f"/orders/{unnamed['order_id']}?paid_course=unnamed"
+    incomplete = order("paid", [line(None, "Missing course", 1, 100)])
+    assert orders_values([paid, incomplete])["paid_spend"] == []
+
+    many = order("paid", [line(str(i), f"Course {i}", 1, i) for i in range(1, 7)])
+    for purchase_line in many["purchase_lines"]:
+        purchase_line["line_id"] = uuid.uuid4()
+    assert [(item["name"], item["amount"]) for item in orders_values([many])["paid_spend"]] == [
+        ("Course 6", "0.06"), ("Course 5", "0.05"), ("Course 4", "0.04"), ("Other courses", "0.06")
+    ]
+    other_source = orders_values([many])["paid_spend"][-1]["sources"]
+    assert len(other_source) == 1
+    assert other_source[0]["amount"] == "0.06"
+    assert other_source[0]["href"] == f"/orders/{many['order_id']}?paid_course=other"
+    assert other_source[0]["target"] == f"paid-spend-other-{many['order_id']}"
+
+    leaders = order("paid", [line(str(i), f"Leader {i}", 1, 1000 + i) for i in range(3)])
+    newer = order("paid", [line("small", "Small", 1, 10)])
+    older = order("paid", [line("larger", "Larger", 1, 20)])
+    newer["reference"] = "SO-NEW"
+    older["reference"] = "SO-OLD"
+    other_source = orders_values([leaders, newer, older])["paid_spend"][-1]["sources"]
+    assert [source["reference"] for source in other_source] == ["SO-NEW", "SO-OLD"]
 
 # Routes anyone may open without signing in. Nothing on them depends on a customer.
 PUBLIC_ROUTES = {"/healthz", "/healthz/", "/privacy", "/how-it-works", "/signed-out", "/favicon.ico", "/static"}
@@ -34,7 +176,7 @@ PUBLIC_ROUTES_WHEN_ON = {"/local/switch/{label}": identity.shim_is_enabled}
 # Customer list pages, each with the tables whose own canary must appear on it.
 LIST_ROUTES = {
     "/": ("customers", "account_managers"),
-    "/orders": ("orders",),
+    "/orders": ("orders", "products"),
     "/products": ("products",),
     "/people": ("people",),
     "/reports": ("programmes",),
@@ -43,7 +185,12 @@ LIST_ROUTES = {
 }
 
 # Customer pages that take an ID, with the table the ID comes from.
-ID_ROUTES = {"/orders/{order_id}": "orders"}
+ID_ROUTES = {
+    "/orders/{order_id}": "orders",
+    "/products/{product_id}": "products",
+    "/people/{person_id}": "people",
+    "/programmes/{programme_id}": "programmes",
+}
 
 # Staff routes: everyone who is not staff gets the not-found page.
 STAFF_ROUTES = {"/admin", "/admin/audit-rows", "/admin/assign", "/admin/remove", "/admin/simulate-change", "/admin/sync"}
@@ -54,7 +201,7 @@ CANARY_COLUMNS = {
     "account_managers": ("manager_id", "full_name"),
     "people": ("person_id", "full_name"),
     "products": ("product_id", "name"),
-    "orders": ("order_id", "purchase_order"),
+    "orders": ("order_id", "reference"),
     "programmes": ("programme_id", "name"),
     "order_lines": ("line_id", "quantity"),
 }
@@ -170,6 +317,65 @@ def test_every_listed_route_still_exists():
 # ---------------------------------------------------------------------------
 # One case per live route
 # ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    ("query", "back_href", "back_label", "active_href"),
+    [
+        ("", "/orders", "Orders", "/orders"),
+        ("?from=overview", "/", "Overview", "/"),
+        ("?from=unknown", "/orders", "Orders", "/orders"),
+    ],
+    ids=("orders-list", "overview", "unknown-source"),
+)
+def test_order_detail_back_destination_matches_exact_overview_context(
+        query, back_href, back_label, active_href, client, callers):
+    overview = client.get("/", headers=callers["A"])
+    assert overview.status_code == 200
+    overview_hrefs = re.findall(r'href="(/orders/[^\"]+\?from=overview)"', overview.text)
+    assert overview_hrefs, "Overview order links must carry their return context"
+    order_href, separator, _context = overview_hrefs[0].partition("?")
+    assert separator
+
+    orders = client.get("/orders", headers=callers["A"])
+    assert orders.status_code == 200
+    order_target = "order-" + order_href.rsplit("/", 1)[-1]
+    assert f'href="{order_href}" id="{order_target}"' in orders.text
+    assert f'href="{order_href}?from=overview"' not in orders.text
+
+    detail = client.get(order_href + query, headers=callers["A"])
+    assert detail.status_code == 200
+    back_link = detail.text.split('<a class="back-link press"', 1)[1].split("</a>", 1)[0]
+    expected_back = f"{back_href}#{order_target}" if back_href == "/orders" else back_href
+    assert f'href="{expected_back}"' in back_link
+    assert f"<span>{back_label}</span>" in back_link
+    for nav_class in ("nav-item", "tab"):
+        for href in ("/", "/orders"):
+            marker = f'class="{nav_class} press" href="{href}" aria-current="page"'
+            assert (marker in detail.text) == (href == active_href)
+
+
+def test_who_am_i_returns_to_the_allowed_source_and_unknown_sources_use_overview(client, callers):
+    cases = [
+        ("", "/", "Overview", "/"),
+        ("?from=orders", "/orders", "Orders", "/orders"),
+        ("?from=products", "/products", "Products", "/products"),
+        ("?from=people", "/people", "People", "/people"),
+        ("?from=reports", "/reports", "Reports", "/reports"),
+        ("?from=admin", "/", "Overview", "/"),
+        ("?from=unknown", "/", "Overview", "/"),
+    ]
+    nav_hrefs = ("/", "/orders", "/products", "/people", "/reports")
+    for query, back_href, back_label, active_href in cases:
+        reply = client.get("/me" + query, headers=callers["A"])
+        assert reply.status_code == 200
+        back_link = reply.text.split('<a class="back-link press"', 1)[1].split("</a>", 1)[0]
+        assert f'href="{back_href}"' in back_link
+        assert f"<span>{back_label}</span>" in back_link
+        for nav_class in ("nav-item", "tab"):
+            for href in nav_hrefs:
+                marker = f'class="{nav_class} press" href="{href}" aria-current="page"'
+                assert (marker in reply.text) == (href == active_href)
+
 
 @pytest.mark.parametrize("method,path", live_routes(), ids=lambda value: str(value))
 def test_route_is_public_or_isolated(method, path, client, callers, canaries, customers, not_found_page):
@@ -320,6 +526,151 @@ def test_overview_counts_only_the_customers_own_rows(member_of, customers, owner
         assert shown == own
 
 
+def test_overview_programmes_exclude_inactive_and_handle_zero_enrolments(monkeypatch):
+    class FixedDateTime(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 11, 26, 12, tzinfo=tz)
+
+    monkeypatch.setattr("app.main.datetime.datetime", FixedDateTime)
+    programmes = [
+        {"name": "Finished", "reference": "PG-DONE", "programme_id": uuid.uuid4(),
+         "starts_on": datetime.date(2026, 1, 1),
+         "ends_on": datetime.date(2026, 11, 25), "enrolled": 1, "completed": 1, "in_progress": 0, "attendance_pct": 100},
+        {"name": "Future", "reference": "PG-FUTURE", "programme_id": uuid.uuid4(),
+         "starts_on": datetime.date(2026, 11, 27),
+         "ends_on": datetime.date(2026, 12, 1), "enrolled": 1, "completed": 0, "in_progress": 1, "attendance_pct": None},
+    ]
+    assert overview_programmes(programmes) == []
+
+    programmes.extend([
+        {"name": "Zero enrolments", "reference": "PG-ZERO", "programme_id": uuid.uuid4(),
+         "starts_on": datetime.date(2026, 1, 1),
+         "ends_on": datetime.date(2026, 11, 27), "enrolled": 0, "completed": 0, "in_progress": 0, "attendance_pct": None},
+        {"name": "Safety Refresher", "reference": "PG-SAFETY", "programme_id": uuid.uuid4(),
+         "starts_on": datetime.date(2026, 1, 1),
+         "ends_on": datetime.date(2026, 12, 18), "enrolled": 14, "completed": 7, "in_progress": 7, "withdrawn": 0, "attendance_pct": 83},
+        {"name": "Winter cohort", "reference": "PG-WINTER", "programme_id": uuid.uuid4(),
+         "starts_on": datetime.date(2026, 11, 1),
+         "ends_on": datetime.date(2027, 1, 3), "enrolled": 10, "completed": 4, "in_progress": 1, "attendance_pct": None},
+    ])
+    running = overview_programmes(programmes)
+    assert [programme["reference"] for programme in running] == ["PG-ZERO", "PG-SAFETY", "PG-WINTER"]
+    assert running[0]["completion_text"] == "No learners enrolled"
+    assert running[0]["completed_share"] == 0
+    assert running[0]["follow_up_text"] is None
+    assert running[0]["attendance"] is None
+    assert running[0]["register"] is None
+    assert running[1]["completion_text"] == "7 of 14"
+    assert running[1]["completed_share"] == 50
+    assert running[1]["follow_up_text"] == "7 learners in progress"
+    assert running[1]["end_text"] == "18 December"
+    assert running[1]["register"] == (7, 7, 0)
+    assert reports_values([{**programmes[3], "average_score": None}], 14)["programmes"][0]["register"] == (7, 7, 0)
+    assert running[2]["end_text"] == "3 January 2027"
+    assert running[2]["follow_up_text"] == "1 learner in progress"
+    assert running[2]["register"] is None
+
+
+def test_reports_omit_course_photography(client, callers):
+    page = client.get("/reports", headers=callers["A"])
+    assert page.status_code == 200
+    assert "<img" not in page.text
+    assert "Safety Refresher 2026" in page.text
+
+
+def test_recent_overview_orders_show_the_three_latest_orders_with_their_course_names(member_of, customers):
+    tenant_id, object_id, _user_id = member_of(customers["A"])
+    with db.customer_request(tenant_id, object_id) as (conn, _user):
+        orders = data.read_orders(conn)
+        recent = data.read_recent_orders(conn)
+        assert len(recent) == 3
+        assert [order["order_id"] for order in recent] == [order["order_id"] for order in orders[:3]]
+        for order in orders:
+            lines = data.read_order(conn, order["order_id"])["lines"]
+            assert order["product_names"] == sorted({line["product_name"] for line in lines})
+            assert order["product_ids"] == [line["product_id"] for line in lines]
+            assert sorted((line["name"], line["quantity"]) for line in order["purchase_lines"]) == sorted(
+                (line["product_name"], line["quantity"]) for line in lines)
+
+
+def test_order_register_shows_course_names_without_thumbnails(client, callers):
+    page = client.get("/orders", headers=callers["A"])
+    assert page.status_code == 200
+    row = next(row for row in re.findall(r'<a class="row catalogue-order-row\b.*?</a>', page.text, re.S)
+               if "SO-73EQ97" in row)
+    names = re.findall(r'<span class="catalogue-purchase-name">([^<]+)</span>', row)
+    assert len(names) == 2
+    assert "<img" not in row
+    assert re.fullmatch(r"Health and Safety Refresher(?: cnry[0-9a-f]{12})?", names[0])
+    assert re.fullmatch(r"Leadership Essentials(?: cnry[0-9a-f]{12})?", names[1])
+
+
+def test_order_register_keeps_booked_quantities_when_catalogue_format_changes(client, callers, urls):
+    def order_line(page):
+        assert page.status_code == 200
+        assert "Course formats come from the current catalogue." in page.text
+        row = next(row for row in re.findall(r'<a class="row catalogue-order-row\b.*?</a>', page.text, re.S)
+                   if "SO-73EQ97" in row)
+        assert "Health and Safety Refresher" in row
+        assert "PO-89635" in row
+        return row
+
+    original_row = order_line(client.get("/orders", headers=callers["A"]))
+    original_quantity = re.search(r'<span class="catalogue-purchase-quantity">([\d,]+ booked units?)</span>', original_row)
+    assert original_quantity is not None
+    with connect(urls["owner"]) as conn, as_ops(conn):
+        original = conn.execute("SELECT customer_id, format FROM products WHERE reference = %s",
+                                ["PR-KVMYPE"]).fetchone()
+        conn.execute("UPDATE products SET format = %s WHERE customer_id = %s AND reference = %s",
+                     ["E-learning, PER-SEAT", original["customer_id"], "PR-KVMYPE"])
+    try:
+        updated_row = order_line(client.get("/orders", headers=callers["A"]))
+        assert "E-learning, PER-SEAT" in updated_row
+        assert original_quantity.group(0) in updated_row
+    finally:
+        with connect(urls["owner"]) as conn, as_ops(conn):
+            conn.execute("UPDATE products SET format = %s WHERE customer_id = %s AND reference = %s",
+                         [original["format"], original["customer_id"], "PR-KVMYPE"])
+
+
+def test_brindlemoor_order_register_shows_course_names_without_thumbnails(client, urls):
+    headers = header_for(ALLOWED_TENANT, uuid.uuid4(), "Tester")
+    assert client.get("/me", headers=headers).status_code == 200
+    with connect(urls["owner"]) as conn, as_ops(conn):
+        conn.execute("""INSERT INTO membership (user_id, customer_id)
+                        SELECT user_id, %s FROM app_users WHERE object_id = %s""",
+                     ["f9dcac25-0858-4338-accb-362bdc3e8f68", object_id_in(headers)])
+    page = client.get("/orders", headers=headers)
+    assert page.status_code == 200
+    row = next(row for row in re.findall(r'<a class="row catalogue-order-row\b.*?</a>', page.text, re.S)
+               if "SO-VMU4YR" in row)
+    assert "Two-day course, per seat" in row
+    assert "Blended, four weeks" in row
+    assert len(re.findall(r"[\d,]+ booked units?", row)) == 2
+    assert "PO-97059" in row
+    names = re.findall(r'<span class="catalogue-purchase-name">([^<]+)</span>', row)
+    assert len(names) == 2
+    assert "<img" not in row
+    assert re.fullmatch(r"Food Safety Level 3(?: cnry[0-9a-f]{12})?", names[0])
+    assert re.fullmatch(r"Supervisory Skills(?: cnry[0-9a-f]{12})?", names[1])
+
+
+def test_order_help_uses_scoped_contact_and_honours_override(client, callers, monkeypatch):
+    page = client.get("/orders", headers=callers["A"])
+    assert 'id="order-help-contact"' in page.text
+    assert 'href="/contact"' in page.text
+    assert 'brindlemoor-orders-hannah.webp' not in page.text
+    monkeypatch.setenv("PORTAL_CONTACT_OVERRIDE", "Alternative Contact|Support|help@example.invalid|")
+    page = client.get("/orders", headers=callers["A"])
+    assert 'Contact Alternative Contact' in page.text
+    assert 'brindlemoor-orders-hannah.webp' not in page.text
+    monkeypatch.delenv("PORTAL_CONTACT_OVERRIDE")
+    monkeypatch.setattr(data, "read_point_of_contact", lambda conn: None)
+    page = client.get("/orders", headers=callers["A"])
+    assert 'id="order-help-contact"' not in page.text
+
+
 def test_reports_count_only_the_customers_enrolled_learners(member_of, customers, owner_conn):
     for letter in ("A", "B"):
         tenant_id, object_id, _ = member_of(customers[letter])
@@ -331,3 +682,894 @@ def test_reports_count_only_the_customers_enrolled_learners(member_of, customers
                 [customers[letter]]).fetchone()["n"]
         assert own > 0
         assert shown == own
+
+
+def test_review_navigation_stays_in_the_in_progress_roster(client, callers, customers, owner_conn):
+    with as_ops(owner_conn):
+        roster = owner_conn.execute(
+            """SELECT e.programme_id, p.person_id FROM programmes g
+               JOIN enrolments e USING (customer_id, programme_id)
+               JOIN people p USING (customer_id, person_id)
+               WHERE g.customer_id = %s AND g.reference = 'PG-VNMAQR' AND e.status = 'in progress'
+               ORDER BY p.full_name, p.reference""", [customers["A"]]).fetchall()
+    assert len(roster) == 7
+    programme = roster[0]["programme_id"]
+    headers = callers["A"]
+    context = f"?programme={programme}&from=overview"
+
+    for index, neighbour in ((0, 1), (len(roster) - 1, len(roster) - 2)):
+        person = roster[index]["person_id"]
+        response = client.get(f"/people/{person}{context}", headers=headers)
+        assert response.status_code == 200
+        review = response.text.split('class="learning-review-sequence"', 1)[1].split("</nav>", 1)[0]
+        assert f"{index + 1} of {len(roster)}" in review
+        assert re.findall(r'href="([^"]+)"', review) == [
+            escape(f"/people/{roster[neighbour]['person_id']}{context}"),
+            f"/programmes/{programme}?from=overview#learner-{person}",
+        ]
+
+    directory = client.get(f"/people/{roster[0]['person_id']}", headers=headers)
+    assert 'class="learning-review-sequence"' not in directory.text
+
+
+def test_selected_learner_context_uses_the_scoped_reports_attendance(member_of, customers):
+    for letter in ("A", "B"):
+        tenant_id, object_id, _ = member_of(customers[letter])
+        with db.customer_request(tenant_id, object_id) as (conn, _user):
+            reports = {
+                row["programme_id"]: row["attendance_pct"]
+                for row in data.read_programme_reports(conn)
+            }
+            learner = conn.execute(
+                "SELECT person_id FROM enrolments WHERE attendance_pct IS NOT NULL ORDER BY person_id LIMIT 1"
+            ).fetchone()
+            enrolments = data.read_person(conn, learner["person_id"])["enrolments"]
+            assert enrolments
+            for enrolment in enrolments:
+                assert enrolment["programme_attendance_pct"] == reports[enrolment["programme_id"]]
+
+
+@pytest.mark.parametrize("source", ["people", "unknown", "admin", None])
+def test_public_help_keeps_only_known_customer_tabs_as_return_destinations(client, source):
+    query = f"?from={source}" if source else ""
+    for path in ("/privacy", "/how-it-works"):
+        reply = client.get(path + query)
+        assert reply.status_code == 200
+        if source == "people":
+            assert 'class="back-link press" href="/people"' in reply.text
+        else:
+            assert 'class="back-link press"' not in reply.text
+        assert 'aria-label="Main"' not in reply.text
+
+
+@pytest.mark.parametrize("section", ["people", "admin", "overview", "unknown", None])
+def test_public_help_returns_to_account_with_safe_context(client, section):
+    query = "?from=account" + (f"&section={section}" if section else "")
+    suffix = f"?from={section}" if section in ("people", "admin", "overview") else ""
+    for path in ("/privacy", "/how-it-works"):
+        reply = client.get(path + query)
+        assert reply.status_code == 200
+        assert f'class="back-link press" href="/me{suffix}"' in reply.text
+        assert ">My account</span>" in reply.text
+
+
+def test_unknown_page_ignores_help_navigation_context(client):
+    direct = client.get("/missing")
+    with_context = client.get("/missing?from=people")
+    assert direct.status_code == with_context.status_code == 404
+    assert direct.content == with_context.content
+
+def test_roster_by_role_returns_to_the_selected_learner(client, callers, customers, owner_conn):
+    headers = callers["A"]
+    with as_ops(owner_conn):
+        programme = owner_conn.execute(
+            """SELECT g.programme_id, p.person_id, p.job_title, p.full_name
+               FROM programmes g JOIN enrolments e USING (programme_id, customer_id)
+               JOIN people p USING (person_id, customer_id)
+               WHERE g.customer_id = %s AND p.job_title = 'Shift Supervisor'
+               ORDER BY p.full_name LIMIT 1""", [customers["A"]]).fetchone()
+        other = owner_conn.execute(
+            """SELECT p.person_id FROM enrolments e JOIN people p USING (person_id, customer_id)
+               WHERE e.programme_id = %s AND p.job_title = 'Compliance Officer'
+               ORDER BY p.full_name LIMIT 1""", [programme["programme_id"]]).fetchone()
+    path = f"/programmes/{programme['programme_id']}"
+    page = client.get(path + "?view=roles", headers=headers)
+    assert page.status_code == 200
+    assert "Shift Supervisor" in page.text
+    assert "Operations Coordinator" in page.text
+    assert "Compliance Officer" in page.text
+    assert page.text.count('class="learning-role-row') == 14
+    assert "3 in progress" in page.text
+    assert "3 completed" in page.text
+    groups = re.findall(r'<details class="learning-role"([^>]*)>\s*<summary[^>]*>\s*<span class="learning-role-title">([^<]+)', page.text)
+    assert [name for attributes, name in groups if " open" in attributes] == ["Shift Supervisor"]
+    person = str(programme["person_id"])
+    profile = client.get(f"/people/{person}?programme={programme['programme_id']}&roster_view=roles", headers=headers)
+    assert "Shift Supervisor · Learner 1 of 3 in progress" in profile.text
+    returned = f"{path}?view=roles&amp;selected={person}#learner-{person}"
+    assert f'href="{returned}"' in profile.text
+    provider = client.get(f"/contact?from=people&person={person}&programme={programme['programme_id']}&roster_view=roles", headers=headers)
+    assert f'roster_view=roles' in provider.text
+    back = client.get(f"{path}?view=roles&selected={person}", headers=headers)
+    assert f'<details class="learning-role" open' in back.text
+    assert f'id="learner-{person}"' in back.text
+    other_back = client.get(f"{path}?view=roles&selected={other['person_id']}", headers=headers)
+    groups = re.findall(r'<details class="learning-role"([^>]*)>\s*<summary[^>]*>\s*<span class="learning-role-title">([^<]+)', other_back.text)
+    assert [name for attributes, name in groups if " open" in attributes] == ["Compliance Officer"]
+
+
+def test_customer_can_follow_learning_records(client, callers, customers, owner_conn, monkeypatch):
+    class FixedDateTime(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 11, 26, 12, tzinfo=tz)
+
+    monkeypatch.setattr("app.main.datetime.datetime", FixedDateTime)
+    headers = callers["A"]
+    with as_ops(owner_conn):
+        programme = owner_conn.execute(
+            """SELECT programme_id, product_id, name, reference FROM programmes
+               WHERE customer_id = %s AND ends_on >= '2026-11-26' ORDER BY ends_on LIMIT 1""",
+            [customers["A"]]).fetchone()
+        enrolled = owner_conn.execute(
+            """SELECT person_id, status, attendance_pct, score FROM enrolments WHERE programme_id = %s
+               ORDER BY score NULLS FIRST, person_id LIMIT 1""", [programme["programme_id"]]).fetchone()
+        contact = owner_conn.execute(
+            """SELECT person_id, full_name, reference, email FROM people
+               WHERE customer_id = %s AND kind = 'contact' ORDER BY full_name LIMIT 1""",
+            [customers["A"]]).fetchone()
+
+    path = f"/programmes/{programme['programme_id']}"
+    person_href = f"/people/{enrolled['person_id']}"
+    course_href = f"/products/{programme['product_id']}"
+    reports_index = client.get("/reports", headers=headers)
+    assert f'href="{path}"' in reports_index.text
+    review_href = f"{path}#roster-in-progress"
+    name = escape(programme["name"])
+    assert reports_index.text.count(f'href="{review_href}"') == 1
+    assert f'href="{review_href}" aria-label="Review 7 learners in progress in {name}"' in reports_index.text
+    overview = client.get("/", headers=headers)
+    assert f'href="{path}?from=overview"' in overview.text
+    for page in (reports_index, overview):
+        assert re.search(r'<time\b[^>]*\sdatetime="2026-01-12"[^>]*>12 January</time>', page.text)
+        assert re.search(r'<time\b[^>]*\sdatetime="2026-12-18"[^>]*>18 December</time>', page.text)
+        assert "22 days left" in page.text
+    calendar = re.search(r'<figure[^>]*aria-labelledby="overview-completions">.*?</figure>', overview.text, re.S)[0]
+    assert calendar.count('class="activity-month"') == 12
+    assert "June 2026: 15" in calendar
+    assert "October 2026: 1" in calendar
+    assert "November 2026: 0" in calendar
+    assert f'href="{path}?from=overview#attendance"' in overview.text
+    assert f'href="{path}?view=roles#roles"' in reports_index.text
+    assert 'In progress by role' in reports_index.text
+    assert 'Shift Supervisor</span>' in reports_index.text
+    assert '<strong>3</strong> in progress' in reports_index.text
+    assert 'Compliance Officer</span>' in reports_index.text
+    assert '<strong>2</strong> in progress' in reports_index.text
+    assert reports_index.text.count('class="report-worklist-person press record-return-target"') == 7
+    assert f'href="{path}?from=overview&amp;view=roles#roles"' in overview.text
+    assert '<strong>3</strong> of 3' in overview.text
+    assert '<strong>2</strong> of 2' in overview.text
+    role_links = re.findall(rf'href="({path}\?from=overview&amp;view=roles&amp;role=[a-f0-9]{{16}}#role-[a-f0-9]{{16}})"', overview.text)
+    assert len(role_links) == 4
+    role_path, role_heading = role_links[1].replace("&amp;", "&").split("#")
+    selected_role = client.get(role_path, headers=headers).text
+    open_role = selected_role.split('<details class="learning-role" open', 1)[1].split('</details>', 1)[0]
+    assert f'id="{role_heading}"' in open_role
+    assert '<span class="learning-role-title">Compliance Officer</span>' in open_role
+    depot_path, depot_heading = role_links[3].replace("&amp;", "&").split("#")
+    depot_roster = client.get(depot_path, headers=headers)
+    assert depot_roster.status_code == 200
+    depot_role = depot_roster.text.split('<details class="learning-role" open', 1)[1].split('</details>', 1)[0]
+    assert f'id="{depot_heading}"' in depot_role
+    assert '<span class="learning-role-title">Depot Supervisor</span>' in depot_role
+    assert 'Jack Jennings' in depot_role
+
+    read_overview = data.read_overview_page
+
+    def same_day_overview(conn, period=None):
+        page = read_overview(conn, period)
+        for row in page["programmes"]:
+            if row["programme_id"] == programme["programme_id"]:
+                row["starts_on"] = row["ends_on"] = datetime.date(2026, 11, 26)
+        return page
+
+    with monkeypatch.context() as same_day:
+        same_day.setattr(data, "read_overview_page", same_day_overview)
+        reply = client.get("/", headers=headers)
+        assert reply.status_code == 200
+        assert all(f'href="{link}"' in reply.text for link in role_links)
+
+    report = client.get(path + "?from=overview", headers=headers)
+    assert report.status_code == 200
+    assert 'class="back-link press" href="/"' in report.text
+    assert f'href="{course_href}"' in report.text
+    assert '<span>12/01/26</span> to <span>18/12/26</span>' in report.text
+    profile_href = f"{person_href}?programme={programme['programme_id']}&from=overview"
+    assert f'href="{profile_href.replace("&", "&amp;")}"' in report.text
+
+    profile = client.get(profile_href, headers=headers)
+    assert profile.status_code == 200
+    target = f"learner-{enrolled['person_id']}"
+    assert f'id="{target}"' in report.text
+    assert f'class="back-link press" href="{path}?from=overview#{target}"' in profile.text
+    assert f'<span>{escape(programme["name"])}</span></a>' in profile.text
+    programme_link_title = f'<span class="vt-title" data-vt-title>{name}</span></a>'
+    assert f'href="{path}?from=overview#{target}">{programme_link_title}' in profile.text
+    products_profile = client.get(f"{person_href}?programme={programme['programme_id']}&from=products", headers=headers)
+    assert f'href="{path}?from=products#{target}">{programme_link_title}' in products_profile.text
+    directory_profile = client.get(person_href, headers=headers)
+    assert f'class="row record-row press" href="{path}"' in directory_profile.text
+    assert f'{enrolled["attendance_pct"]}%' in profile.text
+    assert enrolled["score"] is None
+    assert "<dt>Score</dt><dd>Not recorded</dd>" in profile.text
+    assert "In progress" in report.text and report.text.index("In progress") < report.text.index("Completed")
+    assert f'href="#roster-in-progress" aria-label="7 in progress in {name}"' in report.text
+    assert f'href="#roster-completed" aria-label="7 completed in {name}"' in report.text
+    assert 'id="roster-completed" tabindex="-1"' in report.text
+    assert "Score not recorded" in report.text
+    assert report.text.count('class="learning-roster-metric">Score</span>') == 2
+    assert 'record-status' not in report.text
+    reports_programme = client.get(path, headers=headers)
+    report_target = quote("programme-" + programme["reference"], safe="")
+    assert f'class="back-link press" href="/reports#{report_target}"' in reports_programme.text
+    assert 'class="tab press" href="/reports" aria-current="page"' in reports_programme.text
+    reports_profile = client.get(f"{person_href}?programme={programme['programme_id']}", headers=headers)
+    assert 'class="text-link press" href="/reports">Reports</a>' in reports_profile.text
+    assert f'class="back-link press" href="{path}#{target}"' in reports_profile.text
+    assert 'class="tab press" href="/reports" aria-current="page"' in reports_profile.text
+    foreign_programme = first_id("programmes", "programme_id", customers["B"])
+    spoofed = client.get(person_href, params={"programme": foreign_programme}, headers=headers)
+    assert 'class="back-link press" href="/people"' in spoofed.text
+    assert f'/programmes/{foreign_programme}' not in spoofed.text
+
+    contact_href = f"/people/{contact['person_id']}"
+    directory = client.get("/people", headers=headers)
+    assert f'href="{contact_href}"' in directory.text
+    assert f'href="{person_href}"' in directory.text
+    assert "Organisation contacts" in directory.text
+    assert contact["email"] not in directory.text
+    assert contact["reference"] not in directory.text
+
+    contact_page = client.get(contact_href, headers=headers)
+    assert contact_page.status_code == 200
+    assert contact["full_name"] in contact_page.text
+    assert f'href="mailto:{contact["email"]}"' in contact_page.text
+    local, domain = contact["email"].split("@", 1)
+    assert f'{escape(local)}<wbr>@{escape(domain)}</a>' in contact_page.text
+    assert "Employer" in contact_page.text
+    # The fictional Reports excerpt can name the metric. The contact has no learner record section.
+    assert 'id="enrolments-heading"' not in contact_page.text
+
+
+def test_people_search_filters_names_and_roles(client, callers, customers, owner_conn):
+    with as_ops(owner_conn):
+        learners = owner_conn.execute(
+            """SELECT person_id, full_name, job_title FROM people
+               WHERE customer_id = %s AND kind = 'learner' ORDER BY full_name""", [customers["A"]]).fetchall()
+    person, other = learners[:2]
+    href = f"/people/{person['person_id']}"
+    headers = callers["A"]
+    query = f"{person['full_name'].upper()}  {person['job_title']}"
+    suffix = "?" + urlencode({"q": query})
+    response = client.get("/people", params={"q": f"  {query}  "}, headers=headers)
+    assert response.status_code == 200
+    assert f'href="{href}{suffix}"' in response.text
+    assert f'href="/people/{other["person_id"]}?' not in response.text
+    assert "No organisation contacts match your search." in response.text
+    assert 'href="/people">Clear</a>' in response.text
+    profile = client.get(href + suffix, headers=headers)
+    assert f'class="back-link press" href="/people{suffix}"' in profile.text
+    returned = client.get("/people" + suffix, headers=headers)
+    assert f'name="q" value="{escape(query)}"' in returned.text
+    none = client.get("/people", params={"q": "no match for this string"}, headers=headers)
+    assert "No organisation contacts or learners match your search." in none.text
+    assert f'href="{href}' not in none.text
+
+
+@pytest.mark.parametrize("customer", ("A", "B"))
+def test_people_tabs_filter_and_keep_the_search_and_view(client, callers, customers, owner_conn, customer):
+    with as_ops(owner_conn):
+        people = owner_conn.execute(
+            "SELECT person_id, full_name, kind FROM people WHERE customer_id = %s ORDER BY person_id",
+            [customers[customer]]).fetchall()
+    headers = callers[customer]
+    learner = next(person for person in people if person["kind"] == "learner")
+    contacts = {person["person_id"] for person in people if person["kind"] == "contact"}
+    directory = client.get("/people?view=contacts", headers=headers)
+    assert 'href="/people?view=contacts" aria-current="page"' in directory.text
+    for label, count in (("All people", len(people)), ("Contacts", len(contacts))):
+        assert f'<span>{label}</span> <span class="learning-people-count tabular">{count:,}</span>' in directory.text
+    assert not re.search(r"<h2[^>]*>Organisation contacts", directory.text)
+    assert set(re.findall(r'href="/people/([^?]+)\?view=contacts"', directory.text)) == {str(id_) for id_ in contacts}
+
+    query = learner["full_name"]
+    context = urlencode({"q": query, "view": "learners"})
+    profile = f"/people/{learner['person_id']}?{context}"
+    result = client.get(f"/people?{context}", headers=headers)
+    assert 'name="view" value="learners"' in result.text
+    assert f'href="{escape(profile)}"' in result.text
+    assert 'href="/people?view=learners">Clear</a>' in result.text
+    assert '<span>Contacts</span> <span class="learning-people-count tabular">0</span>' in result.text
+    assert not re.search(r"<h2[^>]*>Learners", result.text)
+    detail = client.get(profile, headers=headers)
+    assert f'class="back-link press" href="/people?{escape(context)}"' in detail.text
+    assert "<span>Learners</span></a>" in detail.text
+    no_match = client.get("/people", params={"q": "no learner has this name", "view": "learners"}, headers=headers)
+    assert "No learners match your search." in no_match.text
+    assert 'href="/people?view=learners">Clear</a>' in no_match.text
+    bogus = client.get("/people", params={"view": "//example.invalid"}, headers=headers)
+    assert 'href="/people" aria-current="page"' in bogus.text
+    assert "//example.invalid" not in bogus.text
+
+
+def test_people_role_filter_matches_the_complete_recorded_role(client, callers):
+    headers = callers["B"]
+    result = client.get("/people", params={"view": "learners", "role": "Line Manager"}, headers=headers)
+    assert result.status_code == 200
+    assert "4 learners" in result.text
+    assert "Claims Team Leader" not in result.text
+    assert 'name="role" value="Line Manager"' in result.text
+    unfiltered = client.get("/people?view=learners", headers=headers)
+    for label in ("All people", "Contacts", "Learners"):
+        count = rf'<span>{label}</span> <span class="learning-people-count tabular">([^<]+)</span>'
+        assert re.search(count, result.text).group(1) == re.search(count, unfiltered.text).group(1)
+    assert 'href="/people?view=learners" aria-current="page"' in result.text
+
+    profile_path = re.search(r'href="(/people/[0-9a-f-]+\?[^"]+role=Line\+Manager)"', result.text)
+    assert profile_path
+    profile = client.get(unescape(profile_path.group(1)), headers=headers)
+    assert 'role=Line+Manager' in profile.text
+
+    exact = client.get("/people", params={"view": "learners", "role": "Manager"}, headers=headers)
+    assert "No learners match this role." in exact.text
+    partial = client.get("/people", params={"view": "learners", "q": "Manager"}, headers=headers)
+    assert "Line Manager" in partial.text
+
+
+def test_contextual_provider_draft_uses_selected_learner_record(client, callers, urls, monkeypatch):
+    from app import sync
+
+    monkeypatch.setenv("PORTAL_CONTACT_OVERRIDE", "Training Provider|Account Manager|provider@example.invalid|")
+    person = "59bf1b6f-439a-4336-97c1-145dc71506f5"
+    programme = "a4c7b49e-8dbb-47a0-891b-424a4e0f7805"
+    route = f"/contact?from=people&person={person}&programme={programme}"
+
+    def draft(*, changed_names=False, has_sync=True):
+        page = client.get(route, headers=callers["A"])
+        assert page.status_code == 200
+        match = re.search(r'<a[^>]+href="([^"]+)"[^>]*>\s*Open email draft\s*</a>', page.text)
+        assert match, "A contextual learner record should offer an email draft"
+        link = urlsplit(unescape(match.group(1)))
+        assert link.scheme == "mailto" and link.path == "provider@example.invalid"
+        values = parse_qs(link.query)
+        assert values["subject"] == ["Question about PG-VNMAQR"]
+        assert len(values["body"]) == 1
+        body = values["body"][0]
+        assert "\r\n" in body and "\n" not in body.replace("\r\n", "")
+        if changed_names:
+            assert "Programme: Safety & Security? 50%" in body
+            assert "Learner: Jack & Jamie? 50%" in body
+        else:
+            assert "Safety Refresher 2026" in body
+            assert "Jack Jennings" in body
+        assert "PG-VNMAQR" in body
+        assert ("Portal last synced" in body) is has_sync
+        assert "Score" not in body and "Moodle" not in body
+        return body
+
+    try:
+        before = draft()
+        assert "In progress" in before and "Not recorded" in before
+        with connect(urls["owner"]) as owner, as_ops(owner):
+            owner.execute("UPDATE sync_status SET upstream_snapshot = 2")
+            assert sync.reconcile(owner)["snapshot"] == 2
+        after = draft()
+        assert "Completed" in after and "Not recorded" not in after
+        assert before != after
+        with connect(urls["owner"]) as owner, as_ops(owner):
+            owner.execute("UPDATE people SET full_name = %s WHERE person_id = %s", ["Jack & Jamie? 50%", person])
+            owner.execute("UPDATE programmes SET name = %s WHERE programme_id = %s", ["Safety & Security? 50%", programme])
+            owner.execute("UPDATE sync_status SET synced_at = NULL")
+        draft(changed_names=True, has_sync=False)
+    finally:
+        cli.reset(urls["owner"])
+
+    for target in ("/contact", f"/contact?from=people&person={person}&programme=invalid"):
+        assert "Open email draft" not in client.get(target, headers=callers["A"]).text
+    monkeypatch.setenv("PORTAL_CONTACT_OVERRIDE", "Training Provider|Account Manager|bad email|")
+    assert "Open email draft" not in client.get(route, headers=callers["A"]).text
+
+
+def test_training_provider_returns_to_the_people_view_that_opened_it(client, callers, customers, owner_conn, monkeypatch):
+    monkeypatch.setenv("PORTAL_CONTACT_OVERRIDE", "Training Provider|Account Manager|provider@example.invalid|")
+    with as_ops(owner_conn):
+        enrolled = owner_conn.execute(
+            """SELECT e.person_id, e.programme_id, e.status, e.completed_on, g.starts_on, g.ends_on,
+                      p.full_name, g.name AS programme_name,
+                      g.reference AS programme_reference FROM enrolments e
+               JOIN people p USING (person_id, customer_id)
+               JOIN programmes g USING (programme_id, customer_id)
+               WHERE e.customer_id = %s ORDER BY e.enrolment_id LIMIT 1""", [customers["A"]]).fetchone()
+        foreign_id = owner_conn.execute(
+            "SELECT person_id FROM people WHERE customer_id = %s AND kind = 'learner' LIMIT 1",
+            [customers["B"]]).fetchone()["person_id"]
+        foreign_programme = owner_conn.execute(
+            "SELECT programme_id FROM programmes WHERE customer_id = %s LIMIT 1",
+            [customers["B"]]).fetchone()["programme_id"]
+    headers = callers["A"]
+    profile = f"/people/{enrolled['person_id']}"
+    programme_id = enrolled["programme_id"]
+    directory_context = urlencode({"q": "Résumé &from=/orders #people", "view": "learners"})
+    paths = [
+        (f"/people?{directory_context}", f"/contact?from=people&{directory_context}",
+         "Learners", "/people", "Contact training provider"),
+        (f"{profile}?{directory_context}", f"/contact?from=people&person={enrolled['person_id']}&{directory_context}",
+         enrolled["full_name"], "/people", "Contact training provider"),
+        (f"{profile}?programme={programme_id}&from=overview",
+         f"/contact?from=people&person={enrolled['person_id']}&programme={programme_id}&programme_from=overview",
+         enrolled["full_name"], "/", "Training Provider"),
+    ]
+    for origin, target, label, active_href, link_text in paths:
+        start = client.get(origin, headers=headers)
+        if origin.startswith("/people/"):
+            assert f'href="{escape(target)}">{link_text}</a>' in start.text
+        else:
+            assert "Contact training provider" not in start.text
+        provider = client.get(target, headers=headers)
+        assert "Training Provider" in provider.text
+        assert f'class="tab press" href="{active_href}" aria-current="page"' in provider.text
+        back = f"{origin}#provider-contact" if origin.startswith("/people/") else origin
+        assert f'class="back-link press" href="{escape(back)}"' in provider.text
+        assert f'<span>{escape(label)}</span></a>' in provider.text
+
+    contextual = client.get(paths[2][1], headers=headers)
+    selected = client.get(paths[2][0], headers=headers)
+    assert 'aria-label="Programme record"' in selected.text
+    assert escape(enrolled["programme_reference"]) in selected.text
+    assert enrolled["starts_on"].strftime("%d/%m/%y") in selected.text
+    assert enrolled["ends_on"].strftime("%d/%m/%y") in selected.text
+    email = "mailto:provider@example.invalid"
+    subject = "Question%20about%20" + quote(enrolled["programme_reference"], safe="")
+    assert f'href="{email}?subject={subject}"' in contextual.text
+    assert escape(enrolled["programme_reference"]) in contextual.text
+    assert escape(enrolled["programme_name"]) in contextual.text
+    assert 'aria-label="Your question"' in contextual.text
+    assert 'aria-label="Programme record"' in contextual.text
+    assert enrolled["starts_on"].strftime("%d/%m/%y") in contextual.text
+    assert enrolled["ends_on"].strftime("%d/%m/%y") in contextual.text
+    assert f'Learner: {escape(enrolled["full_name"])}' in contextual.text
+    completed_on = enrolled["completed_on"]
+    completion = "Not recorded"
+    if completed_on is not None:
+        completion = (rf'<time\b[^>]*\bdatetime="{completed_on.isoformat()}">'
+                      rf'{completed_on:%d/%m/%y}</time>')
+    status = re.escape(enrolled["status"].capitalize())
+    for response in (selected, contextual):
+        assert re.search(rf'<dt>Learner status</dt><dd\b[^>]*>{status}</dd>', response.text)
+        assert re.search(rf"<dt>Recorded completion date</dt><dd>{completion}</dd>", response.text)
+        assert "Portal last synced" in response.text
+    assert "Open email draft" in contextual.text
+    assert 'aria-label="Your question"' not in client.get(paths[1][1], headers=headers).text
+    invalid_programme = client.get(paths[1][1] + "&programme=invalid", headers=headers)
+    assert f'href="{email}"' in invalid_programme.text
+    assert 'aria-label="Your question"' not in invalid_programme.text
+    foreign_context = client.get(paths[1][1] + f"&programme={foreign_programme}", headers=headers)
+    assert f'href="{email}"' in foreign_context.text
+    assert 'aria-label="Your question"' not in foreign_context.text
+    assert "Recorded completion date" not in foreign_context.text
+    assert "Portal last synced" not in foreign_context.text
+    unknown_context = client.get(paths[1][1] + "&programme=00000000-0000-0000-0000-000000000000", headers=headers)
+    assert f'href="{email}"' in unknown_context.text
+    assert 'aria-label="Your question"' not in unknown_context.text
+
+    for bogus in (str(foreign_id), "//example.invalid"):
+        refused_context = client.get("/contact", params={"from": "people", "person": bogus}, headers=headers)
+        assert f'href="{email}"' in refused_context.text
+        assert 'class="back-link press" href="/people"' in refused_context.text
+        assert bogus not in refused_context.text
+        assert 'aria-label="Your question"' not in refused_context.text
+    overview_contact = client.get("/contact", headers=headers)
+    assert 'class="back-link press" href="/"' in overview_contact.text
+    assert 'class="tab press" href="/" aria-current="page"' in overview_contact.text
+    monkeypatch.setenv("PORTAL_CONTACT_OVERRIDE", "Training Provider|Account Manager|bad email|")
+    unavailable = client.get(paths[2][1], headers=headers)
+    assert unavailable.status_code == 200
+    assert "No contact details yet" in unavailable.text
+    assert "mailto:" not in unavailable.text
+
+
+def test_course_programme_counts_include_empty_programmes_and_are_customer_scoped(client, callers, customers, owner_conn):
+    with as_ops(owner_conn):
+        products = owner_conn.execute(
+            """SELECT customer_id, product_id FROM products
+               WHERE customer_id IN (%s, %s) ORDER BY customer_id, product_id""",
+            [customers["A"], customers["B"]]).fetchall()
+        product_a = next(row["product_id"] for row in products if row["customer_id"] == customers["A"])
+        product_b = next(row["product_id"] for row in products if row["customer_id"] == customers["B"])
+        empty = owner_conn.execute(
+            """INSERT INTO programmes (customer_id, product_id, reference, name, starts_on, ends_on)
+               VALUES (%s, %s, 'PG-EMPTY-TEST', 'Empty programme', '2026-01-01', '2026-12-31')
+               RETURNING programme_id""", [customers["A"], product_a]).fetchone()["programme_id"]
+    try:
+        response = client.get(f"/products/{product_a}", headers=callers["A"])
+        assert response.status_code == 200
+        row = re.search(rf'<a\b[^>]*id="course-programme-{empty}"[^>]*>(.*?)</a>', response.text, re.S)
+        assert row and "<dt>Completed</dt><dd>No learners enrolled</dd>" in row[1]
+        assert "<dt>In progress</dt>" not in row[1]
+        assert "<dt>Withdrawn</dt>" not in row[1]
+        assert client.get(f"/products/{product_a}", headers=callers["B"]).status_code == 404
+        assert client.get(f"/products/{product_b}", headers=callers["A"]).status_code == 404
+        other = client.get(f"/products/{product_b}", headers=callers["B"])
+        assert other.status_code == 200
+        assert "Empty programme" not in other.text
+        with as_ops(owner_conn):
+            no_programmes = next(
+                row["product_id"] for row in products
+                if row["customer_id"] == customers["B"] and owner_conn.execute(
+                    "SELECT 1 FROM programmes WHERE product_id = %s", [row["product_id"]]).fetchone() is None
+            )
+        empty_course = client.get(f"/products/{no_programmes}", headers=callers["B"])
+        assert empty_course.status_code == 200
+        assert "No programmes use this course." in empty_course.text
+    finally:
+        with as_ops(owner_conn):
+            owner_conn.execute("DELETE FROM programmes WHERE programme_id = %s", [empty])
+
+
+def test_customer_can_follow_course_and_order_records(client, callers, customers, owner_conn):
+    with as_ops(owner_conn):
+        product_id = owner_conn.execute(
+            "SELECT product_id FROM programmes WHERE customer_id = %s ORDER BY starts_on LIMIT 1",
+            [customers["A"]]).fetchone()["product_id"]
+        orders = {str(row["order_id"]): row for row in owner_conn.execute(
+            """SELECT l.line_id, o.order_id, o.reference FROM order_lines l JOIN orders o USING (customer_id, order_id)
+               WHERE l.product_id = %s ORDER BY l.line_id DESC""", [product_id])}
+        programmes = {str(row["programme_id"]) for row in owner_conn.execute(
+            "SELECT programme_id FROM programmes WHERE product_id = %s", [product_id])}
+
+    headers = callers["A"]
+    product_href = f"/products/{product_id}"
+    assert f'href="{product_href}"' in client.get("/products", headers=headers).text
+    course = client.get(product_href, headers=headers)
+    assert course.status_code == 200
+    with as_ops(owner_conn):
+        counts = owner_conn.execute(
+            """SELECT count(*) AS enrolled,
+                      count(*) FILTER (WHERE status = 'completed') AS completed,
+                      count(*) FILTER (WHERE status = 'in progress') AS in_progress,
+                      count(*) FILTER (WHERE status = 'withdrawn') AS withdrawn
+               FROM enrolments WHERE programme_id = %s""", [min(programmes)]).fetchone()
+    match = re.search(rf'<a\b[^>]*id="course-programme-{min(programmes)}"[^>]*>(.*?)</a>', course.text, re.S)
+    assert match
+    row = match[1]
+    assert f'<dt>Completed</dt><dd>{counts["completed"]:,} of {counts["enrolled"]:,}</dd>' in row
+    for label, key in (("In progress", "in_progress"), ("Withdrawn", "withdrawn")):
+        assert (f"<dt>{label}</dt><dd>{counts[key]:,}</dd>" in row) == (counts[key] > 0)
+    assert "Portal last synced" in course.text
+    assert 'id="booking-heading"' not in course.text
+    assert set(re.findall(r'href="/orders/([a-f0-9-]+)"', course.text)) == orders.keys()
+    assert set(re.findall(r'href="/programmes/([a-f0-9-]+)\?from=products"', course.text)) == programmes
+    assert f'class="back-link press" href="/products#product-{product_id}"' in course.text
+
+    programme = client.get(f"/programmes/{min(programmes)}?from=products", headers=headers)
+    assert f'class="back-link press" href="{product_href}#course-programme-{min(programmes)}"' in programme.text
+    assert 'class="tab press" href="/products" aria-current="page"' in programme.text
+    assert "course_entry=" not in client.get(f"/programmes/{min(programmes)}?course_entry=primary", headers=headers).text
+    order_id = min(orders)
+    order_href = f"/orders/{order_id}"
+    assert f'href="{order_href}"' in client.get("/orders", headers=headers).text
+    line = orders[order_id]
+    for from_overview in ("", "overview"):
+        overview_context = {"from": from_overview} if from_overview else {}
+        receipt_href = order_href + ("?" + urlencode(overview_context) if overview_context else "")
+        receipt = client.get(receipt_href, headers=headers)
+        context = urlencode({"order": order_id, **overview_context, "line": line["line_id"]})
+        contextual_course = f"{product_href}?{context}"
+        target = f"line-{line['line_id']}"
+        assert f'href="{escape(contextual_course)}" id="{target}"' in receipt.text
+        from_receipt = client.get(contextual_course, headers=headers)
+        assert f'class="back-link press" href="{receipt_href}#{target}"' in from_receipt.text
+        assert f'<span>{escape(line["reference"])}</span></a>' in from_receipt.text
+        if len(programmes) == 1:
+            booking = from_receipt.text.split('<section class="catalogue-booking', 1)[1].split('</section>', 1)[0]
+            assert f'{counts["completed"]:,} of {counts["enrolled"]:,} learners completed' in booking
+            for label, key in (("in progress", "in_progress"), ("withdrawn", "withdrawn")):
+                assert (f'{counts[key]:,} {label}' in booking) == (counts[key] > 0)
+        section = "/" if from_overview else "/orders"
+        assert f'class="tab press" href="{section}" aria-current="page"' in from_receipt.text
+
+        lineage = {"from": "products", "order": order_id}
+        if from_overview:
+            lineage["order_from"] = from_overview
+        lineage["line"] = line["line_id"]
+        programme_href = f"/programmes/{min(programmes)}?{urlencode(lineage)}"
+        assert f'href="{escape(programme_href)}"' in from_receipt.text
+        via_course = client.get(programme_href, headers=headers)
+        row_target = f"course-programme-{min(programmes)}"
+        assert f'id="{row_target}"' in from_receipt.text
+        assert f'class="back-link press" href="{escape(contextual_course)}#{row_target}"' in via_course.text
+        primary = client.get(programme_href + "&course_entry=primary", headers=headers)
+        assert f'class="back-link press" href="{escape(contextual_course)}#course-related-programme"' in primary.text
+        # Keep the chosen course control through role, learner and provider returns.
+        def follow_href(html, pattern):
+            match = re.search(pattern, html)
+            assert match
+            return unescape(match[1])
+
+        role_href = follow_href(primary.text, r'href="([^"]+)"[^>]*>By role</a>')
+        assert "course_entry=primary" in role_href
+        role = client.get(role_href, headers=headers)
+        assert f'class="back-link press" href="{escape(contextual_course)}#course-related-programme"' in role.text
+        status_href = follow_href(role.text, r'href="([^"]+)"[^>]*>By status</a>')
+        status = client.get(status_href, headers=headers)
+        assert f'class="back-link press" href="{escape(contextual_course)}#course-related-programme"' in status.text
+        learner_href = follow_href(primary.text, r'href="(/people/[a-f0-9-]+\?programme=[^"]+)" id="learner-')
+        assert "course_entry=primary" in learner_href
+        learner = client.get(learner_href, headers=headers)
+        return_href = follow_href(learner.text, r'class="back-link press" href="([^"]+)"')
+        returned = client.get(return_href, headers=headers)
+        assert f'class="back-link press" href="{escape(contextual_course)}#course-related-programme"' in returned.text
+        provider_href = follow_href(learner.text, r'href="(/contact\?from=people[^"]+)"')
+        assert "course_entry=primary" in provider_href
+        provider = client.get(provider_href, headers=headers)
+        provider_return = follow_href(provider.text, r'class="back-link press" href="([^"]+)"')
+        assert "course_entry=primary" in provider_return
+        assert client.get(provider_return, headers=headers).status_code == 200
+        for link in re.findall(r'href="([^"]+)"[^>]*>(?:Check for updates|Next learner)', learner.text):
+            assert "course_entry=primary" in unescape(link)
+
+        invalid = client.get(programme_href + "&course_entry=arbitrary", headers=headers)
+        assert f'class="back-link press" href="{escape(contextual_course)}#{row_target}"' in invalid.text
+        assert "course_entry=" not in invalid.text
+        assert "course_entry=" not in via_course.text
+        assert f'class="tab press" href="{section}" aria-current="page"' in via_course.text
+        profile_link = re.search(r'href="(/people/[a-f0-9-]+\?programme=[^"]+)" id="(learner-[a-f0-9-]+)"', via_course.text)
+        assert profile_link
+        profile = client.get(profile_link[1].replace("&amp;", "&"), headers=headers)
+        assert f'class="back-link press" href="{escape(programme_href)}#{profile_link[2]}"' in profile.text
+
+    legacy = client.get(f"{product_href}?order={order_id}", headers=headers)
+    assert f'class="back-link press" href="{order_href}#line-' in legacy.text
+    foreign_order = first_id("orders", "order_id", customers["B"])
+    spoofed = client.get(f"{product_href}?order={foreign_order}", headers=headers)
+    assert f'class="back-link press" href="/products#product-{product_id}"' in spoofed.text
+    assert 'id="booking-heading"' not in spoofed.text
+    assert f'/orders/{foreign_order}' not in spoofed.text
+
+
+def test_course_returns_to_the_exact_line_when_the_receipt_repeats_it(client, callers, customers, owner_conn):
+    with as_ops(owner_conn):
+        first = owner_conn.execute(
+            """SELECT line_id, order_id, product_id FROM order_lines
+               WHERE customer_id = %s ORDER BY line_id LIMIT 1""", [customers["B"]]).fetchone()
+        second = owner_conn.execute(
+            """INSERT INTO order_lines (customer_id, order_id, product_id, quantity, unit_price_pence)
+               VALUES (%s, %s, %s, 2, 100) RETURNING line_id""",
+            [customers["B"], first["order_id"], first["product_id"]]).fetchone()["line_id"]
+    try:
+        receipt = f"/orders/{first['order_id']}"
+        course = f"/products/{first['product_id']}"
+        headers = callers["B"]
+        rendered = client.get(receipt, headers=headers)
+        for line_id in (first["line_id"], second):
+            url = f"{course}?order={first['order_id']}&line={line_id}"
+            anchor = f"line-{line_id}"
+            assert f'href="{escape(url)}" id="{anchor}"' in rendered.text
+            detail = client.get(url, headers=headers)
+            assert f'class="back-link press" href="{receipt}#{anchor}"' in detail.text
+            header = detail.text.split('<header class="page-head page-head-detail" data-page-header>', 1)[1].split('</header>', 1)[0]
+            assert header.count(f'href="{receipt}#{anchor}"') == 1
+            if line_id == second:
+                booking = detail.text.split('<section class="catalogue-booking', 1)[1].split('</section>', 1)[0]
+                assert '<dt>Quantity</dt><dd>2</dd>' in booking
+                operator = '<span class="catalogue-booking-operator" aria-hidden="true">'
+                assert f'<dt>Unit price</dt><dd>{operator}×</span><span class="amount-sign">£</span>1</dd>' in booking
+                assert f'<dt>Amount</dt><dd>{operator}=</span><span class="amount-sign">£</span>2</dd>' in booking
+    finally:
+        with as_ops(owner_conn):
+            owner_conn.execute("DELETE FROM order_lines WHERE line_id = %s", [second])
+
+
+def test_learner_metrics_show_zero_as_a_value(client, callers, customers, owner_conn):
+    with as_ops(owner_conn):
+        enrolled = owner_conn.execute(
+            """SELECT enrolment_id, person_id, programme_id, score, attendance_pct
+               FROM enrolments WHERE customer_id = %s ORDER BY enrolment_id LIMIT 1""", [customers["A"]]).fetchone()
+        owner_conn.execute("UPDATE enrolments SET score = 0, attendance_pct = 0 WHERE enrolment_id = %s",
+                           [enrolled["enrolment_id"]])
+    try:
+        profile = client.get(f"/people/{enrolled['person_id']}", headers=callers["A"])
+        assert profile.status_code == 200
+        assert "<dt>Attendance</dt><dd>0%</dd>" in profile.text
+        assert "<dt>Score</dt><dd>0%</dd>" in profile.text
+        context_profile = client.get(
+            f"/people/{enrolled['person_id']}?programme={enrolled['programme_id']}", headers=callers["A"]
+        )
+        assert context_profile.status_code == 200
+        assert '<dd class="record-attendance-value">' in context_profile.text
+        assert "<span>0%</span>" in context_profile.text
+        assert 'style="--attendance: 0.0" data-vt-attendance' in context_profile.text
+        roster = client.get(f"/programmes/{enrolled['programme_id']}", headers=callers["A"])
+        assert roster.status_code == 200
+        assert "Attendance </span>0%" in roster.text
+        assert "Score </span>0%" in roster.text
+    finally:
+        with as_ops(owner_conn):
+            owner_conn.execute("UPDATE enrolments SET score = %s, attendance_pct = %s WHERE enrolment_id = %s",
+                               [enrolled["score"], enrolled["attendance_pct"], enrolled["enrolment_id"]])
+
+
+def test_learning_sync_and_status_context(client, callers, customers, owner_conn, monkeypatch):
+    import app.main as main
+
+    with as_ops(owner_conn):
+        rows = owner_conn.execute(
+            """SELECT e.person_id, e.programme_id, e.status, e.completed_on
+               FROM enrolments e WHERE e.customer_id = %s
+               ORDER BY e.status, e.person_id""", [customers["A"]]).fetchall()
+    in_progress = next(row for row in rows if row["status"] == "in progress")
+    completed = next(row for row in rows if row["status"] == "completed")
+    contexts = []
+    original_render = main.render_page
+    original_stamp = data.read_sync_stamp
+    stamp_reads = []
+
+    def capture_render(request, template, **values):
+        contexts.append(values)
+        return original_render(request, template, **values)
+
+    def capture_stamp(conn):
+        stamp_reads.append(True)
+        return original_stamp(conn)
+
+    monkeypatch.setattr(main, "render_page", capture_render)
+    monkeypatch.setattr(data, "read_sync_stamp", capture_stamp)
+    headers = callers["A"]
+    assert client.get("/reports", headers=headers).status_code == 200
+    assert set(contexts[-1]["learning_sync"]) == {"iso", "time_text", "age_text"}
+    assert client.get(f"/programmes/{completed['programme_id']}", headers=headers).status_code == 200
+    context = contexts[-1]
+    assert context["learning_sync"]
+    learners = [learner for group in context["programme"]["roster_groups"] for learner in group["learners"]]
+    learner = next(row for row in learners if row["target"] == f"learner-{completed['person_id']}")
+    expected = completed["completed_on"]
+    assert learner["completion"] == ({"iso": expected.isoformat(), "date_text": main.short_date(expected)} if expected else None)
+    person = f"/people/{in_progress['person_id']}"
+    programme = in_progress["programme_id"]
+    assert client.get(f"{person}?programme={programme}&from=overview", headers=headers).status_code == 200
+    assert contexts[-1]["learning_sync"]
+    assert contexts[-1]["learner_status_href"] == f"{person}?programme={programme}&from=overview"
+    count = len(stamp_reads)
+    assert client.get(person, headers=headers).status_code == 200
+    assert len(stamp_reads) == count
+    assert contexts[-1]["learning_sync"] is None and contexts[-1]["learner_status_href"] is None
+    foreign = first_id("programmes", "programme_id", customers["B"])
+    assert client.get(f"{person}?programme={foreign}", headers=headers).status_code == 200
+    assert contexts[-1]["learning_sync"] is None and contexts[-1]["learner_status_href"] is None
+    assert client.get(f"/people/{completed['person_id']}?programme={completed['programme_id']}", headers=headers).status_code == 200
+    assert contexts[-1]["learning_sync"] and contexts[-1]["learner_status_href"] is None
+
+
+def test_learning_read_retries_when_sync_commits_mid_request(client, callers, urls, monkeypatch):
+    import app.main as main
+    from app import sync
+
+    person = "59bf1b6f-439a-4336-97c1-145dc71506f5"
+    programme = "a4c7b49e-8dbb-47a0-891b-424a4e0f7805"
+    original_read = data.read_programme
+    original_render = main.render_page
+    contexts = []
+    applied = []
+
+    def sync_before_roster(conn, programme_id):
+        if not applied:
+            with connect(urls["owner"]) as owner, as_ops(owner):
+                owner.execute("UPDATE sync_status SET upstream_snapshot = 2")
+                result = sync.reconcile(owner)
+                assert result["snapshot"] == 2
+            applied.append(True)
+        return original_read(conn, programme_id)
+
+    def capture_render(request, template, **values):
+        contexts.append(values)
+        return original_render(request, template, **values)
+
+    monkeypatch.setattr(data, "read_programme", sync_before_roster)
+    monkeypatch.setattr(main, "render_page", capture_render)
+    try:
+        response = client.get(f"/people/{person}?programme={programme}", headers=callers["A"])
+        assert response.status_code == 200 and applied
+        with connect(urls["owner"]) as owner, as_ops(owner):
+            stamp = owner.execute("SELECT applied_snapshot, synced_at FROM sync_status").fetchone()
+        assert stamp["applied_snapshot"] == 2
+        context = contexts[-1]
+        selected = next(row for row in context["person"]["enrolments"] if row["selected"])
+        assert selected["status"] == "Completed"
+        assert context["review"] is None and context["learner_status_href"] is None
+        assert context["learning_sync"]["iso"] == stamp["synced_at"].isoformat(timespec="seconds")
+        assert response.headers["cache-control"] == "private, no-store"
+    finally:
+        cli.reset(urls["owner"])
+
+
+@pytest.mark.parametrize("path", ["/reports", "/"])
+def test_learning_read_returns_no_store_503_after_three_changing_generations(client, callers, monkeypatch, path):
+    original = data.read_sync_stamp
+    reads = []
+
+    def changing_stamp(conn):
+        stamp = original(conn)
+        reads.append(True)
+        return {**stamp, "applied_snapshot": len(reads)}
+
+    monkeypatch.setattr(data, "read_sync_stamp", changing_stamp)
+    response = client.get(path, headers=callers["A"])
+    assert len(reads) == 6
+    assert response.status_code == 503
+    assert response.headers["cache-control"] == "private, no-store"
+    assert "Page unavailable" in response.text
+
+
+def test_reports_latest_completion_is_scoped_and_uses_recorded_dates(client, callers, customers, owner_conn, urls, monkeypatch):
+    import app.main as main
+
+    with as_ops(owner_conn):
+        programmes = owner_conn.execute(
+            """SELECT programme_id FROM enrolments WHERE customer_id = %s
+               GROUP BY programme_id HAVING count(*) FILTER (WHERE status = 'completed') >= 2
+               ORDER BY programme_id LIMIT 2""", [customers["A"]]).fetchall()
+        assert len(programmes) == 2
+        target, no_dates = (row["programme_id"] for row in programmes)
+        today = datetime.datetime.now(main.UK_TIME).date()
+        owner_conn.execute("UPDATE programmes SET starts_on = %s, ends_on = %s WHERE customer_id = %s AND programme_id IN (%s, %s)",
+                           [today, today, customers["A"], target, no_dates])
+        tied = owner_conn.execute(
+            """SELECT person_id FROM enrolments WHERE customer_id = %s AND programme_id = %s
+               AND status = 'completed' ORDER BY person_id LIMIT 2""", [customers["A"], target]).fetchall()
+        owner_conn.execute("UPDATE enrolments SET completed_on = NULL WHERE customer_id = %s AND programme_id IN (%s, %s)",
+                           [customers["A"], target, no_dates])
+        owner_conn.execute("UPDATE enrolments SET completed_on = '2030-01-02' WHERE customer_id = %s AND programme_id = %s AND person_id = ANY(%s)",
+                           [customers["A"], target, [row["person_id"] for row in tied]])
+        owner_conn.execute("UPDATE enrolments SET completed_on = '2031-01-01' WHERE customer_id = %s AND programme_id = %s AND status = 'in progress'",
+                           [customers["A"], target])
+        expected_name = owner_conn.execute("SELECT full_name FROM people WHERE customer_id = %s AND person_id = %s",
+                                           [customers["A"], tied[0]["person_id"]]).fetchone()["full_name"]
+        expected_b = owner_conn.execute(
+            """SELECT DISTINCT ON (e.programme_id) e.programme_id, e.person_id, e.completed_on, p.full_name
+               FROM enrolments e JOIN people p USING (customer_id, person_id)
+               WHERE e.customer_id = %s AND e.status = 'completed' AND e.completed_on IS NOT NULL
+               ORDER BY e.programme_id, e.completed_on DESC, e.person_id""", [customers["B"]]).fetchall()
+    contexts = []
+    render = main.render_page
+
+    def capture(request, template, **values):
+        contexts.append(values)
+        return render(request, template, **values)
+
+    monkeypatch.setattr(main, "render_page", capture)
+    try:
+        assert client.get("/reports", headers=callers["A"]).status_code == 200
+        programmes_a = {row["href"]: row for row in contexts[-1]["programmes"]}
+        latest = programmes_a[f"/programmes/{target}"]["latest_completion"]
+        assert latest == {"name": expected_name, "iso": "2030-01-02", "date_text": main.short_date(datetime.date(2030, 1, 2)),
+                          "href": f"/programmes/{target}#learner-{tied[0]['person_id']}"}
+        assert programmes_a[f"/programmes/{no_dates}"]["latest_completion"] is None
+        assert client.get("/", headers=callers["A"]).status_code == 200
+        overview_a = {row["href"]: row for row in contexts[-1]["running_programmes"]}
+        assert overview_a[f"/programmes/{target}?from=overview"]["latest_completion"] == {
+            **latest, "href": f"/programmes/{target}?from=overview#learner-{tied[0]['person_id']}"}
+        assert overview_a[f"/programmes/{no_dates}?from=overview"]["latest_completion"] is None
+        assert client.get("/", headers=callers["B"]).status_code == 200
+        assert f"/programmes/{target}?from=overview" not in {row["href"] for row in contexts[-1]["running_programmes"]}
+        assert client.get("/reports", headers=callers["B"]).status_code == 200
+        programmes_b = {row["href"]: row for row in contexts[-1]["programmes"]}
+        assert f"/programmes/{target}" not in programmes_b
+        assert expected_b
+        for row in expected_b:
+            latest_b = programmes_b[f"/programmes/{row['programme_id']}"]["latest_completion"]
+            assert latest_b == {"name": row["full_name"], "iso": row["completed_on"].isoformat(),
+                                "date_text": main.short_date(row["completed_on"]),
+                                "href": f"/programmes/{row['programme_id']}#learner-{row['person_id']}"}
+    finally:
+        cli.reset(urls["owner"])

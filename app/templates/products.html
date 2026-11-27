@@ -1,35 +1,68 @@
-{#- Products: what the customer can book, with its format and price.
-    Rendered by products_page in app/main.py.
-    Without it the Products tab would lead nowhere.
-
-    Context it expects, on top of base.html's:
-      summary   facts for the line under the title, ["4 products"], or None when there are none
-      products  list of dicts: title (product name), meta (reference, format), amount (pounds without the sign) -#}
+{#- Course catalogue: each linked course pairs a demo exercise with its format, reference and list price. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import facts_line, list_head, pounds %}
+{% from "_parts.html" import page_header, facts_line, id_text, pounds, section_head %}
+{% from "_activity.html" import ranked_chart %}
 {% block content %}
-<header class="page-head">
-  <h1 class="page-title">Products</h1>
+{% call page_header("Products", class_name="catalogue-products-head", rise=true) %}
   {%- if summary %}
   <p class="page-sub tabular">{{ facts_line(summary) }}</p>
   {%- endif %}
-</header>
+{% endcall %}
 
+<div class="page-columns">
+<div class="page-primary">
 {%- if products %}
-<ul class="card list table table-products rise" style="--i: 0">
-  {{ list_head(["Product", "Reference", "Format", ("Price", "num")]) }}
+{{ section_head("Course catalogue", "catalogue-heading") }}
+<ul class="catalogue-product-grid" aria-labelledby="catalogue-heading">
   {%- for product in products %}
-  <li class="row">
-    <span class="cell-title">{{ product.title }}</span>
-    <span class="cell-meta">{% for item in product.meta %}<span>{{ item }}</span>{% endfor %}</span>
-    <span class="cell-end num">{{ pounds(product.amount) }}</span>
+  <li class="rise" style="--i: {{ loop.index0 }}">
+    <a class="card catalogue-product-card catalogue-product-row record-return-target press"
+       href="{{ product.href }}" id="{{ product.target }}">
+      <div class="catalogue-product-body{% if product.exercise_image and product.sample %} catalogue-product-body--exercise{% endif %}">
+        <span class="catalogue-product-title vt-title" data-vt-title>{{ product.title }}</span>
+        <svg class="icon icon-xs catalogue-product-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        {%- if product.sample or product.cover %}
+        <div class="catalogue-product-example{% if product.cover %} has-illustration{% endif %}">
+          {%- if product.sample %}
+          <span class="catalogue-product-sample">
+            <span class="catalogue-product-sample-label">Sample exercise</span>
+            <span class="catalogue-product-sample-text">{{ product.sample.teaser }}</span>
+          </span>
+          {%- endif %}
+          {%- if product.cover %}
+          <figure class="catalogue-product-illustration" data-vt-cover>
+            <img src="/static/{{ product.cover }}" alt="" width="768" height="512" decoding="async">
+            <figcaption>Workplace illustration</figcaption>
+          </figure>
+          {%- endif %}
+          {%- if product.exercise_image and product.sample %}
+          <figure class="catalogue-product-illustration catalogue-product-exercise-image">
+            <img src="/static/{{ product.exercise_image }}" alt="" width="768" height="576" loading="lazy" decoding="async">
+            <figcaption>Exercise illustration</figcaption>
+          </figure>
+          {%- endif %}
+        </div>
+        {%- endif %}
+        <div class="catalogue-product-facts">
+          <span class="catalogue-product-format"><span class="catalogue-product-label">Format</span> {{ product.format }}</span>
+          <span class="catalogue-product-reference"><span class="catalogue-product-label">Reference</span> {{ id_text(product.reference) }}</span>
+          <span class="catalogue-product-price"><span class="catalogue-product-label">List price</span> <strong class="tabular">{{ pounds(product.amount) }}</strong></span>
+        </div>
+      </div>
+    </a>
   </li>
   {%- endfor %}
 </ul>
 {%- else %}
 <section class="empty rise" style="--i: 0">
-  <p class="empty-title">No products yet</p>
-  <p class="empty-text">Products appear here once they are added to your account.</p>
+  <p class="empty-text">No products are available for this account.</p>
 </section>
 {%- endif %}
+</div>
+{%- if course_usage %}
+<aside class="page-rail">
+  {{ ranked_chart("Booked units by course", "booked-units", course_usage, "bookings") }}
+</aside>
+{%- endif %}
+</div>
 {% endblock %}

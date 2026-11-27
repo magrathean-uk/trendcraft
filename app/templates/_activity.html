@@ -1,0 +1,47 @@
+{# Shared record-based charts. The text values remain available to assistive technology. #}
+{% macro monthly_chart(heading, id, series, colour, description="", extra_class="") -%}
+{%- if series %}
+<figure class="activity-figure activity-{{ colour }}{% if extra_class %} {{ extra_class }}{% endif %}" aria-labelledby="{{ id }}">
+  <figcaption class="activity-caption">
+    <span class="section-title" id="{{ id }}">{{ heading }}</span>
+    <span class="activity-period">{{ series.period }}</span>
+    {% if description %}<span class="activity-description">{{ description }}</span>{% endif %}
+  </figcaption>
+  <ol class="activity-months" aria-label="{{ heading }}" style="--activity-peak: {{ series.peak }}">
+    {%- for item in series["items"] %}
+    <li class="activity-month{% if item.value is none %} activity-month-missing{% endif %}">
+      <span class="visually-hidden">{{ item.full }}: {{ item.text }}</span>
+      <span class="activity-plot" aria-hidden="true">
+        {%- if item.value is not none and item.value > 0 %}
+        <span class="activity-column" style="--activity-value: {{ item.value }}"><span>{{ item.text }}</span></span>
+        {%- elif item.value is none %}
+        <span class="activity-missing">·</span>
+        {%- endif %}
+      </span>
+      <span class="activity-month-label" aria-hidden="true">{{ item.label }}</span>
+      <span class="activity-year" aria-hidden="true">{% if item.year %}{{ item.year }}{% endif %}</span>
+    </li>
+    {%- endfor %}
+  </ol>
+</figure>
+{%- endif %}
+{%- endmacro %}
+
+{% macro ranked_chart(heading, id, series, colour, description="") -%}
+{%- if series %}
+<figure class="activity-figure activity-{{ colour }}" aria-labelledby="{{ id }}">
+  <figcaption class="activity-caption">
+    <span class="section-title" id="{{ id }}">{{ heading }}</span>
+    {% if description %}<span class="activity-description">{{ description }}</span>{% endif %}
+  </figcaption>
+  <ul class="activity-ranked" style="--activity-peak: {{ series.peak }}">
+    {%- for item in series["items"] %}
+    <li>
+      <span>{{ item.label }}</span><strong class="tabular">{{ item.text }}</strong>
+      <span class="activity-track" aria-hidden="true"><span style="--activity-value: {{ item.value }}"></span></span>
+    </li>
+    {%- endfor %}
+  </ul>
+</figure>
+{%- endif %}
+{%- endmacro %}

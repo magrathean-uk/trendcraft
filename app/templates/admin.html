@@ -21,7 +21,7 @@
                  classification (for "detail not found": another customer's record, unknown ID or own record),
                  classification_tone -#}
 {% extends "base.html" %}
-{% from "_parts.html" import id_text, section_head %}
+{% from "_parts.html" import page_header, id_text, section_head %}
 
 {#- The labelled facts of an audit row. app.js builds the same pairs for rows that arrive later. -#}
 {% macro details(items) -%}
@@ -48,10 +48,10 @@
 {%- endmacro %}
 
 {% block content %}
-<header class="page-head">
-  <h1 class="page-title">Admin</h1>
+<div class="service-page service-admin">
+{% call page_header("Admin") %}
   <p class="page-sub tabular"><span class="facts-line" data-swap="admin-summary"><span>{{ members | length }} with access</span><span>{{ pending | length }} waiting</span></span></p>
-</header>
+{% endcall %}
 
 <section class="section rise" style="--i: 0" aria-labelledby="sync-heading">
   {{ section_head("Data sync", "sync-heading") }}
@@ -79,40 +79,7 @@
   </div>
 </section>
 
-<div class="admin-pair">
-<section class="section rise" style="--i: 1" aria-labelledby="counts-heading">
-  {{ section_head("Records in the portal", "counts-heading") }}
-  <ul class="card list quiet-when-empty" data-live="sync-counts">
-    {%- for count in sync.counts %}
-    <li class="row count-row" data-key="{{ count.key }}"><span class="count-label"><span>{{ count.label }}</span><span class="count-note">{{ count.changes_text }}</span></span><span class="count-total"><span data-roll>{{ count.total }}</span></span></li>
-    {%- else %}
-    <li class="empty-text">No sync has run yet.</li>
-    {%- endfor %}
-  </ul>
-</section>
-
-<section class="section rise" style="--i: 2" aria-labelledby="changes-heading">
-  {{ section_head("Changed by the last sync", "changes-heading", sync.changes | length if sync.changes else "", "changes-count") }}
-  <ul class="card list quiet-when-empty" data-live="sync-changes">
-    {%- for change in sync.changes %}
-    <li class="row change-row" data-key="{{ change.key }}">
-      <span class="cell-title">{{ change.subject }}</span>
-      {%- if change.kind == "changed" %}
-      {%- for field in change.fields %}
-      <span class="change-line change-values">{{ field.label }}<span class="change-old">{{ field.old }}</span><svg class="icon icon-xs" role="img" aria-label="to"><use href="#i-arrow-right"/></svg><span class="change-new">{{ field.new }}</span></span>
-      {%- endfor %}
-      {%- else %}
-      <span class="change-line {{ 'tone-success' if change.kind == 'new' else 'tone-danger' }}">{{ change.detail }}</span>
-      {%- endif %}
-    </li>
-    {%- else %}
-    <li class="empty-text">Nothing. The portal already matched upstream.</li>
-    {%- endfor %}
-  </ul>
-</section>
-</div>
-
-<section class="section rise" style="--i: 3" aria-labelledby="pending-heading">
+<section class="section rise" style="--i: 1" aria-labelledby="pending-heading">
   {{ section_head("Waiting for access", "pending-heading", pending | length if pending else "", "pending-count") }}
   <ul class="card list quiet-when-empty" data-live="pending">
     {%- for person in pending %}
@@ -141,6 +108,39 @@
     {%- endfor %}
   </ul>
 </section>
+
+<div class="admin-pair">
+<section class="section rise" style="--i: 2" aria-labelledby="counts-heading">
+  {{ section_head("Records in the portal", "counts-heading") }}
+  <ul class="card list quiet-when-empty" data-live="sync-counts">
+    {%- for count in sync.counts %}
+    <li class="row count-row" data-key="{{ count.key }}"><span class="count-label"><span>{{ count.label }}</span><span class="count-note">{{ count.changes_text }}</span></span><span class="count-total"><span data-roll>{{ count.total }}</span></span></li>
+    {%- else %}
+    <li class="empty-text">No sync has run yet.</li>
+    {%- endfor %}
+  </ul>
+</section>
+
+<section class="section rise" style="--i: 3" aria-labelledby="changes-heading">
+  {{ section_head("Changed by the last sync", "changes-heading", sync.changes | length if sync.changes else "", "changes-count") }}
+  <ul class="card list quiet-when-empty" data-live="sync-changes">
+    {%- for change in sync.changes %}
+    <li class="row change-row" data-key="{{ change.key }}">
+      <span class="cell-title">{{ change.subject }}</span>
+      {%- if change.kind == "changed" %}
+      {%- for field in change.fields %}
+      <span class="change-line change-values">{{ field.label }}<span class="change-old">{{ field.old }}</span><svg class="icon icon-xs" role="img" aria-label="to"><use href="#i-arrow-right"/></svg><span class="change-new">{{ field.new }}</span></span>
+      {%- endfor %}
+      {%- else %}
+      <span class="change-line {{ 'tone-success' if change.kind == 'new' else 'tone-danger' }}">{{ change.detail }}</span>
+      {%- endif %}
+    </li>
+    {%- else %}
+    <li class="empty-text">Nothing. The portal already matched upstream.</li>
+    {%- endfor %}
+  </ul>
+</section>
+</div>
 
 <section class="section rise" style="--i: 4" aria-labelledby="users-heading">
   {{ section_head("With access", "users-heading", members | length if members else "", "members-count") }}
@@ -186,4 +186,5 @@
 <template id="audit-row-template">
 {{ audit_row({"key": "", "event": "", "icon": "shield", "tone": "neutral", "outcome": "", "details": [], "classification": "", "classification_tone": "neutral", "time_text": "", "date_text": ""}) }}
 </template>
+</div>
 {% endblock %}

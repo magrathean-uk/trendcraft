@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% from "_parts.html" import page_header, attendance_mark, programme_register, id_text, section_head, warehouse_walkthrough, learning_sync_status %}
+{% from "_activity.html" import ranked_chart %}
+{% block content %}
+<div class="narrow catalogue-detail learning-programme-detail">
+  <div class="annual-masthead annual-masthead--roster">
+  {{ page_header(programme.name, crumbs=crumbs, status=(programme.state.label, programme.state.tone), transition=true, rise=true) }}
+  <div class="page-columns">
+  <div class="page-primary annual-masthead-copy">
+
+  <dl class="card def rise" style="--i: 0" aria-label="Programme details">
+    <div><dt>Course</dt><dd><a class="text-link press" href="{{ programme.product_href }}"><span class="vt-title" data-vt-title>{{ programme.product_name }}</span></a></dd></div>
+    {%- set start_date, end_date = programme.dates_text.split('\u00a0to\u00a0') %}
+    <div><dt>Dates</dt><dd class="tabular learning-programme-date-range"><span>{{ start_date }}</span> to <span>{{ end_date }}</span></dd></div>
+    <div><dt>Reference</dt><dd>{{ id_text(programme.reference) }}</dd></div>
+  </dl>
+  {{ learning_sync_status(learning_sync) }}
+
+  </div>
+  {%- if attendance_by_role %}
+  <aside class="page-rail" id="attendance" tabindex="-1">
+    {{ ranked_chart("Average attendance by role", "programme-attendance-title", attendance_by_role, "attendance", "Learners with recorded attendance in this programme.") }}
+  </aside>
+  {%- endif %}
+  </div>
+  </div>
+
+  <section class="section" aria-labelledby="roster-heading">
+    <div class="rise" style="--i: 1">{{ section_head("Learner roster", "roster-heading", programme.roster_count) }}</div>
+    {%- if programme.roster_groups %}
+    {%- set roster_views %}
+    <nav class="learning-roster-views" aria-label="Roster view">
+      <a class="press" href="{{ programme.status_view_href }}"{% if not programme.role_view %} aria-current="page"{% endif %}>By status</a>
+      <a class="press" href="{{ programme.role_view_href }}"{% if programme.role_view %} aria-current="page"{% endif %}>By role</a>
+    </nav>
+    {%- endset %}
+    {%- endif %}
+    {%- if programme.role_view and programme.roles %}
+    <div class="learning-role-context">
+      <div class="learning-role-context-title">
+        <h3 class="learning-role-heading" id="roles" tabindex="-1">{{ programme.name }}</h3>
+        <span class="learning-role-reference tabular">{{ programme.reference }}</span>
+      </div>
+      {{ roster_views }}
+    </div>
+    <div class="learning-role-list" role="region" aria-label="Learners by role">
+      {%- set selected_roles = programme.roles | selectattr('open') | list %}
+      {%- for role in programme.roles %}
+      <details class="learning-role"{% if role.open or (not selected_roles and loop.first and role.in_progress) %} open{% endif %} style="--i: {{ loop.index0 }}">
+        <summary class="learning-role-summary press" id="role-{{ role.key }}">
+          <span class="learning-role-title">{{ role.name }}</span>
+          <span class="learning-role-counts tabular">{% if role.completed %}<span>{{ role.completed }} completed</span>{% endif %}{% if role.in_progress %}<span>{{ role.in_progress }} in progress</span>{% endif %}{% if role.withdrawn %}<span>{{ role.withdrawn }} withdrawn</span>{% endif %}</span>
+          <svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        </summary>
+        <ul class="list" role="list">
+          {%- for learner in role.learners %}
+          <li style="--i: {{ loop.index0 }}"><a class="learning-role-row row press record-return-target" href="{{ learner.href }}" id="{{ learner.target }}">
+            <span class="learning-roster-identity"><span class="learning-roster-name vt-title" data-vt-title>{{ learner.name }}</span><span class="learning-roster-completion">{{ learner.status }}{% if learner.completion %} <time class="learning-result-time" datetime="{{ learner.completion.iso }}">{{ learner.completion.date_text }}</time>{% endif %}</span></span>
+            <span class="learning-role-value tabular"><span>Attendance</span><strong>{% if learner.attendance is not none %}{{ learner.attendance }}%{% else %}Not recorded{% endif %}</strong></span>
+            <span class="learning-role-value tabular"><span>Score</span><strong>{% if learner.score is not none %}{{ learner.score }}%{% else %}Not recorded{% endif %}</strong></span>
+            <svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+          </a></li>
+          {%- endfor %}
+        </ul>
+      </details>
+      {%- endfor %}
+    </div>
+    {%- elif programme.roster_groups %}
+    {{ roster_views }}
+    {%- set counts = namespace(completed=0, progress=0, withdrawn=0) %}
+    {%- for group in programme.roster_groups %}
+      {%- if group.key == "completed" %}{% set counts.completed = group.learners | length %}
+      {%- elif group.key == "in-progress" %}{% set counts.progress = group.learners | length %}
+      {%- elif group.key == "withdrawn" %}{% set counts.withdrawn = group.learners | length %}{% endif %}
+    {%- endfor %}
+    {{ programme_register((counts.completed, counts.progress, counts.withdrawn), "", programme.name) }}
+    {%- for group in programme.roster_groups %}
+    <section class="learning-roster-group" aria-labelledby="roster-{{ group.key }}">
+      <header class="learning-roster-group-head">
+        <h3 class="learning-roster-heading" id="roster-{{ group.key }}" tabindex="-1" aria-describedby="roster-context-{{ group.key }}">{{ group.title }}</h3>
+        <p class="learning-roster-context" id="roster-context-{{ group.key }}">
+          <span>{{ programme.name }}</span>
+          <span class="tabular">{{ group.learners | length }} {{ "learner" if group.learners | length == 1 else "learners" }}</span>
+          <span class="tabular">{{ "Ended" if programme.state.label == "Finished" else "Ends" }} {{ programme.ends_text }}</span>
+        </p>
+      </header>
+      <div class="card">
+        <div class="learning-roster-columns learning-roster-labels" aria-hidden="true">
+          <span>Learner</span><span class="learning-roster-metric">Attendance</span>
+          <span class="learning-roster-metric">Score</span>
+          <span class="learning-roster-programme-title">{{ programme.name }} · {{ group.title }}</span>
+        </div>
+        <ul class="list" role="list">
+          {%- for learner in group.learners %}
+          <li>
+            <a class="row learning-roster-columns learning-roster-row press record-return-target" href="{{ learner.href }}" id="{{ learner.target }}">
+              <span class="learning-roster-identity"><span class="learning-roster-name vt-title" data-vt-title>{{ learner.name }}</span>{% if learner.completion %}<span class="learning-roster-completion"><span class="visually-hidden">Completed </span><time class="learning-result-time" datetime="{{ learner.completion.iso }}">{{ learner.completion.date_text }}</time></span>{% endif %}</span>
+              <span class="learning-roster-metric tabular{% if learner.attendance is not none %} learning-roster-attendance{% endif %}">
+                {%- if learner.attendance is not none %}
+                {{ attendance_mark(learner.attendance) }}
+                {%- endif %}
+                <span class="visually-hidden">Attendance </span>{% if learner.attendance is not none %}{{ learner.attendance }}%{% else %}<span class="learning-no-data">Not recorded</span>{% endif %}
+              </span>
+              <span class="learning-roster-metric tabular">{% if learner.score is not none %}<span class="visually-hidden">Score </span>{{ learner.score }}%{% else %}<span class="visually-hidden">Score not recorded</span><span class="learning-no-data" aria-hidden="true">–</span>{% endif %}</span>
+              <svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+            </a>
+          </li>
+          {%- endfor %}
+        </ul>
+      </div>
+    </section>
+    {%- endfor %}
+    {%- else %}
+    <p class="empty-text">No learners are enrolled on this programme.</p>
+    {%- endif %}
+  </section>
+  {% if programme.warehouse_walkthrough %}{{ warehouse_walkthrough() }}{% endif %}
+</div>
+{% endblock %}

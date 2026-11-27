@@ -3,6 +3,7 @@
 # What would break without it: the customer tables would stay empty and the "last updated" stamp would never move.
 
 import json
+import os
 import uuid
 from datetime import date
 from decimal import Decimal
@@ -10,7 +11,7 @@ from pathlib import Path
 
 from psycopg.types.json import Jsonb
 
-from app import db
+from app import db, demo_history
 
 FIXTURES_DIR = Path(__file__).resolve().parent.parent / "fixtures"
 SNAPSHOTS = (1, 2)
@@ -45,6 +46,8 @@ def load_snapshot(number):
         raise ValueError(f"no snapshot {number}")
     crm = json.loads((FIXTURES_DIR / f"crm-snapshot-{number}.json").read_text())
     learning = json.loads((FIXTURES_DIR / f"learning-snapshot-{number}.json").read_text())
+    if os.environ.get("PORTAL_DEMO_HISTORY") == "1":
+        demo_history.populate_history(crm, learning)
     return crm, learning
 
 

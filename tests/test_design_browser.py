@@ -17,11 +17,9 @@ The sweep (run once, in parallel, one browser per thread) opens every page in ev
 
 Then, one at a time:
 - test_dark_first_paint_is_dark: with the stylesheets held back, the first painted frame is already dark.
-- test_page_transitions_run_both_ways: drilling in and going back run a cross-document view transition with the
-  right direction and the travelling title, for an order and for the point of contact. Firefox 142 has no
-  cross-document view transitions, so it navigates plainly and is skipped.
-- test_theme_and_popover_motion: the account menu shows the real "who am I" values, both identifiers whole and
-  unclipped, and switching theme works.
+- test_page_transitions_run_both_ways: tab switches, record links and Back use the same cross-document fade.
+  Firefox 142 has no cross-document view transitions, so it navigates plainly and is skipped.
+- test_account_menu: the account menu and account page support keyboard navigation and keep identifiers private.
 - test_staff_see_admin_and_members_do_not.
 - test_how_it_works_steps and test_how_it_works_without_javascript: Next lights a node and draws its connector at the
   600ms showcase speed, Back reverses it, and with JavaScript off every step is on the page.
@@ -31,15 +29,16 @@ Then, one at a time:
   to date in place, a new audit row slides in at the top on its own while the page is open, and the page after a
   sync (snapshot 2) still has no clipped or shortened text.
 
-The one allowed exception to "only transform and opacity" is the browser's own view-transition group morph
-(::view-transition-group, which also interpolates the width and height of the snapshot box, not of page layout).
-A line chart's stroke would be the second; Reports has no line chart, because its data has no time series.
+Browser-managed view-transition groups can interpolate their snapshot geometry. The short native Support details
+fold can interpolate its own block size. Other interface motion stays on transform and opacity. The checker
+also allows a line chart's stroke.
 """
 
 import base64
 import json
 import os
 import pathlib
+import re
 import socket
 import subprocess
 import sys
@@ -52,7 +51,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
 
 from app import cli, db, identity
 from tests.conftest import as_ops, connect
@@ -68,7 +67,7 @@ ALLOWED_TENANT = str(uuid.uuid4())
 OTHER_TENANT = str(uuid.uuid4())
 # The invented people the local identity shim plays. Staff is listed first, so it is the default identity:
 # a cross-site form post carries no cookie, and must still come from staff to reach the cross-site check.
-PEOPLE = {"staff": "Tamsin", "a": "Maren", "newcomer": "Kit", "outsider": "Rory"}
+PEOPLE = {"staff": "Tamsin", "staff_only": "Morgan", "a": "Maren", "newcomer": "Kit", "outsider": "Rory"}
 
 # Every page: who opens it, how, and the status it must answer with.
 #   who: a label from PEOPLE, None for nobody (public pages), or "plain" for the second app with no shim.
@@ -76,6 +75,10 @@ PAGES = {
     "overview": ("a", "/", 200),
     "orders": ("a", "/orders", 200),
     "order-detail": ("a", "{order}", 200),
+    "contact-detail": ("a", "{contact}", 200),
+    "learner-detail": ("a", "{learner}", 200),
+    "programme-detail": ("a", "{programme}", 200),
+    "course-detail": ("a", "{course}", 200),
     "products": ("a", "/products", 200),
     "people": ("a", "/people", 200),
     "reports": ("a", "/reports", 200),
@@ -120,7 +123,21 @@ WATCH_PAGE = """
   window.__watchMore = ms => { until = Math.max(until, performance.now() + ms); requestAnimationFrame(loop); };
   function loop() { sample(); if (performance.now() < until) requestAnimationFrame(loop); }
   requestAnimationFrame(loop);
-  addEventListener('pagereveal', event => { if (event.viewTransition) event.viewTransition.ready.then(sample, () => {}); });
+  let pendingTransition = null;
+  addEventListener('pagereveal', event => {
+    const transition = event.viewTransition;
+    pendingTransition = transition;
+    window.__viewTransitionPending = Boolean(transition);
+    if (transition) {
+      // A restored page may have exhausted its initial sampling window. Start it again for this transition.
+      window.__watchMore(1500);
+      transition.ready.then(sample, () => {});
+      const settled = () => {
+        if (pendingTransition === transition) window.__viewTransitionPending = false;
+      };
+      transition.finished.then(settled, settled);
+    }
+  });
   function layoutBoxes() {
     const boxes = new Map();
     for (const element of document.querySelectorAll('.page *, .sidebar *, .tabbar *')) {
@@ -152,7 +169,7 @@ WATCH_PAGE = """
 })();
 """
 
-SETTLED = "() => document.getAnimations().every(animation => animation.playState !== 'running')"
+SETTLED = "() => !window.__viewTransitionPending && document.getAnimations().every(animation => animation.playState !== 'running')"
 
 LAYOUT_SHIFTS = """
 (() => {
@@ -209,6 +226,8 @@ CLIPPED_TEXT = """
     for (let node = element; node; node = node.parentElement) {
       const style = getComputedStyle(node);
       if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+      // Some responsive labels are visually hidden only where the heading row already supplies them.
+      if (style.position === 'absolute' && style.clipPath === 'inset(50%)' && node.clientWidth <= 1 && node.clientHeight <= 1) return false;
     }
     return true;
   }
@@ -278,6 +297,7 @@ LOW_CONTRAST = """
 
 CLICKABLES = """
 (() => {
+  const compactRail = matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(any-pointer: coarse)').matches;
   const found = [];
   const candidates = new Set(document.querySelectorAll('a[href], button, [role=button], summary, [tabindex]:not([tabindex="-1"])'));
   for (const element of document.querySelectorAll('body *')) {
@@ -291,9 +311,10 @@ CLICKABLES = """
     const style = getComputedStyle(element);
     if (!box.width || !box.height || style.visibility === 'hidden' || style.display === 'none') continue;
     element.setAttribute('data-click-check', String(index));
+    const minimumHeight = compactRail && element.matches('.sidebar .nav-item') ? 30 : 44;
     found.push({ index, tag: element.tagName, label: (element.getAttribute('aria-label') || element.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 30),
                  href: element.getAttribute('href'), disabled: element.disabled === true,
-                 small: box.height < 44 });
+                 minimumHeight, small: box.height < minimumHeight });
     index += 1;
   }
   return found;
@@ -346,16 +367,20 @@ def record_user(tenant_id, object_id):
 def portal(urls, customers):
     """Starts both apps and returns their addresses, the people and the first order of customer A."""
     object_ids = {label: str(uuid.uuid4()) for label in PEOPLE}
-    for label in ("staff", "a", "newcomer"):
+    for label in ("staff", "staff_only", "a", "newcomer"):
         user_id = record_user(ALLOWED_TENANT, object_ids[label])
         with connect(urls["owner"]) as conn, as_ops(conn):
             if label in ("staff", "a"):
                 db.assign_user_to_customer(conn, user_id, customers["A"])
-            if label == "staff":
+            if label in ("staff", "staff_only"):
                 conn.execute("UPDATE app_users SET is_staff = true WHERE user_id = %s", [user_id])
     with connect(urls["owner"]) as conn, as_ops(conn):
         order = conn.execute("SELECT order_id FROM orders WHERE customer_id = %s ORDER BY ordered_on DESC LIMIT 1",
                              [customers["A"]]).fetchone()["order_id"]
+        contact = conn.execute("SELECT person_id FROM people WHERE customer_id = %s AND kind = 'contact' ORDER BY reference LIMIT 1", [customers["A"]]).fetchone()["person_id"]
+        learner = conn.execute("SELECT person_id FROM people WHERE customer_id = %s AND kind = 'learner' ORDER BY reference LIMIT 1", [customers["A"]]).fetchone()["person_id"]
+        programme = conn.execute("SELECT programme_id FROM programmes WHERE customer_id = %s ORDER BY reference LIMIT 1", [customers["A"]]).fetchone()["programme_id"]
+        course = conn.execute("SELECT product_id FROM products WHERE customer_id = %s ORDER BY reference LIMIT 1", [customers["A"]]).fetchone()["product_id"]
     shim = ";".join(f"{label}={OTHER_TENANT if label == 'outsider' else ALLOWED_TENANT}:{object_ids[label]}:{name}"
                     for label, name in PEOPLE.items())
     logs = pathlib.Path(tempfile.mkdtemp(prefix="design-suite-"))
@@ -363,6 +388,8 @@ def portal(urls, customers):
     plain_server, plain_url = start_app({"PORTAL_LOCAL_IDENTITY": "", "DATABASE_URL": "dbname=no_such_portal_database"},
                                         logs / "plain.log")
     yield {"url": main_url, "plain_url": plain_url, "order": f"/orders/{order}", "object_ids": object_ids,
+           "contact": f"/people/{contact}", "learner": f"/people/{learner}",
+           "programme": f"/programmes/{programme}", "course": f"/products/{course}",
            "header": principal_header(ALLOWED_TENANT, str(uuid.uuid4()), "Robin")}
     for server in (main_server, plain_server):
         server.terminate()
@@ -397,7 +424,9 @@ def open_page(context, base, portal, path):
         with page.expect_navigation() as navigation:
             page.click("button")
         return page, navigation.value
-    return page, page.goto(base + path.replace("{order}", portal["order"]))
+    for key in ("order", "contact", "learner", "programme", "course"):
+        path = path.replace("{" + key + "}", portal[key])
+    return page, page.goto(base + path)
 
 
 def settle(page):
@@ -430,11 +459,18 @@ def without_expected_status_notice(errors, expected_status):
 
 
 def disallowed_animations(animations):
-    """Anything animating a property other than transform or opacity, apart from the browser's own group morph
-    and a line chart's stroke."""
-    return [animation for animation in animations
-            if not animation["name"].startswith("-ua-view-transition-group")
-            and set(animation["properties"]) - {"transform", "opacity", "strokeDashoffset", "stroke-dashoffset"}]
+    """Keep animation on the compositor except for the short native fold, browser morphs and chart strokes."""
+    stray = []
+    for animation in animations:
+        if animation["name"].startswith("-ua-view-transition-group"):
+            continue
+        allowed = {"transform", "opacity", "strokeDashoffset", "stroke-dashoffset"}
+        if (animation["pseudo"] == "::details-content"
+                and "service-account-identifiers" in animation["target"].split()):
+            allowed.update(("blockSize", "block-size", "contentVisibility", "content-visibility"))
+        if set(animation["properties"]) - allowed:
+            stray.append(animation)
+    return stray
 
 
 def answer_staff_posts(context, base):
@@ -462,6 +498,8 @@ def check_page(browser, portal, name, engine, width, theme):
         problems = []
         if response.status != status:
             problems.append(f"status {response.status}, expected {status}")
+        if page.locator("a[href^='/local/switch/']").count():
+            problems.append("local identity switch exposed in page UI")
         settle(page)
         page.screenshot(path=SCREENSHOTS / f"{name}-{width}-{theme}-{engine}.png", full_page=True)
         overflow = page.evaluate(SIDEWAYS_OVERFLOW)
@@ -502,7 +540,7 @@ def check_controls(browser, portal, name, engine, width):
         controls = page.evaluate(CLICKABLES)
         if not controls:
             return ["no controls found"]
-        dead = [f"{c['label']}: smaller than 44px" for c in controls if c["small"]]
+        dead = [f"{c['label']}: smaller than {c['minimumHeight']}px" for c in controls if c["small"]]
         page.evaluate("window.__holdLinks = true")
         for control in [each for each in controls if each["href"] is not None]:
             if not control["href"] or control["href"] == "#":
@@ -517,10 +555,30 @@ def check_controls(browser, portal, name, engine, width):
             page, _ = open_page(context, base, portal, path)
             settle(page)
             page.evaluate(CLICKABLES)
-            before_url, before_mutations = page.url, page.evaluate("window.__mutations")
-            clicked = click_centre(page, control["index"])
-            page.wait_for_timeout(120)
-            changed = page.url != before_url or page.evaluate("window.__mutations") > before_mutations
+            search = page.get_by_role("search", name="People")
+            if name == "people" and search.locator(f"button[data-click-check='{control['index']}']").count():
+                search.get_by_role("searchbox").fill("learner")
+                search_url = base + "/people?q=learner"
+                with page.expect_request(search_url, timeout=5000) as submission:
+                    clicked = click_centre(page, control["index"])
+                page.wait_for_url(search_url, wait_until="commit", timeout=5000)
+                changed = submission.value.method == "GET"
+            else:
+                before_url, before_mutations = page.url, page.evaluate("window.__mutations")
+                selector = f"[data-click-check='{control['index']}']"
+                before_checked = page.locator(selector).evaluate("""element => {
+                    const input = element instanceof HTMLLabelElement ? element.control : element;
+                    return input instanceof HTMLInputElement && ['checkbox', 'radio'].includes(input.type) ? input.checked : null;
+                }""")
+                clicked = click_centre(page, control["index"])
+                page.wait_for_timeout(120)
+                changed = page.url != before_url or page.evaluate("window.__mutations") > before_mutations
+                if not changed and before_checked is not None:
+                    after_checked = page.locator(selector).evaluate("""element => {
+                        const input = element instanceof HTMLLabelElement ? element.control : element;
+                        return input instanceof HTMLInputElement && ['checkbox', 'radio'].includes(input.type) ? input.checked : null;
+                    }""")
+                    changed = before_checked != after_checked
             if control["disabled"] or clicked != "reached" or not changed:
                 dead.append(f"{control['label']}: nothing happened ({clicked})")
         return dead
@@ -664,8 +722,8 @@ def test_reduced_motion_nothing_moves(sweep, name, engine):
 # ---------------------------------------------------------------------------
 
 @pytest.fixture(scope="session")
-def browsers(sweep):
-    """Shared browsers for the tests below, which run after the sweep."""
+def browsers():
+    """Share browsers across the focused checks without starting the sweep."""
     with sync_playwright() as playwright:
         launched = {}
 
@@ -680,45 +738,77 @@ def browsers(sweep):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("case", ("system-dark", "cookie-dark"))
+@pytest.mark.parametrize("case", ("system-dark", "cookie-light"))
 def test_dark_first_paint_is_dark(portal, browsers, engine, case):
-    scheme, cookies = ("dark", None) if case == "system-dark" else ("light", {"theme": "dark"})
+    scheme, cookies = ("dark", None) if case == "system-dark" else ("dark", {"theme": "light"})
     context, base = new_context(browsers(engine), portal, "a", 390, scheme, cookies=cookies)
-    page = context.new_page()
+    try:
+        page = context.new_page()
 
-    def hold_stylesheets(route):
-        time.sleep(1.5)
-        route.continue_()
+        def is_stylesheet(url):
+            return url.split("?", 1)[0].endswith(".css")
 
-    page.route("**/*.css", hold_stylesheets)
-    page.goto(base + "/", wait_until="commit")
-    page.wait_for_timeout(200)
-    shot = page.screenshot(timeout=5000)
-    assert first_pixel_is_dark(shot), "first paint was light"
-    page.wait_for_load_state("load")
-    assert is_dark(page.evaluate("getComputedStyle(document.documentElement).backgroundColor"))
-    context.close()
+        def withhold_stylesheet(route):
+            route.fulfill(content_type="text/css", body="")
+
+        # An empty response lets every engine capture the page without waiting for CSS or fonts.
+        page.route(is_stylesheet, withhold_stylesheet)
+        page.goto(base + "/")
+        # Sample the viewport canvas above the unstyled body, inside the device-resolution edge.
+        # Device-scaled WebKit captures can lighten the outermost pixel.
+        shot = page.screenshot(clip={"x": 16, "y": 4, "width": 4, "height": 4}, timeout=5000)
+        assert first_pixel_is_dark(shot), "first paint was light before the stylesheets loaded"
+
+        page.unroute(is_stylesheet, withhold_stylesheet)
+        page.reload()
+        assert is_dark(page.evaluate("getComputedStyle(document.documentElement).backgroundColor"))
+    finally:
+        context.close()
 
 
 @pytest.mark.parametrize("theme", THEMES)
 @pytest.mark.parametrize("engine", ENGINES)
 def test_text_under_the_tab_bar_cannot_be_read(portal, browsers, engine, theme):
-    """The phone tab bar floats over the page; its background must hide what scrolls under it, blur or no blur."""
-    context, base = new_context(browsers(engine), portal, "a", 390, theme)
-    page = context.new_page()
-    page.goto(base + "/")
-    page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-    colour = page.evaluate("getComputedStyle(document.querySelector('.tabbar')).backgroundColor")
-    assert alpha_of(colour) >= 0.95, f"tab bar background is see-through: {colour}"
-    context.close()
-
-
-def alpha_of(css_colour):
-    """The opacity of a computed colour: 1 for rgb(...), the fourth number for rgba(...) or color(... / a)."""
-    if "/" in css_colour:
-        return float(css_colour.rsplit("/", 1)[1].strip(" )"))
-    parts = css_colour.replace("rgba(", "").replace("rgb(", "").replace(")", "").split(",")
-    return float(parts[3]) if len(parts) == 4 else 1.0
+    """The frosted bar should hide high-contrast detail scrolling under it in either appearance."""
+    context, base = new_context(browsers(engine), portal, "a", 390, theme, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        page.goto(base + "/")
+        settle(page)
+        tabbar = page.locator(".tabbar")
+        tabbar.evaluate('''bar => {
+            const backing = document.createElement('div');
+            backing.id = 'tabbar-detail-sample';
+            backing.style.cssText = 'position:fixed; inset:auto 0 0; height:180px; pointer-events:none';
+            bar.before(backing);
+        }''')
+        box = tabbar.bounding_box()
+        clip = dict(x=32, y=box["y"] + 8, width=326, height=box["height"] - 16)
+        samples = []
+        for backing in (
+            "repeating-linear-gradient(90deg, black 0 3px, white 3px 6px)",
+            "repeating-linear-gradient(90deg, white 0 3px, black 3px 6px)",
+        ):
+            page.locator("#tabbar-detail-sample").evaluate("(element, colour) => element.style.background = colour", backing)
+            samples.append(base64.b64encode(page.screenshot(clip=clip)).decode())
+        largest_difference = page.evaluate('''async samples => {
+            async function pixels(sample) {
+                const image = new Image();
+                image.src = 'data:image/png;base64,' + sample;
+                await image.decode();
+                const canvas = document.createElement('canvas');
+                canvas.width = image.width;
+                canvas.height = image.height;
+                const context = canvas.getContext('2d');
+                context.drawImage(image, 0, 0);
+                return context.getImageData(0, 0, image.width, image.height).data;
+            }
+            const [first, shifted] = await Promise.all(samples.map(pixels));
+            return first.reduce((peak, channel, index) => Math.max(peak, Math.abs(channel - shifted[index])), 0);
+        }''', samples)
+        assert largest_difference <= 12, f"detail shows through the navigation: {largest_difference}/255"
+    finally:
+        context.close()
 
 
 def first_pixel_is_dark(png_bytes):
@@ -746,75 +836,373 @@ def is_dark(css_colour):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_page_transitions_run_both_ways(portal, browsers, engine):
-    if engine == "firefox":
-        pytest.skip("Firefox 142 has no cross-document view transitions; it navigates without motion, as designed")
     context, base = new_context(browsers(engine), portal, "a", 390)
     page = context.new_page()
-    page.goto(base + "/orders")
-    page.wait_for_timeout(600)
-    page.locator("a.row").first.click()
+    page.goto(base + "/")
+    settle(page)
+    page.get_by_role("link", name="Orders", exact=True).first.click()
+    page.wait_for_url(base + "/orders")
+    settle(page)
+
+    def fade_signature():
+        animations = page.evaluate("window.__animations")
+        page_fades = {
+            (entry["pseudo"], entry["name"], entry["duration"])
+            for entry in animations
+            if entry["pseudo"] in ("::view-transition-old(root)", "::view-transition-new(root)")
+        }
+        shared = {
+            entry["pseudo"] for entry in animations
+            if entry["pseudo"] in {
+                "::view-transition-group(hero-title)", "::view-transition-group(course-cover)",
+                "::view-transition-group(order-cover)", "::view-transition-group(learner-attendance)",
+                "::view-transition-group(completion-result)",
+            }
+        }
+        assert not shared
+        geometry_layers = {"::view-transition-group(root)", "::view-transition-group(page)"}
+        assert not any(entry["pseudo"] in geometry_layers for entry in animations)
+        arrival_effects = {"rise", "settle-detail", "settle-course-preview", "progress-fill", "register-mark-in"}
+        assert not any(not entry["pseudo"] and entry["name"] in arrival_effects for entry in animations)
+        expected_layers = set() if engine == "firefox" else {
+            "::view-transition-old(root)", "::view-transition-new(root)",
+        }
+        assert {pseudo for pseudo, _, _ in page_fades} == expected_layers
+        return page_fades
+
+    standard_fade = fade_signature()
+    order = page.locator("a.catalogue-order-row").first
+    order_id = order.get_attribute("id")
+    order.click()
     page.wait_for_url("**/orders/*")
-    page.wait_for_timeout(600)
-    forward = page.evaluate("window.__lastViewTransition")
-    pseudos = {each["pseudo"] for each in page.evaluate("window.__animations")}
-    assert forward and forward["direction"] == "forward"
-    assert "::view-transition-new(page)" in pseudos and "::view-transition-group(hero-title)" in pseudos
+    settle(page)
+    assert fade_signature() == standard_fade
     page.locator("a.back-link").click()
-    page.wait_for_url("**/orders")
-    page.wait_for_timeout(600)
-    back = page.evaluate("window.__lastViewTransition")
-    pseudos = {each["pseudo"] for each in page.evaluate("window.__animations")}
-    assert back and back["direction"] == "back"
-    assert "::view-transition-group(hero-title)" in pseudos
-    assert page.evaluate("[...document.querySelectorAll('[data-vt-title]')].every(e => !e.style.viewTransitionName)")
+    page.wait_for_url(f"**/orders#{order_id}")
+    settle(page)
+    assert fade_signature() == standard_fade
+    expect(order).to_be_focused()
     page.locator(".tab").first.click()
     page.wait_for_url(base + "/")
-    page.wait_for_timeout(600)
-    assert page.evaluate("window.__lastViewTransition")["direction"] == "swap"
+    settle(page)
+    assert fade_signature() == standard_fade
+    assert not any(each["name"] == "rise" for each in page.evaluate("window.__animations"))
     page.locator("a.contact").click()
     page.wait_for_url("**/contact")
-    page.wait_for_timeout(600)
-    assert page.evaluate("window.__lastViewTransition")["direction"] == "forward"
-    assert "::view-transition-group(hero-title)" in {each["pseudo"] for each in page.evaluate("window.__animations")}
+    settle(page)
+    assert fade_signature() == standard_fade
     page.locator("a.back-link").click()
     page.wait_for_url(base + "/")
-    page.wait_for_timeout(600)
-    assert page.evaluate("window.__lastViewTransition")["direction"] == "back"
+    settle(page)
+    assert fade_signature() == standard_fade
     assert disallowed_animations(page.evaluate("window.__animations")) == []
+
+    page.goto(base + "/products")
+    source = page.locator(".catalogue-product-row").first
+    title = source.locator(".catalogue-product-title").inner_text()
+    settle(page)
+    source.press("Enter")
+    page.wait_for_url("**/products/*")
+    settle(page)
+    expect(page.get_by_role("heading", level=1)).to_have_text(title)
+    assert fade_signature() == standard_fade
+    page.go_back()
+    page.wait_for_url(base + "/products")
+    settle(page)
+    assert fade_signature() == standard_fade
+    expect(source).to_be_focused()
+
+    page.goto(base + "/reports")
+    page.get_by_role("link", name="Review 7 learners in progress in Safety Refresher 2026").click()
+    page.wait_for_url("**#roster-in-progress")
+    settle(page)
+    expect(page.locator("#roster-in-progress")).to_be_focused()
+    assert page.evaluate("scrollY") > 0
+    assert fade_signature() == standard_fade
+    row = page.locator('[aria-labelledby="roster-in-progress"] .learning-roster-row:has([data-vt-attendance])').first
+    row_id = row.get_attribute("id")
+    attendance_style = row.locator("[data-vt-attendance]").evaluate("mark => mark.style.getPropertyValue('--attendance').trim()")
+    row.press("Enter")
+    page.wait_for_url("**/people/*")
+    mark = page.locator(".learning-selected-enrolment [data-vt-attendance]")
+    assert mark.evaluate("mark => mark.style.getPropertyValue('--attendance').trim()") == attendance_style
+    settle(page)
+    assert fade_signature() == standard_fade
+    page.locator("a.back-link").press("Enter")
+    page.wait_for_url(f"**#{row_id}")
+    expect(row).to_be_focused()
+    settle(page)
+    assert fade_signature() == standard_fade
+
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.goto(base + "/orders")
+    settle(page)
+    order.press("Enter")
+    page.wait_for_url("**/orders/*")
+    settle(page)
+    assert fade_signature() == standard_fade
+    page.locator("a.back-link").press("Enter")
+    page.wait_for_url(f"**/orders#{order_id}")
+    expect(order).to_be_focused()
+    settle(page)
+    assert fade_signature() == standard_fade
     context.close()
+
+
+@pytest.mark.parametrize("engine", ("chromium", "webkit"))
+def test_browser_back_during_order_transition_keeps_the_page_usable(portal, browsers, engine):
+    context, base = new_context(browsers(engine), portal, "a", 1440)
+    try:
+        page = context.new_page()
+        page.goto(base + "/orders")
+        order = page.locator("a.catalogue-order-row").first
+        order_id = order.get_attribute("id")
+        settle(page)
+        order.press("Enter")
+        page.wait_for_url("**/orders/*")
+        page.wait_for_function(
+            "() => window.__viewTransitionPending && "
+            "window.__animations.some(entry => entry.pseudo === '::view-transition-new(root)')"
+        )
+        page.go_back()
+        page.wait_for_url(base + "/orders")
+        expect(page.locator(f"#{order_id}")).to_be_focused()
+        settle(page)
+        expect(page.locator(f"#{order_id}")).to_be_visible()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize(("engine", "width", "javascript"), (
+    ("chromium", 320, False), ("chromium", 390, True), ("chromium", 1440, True), ("firefox", 1440, True),
+    ("firefox", 390, False),
+))
+def test_customer_record_links_keep_the_path_and_restore_the_selected_row(portal, browsers, engine, width, javascript):
+    motion = "no-preference" if engine == "firefox" else "reduce"
+    context, base = new_context(browsers(engine), portal, "a", width, reduced_motion=motion, javascript=javascript)
+    try:
+        page = context.new_page()
+        page.set_default_timeout(8000)
+        page.goto(base + "/people")
+        views = page.get_by_role("navigation", name="People views")
+        expect(views.locator('[aria-current="page"]')).to_contain_text("All people")
+        assert page.evaluate("document.documentElement.scrollWidth") == width
+        assert len({round(link.bounding_box()["y"]) for link in views.get_by_role("link").all()}) == 1
+        views.get_by_role("link", name="Learners").click(no_wait_after=True)
+        page.wait_for_url("**/people?view=learners", wait_until="commit")
+        expect(views.locator('[aria-current="page"]')).to_contain_text("Learners")
+        assert page.locator(".learning-directory h2").count() == 0
+
+        for root, first, deep in (
+            ("/orders", "a.catalogue-order-row", "a.catalogue-receipt-line"),
+            ("/reports", "article a.learning-programme-link",
+             '[aria-labelledby="roster-in-progress"] a.learning-roster-row'),
+        ):
+            page.goto(base + root)
+            if root == "/reports":
+                arrow_edges = page.locator(f"{first} > .record-chevron").evaluate_all(
+                    "icons => icons.map(icon => icon.getBoundingClientRect().right)"
+                )
+                assert len(arrow_edges) >= 2 and max(arrow_edges) - min(arrow_edges) < 1
+            parent = page.locator(first).first
+            parent_url = base + parent.get_attribute("href")
+            parent.click()
+            page.wait_for_url(parent_url)
+            row = page.locator(deep).last
+            target = row.get_attribute("id")
+            name = row.locator("[data-vt-title]").inner_text()
+            record_url = base + row.get_attribute("href")
+            parent_name = page.locator("h1 [data-vt-title]").inner_text()
+            if javascript:
+                settle(page)
+                row.evaluate("link => link.scrollIntoView({block: 'center'})")
+                row.focus()
+                row.press("Enter")
+            else:
+                row.press("Enter")
+            page.wait_for_url(record_url)
+            crumbs = page.get_by_role("navigation", name="Breadcrumb")
+            back = crumbs.locator(".back-link")
+            expect(page.locator("h1 [data-vt-title]")).to_have_text(name)
+            if not javascript and root == "/reports":
+                effects = page.locator(".learning-profile .page-head, .learning-selected-enrolment .record-status")
+                assert effects.count() >= 2
+                assert set(effects.evaluate_all("elements => elements.map(el => getComputedStyle(el).animationName)")) == {"none"}
+            expect(back).to_have_text(parent_name)
+            assert crumbs.get_by_role("link").count() == (2 if width >= 768 else 1)
+            main_nav = page.get_by_role("navigation", name="Main", exact=True)
+            expect(main_nav.locator(f'a[href="{root}"]')).to_have_attribute("aria-current", "page")
+
+            page.go_back()
+            assert page.url == parent_url
+            if javascript:
+                expect(page.locator(f'[id="{target}"]')).to_be_focused()
+            page.go_forward()
+            assert page.url == record_url
+            back.press("Enter")
+            return_url = parent_url + "#" + target
+            page.wait_for_url(return_url)
+            selected = page.locator(":target")
+            expect(selected).to_have_attribute("id", target)
+            expect(selected).to_be_focused()
+            expect(selected).to_be_in_viewport()
+
+            page.go_back()
+            assert page.url == record_url
+            page.go_forward()
+            assert page.url == return_url
+            expect(selected).to_have_attribute("id", target)
+            expect(selected).to_be_in_viewport()
+            # The explicit return link focuses the row in both modes. On history replay, pageshow
+            # restores focus with JavaScript; native history still restores the fragment and scroll.
+            if javascript:
+                expect(selected).to_be_focused()
+                if root == "/reports":
+                    another_learner = page.locator(deep).first
+                    assert another_learner.get_attribute("id") != target
+                    next_url = base + another_learner.get_attribute("href")
+                    another_learner.press("Enter")
+                    page.wait_for_url(next_url)
+                    page.go_back()
+                    assert page.url == return_url
+                    expect(another_learner).to_be_focused()
+                    expect(another_learner).to_be_in_viewport()
+            elif page.evaluate("document.activeElement === document.body"):
+                page.keyboard.press("Tab")
+                expect(page.locator("a[href]:focus, button:focus")).to_be_in_viewport()
+    finally:
+        context.close()
 
 
 @pytest.mark.parametrize("width", (390, 1440))
 @pytest.mark.parametrize("engine", ENGINES)
-def test_theme_and_popover_motion(portal, browsers, engine, width):
-    context, base = new_context(browsers(engine), portal, "a", width)
+@pytest.mark.parametrize("who", ("a", "staff", "staff_only", "newcomer"))
+def test_account_menu(portal, browsers, engine, width, who):
+    context, base = new_context(browsers(engine), portal, who, width, cookies={"theme": "dark"})
     page = context.new_page()
-    page.goto(base + "/")
+    page.goto(base + ("/admin" if who in ("staff", "staff_only") else "/orders"))
+    if who == "newcomer":
+        page.get_by_role("link", name="My account").click()
+        page.wait_for_url("**/me")
     settle(page)
-    button = ".account-button-compact" if width < 768 else ".account-button-wide"
-    page.locator(button).click()
-    page.wait_for_timeout(400)
-    assert page.locator("#account-popover").get_attribute("inert") is None
-    assert page.locator(button).get_attribute("aria-expanded") == "true"
-    facts = page.locator("#account-popover").inner_text().replace("\n", " ")
-    ids_shown = [each.replace("\n", "") for each in page.locator("#account-popover .id").all_inner_texts()]
-    assert ids_shown == [ALLOWED_TENANT, portal["object_ids"]["a"]], "the menu must show both identifiers whole"
-    assert "Larkspur & Vane Logistics" in facts and "Customer member" in facts
-    assert page.evaluate(CLIPPED_TEXT) == [], "text in the open account menu is clipped or shortened"
-    page.locator("[data-theme-value='dark']").click()
-    page.wait_for_timeout(600)
-    assert page.evaluate("document.documentElement.dataset.theme") == "dark"
-    assert "theme=dark" in page.evaluate("document.cookie")
-    assert is_dark(page.evaluate("getComputedStyle(document.documentElement).backgroundColor"))
-    assert page.locator("[data-theme-value='dark']").get_attribute("aria-checked") == "true"
-    page.screenshot(path=SCREENSHOTS / f"popover-{width}-dark-{engine}.png")
+    assert page.evaluate("document.documentElement.dataset.theme") == "system"
+    assert page.locator("footer").count() == 0
+    button = page.locator(".account-button-compact" if width < 768 else ".account-button-wide")
+    button.focus()
+    page.keyboard.press("Enter")
+    menu = page.locator("#account-popover")
+    account = menu.get_by_role("link", name="My account", exact=False)
+    assert menu.get_attribute("inert") is None
+    assert button.get_attribute("aria-expanded") == "true"
+    assert account.evaluate("el => document.activeElement === el")
+    facts = menu.inner_text()
+    assert ALLOWED_TENANT not in facts and portal["object_ids"][who] not in facts
+    assert "Appearance" not in facts and "Who am I" not in facts
+    assert page.evaluate(CLIPPED_TEXT) == []
     page.keyboard.press("Escape")
-    page.wait_for_timeout(400)
-    assert page.locator("#account-popover").get_attribute("inert") == ""
-    page.reload()
-    assert page.evaluate("document.documentElement.dataset.theme") == "dark", "theme choice not kept by the server"
+    assert menu.get_attribute("inert") == ""
+    assert button.evaluate("el => document.activeElement === el")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    page.wait_for_url("**/me?from=" + ("admin" if who in ("staff", "staff_only") else "overview" if who == "newcomer" else "orders"))
+    assert page.get_by_role("heading", name="My account").is_visible()
+    if who in ("newcomer", "staff_only"):
+        assert page.locator(".tabbar, .sidebar-list a[href='/orders']").count() == 0
+    assert page.get_by_role("region", name="Account details").get_by_text(PEOPLE[who], exact=True).is_visible()
+    support = page.locator(".service-account-identifiers")
+    tenant = support.get_by_text(ALLOWED_TENANT)
+    expect(tenant).to_have_count(1)
+    expect(tenant).to_be_hidden()
+    support.locator("summary").click()
+    expect(support).to_have_attribute("open", "")
+    expect(tenant).to_be_visible()
+    section = "admin" if who in ("staff", "staff_only") else "overview" if who == "newcomer" else "orders"
+    for label, path in (("Privacy", "/privacy"), ("How it works", "/how-it-works")):
+        page.get_by_role("link", name=label).click()
+        page.wait_for_url("**" + path + "?from=account&section=" + section)
+        page.get_by_role("link", name="My account").click()
+        page.wait_for_url("**/me?from=" + section)
+        assert page.get_by_role("heading", name="My account").is_visible()
     assert disallowed_animations(page.evaluate("window.__animations")) == []
     context.close()
+
+
+def test_account_support_details_copy_and_fallback(portal, browsers):
+    context, base = new_context(browsers("chromium"), portal, "a", 390)
+    try:
+        page = context.new_page()
+        page.add_init_script("""Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+          writeText: text => { window.copiedSupport = text; return Promise.resolve(); }
+        }});""")
+        page.goto(base + "/me")
+        support = page.locator(".service-account-identifiers")
+        copy = support.get_by_role("button", name="Copy support details", include_hidden=True)
+        expect(copy).to_be_hidden()
+        assert page.evaluate("window.copiedSupport") is None
+        support.locator("summary").click()
+        copy.click()
+        expect(support.get_by_role("status")).to_have_text("Support details copied.")
+        assert page.evaluate("window.copiedSupport") == (
+            f"Tenant ID: {ALLOWED_TENANT}\nObject ID: {portal['object_ids']['a']}"
+        )
+        page.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(new Error('denied')); }")
+        copy.click()
+        expect(support.get_by_role("status")).to_contain_text("Select the details above")
+        page.evaluate("Object.defineProperty(navigator, 'clipboard', { value: undefined })")
+        copy.click()
+        expect(support.get_by_role("status")).to_contain_text("Select the details above")
+        support.locator("summary").click()
+        expect(copy).to_be_hidden()
+    finally:
+        context.close()
+
+    context, base = new_context(browsers("chromium"), portal, "a", 390, reduced_motion="reduce", javascript=False)
+    try:
+        page = context.new_page()
+        page.goto(base + "/me")
+        support = page.locator(".service-account-identifiers")
+        support.locator("summary").click()
+        expect(support.get_by_text(ALLOWED_TENANT)).to_be_visible()
+        expect(support.locator("[data-copy-support]")).to_be_hidden()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_account_photo_load_keeps_the_fallback_safe(portal, browsers, engine):
+    context, base = new_context(browsers(engine), portal, "a", 1440)
+    try:
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(error))
+        photo = '<img class="account-avatar-photo" src="/photo-fixture" alt="" hidden>'
+        fallback = '<span class="account-avatar-fallback">M</span>'
+        missing_photo = photo.replace("/photo-fixture", "/missing-photo-fixture")
+        avatars = (
+            f'<div id="loaded-avatar">{fallback}{photo}</div>'
+            f'<div id="broken-avatar">{fallback}{missing_photo}</div>'
+            f'<div id="standalone-avatar">{photo}</div>'
+        )
+
+        def add_avatars(route):
+            response = route.fetch()
+            route.fulfill(response=response, body=response.text().replace("</main>", avatars + "</main>", 1))
+
+        page.route(base + "/me", add_avatars)
+        page.route(base + "/photo-fixture", lambda route: route.fulfill(
+            content_type="image/svg+xml",
+            body='<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>',
+        ))
+        page.route(base + "/missing-photo-fixture", lambda route: route.fulfill(status=404))
+        page.goto(base + "/me")
+        expect(page.locator("#loaded-avatar img")).to_be_visible()
+        expect(page.locator("#loaded-avatar .account-avatar-fallback")).to_be_hidden()
+        expect(page.locator("#broken-avatar img")).to_be_hidden()
+        expect(page.locator("#broken-avatar .account-avatar-fallback")).to_be_visible()
+        expect(page.locator("#standalone-avatar img")).to_be_visible()
+        assert not errors
+    finally:
+        context.close()
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -847,15 +1235,21 @@ def test_how_it_works_steps(portal, browsers, engine):
     assert page.evaluate(visible) == 1
     assert page.locator(".journey-stop.is-lit").count() == 1
     page.evaluate("window.__watchMore(2000)")
-    page.locator("[data-journey-next]").click()
+    next_step = page.locator("[data-journey-next]")
+    next_step.scroll_into_view_if_needed()
+    control = next_step.bounding_box()
+    next_x, next_y = control["x"] + control["width"] / 2, control["y"] + control["height"] / 2
+    page.mouse.click(next_x, next_y)
     page.wait_for_timeout(800)
     assert page.locator(".journey-stop.is-lit").count() == 2
     assert page.locator("[data-journey-step='1']").get_attribute("class").find("is-current") >= 0
     drawn = [a for a in page.evaluate("window.__animations") if a["duration"] == 600]
     assert {"transform"} <= {p for a in drawn for p in a["properties"]}, "connector did not draw at 600ms"
     assert {"opacity"} <= {p for a in drawn for p in a["properties"]}, "node did not light at 600ms"
-    for _ in range(3):
-        page.locator("[data-journey-next]").click()
+    page.mouse.click(next_x, next_y)
+    assert page.locator(".journey-stop.is-lit").count() == 3
+    for _ in range(2):
+        next_step.click()
     page.wait_for_timeout(700)
     assert page.locator(".journey-stop.is-lit").count() == 5
     assert page.locator("[data-journey-next]").inner_text().strip() == "Start again"
@@ -866,6 +1260,10 @@ def test_how_it_works_steps(portal, browsers, engine):
     page.wait_for_timeout(700)
     assert page.locator(".journey-stop.is-lit").count() == 3
     assert disallowed_animations(page.evaluate("window.__animations")) == []
+    page.keyboard.press("ArrowLeft")
+    page.locator("[data-journey-back]").press("Enter")
+    assert page.locator(".journey-stop.is-lit").count() == 1
+    expect(next_step).to_be_focused()
     context.close()
 
 
@@ -890,14 +1288,20 @@ def test_charts_draw_once_and_follow_the_pointer(portal, browsers, engine):
     context, base = new_context(browsers(engine), portal, "a", 1440)
     page = context.new_page()
     page.goto(base + "/reports")
+    page.get_by_role("link", name="Compare results").click()
+    expect(page.locator("[data-chart].is-seen")).to_have_count(2)
     settle(page)
     grown = [a for a in page.evaluate("window.__animations") if a["name"] in ("grow-up", "grow-right")]
     assert grown and all(a["duration"] == 600 for a in grown), "bars did not grow at 600ms"
-    assert page.evaluate("document.querySelectorAll('[data-chart].is-seen').length") == 2
+    values = page.get_by_role("table", name="Attendance and average score per programme")
+    assert values.is_visible() and values.evaluate("table => !table.closest('.visually-hidden')")
+    attendance, score = values.locator("tbody tr").first.get_by_role("cell").all_text_contents()
     plot = page.locator("[data-chart-plot]").first.bounding_box()
     page.mouse.move(plot["x"] + plot["width"] * 0.25, plot["y"] + plot["height"] / 2)
     page.wait_for_timeout(50)
     first = page.locator("[data-chart-readout]").inner_text()
+    assert f"attendance {attendance.casefold()}" in first.casefold()
+    assert f"average score {score.casefold()}" in first.casefold()
     page.mouse.move(plot["x"] + plot["width"] * 0.75, plot["y"] + plot["height"] / 2)
     page.wait_for_timeout(50)
     second = page.locator("[data-chart-readout]").inner_text()
@@ -906,6 +1310,337 @@ def test_charts_draw_once_and_follow_the_pointer(portal, browsers, engine):
     assert rule.evaluate("e => getComputedStyle(e).opacity") == "1"
     assert rule.evaluate("e => e.getAnimations().length") == 0, "the rule must follow the pointer without animating"
     context.close()
+
+
+@pytest.mark.parametrize("engine,width,javascript", (
+    ("chromium", 1440, True), ("webkit", 390, True), ("firefox", 320, False),
+))
+def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, urls, engine, width, javascript):
+    browser = browsers(engine)
+    context, base = new_context(browser, portal, "a", width, reduced_motion="reduce", javascript=javascript)
+    staff, _ = new_context(browser, portal, "staff", 1440, reduced_motion="reduce")
+    captures = SCREENSHOTS / f"status-review-{width}"
+    captures.mkdir(parents=True, exist_ok=True)
+    try:
+        page = context.new_page()
+        page.goto(base + "/")
+        overview_latest = page.locator(".overview-latest-link").first
+        expect(overview_latest).to_contain_text("Isla Cole")
+        expect(overview_latest.locator("time")).to_have_attribute("datetime", "2026-10-16")
+        page.screenshot(path=captures / "overview-before.png", animations="disabled")
+        page.goto(base + "/reports")
+        first_sync = page.locator(".learning-sync-time").get_attribute("datetime")
+        assert first_sync
+        latest = page.locator(".learning-programme--priority .report-latest-link")
+        expect(latest).to_contain_text("Isla Cole")
+        expect(latest.locator("time")).to_have_attribute("datetime", "2026-10-16")
+        page.screenshot(path=captures / "reports-before.png", animations="disabled")
+        page.get_by_role("link", name="Review 7 learners in progress in Safety Refresher 2026").press("Enter")
+
+        roster = page.locator('[aria-labelledby="roster-in-progress"]')
+        selected = roster.locator(".learning-roster-row", has_text="Jack Jennings")
+        target = selected.get_attribute("id")
+        selected.press("Enter")
+        learner_url = page.url
+        expect(page.get_by_role("heading", level=1)).to_have_text("Jack Jennings")
+        expect(page.locator(".learning-selected-enrolment .record-status")).to_have_text("In progress")
+        completion = page.get_by_role("region", name="Completion record")
+        completion_date = completion.get_by_text("Recorded completion date", exact=True).locator("xpath=following-sibling::dd")
+        expect(completion_date).to_have_text("Not recorded")
+        provider = context.new_page()
+        provider_href = completion.get_by_role("link", name="Contact Priya Raman").get_attribute("href")
+        provider.goto(base + provider_href)
+        provider_record = provider.get_by_role("region", name="Completion record")
+        expect(provider_record.locator(".service-result-date dd")).to_have_text("Not recorded")
+        expect(provider_record.locator(".record-status.tone-accent")).to_have_text("In progress")
+        expect(provider_record.locator(".learning-sync-time")).to_have_attribute("datetime", first_sync)
+        page.screenshot(path=captures / "learner-before.png", animations="disabled")
+        notice = completion.locator("[role=status]")
+        page.get_by_role("link", name="Check for updates", exact=True).click()
+        expect(notice).to_have_text("")
+        if javascript:
+            page.evaluate("""() => sessionStorage.setItem('portal-completion-check', JSON.stringify({
+                url: location.href + '&other=1', expires: Date.now() + 15000
+            }))""")
+            page.reload()
+            expect(notice).to_have_text("")
+            assert page.evaluate("sessionStorage.getItem('portal-completion-check')") is None
+            page.route(learner_url, lambda route: route.abort())
+            try:
+                page.get_by_role("link", name="Check for updates", exact=True).click(timeout=3000)
+            except PlaywrightError:
+                pass  # Browser engines differ in how an aborted navigation reports the failure.
+            page.unroute(learner_url)
+            page.goto(learner_url)
+            expect(notice).to_have_text("")
+            assert page.evaluate("sessionStorage.getItem('portal-completion-check')") is None
+
+        admin = staff.new_page()
+        admin.goto(base + "/admin")
+        admin.locator("form[action='/admin/simulate-change'] button").click()
+        expect(admin.locator("[data-swap='sync-upstream']")).to_contain_text("2")
+        admin.locator("form[action='/admin/sync'] button").click()
+        expect(admin.locator("[data-swap='sync-applied']")).to_contain_text("2")
+
+        with page.expect_response(lambda response: response.url == learner_url
+                                  and response.request.is_navigation_request()) as refreshed:
+            page.get_by_role("link", name="Check for updates", exact=True).press("Enter")
+        assert refreshed.value.status == 200
+        expect(page.locator(".learning-selected-enrolment .record-status")).to_have_text("Completed")
+        expect(page.get_by_role("link", name="Check for updates", exact=True)).to_have_count(0)
+        with connect(urls["owner"]) as conn, as_ops(conn):
+            applied = conn.execute("SELECT synced_at FROM sync_status").fetchone()["synced_at"]
+        applied_iso = applied.isoformat(timespec="seconds")
+        assert applied_iso >= first_sync
+        expect(page.locator(".learning-sync-time")).to_have_attribute("datetime", applied_iso)
+        expect(completion_date).to_have_text("26/11/26")
+        expect(notice).to_have_text("Completion now recorded" if javascript else "")
+        if javascript:
+            assert page.evaluate("sessionStorage.getItem('portal-completion-check')") is None
+            page.screenshot(path=captures / "learner-confirmed.png", animations="disabled")
+            page.reload()
+            expect(notice).to_have_text("")
+        provider.reload()
+        expect(provider_record.locator(".service-result-date dd")).to_have_text("26/11/26")
+        expect(provider_record.locator(".record-status.tone-success")).to_have_text("Completed")
+        expect(provider_record.locator(".learning-sync-time")).to_have_attribute("datetime", applied_iso)
+        provider.close()
+        page.screenshot(path=captures / "learner-after.png", animations="disabled")
+
+        page.get_by_role("link", name="Return to Jack Jennings in Completed", exact=True).press("Enter")
+        completed = page.locator(f'[aria-labelledby="roster-completed"] [id="{target}"]')
+        expect(completed).to_be_focused()
+        expect(completed.locator("time")).to_have_attribute("datetime", "2026-11-26")
+        if width <= 390:
+            sticky = page.locator('[aria-labelledby="roster-completed"] .learning-roster-programme-title:visible')
+            expect(sticky).to_have_text("Safety Refresher 2026 · Completed")
+        page.screenshot(path=captures / "completed-row.png", animations="disabled")
+        page.goto(base + "/reports")
+        expect(page.get_by_role("link", name="Review 6 learners in progress in Safety Refresher 2026")).to_be_visible()
+        expect(latest).to_contain_text("Jack Jennings")
+        expect(latest.locator("time")).to_have_attribute("datetime", "2026-11-26")
+        page.screenshot(path=captures / "reports-after.png", animations="disabled")
+        latest.press("Enter")
+        expect(completed).to_be_focused()
+        programme_id = page.url.split("#", 1)[0].rsplit("/", 1)[-1]
+        page.goto(base + "/")
+        expect(page.get_by_role("link", name="Review 6 learners in progress in Safety Refresher 2026")).to_be_visible()
+        expect(overview_latest).to_contain_text("Jack Jennings")
+        expect(overview_latest.locator("time")).to_have_attribute("datetime", "2026-11-26")
+        expect(overview_latest).to_have_attribute("href", f"/programmes/{programme_id}?from=overview#{target}")
+        page.screenshot(path=captures / "overview-after.png", animations="disabled")
+        overview_latest.press("Enter")
+        expect(completed).to_be_focused()
+        with connect(urls["owner"]) as conn, as_ops(conn):
+            conn.execute(
+                """UPDATE enrolments SET status = 'completed', completed_on = '2026-11-27'
+                   WHERE programme_id = %s AND status = 'in progress'""", [programme_id])
+        page.goto(base + "/reports")
+        closed = page.locator(".learning-programme").filter(
+            has=page.get_by_role("heading", name="Safety Refresher 2026", exact=True))
+        expect(closed.get_by_role("link", name=re.compile(r"^Review "))).to_have_count(0)
+        closed_completion = closed.locator(".report-latest-link")
+        expect(closed_completion.locator("time")).to_have_attribute("datetime", "2026-11-27")
+        closed_target = closed_completion.get_attribute("href").split("#", 1)[-1]
+        closed_completion.press("Enter")
+        expect(page.locator(f'[aria-labelledby="roster-completed"] [id="{closed_target}"]')).to_be_focused()
+    finally:
+        staff.close()
+        context.close()
+        cli.reset(urls["owner"])
+
+
+@pytest.mark.parametrize("engine,width", (("chromium", 1440), ("chromium", 955), ("webkit", 390), ("firefox", 320)))
+def test_report_check_compares_recorded_completion(portal, browsers, urls, engine, width):
+    context, base = new_context(browsers(engine), portal, "a", width, reduced_motion="reduce")
+    staff, _ = new_context(browsers(engine), portal, "staff", 1440, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        page.goto(base + "/reports")
+        check = page.get_by_role("link", name="Check for updates", exact=True)
+        assert check.bounding_box()["height"] >= 44
+        status = page.locator("[data-report-check-status]")
+        role_changes = page.locator("[data-report-role-changes]")
+        expect(role_changes).to_be_hidden()
+        page.route("**/reports", lambda route: route.abort())
+        check.press("Enter")
+        expect(status).to_have_text("Couldn’t check for updates. Reload Reports to try again.")
+        expect(page.get_by_role("link", name="Reload Reports")).to_be_visible()
+        page.unroute("**/reports")
+        check.press("Enter")
+        expect(status).to_have_text("Completion unchanged since you opened this report")
+        expect(role_changes).to_be_hidden()
+        page.route("**/reports", lambda route: route.fulfill(status=200, content_type="text/html",
+                                                             body="<main>Programme unavailable</main>"))
+        check.press("Enter")
+        expect(status).to_have_text("Couldn’t check for updates. Reload Reports to try again.")
+        page.unroute("**/reports")
+        check.press("Enter")
+        expect(status).to_have_text("Completion unchanged since you opened this report")
+        if engine == "chromium":
+            redirects = []
+            page.route("**/sign-in-test", lambda route: redirects.append(route.request.url) or route.abort())
+            page.route("**/reports", lambda route: route.fulfill(status=302, headers={"Location": "/sign-in-test"}))
+            check.press("Enter")
+            expect(status).to_have_text("Couldn’t check for updates. Reload Reports to try again.")
+            assert redirects == []
+            page.unroute("**/reports")
+            page.unroute("**/sign-in-test")
+            check.press("Enter")
+            expect(status).to_have_text("Completion unchanged since you opened this report")
+        expect(page.get_by_role("link", name="Show updated report")).to_be_hidden()
+        no_script, _ = new_context(browsers(engine), portal, "a", width, javascript=False)
+        try:
+            fallback = no_script.new_page()
+            fallback.goto(base + "/reports")
+            for _ in range(2):
+                with fallback.expect_navigation():
+                    fallback.get_by_role("link", name="Check for updates", exact=True).press("Enter")
+                expect(fallback.get_by_role("heading", name="Safety Refresher 2026")).to_be_visible()
+        finally:
+            no_script.close()
+        admin = staff.new_page()
+        admin.goto(base + "/admin")
+        admin.locator("form[action='/admin/simulate-change'] button").click()
+        expect(admin.locator("[data-swap='sync-upstream']")).to_contain_text("2")
+        admin.locator("form[action='/admin/sync'] button").click()
+        expect(admin.locator("[data-swap='sync-applied']")).to_contain_text("2")
+        check.press("Enter")
+        expect(status).to_have_text("Since opening Reports, completion changed 7 of 14 → 8 of 14.")
+        table = page.get_by_role("table", name=re.compile(r"^Follow-up by role"))
+        expect(table).to_be_visible()
+        expect(table.get_by_role("columnheader")).to_have_text(["Role", "When opened", "Now"])
+        expect(table.get_by_role("row").filter(has=page.get_by_role("rowheader", name="Depot Supervisor")).get_by_role("cell")).to_have_text(["1", "0"])
+        recorded = page.get_by_role("link", name="Jack Jennings · completed 26/11/26", exact=True)
+        expect(recorded).to_be_visible()
+        assert recorded.bounding_box()["height"] >= 44
+        recorded_href = recorded.get_attribute("href")
+        assert re.search(r"/programmes/[a-f0-9-]+#learner-[a-f0-9-]+$", recorded_href)
+        result = context.new_page()
+        result.goto(base + recorded_href)
+        target = result.locator("#" + recorded_href.split("#", 1)[1])
+        expect(target).to_be_focused()
+        expect(target).to_contain_text("Jack Jennings")
+        expect(target.locator("time")).to_have_attribute("datetime", "2026-11-26")
+        result.close()
+        previous = page.locator(".report-worklist-person").filter(has_text="Jack Jennings")
+        previous_href = previous.get_attribute("href")
+        previous.evaluate("link => link.setAttribute('href', '/people/00000000-0000-0000-0000-000000000000')")
+        check.press("Enter")
+        expect(status).to_have_text("Since opening Reports, completion changed 7 of 14 → 8 of 14.")
+        expect(recorded).to_have_count(0)
+        previous.evaluate("(link, href) => link.setAttribute('href', href)", previous_href)
+        check.press("Enter")
+        expect(recorded).to_be_visible()
+        fresh_html = page.request.get(base + "/reports").text()
+        invalid_roles = page.evaluate("""html => {
+            const document = new DOMParser().parseFromString(html, 'text/html');
+            document.querySelector('.learning-programme--priority')
+              .setAttribute('data-report-role-counts', 'invalid');
+            return '<!doctype html>' + document.documentElement.outerHTML;
+        }""", fresh_html)
+        page.route("**/reports", lambda route: route.fulfill(status=200, content_type="text/html", body=invalid_roles))
+        check.press("Enter")
+        expect(status).to_have_text("Since opening Reports, completion changed 7 of 14 → 8 of 14.")
+        expect(role_changes).to_be_hidden()
+        page.unroute("**/reports")
+        check.press("Enter")
+        expect(table).to_be_visible()
+
+        forged_html = page.evaluate("""html => {
+            const document = new DOMParser().parseFromString(html, 'text/html');
+            document.querySelector('.learning-programme--priority .report-latest-link')
+              .setAttribute('href', 'https://example.invalid/record');
+            return '<!doctype html>' + document.documentElement.outerHTML;
+        }""", fresh_html)
+        page.route("**/reports", lambda route: route.fulfill(status=200, content_type="text/html", body=forged_html))
+        check.press("Enter")
+        expect(status).to_have_text("Since opening Reports, completion changed 7 of 14 → 8 of 14.")
+        expect(recorded).to_have_count(0)
+        page.unroute("**/reports")
+        check.press("Enter")
+        expect(recorded).to_be_visible()
+        expect(page.locator(".learning-programme--priority .report-latest-link")).to_contain_text("Isla Cole")
+        updated = page.get_by_role("link", name="Show updated report")
+        assert updated.bounding_box()["height"] >= 43.95
+        assert updated.evaluate("link => link.scrollWidth <= link.clientWidth")
+        assert page.evaluate("document.documentElement.scrollWidth") == width
+        page.screenshot(path=SCREENSHOTS / f"report-check-{width}-{engine}.png", full_page=True)
+        updated.press("Enter")
+        expect(page.locator(".learning-programme--priority .report-latest-link")).to_contain_text("Jack Jennings")
+        expect(role_changes).to_be_hidden()
+    finally:
+        staff.close()
+        context.close()
+        cli.reset(urls["owner"])
+
+
+def test_report_check_shows_role_changes_when_completion_total_is_unchanged(portal, browsers, urls):
+    context, base = new_context(browsers("chromium"), portal, "a", 390, reduced_motion="reduce")
+    programme_id = "a4c7b49e-8dbb-47a0-891b-424a4e0f7805"
+    jack_id = "59bf1b6f-439a-4336-97c1-145dc71506f5"
+    femi_id = "e7c99e14-703c-4848-8b7d-359c924db775"
+    try:
+        page = context.new_page()
+        page.goto(base + "/reports")
+        check = page.get_by_role("link", name="Check for updates", exact=True)
+        role_changes = page.locator("[data-report-role-changes]")
+        expect(role_changes).to_be_hidden()
+
+        # Jack finishes and Femi returns to training. The overall completion count stays seven.
+        with connect(urls["owner"]) as conn, as_ops(conn):
+            updated = conn.execute(
+                """UPDATE enrolments SET
+                     status = CASE WHEN person_id = %s THEN 'completed' ELSE 'in progress' END,
+                     completed_on = CASE WHEN person_id = %s THEN DATE '2026-11-26' ELSE NULL END
+                   WHERE programme_id = %s AND person_id IN (%s, %s)""",
+                [jack_id, jack_id, programme_id, jack_id, femi_id],
+            )
+            assert updated.rowcount == 2
+
+        check.press("Enter")
+        status = page.locator("[data-report-check-status]")
+        expect(status).to_have_text("Overall completion is unchanged. Follow-up changed by role.")
+        table = page.get_by_role("table", name=re.compile(r"^Follow-up by role"))
+        expect(table).to_be_visible()
+        expect(table.get_by_role("columnheader")).to_have_text(["Role", "When opened", "Now"])
+        depot = table.get_by_role("row").filter(has=page.get_by_role("rowheader", name="Depot Supervisor"))
+        warehouse = table.get_by_role("row").filter(has=page.get_by_role("rowheader", name="Warehouse Operative"))
+        expect(depot.get_by_role("cell")).to_have_text(["1", "0"])
+        expect(warehouse.get_by_role("cell")).to_have_text(["0", "1"])
+        expect(page.get_by_role("link", name="Show updated report")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth") == 390
+
+        # A failed retry must not leave an earlier comparison on screen.
+        page.route("**/reports", lambda route: route.abort())
+        check.press("Enter")
+        expect(status).to_have_text("Couldn’t check for updates. Reload Reports to try again.")
+        expect(role_changes).to_be_hidden()
+        expect(page.locator("[data-report-opened-roles]")).to_be_visible()
+        page.unroute("**/reports")
+        check.press("Enter")
+        expect(table).to_be_visible()
+
+        fresh_html = page.request.get(base + "/reports").text()
+        incomplete_html = re.sub(r' data-report-role-counts="[^"]+"', "", fresh_html)
+        assert incomplete_html != fresh_html
+        page.route("**/reports", lambda route: route.fulfill(status=200, content_type="text/html",
+                                                             body=incomplete_html))
+        check.press("Enter")
+        expect(status).to_have_text("Overall completion is unchanged. Current follow-up counts could not be checked.")
+        expect(role_changes).to_be_hidden()
+        expect(page.locator("[data-report-opened-roles]")).to_be_visible()
+        expect(page.locator("[data-report-opened-figures]")).to_be_visible()
+        page.unroute("**/reports")
+
+        page.get_by_role("link", name="Show updated report").press("Enter")
+        expect(role_changes).to_be_hidden()
+        check.press("Enter")
+        expect(status).to_have_text("Completion unchanged since you opened this report")
+        expect(role_changes).to_be_hidden()
+    finally:
+        context.close()
+        cli.reset(urls["owner"])
 
 
 @pytest.mark.parametrize("engine", ("chromium", "webkit", "firefox"))
@@ -966,3 +1701,315 @@ def test_admin_live_updates(portal, browsers, urls, customers, engine):
     finally:
         context.close()
         cli.reset(urls["owner"])
+
+
+@pytest.mark.parametrize("width", (390, 806, 1440))
+def test_order_references_and_dates_share_columns(portal, browsers, width):
+    context, base = new_context(browsers("chromium"), portal, "a", width, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        for path in ("/", "/orders"):
+            page.goto(base + path)
+            rows = page.locator(".catalogue-order-row")
+            assert rows.count() >= 3
+            for field in ("reference", "date"):
+                positions = rows.locator(f".catalogue-order-{field}").evaluate_all(
+                    """fields => fields.map(field => {
+                        const content = [...field.childNodes].findLast(
+                            node => node.nodeType === Node.TEXT_NODE && node.textContent.trim() ||
+                                    node.nodeType === Node.ELEMENT_NODE && !node.matches('.visually-hidden')
+                        );
+                        const range = document.createRange();
+                        range.selectNodeContents(content);
+                        return range.getClientRects()[0].left;
+                    })"""
+                )
+                assert len(positions) == rows.count()
+                assert max(positions) - min(positions) < 1, (path, width, field, positions)
+            assert page.evaluate("document.documentElement.scrollWidth") == width
+    finally:
+        context.close()
+
+
+def test_widescreen_pages_use_one_workspace_grid(portal, browsers):
+    viewport_width = 1920
+    context, base = new_context(browsers("chromium"), portal, "a", viewport_width, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        index_edges = set()
+        detail_edges = set()
+        course_edges = set()
+        for path, edges in (
+            ("/", index_edges), ("/orders", index_edges), ("/products", index_edges),
+            ("/people", index_edges), ("/reports", index_edges),
+            (portal["order"], detail_edges), (portal["course"], course_edges),
+            (portal["learner"], detail_edges), (portal["programme"], detail_edges),
+        ):
+            page.goto(base + path)
+            header = page.locator("main .page-head").bounding_box()
+            edges.add((header["x"], header["x"] + header["width"]))
+            assert page.evaluate(CLIPPED_TEXT) == [], path
+            if path == "/reports":
+                programme = page.locator("a.learning-programme-link").first
+                expect(programme).to_have_accessible_description(
+                    re.compile(r"Dates.+Enrolments.+Attendance.+Learner status.+completed.+in progress.+Status")
+                )
+
+        assert len(index_edges) == len(detail_edges) == 1
+        index_left, index_right = index_edges.pop()
+        detail_left, detail_right = detail_edges.pop()
+        assert course_edges == {(index_left, index_right)}
+        rail_right = page.locator(".sidebar").bounding_box()["width"]
+        assert abs((index_left - rail_right) - (viewport_width - index_right)) < 1
+        assert (detail_left, detail_right) == (index_left, index_right)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("preference", ("no-preference", "reduce"))
+def test_support_details_keyboard_fold_respects_motion_preference(portal, browsers, preference):
+    context, base = new_context(browsers("chromium"), portal, "a", 390, reduced_motion=preference)
+    try:
+        page = context.new_page()
+        page.goto(base + "/me")
+        disclosure = page.locator(".service-account-identifiers")
+        summary = disclosure.locator("summary")
+        settle(page)
+        summary.focus()
+        closed = disclosure.bounding_box()["height"]
+
+        def sample_toggle():
+            disclosure.evaluate("""details => {
+                window.foldHeights = new Promise(resolve => {
+                    details.querySelector('summary').addEventListener('click', () => {
+                        const end = performance.now() + 380;
+                        const heights = [];
+                        function frame() {
+                            heights.push(details.getBoundingClientRect().height);
+                            if (performance.now() < end) requestAnimationFrame(frame);
+                            else resolve(heights);
+                        }
+                        requestAnimationFrame(frame);
+                    }, {once: true});
+                });
+            }""")
+            summary.press("Enter")
+            return page.evaluate("window.foldHeights")
+
+        opening = sample_toggle()
+        opened = opening[-1]
+        assert opened > closed
+        expect(disclosure.locator("dl")).to_be_visible()
+        expect(summary).to_be_focused()
+        closing = sample_toggle()
+        assert closing[-1] == closed
+        assert not disclosure.evaluate("details => details.open")
+        if preference == "reduce":
+            assert set(opening) == {opened} and set(closing) == {closed}
+        else:
+            assert any(closed < height < opened for height in opening)
+            assert any(closed < height < opened for height in closing)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("width", (320, 955))
+def test_roster_columns_align_across_groups(portal, browsers, width):
+    context, base = new_context(browsers("chromium"), portal, "a", width, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        page.goto(base + "/reports")
+        programme = page.locator("article a.learning-programme-link").first.get_attribute("href")
+        page.goto(base + programme)
+        groups = page.locator(".learning-roster-group")
+        assert groups.count() >= 2
+        rows = groups.locator(".learning-roster-row").count()
+        for column in (2, 3):
+            positions = groups.locator(f".learning-roster-metric:nth-child({column})").evaluate_all(
+                "cells => cells.map(cell => cell.getBoundingClientRect().right)"
+            )
+            assert len(positions) == rows + groups.count()
+            assert max(positions) - min(positions) < 1, (width, column, positions)
+        arrows = groups.locator(".learning-roster-row .record-chevron").evaluate_all(
+            "icons => icons.map(icon => icon.getBoundingClientRect().right)"
+        )
+        assert len(arrows) == rows and max(arrows) - min(arrows) < 1
+        assert page.evaluate("document.documentElement.scrollWidth") == width
+        if width == 320:
+            scroll, shift = groups.locator(".learning-roster-row").first.evaluate("""async row => {
+                const offset = () => row.getBoundingClientRect().top + window.scrollY;
+                const before = offset();
+                window.scrollTo(0, before - 100);
+                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                return [window.scrollY, offset() - before];
+            }""")
+            assert scroll > 0 and abs(shift) < 1, (scroll, shift)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("width", (320, 955, 1440))
+def test_detail_values_follow_fixed_columns(portal, browsers, width):
+    context, base = new_context(browsers("chromium"), portal, "a", width, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        page.goto(base + portal["order"])
+        # From 1200px the summary sits in the side column, so the total keeps that column's edge.
+        in_rail = width >= 1200
+        amounts = page.locator(".catalogue-line-amount" if in_rail else ".catalogue-line-amount, .catalogue-receipt-total-value")
+        amount_edges = amounts.evaluate_all("cells => cells.map(cell => cell.getBoundingClientRect().right)")
+        assert len(amount_edges) >= 2
+        assert max(amount_edges) - min(amount_edges) < 1, (width, amount_edges)
+        long_amount = page.locator(".catalogue-receipt-total-value").evaluate(
+            """value => {
+                value.textContent = '£1,234,567';
+                const range = document.createRange();
+                range.selectNodeContents(value);
+                return { lines: range.getClientRects().length, right: value.getBoundingClientRect().right };
+            }"""
+        )
+        assert long_amount["lines"] == 1
+        if in_rail:
+            rail = page.locator(".page-rail").bounding_box()
+            assert long_amount["right"] <= rail["x"] + rail["width"] + 1
+        else:
+            assert abs(long_amount["right"] - amount_edges[0]) < 1
+        assert page.evaluate("document.documentElement.scrollWidth") == width
+
+        page.goto(base + "/me")
+        page.get_by_text("Support details", exact=True).click()
+        values = page.locator(".service-account-identifiers dl.def dd")
+        value_edges = values.evaluate_all("cells => cells.map(cell => cell.getBoundingClientRect().left)")
+        assert len(value_edges) == 2
+        assert max(value_edges) - min(value_edges) < 1, (width, value_edges)
+        identity = page.get_by_role("region", name="Account details")
+        heading = page.locator(".service-account .page-head").bounding_box()
+        identity_box = identity.bounding_box()
+        disclosure = page.locator(".service-account-identifiers summary .record-chevron").bounding_box()
+        assert abs(identity_box["x"] - heading["x"]) < 1
+        assert abs(identity_box["width"] - heading["width"]) < 1
+        assert abs(heading["x"] + heading["width"] - disclosure["x"] - disclosure["width"]) < 1
+        expect(identity.locator(".service-avatar")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth") == width
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_order_hover_has_space_and_soft_corners_without_moving_content(portal, browsers, theme):
+    context, base = new_context(browsers("chromium"), portal, "a", 955, theme, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        page.goto(base + "/orders")
+        row = page.locator(".catalogue-order-row").first
+        settle(page)
+        title = row.locator(".catalogue-order-course")
+        original_box = title.bounding_box()
+
+        row.hover()
+        settle(page)
+        hover = row.evaluate("""row => {
+            const paint = getComputedStyle(row, '::after');
+            const spread = parseFloat(paint.outlineWidth);
+            return { opacity: paint.opacity, radius: parseFloat(paint.borderTopLeftRadius) + spread,
+                     spread, blockInset: parseFloat(paint.insetBlockStart) - spread };
+        }""")
+        assert hover["opacity"] == "1"
+        assert hover["radius"] > 0 and hover["spread"] > 0 and hover["blockInset"] > 0
+        assert title.bounding_box() == original_box
+
+        page.mouse.move(0, 0)
+        settle(page)
+        assert row.evaluate("row => getComputedStyle(row, '::after').opacity") == "0"
+        assert page.evaluate("document.documentElement.scrollWidth") == 955
+    finally:
+        context.close()
+
+@pytest.mark.parametrize("engine,width,javascript", [(engine, 390, True) for engine in ENGINES] + [("chromium", 320, False)])
+@pytest.mark.parametrize("group", ("in-progress", "completed", "direct"))
+def test_provider_learner_return_restores_focus(portal, browsers, engine, width, javascript, group):
+    context, base = new_context(browsers(engine), portal, "a", width, reduced_motion="reduce", javascript=javascript)
+    try:
+        page = context.new_page()
+        if group == "direct":
+            page.goto(base + portal["learner"] + "?view=learners")
+            trigger = page.get_by_role("link", name="Contact training provider")
+        else:
+            page.goto(base + "/reports")
+            page.locator(f'a[href$="#roster-{group}"]').first.press("Enter")
+            page.locator(f'[aria-labelledby="roster-{group}"] a.learning-roster-row').first.press("Enter")
+            trigger = page.get_by_role("region", name="Completion record").get_by_role("link", name="Contact Priya Raman")
+        return_url = page.url + "#provider-contact"
+        provider_url = base + trigger.get_attribute("href")
+        trigger.press("Enter")
+        expect(page).to_have_url(provider_url)
+        page.locator("a.back-link").press("Enter")
+        expect(page).to_have_url(return_url)
+        expect(trigger).to_be_focused()
+
+        trigger.press("Enter")
+        expect(page).to_have_url(provider_url)
+        page.go_back()
+        expect(page).to_have_url(return_url)
+        if javascript:
+            expect(trigger).to_be_focused()
+        else:
+            # Native history can restore the fragment and scroll without restoring activeElement.
+            expect(trigger).to_be_in_viewport()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("engine,javascript", [(engine, True) for engine in ENGINES] + [("chromium", False)])
+def test_paid_order_recorded_prices_and_return(portal, browsers, engine, javascript):
+    context, base = new_context(browsers(engine), portal, "a", 390, reduced_motion="reduce", javascript=javascript)
+    try:
+        page = context.new_page()
+        page.goto(base + "/orders")
+        toggle = page.get_by_role("checkbox", name="Show recorded unit prices")
+        expect(toggle).not_to_be_checked()
+        paid_order = page.locator(".catalogue-order-row").filter(has_text="SO-AAYVVX")
+        values = paid_order.locator(".catalogue-purchase-unit-price")
+        expect(values).to_have_count(2)
+        assert all(not value.is_visible() for value in values.all())
+        toggle.focus()
+        page.keyboard.press("Space")
+        expect(toggle).to_be_checked()
+        assert sorted(value.inner_text() for value in values.all()) == ["£725 each", "£96 each · £1,728 line total"]
+        order_url = base + paid_order.get_attribute("href")
+        paid_order.focus()
+        page.keyboard.press("Enter")
+        expect(page).to_have_url(order_url)
+        page.go_back()
+        expect(page).to_have_url(base + "/orders")
+        if javascript:
+            expect(toggle).to_be_checked()
+            expect(paid_order).to_be_focused()
+        toggle.focus()
+        if toggle.is_checked():
+            page.keyboard.press("Space")
+        assert all(not value.is_visible() for value in values.all())
+    finally:
+        context.close()
+
+
+def test_paid_order_price_toggle_when_storage_is_unavailable(portal, browsers):
+    context, base = new_context(browsers("chromium"), portal, "a", 390, reduced_motion="reduce")
+    context.add_init_script("""Object.defineProperty(window, 'sessionStorage', {
+        get() { throw new DOMException('Storage unavailable', 'SecurityError'); }
+    });""")
+    try:
+        page = context.new_page()
+        page.goto(base + "/orders")
+        toggle = page.get_by_role("checkbox", name="Show recorded unit prices")
+        toggle.focus()
+        page.keyboard.press("Space")
+        expect(toggle).to_be_checked()
+        paid_order = page.locator(".catalogue-order-row").filter(has_text="SO-AAYVVX")
+        prices = paid_order.locator(".catalogue-purchase-unit-price")
+        assert sorted(price.inner_text() for price in prices.all()) == ["£725 each", "£96 each · £1,728 line total"]
+        assert all(price.is_visible() for price in prices.all())
+        page.keyboard.press("Space")
+        assert all(not price.is_visible() for price in prices.all())
+    finally:
+        context.close()

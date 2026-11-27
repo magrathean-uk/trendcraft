@@ -1,0 +1,582 @@
+/* Layouts for account details, the staff workspace and public information pages.
+   These pages use the same flat surfaces, hairlines and compact type as Overview.
+   The shared shell provides the navigation and motion. */
+
+.service-page { width: 100%; }
+
+/* The contact's name leads the direct methods below it. */
+.service-contact-card { overflow: visible; }
+.service-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--avatar-lg);
+  height: var(--avatar-lg);
+  color: var(--accent);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-semibold);
+}
+/* Keep the portrait and its fallback in one fixed slot on every signed-in surface. */
+.account-avatar { position: relative; }
+.account-avatar-fallback { display: grid; place-items: center; }
+.account-avatar-fallback[hidden] { display: none; }
+.account-avatar-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.menu-head:has(.account-avatar) {
+  display: grid;
+  grid-template-columns: var(--avatar) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s2);
+}
+.menu-identity { display: flex; flex-direction: column; min-width: 0; }
+
+.service-contact-methods { display: grid; gap: var(--s3); }
+@media (min-width: 768px) {
+  .service-contact-methods:has(> li + li) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.service-contact-method {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: var(--icon-sm) minmax(0, 1fr) var(--icon-xs);
+  align-items: center;
+  gap: var(--s3);
+  min-height: var(--hit);
+  height: 100%;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--radius-hover);
+}
+.service-contact-copy { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
+.service-contact-label { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
+.service-contact-value { min-width: 0; overflow-wrap: anywhere; }
+.service-contact-method .chevron { color: var(--text-3); }
+
+
+/* Keep the person and the reason for contact together before the actions. */
+.service-question, .service-identity {
+  margin-bottom: var(--s4);
+  padding: var(--s4);
+  background: var(--surface-2);
+  border-radius: var(--radius);
+}
+.service-question .learning-completion-record { padding: var(--s2) 0 0; }
+.service-question-details { margin-top: var(--s4); }
+.service-question-details .learning-record-checkpoint { margin-top: 0; }
+.service-question-heading { margin: 0 0 var(--s1); color: var(--text-2); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: var(--fw-semibold); }
+.service-identity-name { margin: 0; font-weight: var(--fw-semibold); }
+.service-question-learner, .service-identity-role { margin: var(--s1) 0 0; color: var(--text-2); overflow-wrap: anywhere; }
+.service-identity { display: flex; align-items: center; gap: var(--s3); }
+.service-identity-copy { min-width: 0; }
+
+/* The contextual route pairs one learner record with the manager who can follow it up. */
+.service-contact--context {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "head" "question" "actions" "details" "guide";
+  gap: var(--s4);
+  align-content: start;
+  max-width: var(--content-max);
+}
+.service-contact-context-head { grid-area: head; margin-bottom: 0; min-width: 0; }
+.service-contact-context-question { grid-area: question; min-width: 0; }
+.service-contact-context-question > .service-question { margin-bottom: 0; }
+.service-contact--context .service-question .learning-completion-record { padding: 0; }
+.service-contact--context .learning-statement-title {
+  margin: 0;
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+  font-weight: var(--fw-semibold);
+}
+.service-contact-context-actions { grid-area: actions; min-width: 0; align-self: start; }
+.service-contact-context-details { grid-area: details; min-width: 0; }
+.service-contact--context > .service-guide { grid-area: guide; }
+.service-contact--context .service-contact-methods { grid-template-columns: minmax(0, 1fr); }
+.service-enquiry-draft { margin-top: var(--s3); }
+.service-enquiry-draft summary { min-height: var(--hit); display: flex; align-items: center; gap: var(--s2); padding-inline: var(--s4); border-radius: var(--radius-hover); cursor: pointer; color: var(--accent); }
+.service-enquiry-draft summary::-webkit-details-marker { display: none; }
+.service-enquiry-draft summary:focus-visible { background: var(--tint-hover); }
+@media (hover: hover) and (pointer: fine) {
+  .service-enquiry-draft summary:hover { background: var(--tint-hover); }
+}
+.service-enquiry-draft[open] summary .record-chevron { transform: rotate(90deg); }
+.service-enquiry-draft > p { margin: var(--s2) var(--s4); }
+.service-enquiry-preview { white-space: pre-wrap; overflow-wrap: anywhere; }
+.service-enquiry-open { display: inline-flex; align-items: center; min-height: var(--hit); margin-inline: var(--s4); }
+.service-contact--context .service-question-details {
+  margin-top: 0;
+  padding-top: var(--s3);
+}
+.service-contact--context .service-question-details .learning-record-checkpoint { margin-top: 0; }
+.service-contact--context .learning-result-source { margin-top: var(--s2); }
+@media (min-width: 1200px) {
+  .service-contact--context {
+    grid-template-columns: var(--page-grid);
+    grid-template-areas: "head head" "question actions" "details actions" "guide guide";
+    column-gap: var(--page-gutter);
+  }
+  .service-contact-context-actions {
+    padding-inline-start: var(--s6);
+    border-inline-start: var(--hairline-w) solid var(--hairline);
+  }
+}
+
+.service-account .def > div { padding-inline: var(--s3); }
+
+/* The two policy lists answer complementary questions and read best side by side on a wide screen. */
+body.no-nav .page:has(.service-policy) {
+  max-width: calc(var(--public-wide-max) + var(--s4) * 2);
+}
+.service-policy-grid { display: grid; gap: var(--s8); }
+.service-policy-grid > .section { margin-top: 0; }
+.service-policy-grid .statements > li { padding-inline: 0; border: 0; }
+.service-policy-grid .statements > li + li { margin-top: var(--s2); }
+.service-policy-example {
+  display: grid;
+  gap: var(--s3);
+  margin-bottom: var(--s8);
+  padding: var(--s4);
+  background: var(--surface-2);
+}
+.service-policy-example h2 { margin: 0; font-size: var(--fs-section); line-height: var(--lh-section); }
+.service-policy-example p { margin: var(--s1) 0 0; color: var(--text-2); }
+.service-policy-audit { background: var(--bg); }
+.service-policy-audit .audit-row {
+  min-height: calc(var(--s10) * 5);
+  padding: var(--s3);
+  align-content: center;
+}
+.service-policy-example .service-policy-example-note { margin: 0; }
+.service-privacy-examples > p { margin: var(--s2) 0 var(--s4); color: var(--text-2); }
+.service-privacy-example-grid { display: grid; gap: var(--s6); }
+.service-privacy-example-grid figure { margin: 0; min-width: 0; }
+.service-privacy-example-grid figcaption { margin-bottom: var(--s2); color: var(--text-2); }
+.service-privacy-example-grid figure > p { margin: var(--s2) 0 0; }
+.service-privacy-image { display: block; width: 100%; height: auto; }
+.service-privacy-image-dark { display: none; }
+:root[data-theme="dark"] .service-privacy-image-light { display: none; }
+:root[data-theme="dark"] .service-privacy-image-dark { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .service-privacy-image-light { display: none; }
+  :root:not([data-theme="light"]) .service-privacy-image-dark { display: block; }
+}
+@media (min-width: 768px) {
+  .service-policy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
+  .service-privacy-example-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.service-policy .statement-text { font-size: var(--fs-body); line-height: var(--lh-body); }
+
+/* System and access states keep the message and actions together. */
+.service-state-page {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: var(--s10);
+}
+.service-state-page .state {
+  width: 100%;
+  max-width: var(--detail-max);
+  margin: 0 auto;
+  padding: var(--s4);
+  gap: var(--s3);
+}
+.service-state-page .state > .icon {
+  width: var(--avatar-lg);
+  height: var(--avatar-lg);
+  padding: var(--s2);
+}
+.service-sign-out .text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+}
+
+.service-how .journey-step {
+  padding-inline: 0;
+}
+.service-how .journey-fails { border: 0; padding-top: var(--s1); }
+.service-how .journey-controls { justify-content: flex-start; }
+/* Reserve the controls' space while their handlers load. */
+.js .service-how .journey-controls[hidden] { display: flex; visibility: hidden; }
+.service-access-examples > p { margin: var(--s2) 0 var(--s4); color: var(--text-2); }
+.service-access-example-grid { display: grid; gap: var(--s6); }
+.service-access-example-grid figure { margin: 0; min-width: 0; }
+.service-access-example-grid figcaption { margin-bottom: var(--s2); color: var(--text-2); }
+.service-access-example-grid figure > p { margin: var(--s2) 0 0; }
+.service-access-image { display: block; width: 100%; height: auto; }
+
+/* A soft cue connects the screenshot to the action or fact immediately beneath it. */
+@keyframes service-evidence-cue { from { opacity: var(--o-press); } }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.service-access-example-grid, .service-privacy-example-grid) .is-evidence-seen > :is(.service-access-image, .service-privacy-full-size) {
+    animation: service-evidence-cue var(--dur-value) var(--ease-out);
+  }
+  :is(.service-access-example-grid, .service-privacy-example-grid) .is-evidence-seen > p {
+    animation: service-evidence-cue var(--dur-value) var(--ease-out) var(--stagger) backwards;
+  }
+}
+.service-access-image-dark { display: none; }
+:root[data-theme="dark"] .service-access-image-light { display: none; }
+:root[data-theme="dark"] .service-access-image-dark { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .service-access-image-light { display: none; }
+  :root:not([data-theme="light"]) .service-access-image-dark { display: block; }
+}
+@media (min-width: 768px) {
+  .service-access-example-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Keep the step name and position visible together as the walkthrough moves. */
+.journey-step-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  margin-bottom: var(--s1);
+}
+.service-how .journey-detail,
+.service-how .journey-lead { max-width: var(--detail-max); }
+
+.service-account-identifiers summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: var(--hit);
+  cursor: pointer;
+  padding: var(--s3) 0;
+  font-weight: var(--fw-semibold);
+  list-style: none;
+}
+.service-account-identifiers summary::-webkit-details-marker { display: none; }
+.service-account-identifiers[open] summary .record-chevron { transform: rotate(90deg); }
+.service-account-identifiers:not([open]) [data-copy-support],
+.service-account-identifiers [data-copy-support][hidden] { display: none; }
+.service-account-links { display: flex; gap: var(--s4); flex-wrap: wrap; }
+.service-account-links a { display: inline-flex; align-items: center; min-height: var(--hit); }
+
+/* A short route guide keeps examples beside the action they explain. */
+.service-guide { margin-top: var(--s8); }
+.service-guide-intro p { max-width: 60ch; margin: var(--s2) 0 0; color: var(--text-2); }
+.service-guide-list { list-style: none; margin: var(--s4) 0 0; padding: 0; }
+.service-guide-item { display: grid; gap: var(--s3); padding: var(--s4) 0; }
+.service-guide-item h3 { margin: 0; font-size: var(--fs-row); line-height: var(--lh-row); }
+.service-guide-item p { margin: var(--s1) 0 0; color: var(--text-2); }
+.service-guide-item a { display: inline-flex; align-items: center; min-height: calc(var(--hit) + var(--s1)); }
+.service-guide-example { width: min(100%, 24rem); min-width: 0; margin: 0; padding: var(--s2); border-radius: var(--radius-hover); background: var(--surface-2); }
+.service-guide-example figcaption { margin-bottom: var(--s2); color: var(--text-2); font-size: var(--fs-label); line-height: var(--lh-label); }
+.service-guide-item img { display: block; width: 100%; height: auto; align-self: center; border-radius: var(--radius-hover); background: var(--surface-2); }
+.service-access-guide .service-guide-example { width: min(100%, 20rem); }
+.service-access-guide .service-guide-example img {
+  aspect-ratio: 3.25;
+  height: auto;
+  object-fit: cover;
+  object-position: top;
+}
+@media (min-width: 768px) {
+  .service-guide-item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--s4); }
+}
+
+/* Contact references use real, readable fragments of the records they describe. */
+.service-reference-guide { container: reference-guide / inline-size; }
+.service-reference-guide .service-guide-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s6);
+}
+.service-reference-guide .service-guide-item {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  align-content: start;
+  gap: var(--s3);
+  min-width: 0;
+  padding: 0;
+}
+.service-reference-guide .service-guide-copy,
+.service-reference-guide .service-guide-example { min-width: 0; }
+.service-reference-guide .service-guide-example {
+  width: min(100%, var(--detail-max));
+  max-width: 100%;
+  align-self: start;
+  padding: 0;
+  border-radius: var(--radius);
+  background: transparent;
+}
+.service-reference-guide .service-guide-example figcaption {
+  margin-bottom: var(--s2);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+}
+.service-reference-guide [data-ui] {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+@container reference-guide (min-width: 768px) {
+  .service-reference-guide .service-guide-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--s6);
+    row-gap: var(--s8);
+  }
+}
+
+/* Order receipt: the reference, booking facts and actual course lines stay together. */
+.service-reference-guide [data-ui].service-guide-ui--order.catalogue-receipt-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--s3);
+  padding-inline: var(--s4);
+}
+.service-reference-guide [data-ui] .catalogue-receipt-head { margin: 0; }
+.service-reference-guide [data-ui] .page-title-line { flex-wrap: wrap; gap: var(--s3); }
+.service-reference-guide [data-ui] .page-title {
+  margin: 0;
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+}
+.service-reference-guide [data-ui].service-guide-ui--order .catalogue-receipt-total {
+  grid-area: auto;
+  grid-column: auto;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  margin: 0;
+}
+.service-reference-guide [data-ui].service-guide-ui--order .catalogue-receipt-total-heading {
+  margin: 0;
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+}
+.service-reference-guide [data-ui].service-guide-ui--order .catalogue-receipt-facts {
+  grid-area: auto;
+  grid-column: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: row;
+  gap: 0;
+  margin: 0;
+}
+.service-reference-guide [data-ui].service-guide-ui--order .catalogue-receipt-facts > div {
+  grid-template-columns: minmax(8rem, .42fr) minmax(0, 1fr);
+  column-gap: var(--s4);
+}
+.service-reference-guide [data-ui] .service-guide-order-items { min-width: 0; }
+.service-reference-guide [data-ui] .service-guide-order-items h5 {
+  margin: 0 0 var(--s1);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+}
+.service-reference-guide [data-ui] .service-guide-order-items .catalogue-receipt-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s3);
+  min-height: var(--row-min-h);
+  padding: var(--s2) 0;
+  border-top: var(--hairline-w) solid var(--hairline);
+}
+.service-reference-guide [data-ui] .catalogue-line-title { grid-column: 1; grid-row: 1; min-width: 0; }
+.service-reference-guide [data-ui] .catalogue-line-facts {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+}
+.service-reference-guide [data-ui] .catalogue-line-amount {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-semibold);
+}
+
+/* Reports: the programme reference and completion evidence use the shipped field names. */
+.service-reference-guide [data-ui].service-guide-ui--programme,
+.service-reference-guide [data-ui].service-guide-ui--person,
+.service-reference-guide [data-ui].service-guide-ui--account {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s3);
+  padding: var(--s4);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.service-reference-guide [data-ui] .learning-programme-head { align-items: flex-start; }
+.service-reference-guide [data-ui] .learning-programme-name {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+}
+.service-reference-guide [data-ui] .learning-programme-reference { margin-top: var(--s1); }
+.service-reference-guide [data-ui] .learning-programme-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3);
+  margin: 0;
+}
+.service-reference-guide [data-ui] .learning-programme-facts > :nth-child(1) { grid-column: auto; }
+.service-reference-guide [data-ui] .learning-programme-facts dd {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+.service-reference-guide [data-ui] .learning-programme-completion,
+.service-reference-guide [data-ui] .report-latest-completion {
+  margin: 0;
+  padding-top: var(--s3);
+  border-top: var(--hairline-w) solid var(--hairline);
+}
+.service-reference-guide [data-ui] .learning-completion-track { margin-top: var(--s2); }
+.service-reference-guide [data-ui] .service-guide-in-progress {
+  margin: var(--s1) 0 0;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+}
+.service-reference-guide [data-ui] .service-guide-latest-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s2);
+}
+
+/* People and My account: readable facts from the existing profile and support disclosure. */
+.service-reference-guide [data-ui].service-guide-ui--person .page-head { display: block; margin: 0; }
+.service-reference-guide [data-ui].service-guide-ui--person .page-title {
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+}
+.service-reference-guide [data-ui].service-guide-ui--person .page-sub { margin: var(--s1) 0 0; }
+.service-reference-guide [data-ui].service-guide-ui--person .def { margin: 0; }
+.service-reference-guide [data-ui].service-guide-ui--person .def > div { padding-inline: var(--s2); }
+.service-reference-guide [data-ui].service-guide-ui--account .service-identity { min-width: 0; }
+.service-reference-guide [data-ui].service-guide-ui--account .service-identity-copy { min-width: 0; }
+.service-reference-guide [data-ui].service-guide-ui--account .service-identity-role { overflow-wrap: anywhere; }
+.service-reference-guide [data-ui].service-guide-ui--account .service-account-identifiers { margin: 0; }
+.service-reference-guide [data-ui].service-guide-ui--account .service-account-identifiers summary { padding-block: var(--s3); }
+.service-reference-guide [data-ui].service-guide-ui--account .service-account-identifiers .def { margin: 0; }
+.service-reference-guide [data-ui].service-guide-ui--account .service-account-identifiers .def > div { padding-inline: var(--s2); }
+
+/* The phone excerpt keeps the lookup fields in view without shrinking their text. */
+@media (max-width: 360px) {
+  .service-reference-guide [data-ui].service-guide-ui--order.catalogue-receipt-summary {
+    gap: var(--s2);
+    padding-block: var(--s1);
+    padding-inline: var(--s3);
+  }
+  .service-reference-guide [data-ui].service-guide-ui--order .catalogue-receipt-facts > div {
+    grid-template-columns: minmax(0, .65fr) minmax(0, 1fr);
+    column-gap: var(--s2);
+    min-height: 0;
+    padding: var(--s1) 0;
+  }
+  .service-reference-guide [data-ui].service-guide-ui--order .catalogue-receipt-total { padding-block: 0; }
+  .service-reference-guide [data-ui].service-guide-ui--order .service-guide-order-items { display: none; }
+
+  .service-reference-guide [data-ui].service-guide-ui--programme,
+  .service-reference-guide [data-ui].service-guide-ui--person,
+  .service-reference-guide [data-ui].service-guide-ui--account {
+    gap: var(--s2);
+    padding: var(--s2);
+  }
+  .service-reference-guide [data-ui].service-guide-ui--programme .learning-programme-facts,
+  .service-reference-guide [data-ui].service-guide-ui--programme .report-latest-completion {
+    display: none;
+  }
+  .service-reference-guide [data-ui].service-guide-ui--programme .learning-programme-completion {
+    padding-top: var(--s2);
+  }
+  .service-reference-guide [data-ui].service-guide-ui--person .def,
+  .service-reference-guide [data-ui].service-guide-ui--account .service-account-identifiers .def {
+    padding: 0;
+  }
+  .service-reference-guide [data-ui].service-guide-ui--person .service-guide-employer { display: none; }
+  .service-reference-guide [data-ui].service-guide-ui--person .def > div,
+  .service-reference-guide [data-ui].service-guide-ui--account .service-account-identifiers .def > div {
+    grid-template-columns: minmax(5.5rem, .65fr) minmax(0, 1fr);
+    column-gap: var(--s2);
+    min-height: 0;
+    padding: var(--s1) var(--s2);
+  }
+  .service-reference-guide [data-ui].service-guide-ui--account .service-identity { display: none; }
+  .service-reference-guide [data-ui].service-guide-ui--account .service-account-identifiers summary { padding-block: var(--s1); }
+}
+
+/* Direct paths to access messages and their source images. */
+.service-access-shortcut { display: inline-flex; align-items: center; min-height: var(--hit); }
+.service-access-index { display: flex; flex-wrap: wrap; gap: 0 var(--s4); margin-bottom: var(--s4); }
+.service-access-index a { display: inline-flex; align-items: center; min-height: var(--hit); }
+.service-access-retry { display: inline-flex; align-items: center; min-height: var(--hit); }
+.service-access-example-grid figure { scroll-margin-block-start: var(--s4); }
+.service-privacy-full-size span { display: inline-flex; align-items: center; min-height: var(--hit); color: var(--accent); text-decoration: underline; text-underline-offset: var(--s1); }
+
+/* A public handoff: the sign-in actions stay ahead of optional return guidance. */
+.service-sign-out-intro { display: grid; gap: var(--s6); align-items: center; }
+.service-sign-out-intro .service-state-page { padding-top: var(--s4); }
+.service-sign-out-picture { margin: 0; padding: var(--s6); background: var(--surface-2); }
+.service-sign-out-picture figcaption { font-weight: var(--fw-semibold); }
+.service-sign-out-picture p { max-width: 34ch; margin: var(--s2) 0 var(--s4); color: var(--text-2); }
+.service-sign-out-picture img { width: 213px; max-width: 100%; height: auto; }
+.service-sign-out > .service-sign-out-picture { margin-top: var(--s10); }
+.service-sign-out-training { margin-top: var(--s8); }
+.service-sign-out-training > p { margin: var(--s2) 0 0; color: var(--text-2); }
+.service-sign-out-training-steps { display: grid; gap: var(--s6); margin: var(--s6) 0 0; padding: 0; list-style: none; }
+.service-sign-out-training-steps li { min-width: 0; }
+.service-sign-out-training-steps figure { margin: 0; }
+.service-sign-out-training-steps h3 { margin: 0; font-size: var(--fs-row); }
+.service-sign-out-training-steps p { margin: var(--s1) 0 var(--s3); color: var(--text-2); }
+.service-sign-out-training-steps img { max-width: 100%; }
+.service-sign-out-training-image { position: relative; }
+.service-sign-out-training-callout {
+  position: absolute;
+  border: var(--focus-w) solid var(--accent);
+  border-radius: var(--radius-hover);
+  pointer-events: none;
+}
+.service-sign-out-training-callout--reports { inset: 63% 1% 10% 45%; }
+.service-sign-out-training-callout--roster { inset: 72% 1% 3% 1%; }
+.service-sign-out-training-callout--learner { inset: 44% 1% 3% 50%; }
+.service-sign-out-help { margin-top: var(--s4); }
+.service-sign-out-help-links { display: flex; flex-wrap: wrap; gap: 0 var(--s4); margin-top: var(--s2); }
+.service-sign-out-help-links a { display: inline-flex; align-items: center; min-height: var(--hit); }
+@media (min-width: 768px) {
+  body.no-nav .page:has(.service-sign-out) { max-width: calc(var(--public-wide-max) + var(--s4) * 2); }
+  .service-sign-out { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--s6); align-items: center; }
+  .service-sign-out-intro { display: contents; }
+  .service-sign-out-intro .service-state-page { padding-top: 0; }
+  .service-sign-out > .service-sign-out-picture { grid-column: 2; grid-row: 1; margin-top: 0; }
+  .service-sign-out-help, .service-sign-out-training { grid-column: 1 / -1; }
+  .service-sign-out-training-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .service-sign-out-training-steps .is-evidence-seen > .service-sign-out-training-image { animation: service-evidence-cue var(--dur-value) var(--ease-out); }
+  .service-sign-out-training-steps .is-evidence-seen figcaption > h3 { animation: service-evidence-cue var(--dur-value) var(--ease-out) var(--stagger) backwards; }
+  .service-sign-out-training-steps .is-evidence-seen figcaption > p { animation: service-evidence-cue var(--dur-value) var(--ease-out) calc(var(--stagger) * 2) backwards; }
+  .service-sign-out-training-steps .is-evidence-seen .service-sign-out-training-callout { animation: service-evidence-cue var(--dur-value) var(--ease-out) calc(var(--stagger) * 2) backwards; }
+  .service-access-example-grid .is-evidence-seen > .service-access-retry { animation: service-evidence-cue var(--dur-value) var(--ease-out) calc(var(--stagger) * 2) backwards; }
+}
+
+
+/* A real example of how one programme address resolves for two fictional customers. */
+.service-link-example { margin-block: var(--s8) var(--s10); }
+.service-link-example-intro > p { margin: var(--s2) 0 0; color: var(--text-2); }
+.service-link-example-results { display: grid; gap: var(--s6); margin-top: var(--s5); }
+.service-link-example-results figure { min-width: 0; margin: 0; }
+.service-link-example-results figcaption { display: grid; gap: var(--s1); margin-bottom: var(--s3); }
+.service-link-example-results figcaption span { color: var(--text-2); }
+.service-link-example-capture { padding: var(--s3); background: var(--surface-2); }
+.service-link-example-next { max-width: 65ch; margin: var(--s5) 0 0; }
+@media (min-width: 768px) {
+  .service-link-example-results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

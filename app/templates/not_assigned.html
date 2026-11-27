@@ -9,6 +9,7 @@
 {% extends "base.html" %}
 {% from "_parts.html" import state, id_text %}
 {% block content %}
+<div class="service-page service-state-page">
 {% call state("user-round-x", "Not yet assigned", "Staff have not yet assigned your account to a client organisation; quote these details if they ask which one is yours.", "warning") %}
   <dl class="card def state-card rise" style="--i: 3" aria-label="Your account">
     <div><dt>Tenant ID</dt><dd>{{ id_text(tenant_id) }}</dd></div>
@@ -16,7 +17,9 @@
   </dl>
   <div class="button-row rise" style="--i: 4">
     <a class="button button-primary press" href="/">Check again</a>
+    <a class="button button-secondary press" href="/me">My account</a>
     {%- if is_staff %}<a class="button button-secondary press" href="/admin">Go to admin</a>{% endif %}
   </div>
 {% endcall %}
+</div>
 {% endblock %}

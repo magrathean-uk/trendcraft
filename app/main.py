@@ -10,6 +10,7 @@
 #   4. No membership: the "signed in, not yet assigned" page and an audit row. Nothing else is reachable.
 #   5. Audit rows are written only after the transaction has ended, so a rolled-back request keeps them.
 import datetime
+from collections import Counter
 import hashlib
 import json
 import logging
@@ -18,8 +19,9 @@ import sys
 import threading
 import zoneinfo
 from contextlib import asynccontextmanager
+from itertools import zip_longest
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from fastapi import FastAPI, Form, Request
 from fastapi.exceptions import RequestValidationError
@@ -28,7 +30,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import data, db, identity, sync
+from app import activity, data, db, identity, sync
 
 log = logging.getLogger("portal")
 
@@ -36,6 +38,25 @@ NO_STORE = {"Cache-Control": "private, no-store"}
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
 TEMPLATES = Jinja2Templates(directory=str(APP_DIR / "templates"))
+# Demo-authored practice is separate from course records; unknown courses have no invented sample.
+_COURSE_SAMPLE_EXERCISES = {
+    sample["product_id"]: sample
+    for sample in json.loads((APP_DIR / "course-sample-exercises.json").read_text(encoding="utf-8"))["samples"]
+}
+# Content versions keep cached assets usable while making a changed file a new browser URL.
+# Only names discovered in the static directory can be requested from the template helper.
+STATIC_VERSIONS = {
+    path.name: hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    for path in STATIC_DIR.iterdir()
+    if path.is_file() and path.suffix in {".css", ".js"}
+} if STATIC_DIR.is_dir() else {}
+
+
+def static_url(name):
+    return f"/static/{name}?v={STATIC_VERSIONS[name]}"
+
+
+TEMPLATES.env.globals["static_url"] = static_url
 
 SYNC_INTERVAL_SECONDS = 30 * 60
 HEALTHY_SYNC_AGE_SECONDS = 2 * 60 * 60
@@ -60,6 +81,10 @@ class NotYetAssigned(Exception):
 
 class NotFound(Exception):
     """Show the one not-found page. Used for missing records, other customers' records and staff routes."""
+
+
+class LearningDataChanging(Exception):
+    """A sync kept changing the applied data while a page was read."""
 
 
 class CrossSiteRequest(Exception):
@@ -96,8 +121,11 @@ def create_app():
     web.add_api_route("/orders", orders_page, methods=["GET"])
     web.add_api_route("/orders/{order_id}", order_page, methods=["GET"])
     web.add_api_route("/products", products_page, methods=["GET"])
+    web.add_api_route("/products/{product_id}", product_page, methods=["GET"])
     web.add_api_route("/people", people_page, methods=["GET"])
+    web.add_api_route("/people/{person_id}", person_page, methods=["GET"])
     web.add_api_route("/reports", reports_page, methods=["GET"])
+    web.add_api_route("/programmes/{programme_id}", programme_page, methods=["GET"])
     web.add_api_route("/contact", contact_page, methods=["GET"])
     web.add_api_route("/me", who_am_i_page, methods=["GET"])
 
@@ -119,18 +147,15 @@ def create_app():
     web.add_exception_handler(NotYetAssigned, show_not_yet_assigned)
     web.add_exception_handler(NotFound, show_not_found)
     web.add_exception_handler(CrossSiteRequest, show_cross_site_refusal)
+    web.add_exception_handler(LearningDataChanging, show_learning_data_changing)
     web.add_exception_handler(StarletteHTTPException, show_not_found)
     web.add_exception_handler(RequestValidationError, show_not_found)
     web.add_exception_handler(Exception, generic_server_error)
     return web
 
 
-def environment_name():
-    return os.environ.get("ENV", "") or "unknown"
-
-
 def app_version():
-    """The short commit the app was built from, for the footer and /healthz."""
+    """The short commit the app was built from, for /healthz."""
     return (os.environ.get("APP_VERSION", "") or "unknown")[:12]
 
 
@@ -164,6 +189,17 @@ def run_customer_request(request, read_page):
                        caller.tenant_id, caller.object_id)
         raise NotYetAssigned(caller, user)
     return caller, user, page
+
+
+def read_consistent_learning(conn, read_page):
+    """Keep the applied sync generation and all page reads together without locking the sync."""
+    for _ in range(3):
+        before = data.read_sync_stamp(conn)
+        page = read_page(conn)
+        after = data.read_sync_stamp(conn)
+        if (before["applied_snapshot"], before["synced_at"]) == (after["applied_snapshot"], after["synced_at"]):
+            return page, after
+    raise LearningDataChanging()
 
 
 def staff_caller(request):
@@ -229,25 +265,13 @@ def reject_control_ids(*values):
 # ---------------------------------------------------------------------------
 
 UK_TIME = zoneinfo.ZoneInfo("Europe/London")
-THEMES = ("light", "dark", "system")
-ENVIRONMENT_NAMES = {"local": "Local", "test": "Test", "prod": "Production"}
 AUDIT_ROWS_SHOWN = 12
 
 
 def render_page(request, template, status=200, **values):
     """Every HTML page goes through here: the template, the shell values, and no caching."""
-    values.update(shell_values(request))
+    values["sign_out_url"] = "/signed-out" if identity.shim_is_enabled() else PLATFORM_SIGN_OUT
     return TEMPLATES.TemplateResponse(request, template, values, status_code=status, headers=NO_STORE)
-
-
-def shell_values(request):
-    """What the shell around every page needs: the theme and the footer. Nothing here depends on who is asking."""
-    shim_users = list(identity.local_users()) if identity.shim_is_enabled() else []
-    theme = request.cookies.get("theme", "system")
-    return {"theme": theme if theme in THEMES else "system",
-            "environment_name": ENVIRONMENT_NAMES.get(environment_name(), environment_name().title()),
-            "app_version": app_version(),
-            "sign_out_url": "/signed-out" if shim_users else PLATFORM_SIGN_OUT, "shim_users": shim_users}
 
 
 def signed_in_values(caller, user, customer, active_nav, page_title):
@@ -258,16 +282,20 @@ def signed_in_values(caller, user, customer, active_nav, page_title):
 def account_values(caller, user, customer):
     """The account menu ("who am I"): first name, tenant ID and object ID in full, customer and role."""
     first_name = caller.first_name or ""
-    return {"first_name": first_name, "initial": first_name[:1].upper(),
+    display_name = caller.display_name or first_name
+    return {"first_name": first_name, "display_name": display_name, "initial": display_name[:1].upper(),
             "customer_name": customer["name"] if customer else "Not assigned",
             "tenant_id": str(caller.tenant_id), "object_id": str(caller.object_id),
-            "role_label": role_of(user).capitalize(), "is_staff": user.is_staff}
+            "role_label": role_of(user).capitalize(), "is_staff": user.is_staff,
+            "is_assigned": user.customer_id is not None}
 
 
 def role_of(user):
     if user.is_staff and user.customer_id is not None:
         return "staff and customer member"
-    return "staff" if user.is_staff else "customer member"
+    if user.is_staff:
+        return "staff"
+    return "customer member" if user.customer_id is not None else "awaiting access"
 
 
 def contact_override():
@@ -333,38 +361,11 @@ def updated_values(synced_at, age_seconds):
             "age_text": describe_age(age_seconds)}
 
 
-def day_part():
-    hour = datetime.datetime.now(UK_TIME).hour
-    if hour < 12:
-        return "morning"
-    return "afternoon" if hour < 18 else "evening"
-
-
 def plural(count, one, many):
     return f"{count:,} {one if count == 1 else many}"
 
 
 # ---------- page by page ----------
-
-OVERVIEW_TILES = (
-    # label, metric, unit, page that explains it
-    ("Orders", "orders", "", "/orders"),
-    ("Open orders", "open_orders", "", "/orders"),
-    ("Learners", "learners", "", "/people"),
-    ("Programmes", "programmes", "", "/reports"),
-    ("Completion", "completion_pct", "%", "/reports"),
-    ("Attendance", "attendance_pct", "%", "/reports"),
-)
-
-
-def overview_tiles(metrics):
-    tiles = []
-    for label, key, unit, href in OVERVIEW_TILES:
-        value = metrics[key]
-        tiles.append({"label": label, "value": number_text(value), "unit": unit if value is not None else "",
-                      "href": href})
-    return tiles
-
 
 def contact_values(contact):
     """The point of contact as the Overview card and the contact page show it, or None."""
@@ -392,9 +393,25 @@ def order_look(status):
 
 
 def order_row(order):
-    return {"href": f"/orders/{order['order_id']}", "title": order["reference"],
-            "meta": [short_date(order["ordered_on"]), order["purchase_order"], plural(order["lines"], "line", "lines")],
-            "amount": pounds_text(order["total_pence"]), **order_look(order["status"])}
+    return {"href": f"/orders/{order['order_id']}",
+            "target": f"order-{order['order_id']}",
+            "title": order["reference"],
+            "purchase_order": order.get("purchase_order"),
+            "date_text": short_date(order["ordered_on"]),
+            "amount": pounds_text(order["total_pence"]),
+            "product_names": order.get("product_names", []),
+            "purchase_lines": [
+                {**line,
+                 "quantity_label": plural(line["quantity"], "booked unit", "booked units"),
+                 "unit_price": pounds_text(line["unit_price_pence"])
+                 if line.get("unit_price_pence") is not None else None,
+                 "line_amount": pounds_text(line["quantity"] * line["unit_price_pence"])
+                 if line.get("unit_price_pence") is not None else None}
+                for line in order.get("purchase_lines", [])
+            ],
+            "show_recorded_prices": order["status"] == "paid",
+            **order_look(order["status"]),
+            }
 
 
 def orders_values(orders):
@@ -402,34 +419,541 @@ def orders_values(orders):
     closed_rows = [order_row(o) for o in orders if o["status"] not in data.OPEN_ORDER_STATUSES]
     total = sum(o["total_pence"] for o in orders)
     summary = [plural(len(orders), "order", "orders"), f"£{pounds_text(total)} in total"] if orders else None
+    has_recorded_prices = any(
+        order["show_recorded_prices"] and any(line["unit_price"] is not None for line in order["purchase_lines"])
+        for order in closed_rows
+    )
+    has_course_formats = any(
+        line.get("format")
+        for order in open_rows + closed_rows
+        for line in order["purchase_lines"]
+    )
+    paid_courses = {}
+    for order in orders:
+        if order["status"] != "paid":
+            continue
+        for line in order.get("purchase_lines", []):
+            product_id = line.get("product_id")
+            amount = (line.get("quantity") or 0) * (line.get("unit_price_pence") or 0)
+            if product_id is None or amount <= 0:
+                continue
+            course = paid_courses.setdefault(str(product_id), {
+                "id": str(product_id), "name": line.get("name") or "Unnamed course", "amount": 0, "sources": {},
+            })
+            course["amount"] += amount
+            order_id = str(order["order_id"])
+            source = course["sources"].setdefault(order_id, {
+                "id": order_id, "reference": order["reference"], "purchase_order": order.get("purchase_order"),
+                "date": short_date(order["ordered_on"]), "amount": 0, "line_ids": [],
+            })
+            source["amount"] += amount
+            source["line_ids"].append(data.uuid_text_or_none(str(line.get("line_id") or "")))
+    ranked_courses = sorted(paid_courses.values(), key=lambda course: (-course["amount"], course["name"]))
+    if len(ranked_courses) > 4:
+        other_sources = {}
+        for course in ranked_courses[3:]:
+            for source in course["sources"].values():
+                other = other_sources.setdefault(source["id"], {**source, "amount": 0})
+                other["amount"] += source["amount"]
+        order_positions = {str(order["order_id"]): index for index, order in enumerate(orders)}
+        other_sources = dict(sorted(other_sources.items(), key=lambda item: order_positions[item[0]]))
+        ranked_courses = ranked_courses[:3] + [{
+            "id": "other",
+            "name": "Other courses",
+            "amount": sum(course["amount"] for course in ranked_courses[3:]),
+            "sources": other_sources,
+        }]
+    paid_total = sum(course["amount"] for course in ranked_courses)
+    recorded_paid_total = sum(order["total_pence"] for order in orders if order["status"] == "paid")
+    paid_spend = [
+        {"name": course["name"], "amount": pounds_text(course["amount"]),
+         "share": round(100 * course["amount"] / paid_total, 2),
+         "sources": [
+             {"href": (learning_href(f"/orders/{source['id']}", {"paid_course": course["id"]}) + f"#line-{source['line_ids'][0]}"
+                       if course["id"] != "other" and len(source["line_ids"]) == 1 and source["line_ids"][0]
+                       else learning_href(f"/orders/{source['id']}", {"paid_course": course["id"]})),
+              "target": f"paid-spend-{course['id']}-{source['id']}",
+              "label": (source["purchase_order"] or "").strip() or source["reference"],
+              "reference": source["reference"], "date": source["date"],
+              "amount": pounds_text(source["amount"])}
+             for source in course["sources"].values()
+         ]}
+        for course in ranked_courses
+    ] if paid_total and paid_total == recorded_paid_total else []
     return {"summary": summary, "sections": [{"title": "Open", "orders": open_rows},
-                                             {"title": "Closed", "orders": closed_rows}]}
+                                             {"title": "Closed", "orders": closed_rows,
+                                              "has_recorded_prices": has_recorded_prices}],
+            "has_course_formats": has_course_formats, "paid_spend": paid_spend,
+            "paid_spend_total": pounds_text(paid_total) if paid_spend else None}
 
 
-def order_detail_values(order):
+def order_detail_values(order, from_overview):
     look = order_look(order["status"])
-    lines = [{"title": line["product_name"],
-              "meta": [line["product_reference"], f"{line['quantity']:,} at £{pounds_text(line['unit_price_pence'])}"],
+    parent = {"order": order["order_id"], "from": "overview" if from_overview else None}
+    lines = [{"title": line["product_name"], "target": f"line-{line['line_id']}",
+              "href": learning_href(f"/products/{line['product_id']}", {**parent, "line": line["line_id"]}),
+              "reference": line["product_reference"], "cover": _COURSE_COVERS.get(str(line["product_id"])),
+              "quantity": number_text(line["quantity"]),
+              "unit_price": pounds_text(line["unit_price_pence"]),
               "amount": pounds_text(line["line_pence"])} for line in order["lines"]]
-    return {"title": order["reference"], **look, "purchase_order": order["purchase_order"],
+    course_ids = dict.fromkeys(str(line["product_id"]) for line in order["lines"])
+    scenes_by_course = (_RECEIPT_IMAGES.get(product_id, ()) for product_id in course_ids)
+    scene_rounds = zip_longest(*scenes_by_course)
+    artwork = [image for images in scene_rounds for image in images if tenant_illustration(image)][:4]
+    return {"title": order["reference"], "target": f"order-{order['order_id']}", **look, "purchase_order": order["purchase_order"],
             "quantity": number_text(sum(line["quantity"] for line in order["lines"])),
             "line_count": number_text(len(lines)),
             "amount": pounds_text(order["total_pence"]), "date_text": short_date(order["ordered_on"]),
-            "lines": lines}
+            "lines": lines, "artwork": artwork}
 
 
-def product_rows(products):
-    return [{"title": p["name"], "meta": [p["reference"], p["format"]], "amount": pounds_text(p["price_pence"])}
-            for p in products]
+def read_course_order_context(conn, request, product_id, source_key):
+    order_id = data.uuid_text_or_none(request.query_params.get("order"))
+    if not product_id or not order_id:
+        return None
+    line_id = data.uuid_text_or_none(request.query_params.get("line"))
+    order = data.read_course_order_line(conn, product_id, order_id, line_id)
+    if order is None:
+        return None
+    overview = request.query_params.get(source_key) == "overview"
+    receipt = learning_href(f"/orders/{order_id}", {"from": "overview" if overview else None})
+    return {
+        "href": f"{receipt}#line-{order['line_id']}", "reference": order["reference"],
+        "section": "overview" if overview else "orders", "order": order_id,
+        "line": line_id if line_id == str(order["line_id"]) else None,
+        "quantity": number_text(order["quantity"]), "unit_price": pounds_text(order["unit_price_pence"]),
+        "amount": pounds_text(order["line_pence"]),
+    }
 
 
-def person_rows(people):
+def course_order_params(context, source_key):
+    if context is None:
+        return {}
+    return {"order": context["order"], source_key: "overview" if context["section"] == "overview" else None,
+            "line": context["line"]}
+
+
+_COURSE_COVERS = {
+    "fc0d7a05-f1e6-4f71-9312-131c529e2f07": "ferncastle-regulatory-cover.webp",
+    "e98e3ffb-8aff-4ae7-a599-446f66f8c44d": "ferncastle-underwriting-cover.webp",
+    "73590516-6738-478f-8b8c-7fc8015fe41a": "ferncastle-hybrid-cover.webp",
+    "125b9ca4-6890-48ae-bc0c-8791ad999946": "ferncastle-data-cover.webp",
+    "04a27267-e1bd-4be6-9e34-2f13e354d7b8": "brindlemoor-food-cover.webp",
+    "79c9acc8-55d5-4926-a62c-b1f024c150f0": "brindlemoor-lean-cover.webp",
+    "17715c14-d1c9-4601-84c7-cc611605ff75": "brindlemoor-supervisory-cover.webp",
+}
+_RECEIPT_IMAGES = {
+    "ea5f0981-aa4f-44a9-ace6-12540143ee17": (
+        "receipt-coaching-materials.webp", "receipt-coaching-exercise.webp",
+        "receipt-coaching-observation.webp", "receipt-coaching-review.webp",
+    ),
+    "b5fb77ef-c508-45b3-ab07-4368a0104466": (
+        "receipt-safety-materials.webp", "receipt-safety-exercise.webp",
+        "receipt-safety-practice.webp", "receipt-safety-assessment.webp",
+    ),
+    "6b68624c-69b4-4c88-8eda-a119456382e3": (
+        "receipt-leadership-materials.webp", "receipt-leadership-exercise.webp",
+        "receipt-leadership-practice.webp", "receipt-leadership-review.webp",
+    ),
+    "b402093e-c086-4ed0-bb78-91b0737586c2": (
+        "receipt-operations-materials.webp", "receipt-operations-exercise.webp",
+        "receipt-operations-practice.webp", "receipt-operations-review.webp",
+    ),
+    "fc0d7a05-f1e6-4f71-9312-131c529e2f07": (
+        "ferncastle-regulatory-reading.webp", "ferncastle-regulatory-case.webp",
+        "ferncastle-regulatory-evidence.webp", "ferncastle-regulatory-recap.webp",
+    ),
+    "79c9acc8-55d5-4926-a62c-b1f024c150f0": (
+        "brindlemoor-lean-mapping.webp", "brindlemoor-lean-timing.webp",
+        "brindlemoor-lean-changeover.webp", "brindlemoor-lean-improvement.webp",
+    ),
+    "e98e3ffb-8aff-4ae7-a599-446f66f8c44d": (
+        "ferncastle-underwriting-brief.webp", "ferncastle-underwriting-comparison.webp",
+        "ferncastle-underwriting-questions.webp", "ferncastle-underwriting-recap.webp",
+    ),
+    "73590516-6738-478f-8b8c-7fc8015fe41a": (
+        "ferncastle-hybrid-planning.webp", "ferncastle-hybrid-handover.webp",
+        "ferncastle-hybrid-meeting.webp", "ferncastle-hybrid-recap.webp",
+    ),
+    "125b9ca4-6890-48ae-bc0c-8791ad999946": (
+        "ferncastle-data-records.webp", "ferncastle-data-access.webp",
+        "ferncastle-data-minimum.webp", "ferncastle-data-recap.webp",
+    ),
+    "04a27267-e1bd-4be6-9e34-2f13e354d7b8": (
+        "brindlemoor-food-workbook.webp", "brindlemoor-food-observation.webp",
+    ),
+    "17715c14-d1c9-4601-84c7-cc611605ff75": (
+        "brindlemoor-supervisory-planning.webp", "brindlemoor-supervisory-feedback.webp",
+    ),
+}
+
+
+
+
+_LEARNER_SCENES = {
+    "b5fb77ef-c508-45b3-ab07-4368a0104466": ("safety-study-screen.webp", "safety-study-workbook.webp",
+                  "safety-study-desk.webp", "safety-study-plan.webp"),
+    "b402093e-c086-4ed0-bb78-91b0737586c2": (
+        "learner-operations-workbook.webp", "learner-operations-review.webp",
+        "learner-operations-process.webp", "learner-operations-notes.webp",
+    ),
+    "fc0d7a05-f1e6-4f71-9312-131c529e2f07": (
+        "learner-fern-regulatory-compare.webp", "learner-fern-regulatory-questions.webp",
+        "learner-fern-regulatory-source.webp", "learner-fern-regulatory-follow-up.webp",
+    ),
+    "73590516-6738-478f-8b8c-7fc8015fe41a": (
+        "learner-fern-hybrid-missed.webp", "learner-fern-hybrid-note.webp",
+        "learner-fern-hybrid-call.webp", "learner-fern-hybrid-next.webp",
+    ),
+    "17715c14-d1c9-4601-84c7-cc611605ff75": (
+        "learner-brindle-supervision-schedule.webp", "learner-brindle-supervision-check.webp",
+        "learner-brindle-supervision-handover.webp", "learner-brindle-supervision-update.webp",
+    ),
+}
+
+
+_CATALOGUE_EXERCISE_IMAGES = {
+    "04a27267-e1bd-4be6-9e34-2f13e354d7b8": "brindlemoor-catalogue-food-log.webp",
+    "79c9acc8-55d5-4926-a62c-b1f024c150f0": "brindlemoor-catalogue-lean-counts.webp",
+    "17715c14-d1c9-4601-84c7-cc611605ff75": "brindlemoor-catalogue-shift-cover.webp",
+}
+
+
+# These illustration families were created for specific fictional customer fixtures.
+_WAREHOUSE_WALKTHROUGH_COURSES = {
+    "b5fb77ef-c508-45b3-ab07-4368a0104466", "b402093e-c086-4ed0-bb78-91b0737586c2",
+}
+
+
+def tenant_illustration(image):
+    return bool(image and image.startswith(("brindlemoor-", "ferncastle-", "learner-brindle-", "learner-fern-")))
+
+
+def product_row(product):
+    return {"href": f"/products/{product['product_id']}", "target": f"product-{product['product_id']}",
+            "title": product["name"],
+            "format": product["format"] or "Format not specified",
+            "cover": _COURSE_COVERS.get(str(product["product_id"])),
+            "sample": _COURSE_SAMPLE_EXERCISES.get(str(product["product_id"])),
+            "exercise_image": _CATALOGUE_EXERCISE_IMAGES.get(str(product["product_id"])),
+            "reference": product["reference"], "amount": pounds_text(product["price_pence"])}
+
+
+_COURSE_DETAIL_SCENES = {
+    "ea5f0981-aa4f-44a9-ace6-12540143ee17": (
+        "course-coaching.webp", "course-coaching-listening.webp", "course-coaching-practice.webp",
+    ),
+    "b5fb77ef-c508-45b3-ab07-4368a0104466": (
+        "course-safety.webp", "safety-bench.webp", "safety-briefing.webp",
+    ),
+    "6b68624c-69b4-4c88-8eda-a119456382e3": (
+        "course-leadership.webp", "course-leadership-delegation.webp", "course-leadership-decisions.webp",
+    ),
+    "b402093e-c086-4ed0-bb78-91b0737586c2": (
+        "course-operations.webp", "teamlead-practice.webp", "teamlead-process.webp",
+    ),
+    "fc0d7a05-f1e6-4f71-9312-131c529e2f07": (
+        "ferncastle-regulatory-course-versions.webp", "ferncastle-regulatory-course-check.webp",
+        "ferncastle-regulatory-course-debrief.webp",
+    ),
+    "79c9acc8-55d5-4926-a62c-b1f024c150f0": (
+        "brindlemoor-lean-course-queue.webp", "brindlemoor-lean-course-observation.webp",
+        "brindlemoor-lean-course-measure.webp",
+    ),
+    "e98e3ffb-8aff-4ae7-a599-446f66f8c44d": (
+        "ferncastle-underwriting-course-compare.webp", "ferncastle-underwriting-course-review.webp",
+        "ferncastle-underwriting-course-draft.webp",
+    ),
+    "04a27267-e1bd-4be6-9e34-2f13e354d7b8": (
+        "brindlemoor-food-course-read.webp", "brindlemoor-food-course-record.webp",
+        "brindlemoor-food-course-escalate.webp",
+    ),
+    "73590516-6738-478f-8b8c-7fc8015fe41a": (
+        "ferncastle-hybrid-course-thread.webp", "ferncastle-hybrid-course-write.webp",
+        "ferncastle-hybrid-course-review.webp",
+    ),
+    "125b9ca4-6890-48ae-bc0c-8791ad999946": (
+        "ferncastle-data-course-draft.webp", "ferncastle-data-course-count.webp",
+        "ferncastle-data-course-recipient.webp",
+    ),
+    "17715c14-d1c9-4601-84c7-cc611605ff75": (
+        "brindlemoor-supervisory-course-conflict.webp", "brindlemoor-supervisory-course-check.webp",
+        "brindlemoor-supervisory-course-update.webp",
+    ),
+}
+
+
+def product_detail_values(product, origin):
+    today = datetime.datetime.now(UK_TIME).date()
+    product_id = str(product["product_id"])
+    return {**product_row(product), "artwork": tuple(filter(tenant_illustration, _COURSE_DETAIL_SCENES.get(product_id, ()))),
+            "warehouse_walkthrough": product_id in _WAREHOUSE_WALKTHROUGH_COURSES, "orders": [
+        {"href": origin["href"] if origin and origin["order"] == str(order["order_id"]) else f"/orders/{order['order_id']}",
+         "title": order["reference"],
+         "date_text": short_date(order["ordered_on"]),
+         "quantity": plural(order["quantity"], "unit", "units"), **order_look(order["status"])}
+        for order in product["orders"]
+    ], "programmes": [{**programme_summary(g, today, "products", origin),
+                       "enrolled": number_text(g["enrolled"]), "completed": number_text(g["completed"]),
+                       "has_enrolments": bool(g["enrolled"]),
+                       "in_progress": g["in_progress"], "withdrawn": g["withdrawn"],
+                       "target": f"course-programme-{g['programme_id']}"} for g in product["programmes"]]}
+
+
+def learning_href(path, context):
+    query = urlencode({key: value for key, value in context.items() if value})
+    return f"{path}?{query}" if query else path
+
+
+PEOPLE_VIEWS = {"all": "All people", "contacts": "Contacts", "learners": "Learners"}
+
+PEOPLE_ROLE_IMAGES = {
+    "1fe52838-127f-42fd-bd21-e6ef4db35835": (
+        ("Operations Coordinator", "warehouse-scanner"),
+        ("Account Executive", "workplace-paperwork"),
+        ("Compliance Officer", "workplace-checklist"),
+        ("Shift Supervisor", "warehouse-briefing"),
+    ),
+    "c09c7126-4eb7-4aea-a050-49270530f689": (
+        ("Line Manager", "people-ferncastle-line-manager"),
+        ("Operations Coordinator", "people-ferncastle-operations-coordinator"),
+        ("Claims Handler", "people-ferncastle-claims-handler"),
+        ("Risk Analyst", "people-ferncastle-risk-analyst"),
+    ),
+    "f9dcac25-0858-4338-accb-362bdc3e8f68": (
+        ("Food Safety Analyst", "people-brindlemoor-food-safety-analyst"),
+        ("Hygiene Supervisor", "people-brindlemoor-hygiene-supervisor"),
+        ("Production Team Leader", "people-brindlemoor-production-team-leader"),
+        ("Quality Technician", "people-brindlemoor-quality-technician"),
+    ),
+}
+
+
+def people_context(request):
+    query = request.query_params.get("q", "").strip()
+    view = request.query_params.get("view")
+    role = request.query_params.get("role", "").strip()
+    return {"q": "" if data.has_control_characters(query) else query,
+            "view": view if view in ("contacts", "learners") else "",
+            "role": role if view == "learners" and not data.has_control_characters(role) else ""}
+
+
+def people_crumbs(context):
+    if not context["view"]:
+        return [(learning_href("/people", context), "People")]
+    return [(learning_href("/people", {"q": context["q"]}), "People"),
+            (learning_href("/people", context), PEOPLE_VIEWS[context["view"]])]
+
+
+def learner_programme(person, programme_id):
+    wanted = data.uuid_text_or_none(programme_id)
+    if not wanted or not person:
+        return None
+    return next((row for row in person.get("enrolments", ()) if str(row["programme_id"]) == wanted), None)
+
+
+def programme_source(value):
+    return value if value in ("overview", "products") else "reports"
+
+
+def person_href(person_id, context):
+    return learning_href(f"/people/{person_id}", context)
+
+
+def person_rows(people, context):
+    search_terms = context["q"].casefold().split()
     rows = []
-    for p in people:
-        local, _, domain = (p["email"] or "").partition("@")
-        rows.append({"name": p["full_name"], "job_title": p["job_title"],
-                     "email_local": local, "email_domain": domain, "reference": p["reference"]})
+    for person in people:
+        searchable = f"{person['full_name']} {person['job_title'] or ''}".casefold()
+        same_role = not context["role"] or (person["job_title"] or "").strip().casefold() == context["role"].casefold()
+        if same_role and all(term in searchable for term in search_terms):
+            rows.append({"href": person_href(person["person_id"], context), "name": person["full_name"],
+                         "job_title": person["job_title"]})
     return rows
+
+
+def recorded_role(job_title):
+    return (job_title or "").strip() or "No role recorded"
+
+
+def role_key(name):
+    return hashlib.sha256(name.encode()).hexdigest()[:16]
+
+
+def learner_review(roster, person_id, programme_id, source, origin, role_view=False, course_entry=None):
+    """The current learner's neighbours in the programme's in-progress roster."""
+    learners = [row for row in roster if row["status"] == "in progress"]
+    role = None
+    if role_view:
+        selected = next((row for row in learners if str(row["person_id"]) == str(person_id)), None)
+        if selected is None:
+            return None
+        role = recorded_role(selected["job_title"])
+        learners = [row for row in learners if recorded_role(row["job_title"]) == role]
+    index = next((i for i, row in enumerate(learners) if str(row["person_id"]) == str(person_id)), None)
+    if index is None:
+        return None
+    context = {"programme": programme_id, **programme_params(source, origin, course_entry),
+               "roster_view": "roles" if role_view else None}
+
+    def entry(row):
+        return {"name": row["full_name"], "href": person_href(row["person_id"], context)}
+
+    return {
+        "position": index + 1,
+        "total": len(learners),
+        "role": role,
+        "previous": entry(learners[index - 1]) if index else None,
+        "next": entry(learners[index + 1]) if index + 1 < len(learners) else None,
+    }
+
+
+def email_action(email):
+    local, _, domain = email.partition("@")
+    if local and domain and "@" not in domain and not data.has_control_characters(email) and not any(
+            char.isspace() for char in email):
+        return "mailto:" + quote(email, safe="@.+")
+    return ""
+
+
+def person_detail_values(person, origin_programme_id, origin_href):
+    email = (person["email"] or "").strip()
+    enrolments = []
+    artwork = ()
+    for row in person.get("enrolments", []):
+        programme_id = row["programme_id"]
+        selected = programme_id == origin_programme_id
+        if selected:
+            product_id = str(row.get("product_id"))
+            artwork = tuple(filter(tenant_illustration, _LEARNER_SCENES.get(product_id, ())))
+        href = origin_href if selected else programme_href(programme_id)
+        enrolments.append({"name": row["name"], "href": href, "selected": selected,
+                           "checkpoint": programme_checkpoint(row) if selected else None,
+                           "programme_attendance": row.get("programme_attendance_pct"),
+                           "dates_text": date_range(row["starts_on"], row["ends_on"]), **enrolment_values(row)})
+    return {"name": person["full_name"], "role": person["job_title"], "reference": person["reference"],
+            "kind": person["kind"].capitalize(), "email": email, "email_href": email_action(email),
+            "from_roster": origin_programme_id is not None, "artwork": artwork,
+            "enrolments": sorted(enrolments, key=lambda enrolment: not enrolment["selected"])}
+
+
+ENROLMENT_TONES = {"in progress": "accent", "completed": "success", "withdrawn": "neutral"}
+
+
+def enrolment_values(row):
+    status = row["status"]
+    return {"status": COMPLETION_LABELS[status], "tone": ENROLMENT_TONES[status],
+            "attendance": row["attendance_pct"], "score": row["score"],
+            "completed_on": short_date(row["completed_on"]) if row["completed_on"] is not None else None,
+            "completed_on_iso": row["completed_on"].isoformat() if row["completed_on"] is not None else None}
+
+
+def programme_checkpoint(row):
+    """The selected enrolment's recorded reference, dates and learner status."""
+    starts, ends = row["starts_on"], row["ends_on"]
+    status = row["status"]
+    if starts and ends:
+        dates = date_range(starts, ends)
+    elif starts:
+        dates = "From " + short_date(starts)
+    elif ends:
+        dates = "Until " + short_date(ends)
+    else:
+        dates = "Not scheduled"
+    return {"reference": row["reference"], "dates": dates, "status": COMPLETION_LABELS[status],
+            "tone": ENROLMENT_TONES[status]}
+
+
+SECTION_CRUMBS = {
+    "overview": ("/", "Overview"), "orders": ("/orders", "Orders"),
+    "products": ("/products", "Products"), "reports": ("/reports", "Reports"),
+}
+
+
+def programme_params(source, origin=None, course_entry=None):
+    return {"from": source if source in ("overview", "products") else None,
+            **course_order_params(origin, "order_from"),
+            "course_entry": "primary" if source == "products" and course_entry == "primary" else None}
+
+
+def programme_href(programme_id, source="reports", origin=None, course_entry=None):
+    return learning_href(f"/programmes/{programme_id}", programme_params(source, origin, course_entry))
+
+
+def programme_roles_href(programme_id, source, origin=None, role=None, course_entry=None):
+    query = {**programme_params(source, origin, course_entry), "view": "roles", "role": role}
+    anchor = f"role-{role}" if role else "roles"
+    return f"{learning_href(f'/programmes/{programme_id}', query)}#{anchor}"
+
+
+def learner_target(person_id):
+    return f"learner-{person_id}"
+
+
+def programme_crumbs(programme, source, origin, course_entry=None):
+    if source == "products":
+        course = learning_href(f"/products/{programme['product_id']}", course_order_params(origin, "from"))
+        target = "course-related-programme" if course_entry == "primary" else f"course-programme-{programme['programme_id']}"
+        course += f"#{target}"
+        label = programme["product_name"]
+        if origin:
+            return [SECTION_CRUMBS[origin["section"]], (origin["href"], origin["reference"]), (course, label)]
+        return [SECTION_CRUMBS["products"], (course, label)]
+    if source == "reports":
+        anchor = quote("programme-" + programme["reference"], safe="")
+        return [(f"/reports#{anchor}", "Reports")]
+    return [SECTION_CRUMBS[source]]
+
+
+def date_range(starts_on, ends_on):
+    return f"{short_date(starts_on)}\u00a0to\u00a0{short_date(ends_on)}"
+
+
+def programme_summary(row, today, source, origin=None):
+    return {"name": row["name"], "href": programme_href(row["programme_id"], source, origin),
+            "dates_text": date_range(row["starts_on"], row["ends_on"]), "state": programme_state(row, today)}
+
+
+def programme_detail_values(programme, source, origin, role_view=False, selected=None, requested_role=None, course_entry=None):
+    values = programme_summary(programme, datetime.datetime.now(UK_TIME).date(), source, origin)
+    profile_context = {"programme": programme["programme_id"], **programme_params(source, origin, course_entry),
+                       "roster_view": "roles" if role_view else None}
+    groups = {status: [] for status in ("in progress", "completed", "withdrawn")}
+    roles = {}
+    for row in programme["roster"]:
+        learner = {
+            "name": row["full_name"], "attendance": row["attendance_pct"], "score": row["score"],
+            "status": COMPLETION_LABELS[row["status"]],
+            "href": person_href(row["person_id"], profile_context), "target": learner_target(row["person_id"]),
+            "completion": ({"iso": row["completed_on"].isoformat(), "date_text": short_date(row["completed_on"])}
+                           if row["status"] == "completed" and row["completed_on"] is not None else None),
+        }
+        groups[row["status"]].append(learner)
+        role = recorded_role(row.get("job_title"))
+        group = roles.setdefault(role, {"name": role, "learners": [], "completed": 0,
+                                        "in_progress": 0, "withdrawn": 0, "open": False})
+        group["learners"].append(learner)
+        group[row["status"].replace(" ", "_")] += 1
+        group["open"] |= str(row["person_id"]) == selected
+    has_selected_learner = any(group["open"] for group in roles.values())
+    for group in roles.values():
+        group["key"] = role_key(group["name"])
+        if not has_selected_learner:
+            group["open"] = group["key"] == requested_role
+    return {**values, "reference": programme["reference"],
+            "ends_text": short_date(programme["ends_on"]),
+            "product_href": learning_href(f"/products/{programme['product_id']}", course_order_params(origin, "from")),
+            "product_name": programme["product_name"],
+            "warehouse_walkthrough": str(programme.get("product_id")) in _WAREHOUSE_WALKTHROUGH_COURSES,
+
+            "roster_count": len(programme["roster"]),
+            "roles": sorted(roles.values(), key=lambda role: (-role["in_progress"], role["name"].casefold())),
+            "role_view": role_view,
+            "status_view_href": programme_href(programme["programme_id"], source, origin, course_entry) + "#roster-heading",
+            "role_view_href": programme_roles_href(programme["programme_id"], source, origin, course_entry=course_entry),
+            "roster_groups": [{"key": status.replace(" ", "-"),
+                               "title": COMPLETION_LABELS[status], "learners": learners}
+                              for status, learners in groups.items() if learners]}
 
 
 def programme_state(programme, today):
@@ -439,6 +963,129 @@ def programme_state(programme, today):
     if programme["ends_on"] and programme["ends_on"] < today:
         return {"label": "Finished", "tone": "success"}
     return {"label": "Running", "tone": "accent"}
+
+
+def programme_register(programme):
+    """Return exact status counts only when every enrolment is accounted for."""
+    enrolled = programme.get("enrolled")
+    counts = tuple(programme.get(key) for key in ("completed", "in_progress", "withdrawn"))
+    return (counts if isinstance(enrolled, int) and 1 <= enrolled <= 24
+            and all(isinstance(count, int) and count >= 0 for count in counts)
+            and sum(counts) == enrolled else None)
+
+
+def latest_completion_values(programme, source):
+    latest = programme.get("latest_completion")
+    if not latest:
+        return None
+    completed_on = datetime.date.fromisoformat(latest["completed_on"])
+    return {"name": latest["name"], "iso": latest["completed_on"],
+            "date_text": short_date(completed_on),
+            "href": f"{programme_href(programme['programme_id'], source)}#{learner_target(latest['person_id'])}"}
+
+
+def handover_dates(programme, today):
+    start, end = programme.get("starts_on"), programme.get("ends_on")
+    if start is None or end is None or start >= end or not start <= today <= end:
+        return None
+
+    def point(day):
+        label = f"{day.day} {day:%B}"
+        if day.year != today.year:
+            label += f" {day.year}"
+        return {"iso": day.isoformat(), "label": label}
+
+    return {
+        "start": point(start), "end": point(end),
+        "remaining_days": (end - today).days,
+    }
+
+
+def role_coverage_values(programme, source):
+    counts = ("total", "in_progress", "completed", "withdrawn")
+    roles = {}
+    for row in programme.get("role_counts") or ():
+        name = recorded_role(row["job_title"])
+        group = roles.setdefault(name, {"name": name, **dict.fromkeys(counts, 0)})
+        for label in counts:
+            group[label] += row[label]
+    groups = sorted((role for role in roles.values() if role["in_progress"]),
+                    key=lambda role: (-role["in_progress"], role["name"].casefold(), role["name"]))
+    if groups:
+        for group in groups:
+            group["href"] = programme_roles_href(programme["programme_id"], source, role=role_key(group["name"]))
+        return {"href": programme_roles_href(programme["programme_id"], source), "groups": groups}
+    return None
+
+
+def report_role_counts(programme):
+    """Return a small, fully reconciled list of roles with learners in progress."""
+    enrolled, in_progress = programme.get("enrolled"), programme.get("in_progress")
+    if (not isinstance(enrolled, int) or isinstance(enrolled, bool) or not 0 <= enrolled <= 24
+            or not isinstance(in_progress, int) or isinstance(in_progress, bool)
+            or not 0 <= in_progress <= enrolled):
+        return None
+    rows = programme.get("role_counts")
+    if rows is None:
+        return [] if enrolled == 0 else None
+    if not isinstance(rows, list) or len(rows) > 24:
+        return None
+    roles = {}
+    recorded_total = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            return None
+        total, progress = row.get("total"), row.get("in_progress")
+        if (not isinstance(total, int) or isinstance(total, bool) or total < 0
+                or not isinstance(progress, int) or isinstance(progress, bool)
+                or not 0 <= progress <= total):
+            return None
+        job_title = row.get("job_title")
+        if job_title is not None and not isinstance(job_title, str):
+            return None
+        name = recorded_role(job_title)
+        roles[name] = roles.get(name, 0) + progress
+        recorded_total += total
+    if recorded_total != enrolled or sum(roles.values()) != in_progress:
+        return None
+    return [[name, count] for name, count in sorted(roles.items(), key=lambda item: (item[0].casefold(), item[0]))
+            if count]
+
+
+def overview_programmes(programmes):
+    """Running customer programmes, ending soonest first, with their learner progress."""
+    today = datetime.datetime.now(UK_TIME).date()
+    rows = []
+    for programme in programmes:
+        if programme_state(programme, today)["label"] != "Running":
+            continue
+        register, handover = programme_register(programme), handover_dates(programme, today)
+        enrolled = programme["enrolled"] or 0
+        completed = programme["completed"] or 0
+        in_progress = programme["in_progress"] or 0
+        end_date = programme["ends_on"]
+        end_text = f"{end_date.day} {end_date:%B}"
+        if end_date.year != today.year:
+            end_text += f" {end_date.year}"
+        rows.append((end_date, programme["reference"], {
+            "name": programme["name"],
+
+            "reference": programme["reference"],
+            "href": programme_href(programme["programme_id"], "overview"),
+            "completion_text": f"{completed:,} of {enrolled:,}" if enrolled else "No learners enrolled",
+            "follow_up_text": f"{plural(in_progress, 'learner', 'learners')} in progress" if in_progress else None,
+            "in_progress": in_progress,
+            "enrolled": enrolled,
+            "register": register,
+            "role_coverage": role_coverage_values(programme, "overview"),
+            "latest_completion": latest_completion_values(programme, "overview"),
+            "handover": handover,
+            "completed_share": share(completed, enrolled),
+            "end_text": end_text,
+            "attendance": None if programme["attendance_pct"] is None else int(programme["attendance_pct"]),
+        }))
+    rows.sort(key=lambda row: row[:2])
+    return [row[2] for row in rows]
 
 
 def share(part, whole):
@@ -452,26 +1099,37 @@ def reports_values(programmes, learners):
     rows = []
     for index, g in enumerate(programmes):
         enrolled = g["enrolled"] or 0
+        completed, in_progress, withdrawn = (g.get(key) or 0 for key in ("completed", "in_progress", "withdrawn"))
+        product_id = str(g.get("product_id"))
+        summary_row = programme_summary(g, today, "reports")
         rows.append({
-            "name": g["name"], "reference": g["reference"],
-            "dates_text": f"{short_date(g['starts_on'])}\u00a0to\u00a0{short_date(g['ends_on'])}",  # never breaks
-            "enrolled": number_text(enrolled), "completed": number_text(g["completed"]),
+            **summary_row, "reference": g["reference"], "programme_id": g["programme_id"],
+            "enrolled": number_text(enrolled), "completed": number_text(g.get("completed")),
             "learners_text": plural(enrolled, "learner", "learners"),
             "attendance": None if g["attendance_pct"] is None else int(g["attendance_pct"]),
             "score": None if g["average_score"] is None else int(g["average_score"]),
-            "completed_share": share(g["completed"], enrolled), "in_progress_share": share(g["in_progress"], enrolled),
-            "withdrawn_share": share(g["withdrawn"], enrolled),
-            "completion_text": f"{g['completed']:,} of {enrolled:,}",
-            "in_progress": number_text(g["in_progress"]), "withdrawn": number_text(g["withdrawn"]),
-            "state": programme_state(g, today), "index": index,
+            "completed_share": share(completed, enrolled), "in_progress_share": share(in_progress, enrolled),
+            "withdrawn_share": share(withdrawn, enrolled),
+            "completion_text": f"{completed:,} of {enrolled:,}",
+            "in_progress": number_text(g.get("in_progress")), "withdrawn": number_text(g.get("withdrawn")),
+            "follow_up_text": f"{plural(in_progress, 'learner', 'learners')} in progress" if in_progress else None,
+            "register": programme_register(g),
+            "report_role_counts": report_role_counts(g),
+            "role_coverage": role_coverage_values(g, "reports") if summary_row["state"]["label"] == "Running" else None,
+            "latest_completion": latest_completion_values(g, "reports"),
+            "handover": handover_dates(g, today),
+            "index": index,
         })
     enrolled = sum(g["enrolled"] or 0 for g in programmes)
-    completed = sum(g["completed"] or 0 for g in programmes)
+    completed = sum(g.get("completed") or 0 for g in programmes)
     totals = [{"label": "Programmes", "value": number_text(len(programmes)), "unit": ""},
               {"label": "Enrolments", "value": number_text(enrolled), "unit": ""},
               {"label": "Completion", "value": number_text(round(100 * completed / enrolled)) if enrolled else "-",
                "unit": "%" if enrolled else ""}]
-    return {"programmes": rows, "totals": totals, "scale": [100, 75, 50, 25, 0],
+    completion_detail = (f"{completed:,} of {plural(enrolled, 'enrolment', 'enrolments')} completed"
+                         if enrolled else "No enrolments")
+    primary = next((row for row in rows if row["state"]["label"] == "Running" and row["follow_up_text"]), None)
+    return {"programmes": rows, "primary_report": primary, "totals": totals, "completion_detail": completion_detail, "scale": [100, 75, 50, 25, 0],
             "summary": [plural(len(programmes), "programme", "programmes"),
                         plural(learners, "learner", "learners")] if programmes else None}
 
@@ -659,35 +1317,77 @@ def switch_local_user(label: str):
 # ---------------------------------------------------------------------------
 
 def overview_page(request: Request):
-    caller, user, page = run_customer_request(request, data.read_overview_page)
+    today = datetime.datetime.now(UK_TIME).date()
+    period = activity.month_start(today, -11), today
+    caller, user, (page, stamp) = run_customer_request(
+        request, lambda conn: read_consistent_learning(conn, lambda c: data.read_overview_page(c, period)))
     next_session = os.environ.get("PORTAL_NEXT_SESSION", "").strip()
     return render_page(
         request, "overview.html", **signed_in_values(caller, user, page["customer"], "overview", "Overview"),
-        day_part=day_part(), updated=updated_values(page["stamp"]["synced_at"], page["stamp"]["age_seconds"]),
-        tiles=overview_tiles(page["metrics"]), recent_orders=[order_row(o) for o in page["recent_orders"]],
+        updated=updated_values(stamp["synced_at"], stamp["age_seconds"]),
+        recent_orders=[order_row(o) for o in page["recent_orders"]],
+        running_programmes=overview_programmes(page["programmes"]),
+        training=activity.training_series(page["training_months"], today),
         contact=contact_values(contact_override() or page["contact"]),
         next_session={"title": next_session} if next_session else None)
 
 
 def orders_page(request: Request):
     caller, user, page = run_customer_request(request, data.read_orders_page)
+    values = orders_values(page["orders"])
+    requested_source = request.query_params.get("paid_source")
+    paid_source = next(
+        (source["target"] for course in values["paid_spend"] for source in course["sources"]
+         if source["target"] == requested_source),
+        None,
+    )
+    override = contact_override()
+    contact = contact_values(override or page["contact"])
     return render_page(request, "orders.html", **signed_in_values(caller, user, page["customer"], "orders", "Orders"),
-                       **orders_values(page["orders"]))
+                       order_contact=contact, paid_source=paid_source,
+                       order_activity=activity.order_series(page["orders"], datetime.datetime.now(UK_TIME).date()),
+                       **values)
 
 
 def order_page(request: Request, order_id: str):
     """One order. A malformed ID, a missing ID and another customer's ID all give the same not-found page."""
+    from_overview = request.query_params.get("from") == "overview"
     reject_control_ids(order_id)
     wanted = data.uuid_text_or_none(order_id)
-    caller, user, page = run_customer_request(request, lambda conn: data.read_order_page(conn, wanted))
+    raw_course = request.query_params.get("paid_course")
+    course = "other" if raw_course == "other" else data.uuid_text_or_none(raw_course)
+
+    def read(conn):
+        page = data.read_order_page(conn, wanted)
+        page["paid_source"] = None
+        page["paid_line"] = None
+        if not from_overview and course and page["order"] and page["order"]["status"] == "paid":
+            target = f"paid-spend-{course}-{wanted}"
+            values = orders_values(data.read_orders(conn))
+            source = next((source for group in values["paid_spend"] for source in group["sources"]
+                           if source["target"] == target), None)
+            if source:
+                page["paid_source"] = target
+                page["paid_line"] = urlsplit(source["href"]).fragment or None
+        return page
+
+    caller, user, page = run_customer_request(request, read)
     if page["order"] is None:
         db.write_audit("detail not found", "not-found page shown", route_of(request),
                        caller.tenant_id, caller.object_id, user.customer_id, order_id)
         raise NotFound()
-    order = order_detail_values(page["order"])
+    order = order_detail_values(page["order"], from_overview)
+    section = "overview" if from_overview else "orders"
+    crumbs = [SECTION_CRUMBS["overview"]] if from_overview else [(f"/orders#{order['target']}", "Orders")]
+    paid_return_href = None
+    if page["paid_source"]:
+        target = page["paid_source"]
+        paid_return_href = f"/orders?paid_source={target}#{target}"
+        if not page["paid_line"]:
+            crumbs = [(paid_return_href, "Paid spend")]
     return render_page(request, "order_detail.html",
-                       **signed_in_values(caller, user, page["customer"], "orders", order["title"]),
-                       back_href="/orders", order=order)
+                       **signed_in_values(caller, user, page["customer"], section, order["title"]),
+                       crumbs=crumbs, order=order, paid_line=page["paid_line"], paid_return_href=paid_return_href)
 
 
 def products_page(request: Request):
@@ -695,35 +1395,289 @@ def products_page(request: Request):
     products = page["products"]
     return render_page(request, "products.html",
                        **signed_in_values(caller, user, page["customer"], "products", "Products"),
-                       products=product_rows(products),
+                       products=[product_row(product) for product in products],
+                       course_usage=activity.ranked_series((product["name"], page["bookings"][product["product_id"]])
+                           for product in products if product["product_id"] in page["bookings"]),
                        summary=[plural(len(products), "product", "products")] if products else None)
+
+
+def product_page(request: Request, product_id: str):
+    wanted = data.uuid_text_or_none(product_id)
+
+    def read(conn):
+        page = data.read_product_page(conn, wanted)
+        origin = read_course_order_context(conn, request, wanted, "from") if page["product"] else None
+        return page, origin
+
+    caller, user, ((page, origin), stamp) = run_customer_request(
+        request, lambda conn: read_consistent_learning(conn, read))
+    product = page["product"]
+    if product is None:
+        raise NotFound()
+    product_view = product_detail_values(product, origin)
+    active_nav = origin["section"] if origin else "products"
+    if origin:
+        crumbs = [SECTION_CRUMBS[active_nav], (origin["href"], origin["reference"])]
+    else:
+        crumbs = [(f"/products#{product_view['target']}", "Products")]
+    return render_page(request, "product_detail.html",
+                       **signed_in_values(caller, user, page["customer"], active_nav, product["name"]),
+                       crumbs=crumbs, product=product_view, booking=origin,
+                       learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"]))
 
 
 def people_page(request: Request):
     caller, user, page = run_customer_request(request, data.read_people_page)
+    context = people_context(request)
+    view = context["view"] or "all"
+    query = context["q"]
+    search_context = {**context, "role": ""}
+    sections = [
+        {"title": "Organisation contacts", "key": "contacts", "people": person_rows(page["contacts"], search_context)},
+        {"title": "Learners", "key": "learners", "people": person_rows(page["learners"], search_context)},
+    ]
+    counts = {section["key"]: len(section["people"]) for section in sections}
+    counts["all"] = sum(counts.values())
+    role_people = person_rows(page["learners"], context) if context["role"] else []
+    if context["role"]:
+        sections[1]["people"] = role_people
+    views = [
+        {"key": key, "label": label, "count": number_text(counts[key]),
+         "href": learning_href("/people", {"q": query, "view": key if key != "all" else None})}
+        for key, label in PEOPLE_VIEWS.items()
+    ]
+    if view != "all":
+        sections = [section for section in sections if section["key"] == view]
+    role_images = PEOPLE_ROLE_IMAGES.get(str(page["customer"]["customer_id"]),
+                                         PEOPLE_ROLE_IMAGES["1fe52838-127f-42fd-bd21-e6ef4db35835"])
+    role_options = [
+        {"name": role, "image": image if image.startswith(("people-ferncastle-", "people-brindlemoor-")) else None, "count": count,
+         "href": learning_href("/people", {"view": "learners", "role": role})}
+        for role, image in role_images
+        if (count := sum(1 for person in page["learners"]
+                         if (person["job_title"] or "").strip().casefold() == role.casefold()))
+    ]
+    visible_learners = next((section["people"] for section in sections if section["key"] == "learners"), [])
+    roles = Counter(row["job_title"] or "No role recorded" for row in visible_learners)
     return render_page(request, "people.html", **signed_in_values(caller, user, page["customer"], "people", "People"),
-                       sections=[{"title": "Contacts", "key": "contacts", "people": person_rows(page["contacts"])},
-                                 {"title": "Learners", "key": "learners", "people": person_rows(page["learners"])}])
+                       query=query, view=view, views=views, sections=sections,
+                       role=context["role"], role_count=plural(len(role_people), "learner", "learners"),
+                       role_options=role_options, role_activity=activity.ranked_series(roles.most_common(8)),
+                       clear_href=learning_href("/people", {"view": context["view"]}),
+                       has_records=bool(page["contacts"] or page["learners"]) if view == "all" else bool(page[view]))
+
+
+def read_person_programme_context(conn, request, person, source_key):
+    programme = learner_programme(person, request.query_params.get("programme"))
+    source = programme_source(request.query_params.get(source_key))
+    origin = None
+    if programme and source == "products":
+        origin = read_course_order_context(conn, request, programme["product_id"], "order_from")
+    return programme, source, origin
+
+
+def person_page(request: Request, person_id: str):
+    wanted = data.uuid_text_or_none(person_id)
+    requested_programme = data.uuid_text_or_none(request.query_params.get("programme"))
+    role_view = request.query_params.get("roster_view") == "roles"
+    course_entry = request.query_params.get("course_entry")
+
+    def read(conn):
+        page = data.read_person_page(conn, wanted)
+        lineage = read_person_programme_context(conn, request, page["person"], "from")
+        selected, source, origin = lineage
+        review = None
+        if selected and selected["status"] == "in progress":
+            programme_page = data.read_programme(conn, selected["programme_id"])
+            if programme_page:
+                review = learner_review(programme_page["roster"], wanted, selected["programme_id"], source, origin, role_view, course_entry)
+        return page, lineage, review
+
+    def read_with_stamp(conn):
+        return read_consistent_learning(conn, read) if requested_programme else (read(conn), None)
+
+    caller, user, ((page, (programme, source, origin), review), stamp) = run_customer_request(request, read_with_stamp)
+    person = page["person"]
+    if person is None:
+        raise NotFound()
+    programme_id, programme_return = None, None
+    if programme:
+        programme_id = programme["programme_id"]
+        programme_context = programme_params(source, origin, course_entry)
+        return_params = {**programme_context, "view": "roles" if role_view else None,
+                         "selected": wanted if role_view else None}
+        programme_return = f"{learning_href(f'/programmes/{programme_id}', return_params)}#{learner_target(wanted)}"
+        active_nav = origin["section"] if origin else source
+        crumbs = [SECTION_CRUMBS[active_nav], (programme_return, programme["name"])]
+        provider_context = {"programme": programme_id, "programme_from": source if source != "reports" else None,
+                            "roster_view": "roles" if role_view else None,
+                            **course_order_params(origin, "order_from"),
+                            "course_entry": programme_context["course_entry"]}
+    else:
+        provider_context = people_context(request)
+        crumbs, active_nav = people_crumbs(provider_context), "people"
+    provider_href = None
+    provider = contact_values(contact_override() or page["contact"])
+    if person["kind"] == "learner" and provider:
+        provider_href = learning_href("/contact", {"from": "people", "person": wanted, **provider_context})
+    return render_page(request, "person_detail.html",
+                       **signed_in_values(caller, user, page["customer"], active_nav, person["full_name"]),
+                       employer=page["customer"]["name"], person=person_detail_values(person, programme_id, programme_return),
+                       crumbs=crumbs, provider_href=provider_href, provider=provider, review=review,
+                       programme_return=programme_return,
+                       learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"]) if programme and stamp else None,
+                       learner_status_href=person_href(wanted, {"programme": programme_id, **programme_context,
+                                                                "roster_view": "roles" if role_view else None})
+                       if programme and programme["status"] == "in progress" else None)
+
+
+def programme_page(request: Request, programme_id: str):
+    wanted = data.uuid_text_or_none(programme_id)
+    source = programme_source(request.query_params.get("from"))
+    course_entry = request.query_params.get("course_entry")
+
+    def read(conn):
+        page = data.read_programme_page(conn, wanted)
+        programme = page["programme"]
+        origin = None
+        if programme and source == "products":
+            origin = read_course_order_context(conn, request, programme["product_id"], "order_from")
+        return page, origin
+
+    caller, user, ((page, origin), stamp) = run_customer_request(
+        request, lambda conn: read_consistent_learning(conn, read))
+    programme = page["programme"]
+    if programme is None:
+        raise NotFound()
+    active_nav = origin["section"] if origin else source
+    return render_page(request, "programme_detail.html",
+                       **signed_in_values(caller, user, page["customer"], active_nav, programme["name"]),
+                       crumbs=programme_crumbs(programme, source, origin, course_entry),
+                       attendance_by_role=activity.attendance_by_role(programme["roster"]),
+                       programme=programme_detail_values(programme, source, origin,
+                                                         role_view=request.query_params.get("view") == "roles",
+                                                         selected=data.uuid_text_or_none(request.query_params.get("selected")),
+                                                         requested_role=request.query_params.get("role"),
+                                                         course_entry=course_entry),
+                       learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"]))
 
 
 def reports_page(request: Request):
-    caller, user, page = run_customer_request(request, data.read_reports_page)
+    today = datetime.datetime.now(UK_TIME).date()
+    period = activity.month_start(today, -11), today
+
+    def read(conn):
+        page = data.read_reports_page(conn, period)
+        values = reports_values(page["programmes"], page["learners"])
+        primary = values["primary_report"]
+        # The existing register limit bounds this preview and keeps large rosters on their own page.
+        if primary and primary["register"]:
+            programme = data.read_programme(conn, primary["programme_id"])
+            if programme:
+                groups = {}
+                for row in programme["roster"]:
+                    if row["status"] != "in progress":
+                        continue
+                    name = recorded_role(row.get("job_title"))
+                    group = groups.setdefault(name, {"name": name, "learners": []})
+                    group["learners"].append({
+                        "name": row["full_name"], "attendance": row["attendance_pct"],
+                        "id": str(row["person_id"]),
+                        "href": person_href(row["person_id"], {"programme": programme["programme_id"], "roster_view": "roles"}),
+                    })
+                if sum(len(group["learners"]) for group in groups.values()) == primary["register"][1]:
+                    primary["worklist"] = sorted(groups.values(), key=lambda group: (-len(group["learners"]), group["name"].casefold(), group["name"]))
+        return page, values
+
+    caller, user, ((page, values), stamp) = run_customer_request(
+        request, lambda conn: read_consistent_learning(conn, read))
     return render_page(request, "reports.html",
+                       training=activity.training_series(page["training_months"], today),
                        **signed_in_values(caller, user, page["customer"], "reports", "Reports"),
-                       **reports_values(page["programmes"], page["learners"]))
+                       learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"]),
+                       **values)
 
 
 def contact_page(request: Request):
-    caller, user, page = run_customer_request(request, data.read_contact_page)
+    from_people = request.query_params.get("from") == "people"
+    person_id = data.uuid_text_or_none(request.query_params.get("person")) if from_people else None
+
+    def read(conn):
+        page = data.read_contact_page(conn, person_id)
+        lineage = read_person_programme_context(conn, request, page["person"], "programme_from")
+        return page, lineage
+
+    requested_programme = data.uuid_text_or_none(request.query_params.get("programme")) if person_id else None
+    caller, user, ((page, (programme, source, origin)), stamp) = run_customer_request(
+        request, lambda conn: read_consistent_learning(conn, read) if requested_programme else (read(conn), None))
+    active_nav, crumbs = "overview", [SECTION_CRUMBS["overview"]]
+    question_context = None
+    if from_people:
+        context = people_context(request)
+        active_nav, crumbs = "people", people_crumbs(context)
+        person = page["person"]
+        if person and person["kind"] == "learner":
+            if programme:
+                question_context = {"programme": programme["name"], "learner": person["full_name"],
+                                    **programme_checkpoint(programme),
+                                    "completed_on": short_date(programme["completed_on"]) if programme["completed_on"] else None,
+                                    "completed_on_iso": programme["completed_on"].isoformat() if programme["completed_on"] else None}
+                context = {"programme": programme["programme_id"],
+                           **programme_params(source, origin, request.query_params.get("course_entry")),
+                           "roster_view": "roles" if request.query_params.get("roster_view") == "roles" else None}
+                active_nav = origin["section"] if origin else source
+                crumbs = [SECTION_CRUMBS[active_nav]]
+            crumbs.append((f"{person_href(person_id, context)}#provider-contact", person["full_name"]))
+    contact = contact_values(contact_override() or page["contact"])
+    contact_email_href = email_action((contact["email"] or "").strip()) if contact else ""
+    draft_body = None
+    draft_href = None
+    if contact_email_href and question_context:
+        reference = question_context["reference"]
+        if not data.has_control_characters(reference):
+            contact_email_href += "?subject=" + quote("Question about " + reference, safe="")
+            draft_lines = [
+                "Hello,",
+                "",
+                "Could you check this learner's completion record?",
+                "",
+                f"Programme: {' '.join(question_context['programme'].split())}",
+                f"Programme reference: {' '.join(reference.split())}",
+                f"Learner: {' '.join(question_context['learner'].split())}",
+                f"Portal status: {question_context['status']}",
+                f"Recorded completion date: {question_context['completed_on'] or 'Not recorded'}",
+            ]
+            if stamp and stamp["synced_at"]:
+                synced = uk_time(stamp["synced_at"]).strftime("%d/%m/%y %H:%M %Z")
+                draft_lines.append(f"Portal last synced: {synced}")
+            draft_body = "\n".join(draft_lines + ["", "Thank you"])
+            draft_href = contact_email_href + "&body=" + quote(draft_body.replace("\n", "\r\n"), safe="")
     return render_page(request, "contact.html",
-                       **signed_in_values(caller, user, page["customer"], "overview", "Point of contact"),
-                       back_href="/", contact=contact_values(contact_override() or page["contact"]))
+                       **signed_in_values(caller, user, page["customer"], active_nav, "Point of contact"),
+                       crumbs=crumbs, contact=contact, contact_email_href=contact_email_href,
+                       question_context=question_context, draft_body=draft_body, draft_href=draft_href,
+                       learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"]) if question_context and stamp else None)
 
 
 def who_am_i_page(request: Request):
-    caller, user, page = run_customer_request(request, data.read_who_am_i_page)
-    return render_page(request, "me.html", **signed_in_values(caller, user, page["customer"], "overview", "Who am I"),
-                       back_href="/")
+    caller = signed_in_caller(request)
+    with db.customer_request(caller.tenant_id, caller.object_id) as (conn, user):
+        page = data.read_who_am_i_page(conn) if user.customer_id is not None else {"customer": None}
+    destinations = {
+        "overview": ("overview", "/", "Overview"),
+        "orders": ("orders", "/orders", "Orders"),
+        "products": ("products", "/products", "Products"),
+        "people": ("people", "/people", "People"),
+        "reports": ("reports", "/reports", "Reports"),
+        "admin": ("admin", "/admin", "Admin"),
+    }
+    source = request.query_params.get("from", "overview")
+    if source not in destinations or (source == "admin" and not user.is_staff):
+        source = "overview"
+    active_nav, back_href, back_label = destinations[source]
+    return render_page(request, "me.html",
+                       **signed_in_values(caller, user, page["customer"], active_nav, "My account"),
+                       back_href=back_href, back_label=back_label)
 
 
 # ---------------------------------------------------------------------------
@@ -829,6 +1783,10 @@ def show_not_found(request: Request, _problem):
 def show_cross_site_refusal(request: Request, _problem):
     log.warning("cross-site form post refused on %s", request.url.path)
     return render_page(request, "cross_site.html", status=403, page_title="Request refused")
+
+
+def show_learning_data_changing(request: Request, _problem):
+    return render_page(request, "error.html", status=503, page_title="Page unavailable")
 
 
 def generic_server_error(request: Request, problem: Exception):

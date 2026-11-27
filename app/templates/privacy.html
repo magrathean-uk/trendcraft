@@ -1,23 +1,46 @@
 {#- Privacy: exactly what the portal stores about a signed-in person, what it does not, and when it is deleted.
-    Rendered by privacy_page in app/main.py; public, linked from every footer and from the app registration.
+    Rendered by privacy_page in app/main.py. The page is public and linked from My account and the app registration.
     Without it people could not see what the portal keeps about them.
 
     Context it expects, on top of base.html's (with no user):
       deletion_date  the date everything is deleted, dd/MM/yy, "31/12/26" -#}
 {% extends "base.html" %}
-{% from "_parts.html" import section_head %}
+{% from "_parts.html" import page_header, section_head %}
 {% block content %}
-<header class="page-head">
-  <h1 class="page-title">Privacy</h1>
+<div class="service-page service-policy">
+{% call page_header("Privacy") %}
   <p class="page-sub">Every client and person in this portal is invented.</p>
-</header>
+{% endcall %}
 
+<section class="service-policy-example" aria-labelledby="privacy-example-heading">
+  <div>
+    <h2 id="privacy-example-heading">What an audit entry contains</h2>
+    <p>A fictional example of a page that could not be found.</p>
+  </div>
+  <ul class="card list service-policy-audit" data-ui aria-label="Fictional audit entry">
+    <li class="row audit-row">
+      <span class="audit-when"><span class="audit-time">10:05</span><span class="audit-date">26/11/26</span></span>
+      <span class="audit-what">
+        <span class="audit-title"><span class="audit-event">Detail not found</span></span>
+        <span class="audit-outcome">Not-found page shown</span>
+      </span>
+      <span class="def-compact audit-details">
+        <span class="def-k">Page</span><span class="def-v">/orders/{order_id}</span>
+        <span class="def-k">Tenant ID</span><span class="def-v">11111111-1111-4111-8111-111111111111</span>
+        <span class="def-k">Object ID</span><span class="def-v">33333333-3333-4333-8333-333333333333</span>
+      </span>
+    </li>
+  </ul>
+  <p class="service-policy-example-note">Your name, email address and IP address are not included in the portal's audit log.</p>
+</section>
+
+<div class="service-policy-grid">
 <section class="section rise" style="--i: 0" aria-labelledby="privacy-stored">
   {{ section_head("Stored", "privacy-stored") }}
   <ul class="card list statements">
     <li><span class="card-title">Two identifiers</span><span class="statement-text">Your organisation's tenant ID and your object ID, two random values from your organisation's sign-in. You and staff see them in full.</span></li>
     <li><span class="card-title">Your access</span><span class="statement-text">When you first and last used the portal, whether you are staff, and which client organisation you are linked to.</span></li>
-    <li><span class="card-title">An audit log</span><span class="statement-text">Refusals, pages not found, staff actions and data syncs, with the same two identifiers, the address and the time.</span></li>
+    <li><span class="card-title">An audit log</span><span class="statement-text">Refusals, pages not found, staff actions and data syncs, with the same two identifiers, the page path and the time.</span></li>
   </ul>
 </section>
 
@@ -29,9 +52,34 @@
     <li><span class="card-title">Your IP address</span><span class="statement-text">Not stored by the portal.</span></li>
   </ul>
 </section>
+</div>
+
+<section class="section service-privacy-examples" aria-labelledby="privacy-examples-heading">
+  <h2 class="section-title" id="privacy-examples-heading">Where these details appear</h2>
+  <p>The names, identifiers and times below are fictional demo examples.</p>
+  <div class="service-privacy-example-grid">
+    <figure>
+      <figcaption>My account · support details</figcaption>
+      <p>These are the two identifiers staff can use to locate your account.</p>
+    </figure>
+    <figure>
+      <figcaption>Admin · access record</figcaption>
+      <p>Staff can see the linked client and when the account was last used.</p>
+    </figure>
+    <figure>
+      <figcaption>Account menu · display name</figcaption>
+      <p>The display name comes from sign-in for display in the account menu and is not saved.</p>
+    </figure>
+    <figure>
+      <figcaption>Admin · sync audit</figcaption>
+      <p>Staff can see when a sync ran and whether it was started by the timer.</p>
+    </figure>
+  </div>
+</section>
 
 <section class="section rise" style="--i: 2" aria-labelledby="privacy-deleted">
   {{ section_head("Deletion", "privacy-deleted") }}
   <p class="card card-pad">Everything above, including the identifiers and the audit log, is deleted by <strong class="tabular">{{ deletion_date }}</strong>.</p>
 </section>
+</div>
 {% endblock %}

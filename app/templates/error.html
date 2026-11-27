@@ -6,7 +6,9 @@
 {% extends "base.html" %}
 {% from "_parts.html" import state %}
 {% block content %}
+<div class="service-page service-state-page">
 {% call state("triangle-alert", "Page unavailable", "The portal could not finish this request, so try again in a moment.", "danger") %}
   <a class="button button-primary press rise" style="--i: 3" href="/">Go to overview</a>
 {% endcall %}
+</div>
 {% endblock %}

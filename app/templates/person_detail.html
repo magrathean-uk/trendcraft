@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% from "_parts.html" import page_header, attendance_mark, id_text, section_head, workplace_examples, learning_sync_status %}
+{% from "_record_rows.html" import enrolment_row %}
+{% block content %}
+<div class="narrow catalogue-detail learning-profile{% if person.kind == "Contact" %} learning-profile--contact{% endif %}{% if person.from_roster %} learning-profile--from-roster{% endif %}">
+  {% call page_header(person.name, crumbs=crumbs, transition=true, rise=person.from_roster) %}
+    {% if person.kind == "Contact" %}
+    <div class="learning-contact-identity">
+      {%- if person.role %}<p><span class="visually-hidden">Role </span>{{ person.role }}</p>{% endif %}
+      <p class="learning-contact-employer"><span class="visually-hidden">Employer </span>{{ employer }}</p>
+    </div>
+    {% else %}<p class="page-sub">{{ person.kind }}</p>{% endif %}
+  {% endcall %}
+
+  {%- set facts %}
+  <dl class="card def rise" style="--i: {{ 2 if person.from_roster else 0 }}" aria-label="{{ person.kind }} details">
+    {%- if person.role %}<div><dt>Role</dt><dd>{{ person.role }}</dd></div>{% endif %}
+    <div><dt>Employer</dt><dd>{{ employer }}</dd></div>
+    <div><dt>Reference</dt><dd>{{ id_text(person.reference) }}</dd></div>
+    {%- if person.email %}
+    <div class="learning-profile-email">
+      <dt>Email</dt>
+      {%- set local, at, domain = person.email.partition("@") %}
+      {%- set email_text %}{{ local }}{% if at %}<wbr>{{ at }}{% for part in domain.split('.') %}{% if not loop.first %}<wbr>.{% endif %}{{ part }}{% endfor %}{% endif %}{% endset %}
+      <dd>{% if person.email_href %}<a class="text-link press" href="{{ person.email_href }}">{{ email_text }}</a>{% else %}{{ email_text }}{% endif %}</dd>
+    </div>
+    {%- endif %}
+  </dl>
+  {%- endset %}
+  {% if person.kind == "Contact" %}
+  <div class="page-columns learning-contact-groups">
+    <section class="page-primary" aria-labelledby="person-contact-heading">
+      {{ section_head("Contact details", "person-contact-heading") }}
+      <dl class="learning-contact-details">
+        {%- if person.email %}
+        <div>
+          <dt>Email</dt>
+          {%- set local, at, domain = person.email.partition("@") %}
+          {%- set email_text %}{{ local }}{% if at %}<wbr>{{ at }}{{ domain }}{% endif %}{% endset %}
+          <dd>{% if person.email_href %}<a class="text-link press" href="{{ person.email_href }}">{{ email_text }}</a>{% else %}{{ email_text }}{% endif %}</dd>
+        </div>
+        {%- endif %}
+        <div><dt>Reference</dt><dd class="tabular">{{ id_text(person.reference) }}</dd></div>
+      </dl>
+    </section>
+    <section class="page-rail" aria-labelledby="person-records-heading">
+      {{ section_head("Organisation records", "person-records-heading") }}
+      <ul class="list learning-contact-record-links">
+        {%- for href, label in (("/orders", "Orders"), ("/reports", "Training reports"), ("/people?view=learners", "Learners")) %}
+        <li>
+          <a class="row press" href="{{ href }}">
+            <span>{{ label }}</span>
+            <svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+          </a>
+        </li>
+        {%- endfor %}
+      </ul>
+    </section>
+  </div>
+  {% endif %}
+
+  {%- if person.kind == "Learner" %}
+  {%- set info %}
+  <aside class="page-rail learning-review-sidebar" aria-labelledby="learner-details-title">
+    <section>
+      {{ section_head("Learner details", "learner-details-title") }}
+      {{ facts }}
+    </section>
+    {%- if review and person.from_roster %}
+    <nav class="learning-review-sequence" aria-label="Review learners in progress">
+      <p class="learning-review-position tabular">{% if review.role %}{{ review.role }} · {% endif %}Learner {{ review.position }} of {{ review.total }} in progress</p>
+      {%- if 1 <= review.position <= review.total <= 24 %}
+      <span class="learning-review-marks" aria-hidden="true" style="--review-total: {{ review.total }}">{% for mark in range(1, review.total + 1) %}<span class="learning-review-mark{% if mark == review.position %} learning-review-mark--current{% endif %}"></span>{% endfor %}</span>
+      {%- endif %}
+      <div class="learning-review-links">
+        {%- if review.previous %}<a class="text-link press" href="{{ review.previous.href }}">Previous learner <span>{{ review.previous.name }}</span></a>{% endif %}
+        {%- if review.next %}<a class="button button-secondary press learning-review-next" href="{{ review.next.href }}">Next learner <span>{{ review.next.name }}</span></a>{% endif %}
+        <a class="text-link press learning-review-return" href="{{ programme_return }}">Return to {{ person.name }} in roster</a>
+      </div>
+    </nav>
+    {%- endif %}
+  </aside>
+  {%- endset %}
+  <div class="page-columns">
+  {%- if not person.from_roster %}{{ info }}{% endif %}
+  <div class="page-primary">
+  <section class="section" aria-labelledby="enrolments-heading">
+    <div class="rise" style="--i: 1">
+      {% call section_head("Enrolments", "enrolments-heading", person.enrolments | length) %}
+      {%- if provider_href and not person.from_roster %}<a id="provider-contact" class="text-link press learning-provider-link record-return-target" href="{{ provider_href }}">Contact training provider</a>{% endif %}
+      {% endcall %}
+    </div>
+    {%- if person.enrolments %}
+    <ul class="card list rise" style="--i: 2">
+      {%- for enrolment in person.enrolments %}
+      <li{% if enrolment.selected %} class="learning-selected-enrolment"{% endif %}>
+        {%- if enrolment.selected %}
+        <section class="learning-completion-record" aria-label="Completion record">
+        <h3 class="learning-statement-title"><a class="text-link press" href="{{ enrolment.href }}"><span class="vt-title" data-vt-title>{{ enrolment.name }}</span></a></h3>
+        <p class="learning-statement-reference"><span>Programme reference</span> {{ enrolment.checkpoint.reference }}</p>
+        <p class="learning-completion-notice" role="status" aria-live="polite" data-completion-recorded="{{ 'yes' if enrolment.completed_on and enrolment.status == 'Completed' else ('no' if not enrolment.completed_on else 'other') }}"></p>
+        <dl class="learning-statement-outcome tabular" aria-label="Recorded result" data-vt-result>
+          <div class="rise" style="--i: 2"><dt>Learner status</dt><dd class="record-status tone-{{ enrolment.tone }}">{{ enrolment.status }}</dd></div>
+          <div class="learning-result-date rise" style="--i: 3"><dt>Recorded completion date</dt><dd>{% if enrolment.completed_on_iso %}<time class="learning-result-time" datetime="{{ enrolment.completed_on_iso }}">{{ enrolment.completed_on }}</time>{% else %}Not recorded{% endif %}</dd></div>
+        </dl>
+        <div class="learning-review-freshness">
+          {{ learning_sync_status(learning_sync) }}
+          {%- if learner_status_href %}<a class="text-link press learning-status-recheck" href="{{ learner_status_href }}">Check for updates</a>{% endif %}
+        </div>
+        {%- if programme_return and enrolment.status == "Completed" %}
+        <p class="learning-review-completed-return"><a class="text-link press" href="{{ programme_return }}">Return to {{ person.name }} in Completed</a></p>
+        {%- endif %}
+        {%- if provider_href %}
+        <p class="learning-follow-up-contact"><span>Training contact</span><a id="provider-contact" class="text-link press record-return-target" aria-label="Contact {{ provider.name }}" href="{{ provider_href }}">{{ provider.name }}</a></p>
+        <p class="learning-result-source">This is the portal record. Your training contact can check the source.</p>
+        {%- endif %}
+        </section>
+        <div class="learning-statement-details">
+        <dl class="learning-record-checkpoint tabular" aria-label="Programme record"><div><dt>Programme dates</dt><dd>{{ enrolment.checkpoint.dates }}</dd></div></dl>
+        <dl class="record-metrics learning-follow-up-metrics tabular">
+          <div><dt>Attendance</dt>
+            {%- if enrolment.attendance is not none %}
+            <dd class="record-attendance-value"><span>{{ enrolment.attendance }}%</span>{{ attendance_mark(enrolment.attendance) }}</dd>
+            {%- else %}<dd>Not recorded</dd>{% endif %}
+          </div>
+          <div><dt>Programme average attendance</dt><dd>{% if enrolment.programme_attendance is not none %}{{ enrolment.programme_attendance }}%{% else %}Not recorded{% endif %}</dd></div>
+          <div><dt>Score</dt><dd>{% if enrolment.score is not none %}{{ enrolment.score }}%{% else %}Not recorded{% endif %}</dd></div>
+        </dl>
+        </div>
+        {%- else %}
+        {{ enrolment_row(enrolment.name, enrolment.href, enrolment.dates_text, enrolment) }}
+        {%- endif %}
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- else %}
+    <p class="empty-text">This learner has no enrolments.</p>
+    {%- endif %}
+  </section>
+  </div>
+  {%- if person.from_roster %}{{ info }}{% endif %}
+  </div>
+  {%- endif %}
+  {% if person.artwork %}{{ workplace_examples(person.artwork, caption="Course illustrations") }}{% endif %}
+</div>
+{% endblock %}

@@ -1,53 +1,46 @@
-{#- The page shell every screen extends: theme, sidebar, tab bar, account menu ("who am I") and footer.
-    Used by every page template through {% extends "base.html" %}; render_page in app/main.py fills it.
-    Without it no page would have navigation, a theme, the shared motion or the footer.
-
-    Context it expects (all plain values, already formatted by app/main.py):
-      page_title        text for <title>, for example "Orders"; the portal name is added after it
-      theme             "light", "dark" or "system" from the theme cookie (default "system")
-      active_nav        "overview", "orders", "products", "people", "reports" or "admin"; None highlights nothing
-      user              None when nobody is signed in (no navigation; a slim brand bar instead), otherwise a dict:
-                          first_name       first name from the sign-in claims, for display only ("" if none)
-                          initial          its first letter, for the avatar ("" shows a person icon)
-                          customer_name    the customer this person belongs to
-                          tenant_id        the tenant ID, whole
-                          object_id        the object ID, whole
-                          role_label       "Customer member", "Staff" or "Staff and customer member"
-                          is_staff         True shows the Admin entries
-      environment_name  "Local", "Test" or "Production" for the footer
-      app_version       short commit sha for the footer
-      sign_out_url      where "Sign out" goes
-      shim_users        local test user labels (ENV=local only); the footer links to each
-      portal_name       product name (default "Client Portal") -#}
-{%- set theme = theme if theme in ("light", "dark", "system") else "system" -%}
+{# Shared navigation and account shell. #}
 {%- set portal_name = portal_name or "Client Portal" -%}
-{%- from "_parts.html" import id_text -%}
-{%- macro avatar(user) %}{% if user.initial %}{{ user.initial }}{% else %}<svg class="icon icon-sm"><use href="#i-user"/></svg>{% endif %}{% endmacro -%}
+{%- set shell_navigation = [
+    {"key": "overview", "label": "Overview", "href": "/", "icon": "layout-grid"},
+    {"key": "orders", "label": "Orders", "href": "/orders", "icon": "receipt-text"},
+    {"key": "products", "label": "Products", "href": "/products", "icon": "graduation-cap"},
+    {"key": "people", "label": "People", "href": "/people", "icon": "users"},
+    {"key": "reports", "label": "Reports", "href": "/reports", "icon": "chart-column"}
+] -%}
+{%- set is_public_help = request.url.path in ("/privacy", "/how-it-works") -%}
+{%- set account_return = is_public_help and request.query_params.get("from") == "account" -%}
+{%- set account_section = request.query_params.get("section") if account_return else none -%}
+{%- if account_section not in ("overview", "orders", "products", "people", "reports", "admin") -%}{%- set account_section = none -%}{%- endif -%}
+{%- set navigation_source_key = active_nav if user else (request.query_params.get("from") if is_public_help else none) -%}
+{%- set navigation_source = namespace(value=none) -%}
+{%- for item in shell_navigation -%}
+  {%- if item.key == navigation_source_key -%}{%- set navigation_source.value = item -%}{%- endif -%}
+{%- endfor -%}
+{%- set help_from = navigation_source.value.key if navigation_source.value else none -%}
+{%- from "_parts.html" import account_avatar -%}
 <!doctype html>
-<html lang="en-GB" data-theme="{{ theme }}">
+<html lang="en-GB" class="skip-entrance" data-theme="system">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-{%- if theme == "light" %}
-<meta name="color-scheme" content="light">
-<meta name="theme-color" content="#F2F2F7">
-{%- elif theme == "dark" %}
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0B0B0B">
-{%- else %}
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0B0B0B" media="(prefers-color-scheme: dark)">
-{%- endif %}
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151922" media="(prefers-color-scheme: dark)">
+<style media="(prefers-color-scheme: dark)">
+  html { color-scheme: dark; background-color: Canvas; color: CanvasText; }
+</style>
 <title>{% if page_title %}{{ page_title }} · {% endif %}{{ portal_name }}</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/static/favicon.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
-<link rel="stylesheet" href="/static/tokens.css">
-<link rel="stylesheet" href="/static/app.css">
-<link rel="stylesheet" href="/static/motion.css">
-<script src="/static/transitions.js"></script>
-<script src="/static/app.js" defer></script>
+<link rel="stylesheet" href="{{ static_url('tokens.css') }}">
+<link rel="stylesheet" href="{{ static_url('app.css') }}">
+<link rel="stylesheet" href="{{ static_url('catalogue.css') }}">
+<link rel="stylesheet" href="{{ static_url('learning.css') }}">
+<link rel="stylesheet" href="{{ static_url('service.css') }}">
+<link rel="stylesheet" href="{{ static_url('motion.css') }}">
+<script src="{{ static_url('transitions.js') }}"></script>
+<script src="{{ static_url('app.js') }}" defer></script>
 </head>
 <body class="{% if user %}has-nav{% else %}no-nav{% endif %}">
 {% include "_icons.html" %}
@@ -56,28 +49,24 @@
   {%- if user %}
   <nav class="sidebar" aria-label="Main">
     <div class="sidebar-brand">
-      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 8h12M6 12h8.5M6 16h5"/></svg></span>
       <span class="brand-name">{{ portal_name }}</span>
     </div>
+    {%- if user.is_assigned %}
     <ul class="sidebar-list">
-      {%- for key, label, href, icon in [
-          ("overview", "Overview", "/", "layout-grid"),
-          ("orders", "Orders", "/orders", "receipt-text"),
-          ("products", "Products", "/products", "graduation-cap"),
-          ("people", "People", "/people", "users"),
-          ("reports", "Reports", "/reports", "chart-column")] %}
-      <li><a class="nav-item press" href="{{ href }}"{% if active_nav == key %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-{{ icon }}"/></svg><span>{{ label }}</span></a></li>
+      {%- for item in shell_navigation %}
+      <li><a class="nav-item press" href="{{ item.href }}"{% if active_nav == item.key %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-{{ item.icon }}"/></svg><span>{{ item.label }}</span></a></li>
       {%- endfor %}
     </ul>
+    {%- endif %}
     {%- if user.is_staff %}
     <p class="sidebar-heading" id="staff-heading">Staff</p>
     <ul class="sidebar-list" aria-labelledby="staff-heading">
       <li><a class="nav-item press" href="/admin"{% if active_nav == "admin" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span>Admin</span></a></li>
     </ul>
     {%- endif %}
-    <button class="account-button account-button-wide press" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="account-popover" data-popover-for="account-popover">
-      <span class="avatar" aria-hidden="true">{{ avatar(user) }}</span>
-      <span class="account-text"><span class="account-name">{{ user.first_name or "Signed in" }}</span><span class="account-customer">{{ user.customer_name }}</span></span>
+    <button class="account-button account-button-wide press" type="button" aria-label="My account: {{ user.display_name or 'Signed in' }}{% if user.customer_name %}, {{ user.customer_name }}{% endif %}" aria-haspopup="dialog" aria-expanded="false" aria-controls="account-popover" data-popover-for="account-popover">
+      {{ account_avatar(user) }}
+      <span class="account-text">{{ user.display_name or "Signed in" }}</span>
       <svg class="icon icon-sm account-chevron" aria-hidden="true"><use href="#i-chevrons-up-down"/></svg>
     </button>
   </nav>
@@ -86,39 +75,29 @@
   <main class="page" id="content">
     {%- if not user %}
     <header class="public-bar">
-      <a class="public-brand press" href="/"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 8h12M6 12h8.5M6 16h5"/></svg></span><span class="brand-name">{{ portal_name }}</span></a>
+      <a class="public-brand press" href="/"><span class="brand-name">{{ portal_name }}</span></a>
     </header>
     {%- endif %}
     {%- if user %}
     <button class="account-button account-button-compact press" type="button" aria-label="Account" aria-haspopup="dialog" aria-expanded="false" aria-controls="account-popover" data-popover-for="account-popover">
-      <span class="avatar" aria-hidden="true">{{ avatar(user) }}</span>
+      {{ account_avatar(user) }}
     </button>
     {%- endif %}
+    {%- if not user and account_return %}
+    <a class="back-link press" href="/me{% if account_section %}?from={{ account_section }}{% endif %}"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>My account</span></a>
+    {%- elif not user and navigation_source.value and is_public_help %}
+    <a class="back-link press" href="{{ navigation_source.value.href }}"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>{{ navigation_source.value.label }}</span></a>
+    {%- endif %}
+    <div class="portal-content">
     {% block content %}{% endblock %}
-    <footer class="footer">
-      <span>{{ environment_name or "Local" }} · <span class="tabular">{{ app_version or "dev" }}</span></span>
-      <a class="footer-link press" href="/privacy">Privacy</a>
-      <a class="footer-link press" href="/how-it-works">How it works</a>
-      {%- if shim_users %}
-      <span class="footer-users">
-        <span>Local users</span>
-        {%- for label in shim_users %}
-        <a class="footer-link press" href="/local/switch/{{ label }}">{{ label }}</a>
-        {%- endfor %}
-      </span>
-      {%- endif %}
-    </footer>
+    </div>
+
   </main>
 
-  {%- if user %}
+  {%- if user and user.is_assigned %}
   <nav class="tabbar" aria-label="Main">
-    {%- for key, label, href, icon in [
-        ("overview", "Overview", "/", "layout-grid"),
-        ("orders", "Orders", "/orders", "receipt-text"),
-        ("products", "Products", "/products", "graduation-cap"),
-        ("people", "People", "/people", "users"),
-        ("reports", "Reports", "/reports", "chart-column")] %}
-    <a class="tab press" href="{{ href }}"{% if active_nav == key %} aria-current="page"{% endif %}><svg class="icon icon-lg" aria-hidden="true"><use href="#i-{{ icon }}"/></svg><span>{{ label }}</span></a>
+    {%- for item in shell_navigation %}
+    <a class="tab press" href="{{ item.href }}"{% if active_nav == item.key %} aria-current="page"{% endif %}><svg class="icon icon-lg" aria-hidden="true"><use href="#i-{{ item.icon }}"/></svg><span>{{ item.label }}</span></a>
     {%- endfor %}
   </nav>
   {%- endif %}
@@ -127,24 +106,15 @@
 {%- if user %}
 <div class="scrim" aria-hidden="true"></div>
 <div class="popover" id="account-popover" role="dialog" aria-label="Account" inert>
-  <div class="menu-head">
-    <span class="menu-name">{{ user.first_name or "Signed in" }}</span>
-    <span class="menu-role">{{ user.role_label }}</span>
-  </div>
-  <dl class="menu-facts">
-    <div><dt>Customer</dt><dd>{{ user.customer_name }}</dd></div>
-    <div><dt>Tenant ID</dt><dd>{{ id_text(user.tenant_id) }}</dd></div>
-    <div><dt>Object ID</dt><dd>{{ id_text(user.object_id) }}</dd></div>
-  </dl>
-  <div class="menu-section">
-    <p class="menu-label" id="theme-label">Appearance</p>
-    <div class="segmented" role="radiogroup" aria-labelledby="theme-label" data-theme-control style="--seg-count: 3; --seg-index: {{ {'light': 0, 'dark': 1, 'system': 2}[theme] }}">
-      <span class="segmented-thumb" aria-hidden="true"></span>
-      {%- for value, label in [("light", "Light"), ("dark", "Dark"), ("system", "System")] %}
-      <button class="segment" type="button" role="radio" aria-checked="{{ 'true' if theme == value else 'false' }}" data-theme-value="{{ value }}">{{ label }}</button>
-      {%- endfor %}
-    </div>
-  </div>
+  <a class="menu-head press" href="/me{% if user.is_staff and active_nav == 'admin' %}?from=admin{% elif help_from %}?from={{ help_from }}{% endif %}" aria-label="My account: {{ user.display_name or 'Signed in' }}, {{ user.role_label }}">
+    {{ account_avatar(user) }}
+    <span class="menu-identity">
+      <span class="menu-name">{{ user.display_name or "Signed in" }}</span>
+      <span class="menu-role">{{ user.role_label }}</span>
+    </span>
+    <svg class="icon icon-xs menu-head-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+  </a>
+  <dl class="menu-facts"><div><dt>Customer</dt><dd>{{ user.customer_name }}</dd></div></dl>
   <ul class="menu-actions">
     {%- if user.is_staff %}
     <li class="menu-admin"><a class="menu-action press" href="/admin"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span>Admin</span><svg class="icon icon-xs chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></li>

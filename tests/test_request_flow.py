@@ -95,11 +95,14 @@ def test_refused_tenant_gets_the_403_page_and_an_audit_row(client, owner_conn):
 def test_unassigned_user_sees_only_the_unassigned_page_and_is_audited(client, new_caller, owner_conn, customers):
     headers, object_id = new_caller()
     order_id = order_by_reference(owner_conn, CHANGED_ORDER)["order_id"]
-    for path in CUSTOMER_PAGES + (f"/orders/{order_id}",):
+    for path in tuple(path for path in CUSTOMER_PAGES if path != "/me") + (f"/orders/{order_id}",):
         reply = client.get(path, headers=headers)
         assert reply.status_code == 200, path
         assert "not yet assigned" in reply.text, path
         assert CHANGED_ORDER not in reply.text
+    account = client.get("/me", headers=headers)
+    assert account.status_code == 200 and "My account" in account.text
+    assert "Awaiting access" in account.text and "Customer member" not in account.text and "Not assigned" in account.text
     assert client.get("/admin", headers=headers).status_code == 404
     events = [(r["event"], r["route"]) for r in audit_rows_for(owner_conn, object_id)]
     assert ("unassigned visit", "/orders") in events
@@ -114,10 +117,12 @@ def test_hostile_first_name_is_escaped(client, new_caller, owner_conn, customers
     assert "<script>x" not in reply.text and "&lt;script&gt;" in reply.text
 
 
-def test_greeting_uses_the_first_name_from_the_sign_in(client, new_caller, owner_conn, customers):
+def test_account_uses_the_first_name_without_a_greeting(client, new_caller, owner_conn, customers):
     headers, object_id = new_caller("Robin")
     make_member(owner_conn, object_id, customers["A"])
-    assert "Robin" in client.get("/", headers=headers).text
+    page = client.get("/", headers=headers)
+    assert 'aria-label="My account: Robin' in page.text
+    assert "overview-greeting" not in page.text
 
 
 def without_wrap_marks(html):
@@ -415,7 +420,10 @@ def test_local_shim_serves_the_real_portal_when_env_is_local(monkeypatch):
     local = TestClient(create_app(), raise_server_exceptions=False)
     reply = local.get("/")
     assert reply.status_code == 200 and "not yet assigned" in reply.text
-    assert "/local/switch/newcomer" in reply.text
+    assert "/local/switch/" not in reply.text
+    switched = local.get("/local/switch/newcomer", follow_redirects=False)
+    assert switched.status_code == 303 and switched.headers["location"] == "/"
+    assert switched.cookies.get(identity.LOCAL_COOKIE) == "newcomer"
 
 
 def test_direct_sign_out_page_describes_what_to_do_after_signing_out(client, new_caller):

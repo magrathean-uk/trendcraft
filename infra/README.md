@@ -211,3 +211,25 @@ Still open:
 - Prod approval protection and deployment-branch rules need the repository to be public (or on a paid plan); `github-setup.sh` stops with GitHub's message if not.
 - Key Vault references: a role assignment can take minutes to work, and App Service fetches a secret again only when the app's settings change. `environments.sh` (for `DATABASE_URL`) and `sign-in.sh` (for the sign-in secret) wait up to three minutes, writing the same reference again between checks, and stop with an error if it never reads Resolved.
 - Managed identity from the app to the database is the production target and is not built; the app uses a password from Key Vault (listed in the main README).
+
+## Microsoft account photos
+
+The signed-in avatar component in `app/templates/_parts.html` accepts an optional
+`user.profile_photo_enabled` flag. The Azure integration should set it in
+`account_values` after the authenticated `GET /me/photo` route is available for
+that session. The component displays initials when the flag is absent, when the
+image request fails or when Microsoft has no photo.
+
+Resolve the photo from the current authenticated identity. Use a delegated
+Microsoft Graph token with `GET /v1.0/me/photos/96x96/$value`, and verify the
+documented scope and consent behaviour in the test environment. Return image
+bytes from the portal's own origin with `Cache-Control: private, no-store`.
+An unauthenticated request gets no photo. Graph tokens stay server-side. The
+route takes no user or tenant parameter. Test a photographed account, a missing
+photo, an expired session and two accounts on the same browser.
+
+The design branch adds the display contract. The route, Graph token acquisition
+and consent configuration are the Azure follow-up. The existing CRM and learning
+records do not carry a verified Microsoft identity to use for directory portraits.
+
+[Microsoft Graph profile-photo API](https://learn.microsoft.com/en-us/graph/api/profilephoto-get?view=graph-rest-1.0)

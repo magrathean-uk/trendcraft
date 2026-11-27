@@ -1,5 +1,5 @@
 {#- The public "How it works" page: the journey from signing in to seeing your own rows, in five steps.
-    Rendered by how_it_works_page in app/main.py; public, linked from every footer. The words follow docs/how-it-works.md.
+    Rendered by how_it_works_page in app/main.py. This public page is linked from My account. The words follow docs/how-it-works.md.
     Without it a visitor (or the live demo) would have no plain account of how each client's data is kept apart.
 
     Without JavaScript, or for a screen reader, every step is listed in full. With it, app.js shows one step at a
@@ -7,7 +7,7 @@
 
     Context it expects: only base.html's, with no user. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import section_head %}
+{% from "_parts.html" import page_header, section_head %}
 {%- set steps = [
   ("log-in", "Sign-in", "You sign in with your work account at Microsoft.",
    "The portal never sees your password; it is handed a short note of who you are.",
@@ -26,10 +26,34 @@
    "Another organisation's record shows the same not-found page as one that never existed."),
 ] -%}
 {% block content %}
-<header class="page-head">
-  <h1 class="page-title">How it works</h1>
+<div class="service-page service-how">
+{% call page_header("How it works") %}
   <p class="page-sub">How the portal keeps each client's data to itself, in five steps.</p>
-</header>
+  <a class="text-link press service-access-shortcut" href="#access-help">Get help with access</a>
+{% endcall %}
+
+<section class="service-link-example" id="training-link-example" tabindex="-1" aria-labelledby="link-example-heading">
+  <div class="service-link-example-intro">
+    <h2 class="section-title" id="link-example-heading">One training link, two outcomes</h2>
+    <p>In this example, two fictional organisations open the same programme address.</p>
+    <p class="service-link-example-next">If a copied link does not open, go to Reports in your own account and find the programme, or ask your training provider for the correct link.</p>
+    <a class="text-link press service-access-shortcut record-return-target" id="training-link-open-reports" href="/reports">Open Reports</a>
+  </div>
+  <div class="service-link-example-results">
+    <figure>
+      <figcaption>
+        <strong>Larkspur &amp; Vane Logistics</strong>
+        <span>Their Safety Refresher programme opens with its 14-learner roster.</span>
+      </figcaption>
+    </figure>
+    <figure>
+      <figcaption>
+        <strong>Brindlemoor Foods</strong>
+        <span>The same address shows Page not found for this organisation.</span>
+      </figcaption>
+    </figure>
+  </div>
+</section>
 
 <section class="journey" data-journey data-at="0" aria-label="The five steps">
   <ol class="journey-track" aria-hidden="true">
@@ -45,8 +69,10 @@
   <ol class="journey-steps">
     {%- for icon, title, lead, detail, fails in steps %}
     <li class="card journey-step{% if loop.first %} is-current{% endif %} rise" style="--i: {{ loop.index0 }}" data-journey-step="{{ loop.index0 }}" aria-labelledby="step-{{ loop.index }}-title">
-      <p class="journey-count tabular">Step {{ loop.index }} of {{ steps | length }}</p>
-      <h2 class="journey-title" id="step-{{ loop.index }}-title">{{ title }}</h2>
+      <div class="journey-step-heading">
+        <h2 class="journey-title" id="step-{{ loop.index }}-title">{{ title }}</h2>
+        <span class="journey-count tabular">Step {{ loop.index }} of {{ steps | length }}</span>
+      </div>
       <p class="journey-lead">{{ lead }}</p>
       <p class="journey-detail">{{ detail }}</p>
       <p class="journey-fails"><span class="journey-fails-label">If it fails</span> {{ fails }}</p>
@@ -61,8 +87,44 @@
   <p class="visually-hidden" aria-live="polite" data-journey-status></p>
 </section>
 
+<section class="section service-access-examples" id="access-help" tabindex="-1" aria-labelledby="access-examples-heading">
+  <h2 class="section-title" id="access-examples-heading">If you cannot open a page</h2>
+  <p>Match the message on your screen to the next step.</p>
+  <nav class="service-access-index" aria-label="Access messages">
+    <a class="text-link press" href="#access-sign-in">Sign-in problem</a>
+    <a class="text-link press" href="#access-refused">Not available</a>
+    <a class="text-link press" href="#access-assigned">Not yet assigned</a>
+    <a class="text-link press" href="#access-not-found">Page not found</a>
+  </nav>
+  <div class="service-access-example-grid">
+    <figure id="access-sign-in" tabindex="-1">
+      <figcaption>Sign-in</figcaption>
+      <p>Sign-in problem. Your sign-in could not be read, so the portal cannot tell who you are.</p>
+      <p>Choose <strong>Sign in again</strong>. If the problem continues, ask your organisation's IT team to check your sign-in.</p>
+      <a class="text-link press service-access-retry" href="/">Sign in again</a>
+    </figure>
+    <figure id="access-refused" tabindex="-1">
+      <figcaption>Organisation</figcaption>
+      <p>Not available. You are signed in, but this portal is not available to your organisation.</p>
+      <p>Check which work account you used, then sign out if you need to change it.</p>
+      <a class="text-link press service-access-retry" href="/">Sign in again</a>
+    </figure>
+    <figure id="access-assigned" tabindex="-1">
+      <figcaption>Account assignment</figcaption>
+      <p>Not yet assigned. Staff have not yet assigned your account to a client organisation; quote these details if they ask which one is yours.</p>
+      <p>Share the Tenant ID and Object ID shown on the page if staff ask for them. Choose <strong>Check again</strong> after they have checked.</p>
+    </figure>
+    <figure id="access-not-found" tabindex="-1">
+      <figcaption>Page access</figcaption>
+      <p>Page not found. This address does not match a page you can open.</p>
+      <p>Choose <strong>Go to overview</strong> and find the record again. If it is still missing, ask your training provider for the correct link.</p>
+    </figure>
+  </div>
+</section>
+
 <section class="section rise" style="--i: 5" aria-labelledby="hiw-audit">
   {{ section_head("Behind the scenes", "hiw-audit") }}
-  <p class="card card-pad">Staff see refused organisations, unknown addresses, staff actions and syncs in an audit log. It records the two identifiers from the sign-in and never a name, email or internet address.</p>
+  <p class="card card-pad">Staff see access refusals, pages not found, staff actions and syncs in an audit log. It records the two identifiers from the sign-in and never a name, email address or IP address.</p>
 </section>
+</div>
 {% endblock %}

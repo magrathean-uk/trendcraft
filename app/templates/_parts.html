@@ -1,7 +1,29 @@
 {#- Small pieces several pages share: an identifier shown whole, a line of facts, a section heading, a list's header
-    row, a pound amount, a system-page state, a back link and an order row.
+    row, a pound amount, a system-page state and a back link.
     Imported by the page templates with {% from "_parts.html" import ... %}; never rendered on its own.
     Without it each page would repeat the same markup and drift apart in small ways. -#}
+
+{% macro account_avatar(user, size_class="avatar") -%}
+<span class="{{ size_class }} account-avatar" aria-hidden="true">
+  <span class="account-avatar-fallback">{% if user.initial %}{{ user.initial }}{% else %}<svg class="icon icon-sm"><use href="#i-user"/></svg>{% endif %}</span>
+</span>
+{%- endmacro %}
+
+{% macro programme_register(counts, href, name, review=false, primary=false, return_id=none) -%}
+{%- set completed, in_progress, withdrawn = counts %}
+<nav class="programme-register" aria-label="Learner groups for {{ name }}">
+  {%- set total = completed + in_progress + withdrawn %}
+  {%- for key, status, label, count in [('completed', 'completed', 'completed', completed), ('in-progress', 'progress', 'in progress', in_progress), ('withdrawn', 'withdrawn', 'withdrawn', withdrawn)] if count %}
+  {%- set is_review = review and key == 'in-progress' %}
+  <a class="programme-register-group{% if return_id %} record-return-target{% endif %}{% if is_review and primary %} programme-register-group--primary button button-primary{% endif %} press tabular"{% if return_id %} id="{{ return_id }}-{{ key }}"{% endif %} href="{{ href }}#roster-{{ key }}" aria-label="{% if is_review %}Review {{ count }} {{ 'learner' if count == 1 else 'learners' }} in progress{% else %}{{ count }} {{ label }}{% endif %} in {{ name }}" style="--group-count: {{ count }}">
+    <span class="programme-register-marks" aria-hidden="true" style="--register-count: {{ count if total <= 24 else 1 }}">
+      {%- for mark in range(count if total <= 24 else 1) %}<span class="programme-register-mark programme-register-mark--{{ status }}"></span>{% endfor %}
+    </span>
+    <span class="programme-register-label"><span>{% if is_review %}Review {% endif %}<span class="programme-register-count">{{ count }}</span> {{ label }}</span><svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></span>
+  </a>
+  {%- endfor %}
+</nav>
+{%- endmacro %}
 
 {#- An identifier, always whole. It may break after a hyphen (the <wbr> marks), so a long one wraps onto a second
     line in a narrow place and is never cut. -#}
@@ -18,7 +40,7 @@
 {#- A section heading with an optional count beside it, "Open 4". swap names the count for the live staff page. -#}
 {% macro section_head(title, id, count=None, swap="") -%}
 <div class="section-head">
-  <h2 class="section-title" id="{{ id }}">{{ title }}{% if count is not none %}<span class="section-count"{% if swap %} data-swap="{{ swap }}"{% endif %}>{{ count }}</span>{% endif %}</h2>
+  <h2 class="section-title" id="{{ id }}">{{ title }}{% if count is not none %} <span class="section-count"{% if swap %} data-swap="{{ swap }}"{% endif %}>{{ count }}</span>{% endif %}</h2>
   {{- caller() if caller else "" }}
 </div>
 {%- endmacro %}
@@ -38,11 +60,23 @@
 
 {#- A system page (not found, refused, signed out and the rest): icon, title, one sentence, then the caller's
     actions. tone colours the icon: "accent", "warning", "danger", "success" or "neutral". -#}
+{% macro page_header(title, crumbs=none, back=none, status=none, class_name="", transition=false, rise=false) -%}
+<header class="page-head{% if crumbs or back %} page-head-detail{% endif %}{% if class_name %} {{ class_name }}{% endif %}{% if rise %} rise{% endif %}" data-page-header{% if rise %} style="--i: 0"{% endif %}>
+  {%- if crumbs %}{{ record_crumbs(crumbs) }}{% elif back %}{{ back_link(back[0], back[1]) }}{% endif %}
+  <div class="page-title-line">
+    <h1 class="page-title">{% if transition %}<span class="vt-title" data-vt-title>{{ title }}</span>{% else %}{{ title }}{% endif %}</h1>
+    {%- if status %}<span class="badge tone-{{ status[1] }}">{{ status[0] }}</span>{% endif %}
+  </div>
+  {{- caller() if caller else "" }}
+</header>
+{%- endmacro %}
+
 {% macro state(icon, title, text, tone="accent") -%}
 <section class="state">
   <svg class="icon icon-lg tone-{{ tone }} rise" style="--i: 0" aria-hidden="true"><use href="#i-{{ icon }}"/></svg>
-  <h1 class="page-title rise" style="--i: 1">{{ title }}</h1>
-  <p class="state-text rise" style="--i: 2">{{ text }}</p>
+  {% call page_header(title, rise=true) %}
+    <p class="page-sub">{{ text }}</p>
+  {% endcall %}
   {{ caller() if caller else "" }}
 </section>
 {%- endmacro %}
@@ -52,17 +86,59 @@
 <a class="back-link press" href="{{ href }}"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>{{ label }}</span></a>
 {%- endmacro %}
 
-{#- One order as a row that opens the order (Orders and the Overview's recent orders). order is a dict from
-    order_row in app/main.py: href, title, meta, amount, status, tone. index staggers its arrival.
-    The cells are in column order for the table layout: reference, the three facts, status, value. -#}
-{% macro order_row(order, index) -%}
-<li class="rise" style="--i: {{ index }}">
-  <a class="row press" href="{{ order.href }}">
-    <span class="cell-title"><span class="vt-title tabular" data-vt-title>{{ order.title }}</span></span>
-    <span class="cell-meta">{% for item in order.meta %}<span>{{ item }}</span>{% endfor %}</span>
-    <span class="cell-sub"><span class="badge tone-{{ order.tone }}">{{ order.status }}</span></span>
-    <span class="cell-end">{{ pounds(order.amount) }}</span>
-    <svg class="icon icon-xs chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-  </a>
-</li>
+{#- The detail title is the current page. Show its ancestors, with the immediate return link on phones. -#}
+{% macro record_crumbs(ancestors) -%}
+<nav class="record-crumbs" aria-label="Breadcrumb">
+  <ol role="list">
+    {%- for href, label in ancestors %}
+    {%- if loop.last %}
+    <li{% if not loop.first %} class="record-crumb-parent"{% endif %}>{{ back_link(href, label) }}</li>
+    {%- else %}
+    <li class="record-crumb-ancestor">
+      <a class="text-link press" href="{{ href }}">{{ label }}</a>
+      <svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+    </li>
+    {%- endif %}
+    {%- endfor %}
+  </ol>
+</nav>
+{%- endmacro %}
+
+{% macro attendance_mark(value) -%}
+<span class="learning-attendance-mark" aria-hidden="true" style="--attendance: {{ (value / 100) | round(3) }}" data-vt-attendance></span>
+{%- endmacro %}
+
+{# Published examples show workplaces, not the people or activities in a record. #}
+{% macro workplace_examples(images, caption="Workplace examples") -%}
+<figure class="workplace-examples">
+  <figcaption><strong>{{ caption }}</strong></figcaption>
+  <div class="programme-gallery" aria-hidden="true">
+    {%- for image in images %}
+    <img class="programme-gallery-image" src="/static/{{ image }}" alt="" width="768" height="512" decoding="async">
+    {%- endfor %}
+  </div>
+</figure>
+{%- endmacro %}
+
+
+{% macro learning_sync_status(sync, label="Portal last synced") -%}
+<p class="learning-sync-status">
+  <span class="learning-sync-label">{{ label }}</span>
+  {%- if sync %}
+  <time class="learning-sync-time tabular" datetime="{{ sync.iso }}">{{ sync.time_text }}</time>
+  <span class="learning-sync-age">{{ sync.age_text }}</span>
+  {%- else %}
+  <span class="learning-sync-time">Not available</span>
+  {%- endif %}
+</p>
+{%- endmacro %}
+
+{% macro warehouse_walkthrough() -%}
+<details class="warehouse-walkthrough">
+  <summary class="text-link press">Watch a warehouse walk-through</summary>
+  <video controls playsinline preload="none" aria-label="Warehouse walk-through" width="768" height="432">
+    <source src="/static/warehouse-walkthrough.mp4" type="video/mp4">
+  </video>
+  <p>Colleagues walk through a warehouse aisle with an inventory tablet. Footage by Tiger Lily.</p>
+</details>
 {%- endmacro %}

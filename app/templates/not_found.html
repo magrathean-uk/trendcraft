@@ -8,7 +8,10 @@
 {% extends "base.html" %}
 {% from "_parts.html" import state %}
 {% block content %}
+<div class="service-page service-state-page">
 {% call state("search-x", "Page not found", "This address does not match a page you can open.") %}
   <a class="button button-primary press rise" style="--i: 3" href="/">Go to overview</a>
+  <a class="button button-secondary press record-return-target" id="not-found-link-help" href="/how-it-works#training-link-example">Help opening a portal link</a>
 {% endcall %}
+</div>
 {% endblock %}

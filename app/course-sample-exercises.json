@@ -1,0 +1,193 @@
+{
+  "_about": [
+    "What it is for: original fictional practice prompts for the demo course catalogue.",
+    "What uses it: app/main.py pairs each sample with its matching course record.",
+    "What would break without it: Products and course pages could not preview course-specific practice."
+  ],
+  "samples": [
+    {
+      "product_id": "6b68624c-69b4-4c88-8eda-a119456382e3",
+      "teaser": "Two urgent tasks lack owners.",
+      "title": "Make the next handover clear",
+      "scenario": "A fictional dispatch team has two urgent tasks with no named owner. One team member says, ‘I thought the other shift had them.’",
+      "task": "Write one neutral observation and one open question for the next team huddle. Finish with a small next step both shifts can check.",
+      "check": [
+        "Name the tasks and handover, not a person’s character.",
+        "Ask for the team’s view before proposing a fix.",
+        "Agree who owns the task and when the handoff is confirmed."
+      ]
+    },
+    {
+      "product_id": "b402093e-c086-4ed0-bb78-91b0737586c2",
+      "teaser": "The queue grows from 5 to 11.",
+      "title": "Find the growing queue",
+      "scenario": "A fictional team lead tracks open jobs after three handoffs: 5, 6 and 11. Nothing else about the process is recorded.",
+      "task": "Choose the handoff to investigate first, name one measure to collect, and decide how the team will revisit it between learning sessions.",
+      "check": [
+        "Start where the queue grows most.",
+        "Compare like-for-like shifts or work types.",
+        "Record what you will check next; the counts alone do not prove the cause."
+      ],
+      "worked": {
+        "evidence_label": "Open jobs after each handoff",
+        "figures": [
+          {
+            "label": "First",
+            "value": "5"
+          },
+          {
+            "label": "Second",
+            "value": "6"
+          },
+          {
+            "label": "Third",
+            "value": "11"
+          }
+        ],
+        "context": "A fictional team lead records these counts. Nothing else about the process is recorded.",
+        "choices": [
+          {
+            "label": "First to second handoff",
+            "change": "+1",
+            "explanation": "The queue rose from 5 to 6, a smaller increase than the +5 from second to third. The counts show where the queue rose, but do not establish why.",
+            "next": "To investigate, log queue counts and work types at the same handoffs on comparable shifts, then compare the logs at the next shift huddle."
+          },
+          {
+            "label": "Second to third handoff",
+            "change": "+5",
+            "explanation": "The queue rose from 6 to 11, the larger increase compared with +1 from first to second. The counts show where the queue rose, but do not establish why.",
+            "next": "Investigate this change first. Log queue counts and work types at the same handoffs on comparable shifts, then compare the logs at the next shift huddle."
+          }
+        ]
+      }
+    },
+    {
+      "product_id": "b5fb77ef-c508-45b3-ab07-4368a0104466",
+      "teaser": "A near-miss note lacks details.",
+      "title": "Turn a report into clear evidence",
+      "scenario": "A fictional shift supervisor receives a report of a liquid spill near a loading area. The note has no exact location, time or equipment reference.",
+      "task": "Draft a concise follow-up that gathers the missing facts and identifies who should be notified under the site’s own procedure.",
+      "check": [
+        "Separate what the reporter observed from what someone later reported.",
+        "Capture the time, exact location and equipment only when confirmed.",
+        "Say who should receive the report under the site’s existing process."
+      ],
+      "worked": {
+        "evidence_label": "Original note",
+        "evidence": "Liquid spill near the loading area.",
+        "response": "Could you confirm the exact time and location, and any equipment involved? Please distinguish what you observed from anything reported later. I will check the site’s own reporting procedure to identify who should receive the report.",
+        "reasons": [
+          {
+            "field": "Time, location, equipment",
+            "reason": "Ask for confirmed details rather than filling gaps."
+          },
+          {
+            "field": "Observation and later reports",
+            "reason": "Keep first-hand evidence distinct from what was passed on."
+          },
+          {
+            "field": "Notification",
+            "reason": "Use the site’s own procedure to identify the recipient."
+          }
+        ],
+        "context": "A fictional shift supervisor receives this note."
+      }
+    },
+    {
+      "product_id": "ea5f0981-aa4f-44a9-ace6-12540143ee17",
+      "teaser": "Two agreed details are missing from a handover.",
+      "title": "Open a useful coaching conversation",
+      "scenario": "A fictional colleague’s last two handover notes missed the same agreed details. They appear rushed at shift change.",
+      "task": "Write one specific observation and one open question that invites the colleague’s view. Then suggest a next step you can review together.",
+      "check": [
+        "Describe an example the person can recognise.",
+        "Ask rather than assume the reason.",
+        "Agree a next step the colleague can try and review."
+      ]
+    },
+    {
+      "product_id": "fc0d7a05-f1e6-4f71-9312-131c529e2f07",
+      "teaser": "Two forms show different dates.",
+      "title": "Separate evidence from assumption",
+      "scenario": "A fictional operations team finds two approved form copies with different effective dates. The source of truth is not included in this sample.",
+      "task": "List what is known, what still needs checking, and the approved internal source you would consult before replying.",
+      "check": [
+        "Keep the conflicting dates as open questions.",
+        "Verify against the team’s authoritative source and record which version was used.",
+        "Tell the requester when you will confirm which version is current."
+      ]
+    },
+    {
+      "product_id": "e98e3ffb-8aff-4ae7-a599-446f66f8c44d",
+      "teaser": "The cover limit is missing.",
+      "title": "Make the next underwriting question count",
+      "scenario": "A fictional broker referral includes a business description and requested start date but leaves the requested cover limit blank.",
+      "task": "List the missing facts you would clarify before review and draft a neutral follow-up to the broker.",
+      "check": [
+        "Separate the information supplied from what is missing.",
+        "Ask for the fact needed to review the referral.",
+        "End with the information needed before the referral can move forward."
+      ]
+    },
+    {
+      "product_id": "73590516-6738-478f-8b8c-7fc8015fe41a",
+      "teaser": "A decision is lost in a long chat thread.",
+      "title": "Make a hybrid handover easy to find",
+      "scenario": "A fictional team works across two sites. One shift misses a decision in a long chat thread, and colleagues have different work patterns.",
+      "task": "Choose what belongs in a shared written update and what needs a conversation. Name an owner and the next check.",
+      "check": [
+        "Keep the written update brief and easy to find.",
+        "Include the decision, owner and review point.",
+        "Use a conversation for unresolved context; do not assume everyone saw the thread."
+      ]
+    },
+    {
+      "product_id": "125b9ca4-6890-48ae-bc0c-8791ad999946",
+      "teaser": "A supplier update shows names.",
+      "title": "Reduce a shared update to what it needs",
+      "scenario": "A fictional supplier needs a weekly headcount. The draft update also includes names and individual attendance notes.",
+      "task": "Rewrite the update to answer the supplier’s stated question while sharing less detail.",
+      "check": [
+        "Use an aggregate count if it answers the question.",
+        "Check the recipient and purpose before sharing.",
+        "Check whether an aggregate headcount fully answers the supplier’s question."
+      ]
+    },
+    {
+      "product_id": "04a27267-e1bd-4be6-9e34-2f13e354d7b8",
+      "teaser": "A log entry lacks its unit.",
+      "title": "Complete a clear food safety record",
+      "scenario": "A fictional food production log contains a reading outside the site’s stated range, but the entry has no unit or equipment reference.",
+      "task": "List what needs clarifying and who should receive the report under the site’s own procedure.",
+      "check": [
+        "Record the time, location or equipment, reading and unit once verified.",
+        "Separate the confirmed reading from details still to verify.",
+        "Use the site’s food safety procedure for operational decisions."
+      ]
+    },
+    {
+      "product_id": "79c9acc8-55d5-4926-a62c-b1f024c150f0",
+      "teaser": "Output dips as queues grow.",
+      "title": "Choose the next useful process measure",
+      "scenario": "A fictional team recorded completed jobs of 12, 11, 7 and 13 across four hours; the queue counts were 1, 3, 9 and 4.",
+      "task": "Point to the hour you would investigate first and choose a second measure to collect before drawing a conclusion.",
+      "check": [
+        "Notice the unusual pair in hour three.",
+        "Ask what changed in work mix or available resources.",
+        "Compare the same measures over several shifts; one set of counts does not prove the cause."
+      ]
+    },
+    {
+      "product_id": "17715c14-d1c9-4601-84c7-cc611605ff75",
+      "teaser": "Two leave requests overlap on one shift.",
+      "title": "Respond clearly while you check the facts",
+      "scenario": "A fictional supervisor receives two overlapping leave requests for a shift where cover is limited. The local decision rule is not included.",
+      "task": "List the facts you need to check and draft a short update that sets a next-update time without promising an outcome.",
+      "check": [
+        "Use the established policy or designated decision owner.",
+        "Tell both people what is being checked and when you will update them.",
+        "Do not imply a decision before it is made."
+      ]
+    }
+  ]
+}

@@ -39,7 +39,13 @@ prepare_python() {
   fi
 }
 
-prepare_python
+javascript_checks() {
+  step "JavaScript type check"
+  command -v npm >/dev/null 2>&1 || stop "Node.js and npm are required for the JavaScript type check."
+  npm exec --yes --prefer-offline --ignore-scripts --no-audit --no-fund \
+    --package=typescript@5.9.3 -- tsc --project jsconfig.json
+}
+
 export ADMIN_DATABASE_URL="${ADMIN_DATABASE_URL:-postgresql:///postgres}"
 CHECK_DATABASE="${CHECK_DATABASE:-portal_check}"
 # check.sh drops and recreates this database, so it refuses any name that could be someone's real data.
@@ -112,6 +118,8 @@ design_browser_suite() {
 QUICK=0
 [ "${1:-}" = "--quick" ] && QUICK=1
 
+javascript_checks
+prepare_python
 check_database_server
 trap drop_check_database EXIT
 

@@ -2,7 +2,7 @@
 
 A guided tour of the portal for someone who does not read code. Every technical word used here is explained in the glossary at the end; the first time an important one appears it is in bold. The file and function names in brackets are there so a reviewer can check a claim; you can skip them.
 
-The portal is one website shared by several client firms. Each firm's people sign in with their own work account and see only their own firm's orders, products, people, reports and point of contact. The firms and everything about them are invented. The portal also has a "How it works" page of its own, open without signing in and linked from every page's footer, that tells the same story for a general audience.
+The portal is one website shared by several client firms. Each firm's people sign in with their own work account and see only their own firm's orders, products, people, reports and point of contact. The firms and everything about them are invented. The public "How it works" and "Privacy" pages are linked from My account.
 
 Five parts:
 
@@ -42,13 +42,13 @@ Step by step:
 1. Someone opens any portal page. The platform sees they are not signed in and sends them to Microsoft's sign-in page. A few pages are left open to everyone: the health check, privacy, "How it works", "signed out", the site icon and the style files (`infra/authsettings.json`).
 2. They sign in with their work account. The portal asks Microsoft for three things only: `openid`, `profile` and `email`, the minimum needed to know who someone is. It asks for no access to their mailbox, files or anything else.
 3. Microsoft sends them back. From then on, the platform adds a **header** to every request it passes to the portal. The header holds the person's **claims**: facts Microsoft vouches for.
-4. The portal reads two claims and trusts nothing else: the **tenant ID** (which organisation's directory the account lives in) and the **object ID** (which account it is within that directory). Both are long random IDs that never change, even if the person's name or email changes. The first name is read too, for the greeting only, and never decides anything (`app/identity.py`, `read_identity_from_header`).
+4. The portal reads two claims and trusts nothing else: the **tenant ID** (which organisation's directory the account lives in) and the **object ID** (which account it is within that directory). Both are long random IDs that never change, even if the person's name or email changes. The first name is read too, for display in the account menu, and never decides anything (`app/identity.py`, `read_identity_from_header`).
 5. The header is checked strictly before anything else happens. It must not be too large, must decode properly, and must hold one tenant ID and one object ID, each in the standard ID format (the same value sent twice is accepted). Two different values for the same claim, or an all-zero ID, are refused.
 6. If the header is missing, the person sees a "sign-in problem" page (status **401**). If it is present but unreadable, the same page with status **403**. The reason is written to the server log, never shown on the page.
 
 **Why the portal can trust the header.** Microsoft's App Service documentation ("Work with user identities in AuthN/AuthZ") says external requests are not allowed to set these headers, so they are present only if the platform set them. A visitor therefore cannot send their own header to pretend to be someone else. This is a property of the platform, not of our code.
 
-**On a laptop** there is no Microsoft sign-in. A stand-in called the **local identity shim** plays a list of invented users instead. It works only when the setting `ENV` is exactly `local`, and the app refuses to start at all if the shim is switched on while running on Azure (`app/identity.py`, `refuse_to_start_if_shim_is_unsafe`).
+**On a laptop** there is no Microsoft sign-in. A stand-in called the **local identity shim** plays invented users. The README's setup uses `/local/switch/client` and `/local/switch/staff` to change between them. It works only when the setting `ENV` is exactly `local`, and the app refuses to start at all if the shim is switched on while running on Azure (`app/identity.py`, `refuse_to_start_if_shim_is_unsafe`).
 
 ---
 
@@ -111,9 +111,9 @@ Three details make this hold:
 
 ### Why another customer's record looks exactly like a missing one
 
-If customer A's user types the address of one of customer B's orders, the database hides B's order. To the app, that order simply does not exist. So the person sees the same "not found" page, byte for byte, as for an order number that was never issued or a made-up one (`app/main.py`, `order_page` and `show_not_found`). The page gives away nothing, not even whether the record exists.
+Order, course, person and programme links use the records' stored IDs. The database hides another customer's record, so requesting it produces the same "not found" page, byte for byte, as requesting a missing record (`app/main.py`, `show_not_found`).
 
-The portal still writes down that it happened: a "detail not found" audit row with the address pattern and the ID as typed (up to 200 characters). Later, the staff audit page looks each such row up with full access and labels it "another customer's record", "unknown ID" or "own record" (`app/db.py`, `classify_not_found`). That is how staff can see someone probing for other customers' data without the customer-facing page ever telling the prober anything.
+A failed order lookup writes a "detail not found" audit row with the address pattern and the ID as typed (up to 200 characters). Later, the staff audit page looks each such row up with full access and labels it "another customer's record", "unknown ID" or "own record" (`app/db.py`, `classify_not_found`). That is how staff can see someone probing for other customers' data without the customer-facing page ever telling the prober anything.
 
 ### Staff
 
@@ -183,7 +183,7 @@ flowchart TD
 
 **No stored Azure password.** GitHub proves who it is to Azure with **OIDC**: Azure trusts a specific GitHub environment, and each environment has its own **managed identity** that can deploy only to its own app and change only its own database firewall. The `test` job cannot touch prod.
 
-**Deploy and smoke test.** The app job uploads a zip of the committed files with the Python packages built on GitHub's machine (`infra/build-zip.sh`), so Azure installs nothing, then sets the version (the short **commit** ID) shown in the footer and in the health check. Then a **smoke test**: the health check must answer "ok" with the right version, and the home page must send a visitor who has not signed in to the sign-in page. If either fails, the job fails.
+**Deploy and smoke test.** The app job uploads a zip of the committed files with the Python packages built on GitHub's machine (`infra/build-zip.sh`), so Azure installs nothing, then sets the version (the short **commit** ID) returned by the health check. Then a **smoke test**: the health check must answer "ok" with the right version, and the home page must send a visitor who has not signed in to the sign-in page. If either fails, the job fails.
 
 ---
 
@@ -233,21 +233,21 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 | `app/sync.py` | Copies the fixture snapshots into the customer tables and records what changed. |
 | `app/cli.py` | The four operator commands: `bootstrap`, `migrate`, `reset` and `grant-staff`. |
 
-**Interface (`app/templates/` and `app/static/`)**: every page, drawn in the look and motion carried over from the author's own iOS app. Each template lists at its top the values `app/main.py` passes it, already formatted.
+**Interface (`app/templates/` and `app/static/`)**: every page, drawn in the look and motion carried over from the author's own iOS app. `app/main.py` passes templates the formatted values they display.
 
 | File | What it is |
 |---|---|
-| `app/templates/base.html` | The shell every page shares: theme, sidebar, phone tab bar, account panel ("who am I") and the footer with environment, version, privacy and "How it works". |
+| `app/templates/base.html` | The shell every page shares: device appearance, sidebar, phone tab bar and account menu. The menu links to My account, Sign out and Admin for staff. |
 | `app/templates/_parts.html` | Small shared pieces: a line of facts joined by dots, the system-page layout, the back link. |
 | `app/templates/_icons.html` | Every icon as one inline drawing set (Lucide, ISC licence). |
-| `app/templates/overview.html` | The customer's home page: greeting, "Updated" stamp, headline numbers, next session and point of contact. |
-| `app/templates/orders.html` | The customer's orders, one card each, open ones first. |
-| `app/templates/order_detail.html` | One order and its lines; the order's reference travels in from the list. |
-| `app/templates/products.html` | The customer's products, with format and price. |
-| `app/templates/people.html` | The customer's contacts and learners (invented records, never sign-ins). |
-| `app/templates/reports.html` | Attendance, completion and scores per programme, with two charts drawn on the server. |
+| `app/templates/overview.html` | The customer's home page with an update stamp, running programmes, recent orders and a point of contact. |
+| `app/templates/orders.html` | The customer's orders in open and closed groups, each linked to its receipt. |
+| `app/templates/order_detail.html` | One order receipt with links from its lines to their courses. |
+| `app/templates/products.html`, `product_detail.html` | The course catalogue and each course's orders and programmes. |
+| `app/templates/people.html`, `person_detail.html` | The searchable contacts and learners directory, with profiles and learner enrolments. |
+| `app/templates/reports.html`, `programme_detail.html` | Programme reports and charts, with links to each programme's course and learner roster. |
 | `app/templates/contact.html` | The point of contact, opened from the Overview card. |
-| `app/templates/me.html` | "Who am I" as a page: both IDs in full, customer and role. |
+| `app/templates/me.html` | My account shows the person's role and customer, links to help and privacy, and shows their tenant and object IDs under Support details. |
 | `app/templates/admin.html` | The staff page: upstream sync and its two actions, pending users, users with access and the live audit log. |
 | `app/templates/not_assigned.html` | "Signed in, not yet assigned." |
 | `app/templates/refused.html` | The refusal page for an organisation not on the allow-list. |
@@ -261,8 +261,8 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 | `app/static/tokens.css` | The only file allowed raw colours, sizes, speeds and curves; everything else uses these names. |
 | `app/static/app.css` | Layout and components, built only from token names. |
 | `app/static/motion.css` | Every animation, on three speeds (200, 300 and 350 ms) plus 600 ms for charts and the How It Works steps, with reduced motion as a short fade. |
-| `app/static/app.js` | Small behaviours: numbers rolling to their value, the account panel, the theme control, the charts, the How It Works steps and the live staff page. |
-| `app/static/transitions.js` | Page-to-page motion: drill in, go back or switch tab. |
+| `app/static/app.js` | Small behaviours: numbers rolling to their value, the account menu, the charts, the How It Works steps and the live staff page. |
+| `app/static/transitions.js` | Coordinates the shared page crossfade and restores focus to the selected record on return. |
 | `app/static/favicon.svg`, `favicon.png`, `apple-touch-icon.png` | The portal's icon. |
 | `app/static/icons-licence.txt` | The icon set's licence notice. |
 | `docs/design.md` | The design system in words: tokens, motion and the rules the lint enforces. |

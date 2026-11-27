@@ -1,44 +1,90 @@
-{#- The Orders list: every order for the signed-in customer, grouped into open and closed.
-    Rendered by orders_page in app/main.py.
-    Without it customers could not see or open their orders.
-
-    Context it expects, on top of base.html's:
-      summary   facts for the line under the title, ["5 orders", "£14,005 in total"], or None when there are none
-      sections  list of dicts: title ("Open", "Closed"), orders (list of dicts):
-                  href          link to the order detail, "/orders/<id>"
-                  title         the order reference, "SO-73EQ97"
-                  meta          three facts in column order: date dd/MM/yy, purchase order, "2 lines"
-                  amount        pounds without the sign, "2,426"
-                  status        "Confirmed", "Delivered", "Invoiced", "Paid" or "Cancelled"
-                  tone          "accent", "warning", "success" or "neutral" (colours the status)
-                Sections with no orders are left out; no orders at all shows the empty state. -#}
+{#- Orders for the signed-in customer, grouped into open and closed: course names, references, dates, status and totals. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import order_row, facts_line, section_head, list_head %}
+{% from "_parts.html" import page_header, facts_line, section_head, list_head, pounds %}
+{% from "_record_rows.html" import order_row %}
+{% from "_activity.html" import monthly_chart %}
 {% block content %}
-<header class="page-head">
-  <h1 class="page-title">Orders</h1>
+{% call page_header("Orders", class_name="catalogue-orders-head", rise=true) %}
   {%- if summary %}
   <p class="page-sub tabular">{{ facts_line(summary) }}</p>
   {%- endif %}
-</header>
+  {%- if has_course_formats %}
+  <p class="catalogue-format-provenance">Course formats come from the current catalogue.</p>
+  {%- endif %}
+{% endcall %}
 
+<div class="page-columns">
+<div class="page-primary">
 {%- set ns = namespace(i=0) %}
 {%- for section in sections if section.orders %}
-<section class="section" aria-labelledby="orders-{{ loop.index }}">
-  <div class="rise" style="--i: {{ ns.i }}">{{ section_head(section.title, "orders-" ~ loop.index, section.orders | length) }}</div>
+<section class="section catalogue-order-group" aria-labelledby="orders-{{ loop.index }}">
+  <div class="rise" style="--i: {{ ns.i }}">
+    {% call section_head(section.title, "orders-" ~ loop.index, section.orders | length) %}
+      {%- if section.has_recorded_prices %}
+      <label class="catalogue-price-control">
+        <input type="checkbox" class="catalogue-price-toggle" name="recorded-unit-prices">
+        <span>Show recorded unit prices</span>
+      </label>
+      {%- endif %}
+    {% endcall %}
+  </div>
   {%- set ns.i = ns.i + 1 %}
-  <ul class="card list table table-orders">
-    {{ list_head(["Reference", "Ordered", "Purchase order", "Lines", "Status", ("Value", "num"), ""]) }}
+  <ul class="card list catalogue-order-list">
+    {{ list_head(["Course and reference", "Booked", "Status", ("Total", "num"), ""]) }}
     {%- for order in section.orders %}
-    {{ order_row(order, ns.i) }}
+    <li class="rise" style="--i: {{ ns.i }}">
+      {{ order_row(order, show_labels=true) }}
+    </li>
     {%- set ns.i = ns.i + 1 %}
     {%- endfor %}
   </ul>
 </section>
 {%- else %}
 <section class="empty rise" style="--i: 0">
-  <p class="empty-title">No orders yet</p>
-  <p class="empty-text">Orders appear here once your first booking is confirmed.</p>
+  <p class="empty-text">No orders are available for this account.</p>
 </section>
 {%- endfor %}
+</div>
+{%- if order_activity or order_contact or paid_spend %}
+<aside class="page-rail">
+{{ monthly_chart("Orders placed by month", "orders-monthly", order_activity, "bookings") }}
+{%- if paid_spend %}
+<section class="catalogue-paid-spend" aria-labelledby="paid-spend-title">
+  {{ section_head("Paid spend by course", "paid-spend-title") }}
+  <p>Paid orders · {{ pounds(paid_spend_total) }} total</p>
+  <ul data-chart>
+    {%- for course in paid_spend %}
+    <li style="--i: {{ loop.index0 }}">
+      <div><span>{{ course.name }}</span><strong class="tabular">{{ pounds(course.amount) }}</strong></div>
+      <div class="catalogue-paid-spend-track" aria-hidden="true"><span class="stack" style="width: {{ course.share }}%"></span></div>
+      {%- if course.sources | length == 1 %}
+      {%- set source = course.sources[0] %}
+      <a class="text-link press record-return-target catalogue-paid-spend-source" id="{{ source.target }}" href="{{ source.href }}">Receipt {{ source.label }}<span class="visually-hidden">, {% if source.reference != source.label %}{{ source.reference }}, {% endif %}{{ course.name }}</span></a>
+      {%- else %}
+      <details class="learning-role catalogue-paid-spend-sources"{% if paid_source and course.sources | selectattr("target", "equalto", paid_source) | list %} open{% endif %}>
+        <summary class="press">View {{ course.sources | length }} receipts<span class="visually-hidden"> for {{ course.name }}</span></summary>
+        <ul>
+          {%- for source in course.sources %}
+          <li><a class="text-link press record-return-target catalogue-paid-spend-source" id="{{ source.target }}" href="{{ source.href }}">Receipt {{ source.label }}{% if source.reference != source.label %} · {{ source.reference }}{% endif %}{% if source.date != "-" %} · {{ source.date }}{% endif %} · {{ pounds(source.amount) }}<span class="visually-hidden">, {{ course.name }}</span></a></li>
+          {%- endfor %}
+        </ul>
+      </details>
+      {%- endif %}
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+{%- if order_contact %}
+<section class="catalogue-order-help" aria-labelledby="order-help-title">
+  {{ section_head("A question about an order?", "order-help-title") }}
+  <div>
+    <p>Your point of contact{% if order_contact.role %} · {{ order_contact.role }}{% endif %}</p>
+    <a id="order-help-contact" class="text-link press record-return-target" href="{{ order_contact.href }}">Contact {{ order_contact.name }}</a>
+  </div>
+</section>
+{%- endif %}
+</aside>
+{%- endif %}
+</div>
 {% endblock %}

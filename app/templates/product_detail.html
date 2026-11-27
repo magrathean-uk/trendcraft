@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% from "_parts.html" import page_header, id_text, pounds, section_head, warehouse_walkthrough, learning_sync_status %}
+{% from "_record_rows.html" import related_row %}
+{% block content %}
+<div class="narrow catalogue-detail catalogue-course-detail">
+  {{ page_header(product.title, crumbs=crumbs, transition=true) }}
+    {%- if booking %}
+    <section class="catalogue-booking page-columns" aria-labelledby="booking-heading">
+      <div class="page-primary catalogue-booking-record">
+        {% call section_head("Your booking", "booking-heading") %}<span class="catalogue-booking-reference">{{ id_text(booking.reference) }}</span>{% endcall %}
+        <dl class="catalogue-booking-facts tabular">
+          <div><dt>Quantity</dt><dd>{{ booking.quantity }}</dd></div>
+          <div><dt>Unit price</dt><dd><span class="catalogue-booking-operator" aria-hidden="true">×</span>{{ pounds(booking.unit_price) }}</dd></div>
+          <div><dt>Amount</dt><dd><span class="catalogue-booking-operator" aria-hidden="true">=</span>{{ pounds(booking.amount) }}</dd></div>
+        </dl>
+      </div>
+      <div class="page-rail catalogue-booking-programmes">
+        {{ section_head("Programmes using this course", "booking-programmes-heading") }}
+        {%- if product.programmes | length == 1 %}
+        {%- set programme = product.programmes[0] %}
+        <p class="catalogue-booking-programme-name">{{ programme.name }}</p>
+        <p class="catalogue-booking-programme-meta"><span>{{ programme.dates_text }}</span><span class="tone-{{ programme.state.tone }}">{{ programme.state.label }}</span></p>
+        <p class="catalogue-booking-programme-progress">{% if programme.has_enrolments %}{{ programme.completed }} of {{ programme.enrolled }} learners completed{% if programme.in_progress %} · {{ "{:,}".format(programme.in_progress) }} in progress{% endif %}{% if programme.withdrawn %} · {{ "{:,}".format(programme.withdrawn) }} withdrawn{% endif %}{% else %}No learners enrolled{% endif %}</p>
+        {{ learning_sync_status(learning_sync) }}
+        <a class="button button-primary press record-return-target" href="{{ programme.href }}&amp;course_entry=primary" id="course-related-programme">View programme</a>
+        {%- elif product.programmes %}
+        <p>{{ product.programmes | length }} programmes use this course.</p>
+        {{ learning_sync_status(learning_sync) }}
+        <a class="button button-primary press" href="#course-programme-list">View programmes</a>
+        {%- else %}
+        <p>No programmes use this course.</p>
+        {%- if product.orders %}
+        <a class="button button-primary press" href="#course-order-list">View orders</a>
+        {%- endif %}
+        {%- endif %}
+      </div>
+    </section>
+    {%- endif %}
+    <div class="page-columns catalogue-course-intro">
+      <div class="page-rail catalogue-course-info">
+        <dl class="card def" aria-label="Course details">
+          <div><dt>Format</dt><dd>{{ product.format }}</dd></div>
+          <div><dt>List price</dt><dd class="tabular">{{ pounds(product.amount) }}</dd></div>
+          <div><dt>Reference</dt><dd>{{ id_text(product.reference) }}</dd></div>
+        </dl>
+        {%- if not booking and product.programmes | length == 1 %}
+        <a class="button button-primary press record-return-target" href="{{ product.programmes[0].href }}&amp;course_entry=primary" id="course-related-programme">View programme</a>
+        {%- elif not booking and product.programmes %}
+        <a class="button button-primary press" href="#course-programme-list">View programmes</a>
+        {%- elif not booking and product.orders %}
+        <a class="button button-primary press" href="#course-order-list">View orders</a>
+        {%- endif %}
+        {%- if product.cover %}
+        <figure class="catalogue-course-cover" data-vt-cover>
+          <img src="/static/{{ product.cover }}" alt="" width="768" height="512" decoding="async">
+          <figcaption>Workplace illustration</figcaption>
+        </figure>
+        {%- endif %}
+      </div>
+      {%- if product.sample %}
+      <section class="page-primary catalogue-course-sample" aria-labelledby="course-sample-heading">
+        <header class="catalogue-course-sample-head">
+          <h2 id="course-sample-heading">Sample exercise</h2>
+          <p>Original exercise for this demo.</p>
+        </header>
+        <h3 class="catalogue-course-sample-title">{{ product.sample.title }}</h3>
+        {% if product.sample.worked and product.sample.worked.choices %}
+        {% set worked = product.sample.worked %}
+        <div class="catalogue-decision">
+          <p>{{ worked.context }}</p>
+          <h4>{{ worked.evidence_label }}</h4>
+          <dl class="catalogue-decision-figures tabular">
+            {% for figure in worked.figures %}
+            <div><dt>{{ figure.label }} handoff</dt><dd>{{ figure.value }}</dd></div>
+            {% endfor %}
+          </dl>
+          <fieldset class="catalogue-decision-choices">
+            <legend>Which change would you investigate first?</legend>
+            {% for choice in worked.choices %}
+            <label class="catalogue-decision-choice">
+              <input type="radio" name="handoff-decision" value="{{ loop.index }}" aria-controls="handoff-result-{{ loop.index }}">
+              <span>{{ choice.label }}</span>
+            </label>
+            {% endfor %}
+          </fieldset>
+          <div class="catalogue-decision-results">
+            {% for choice in worked.choices %}
+            <section class="catalogue-decision-result" id="handoff-result-{{ loop.index }}" aria-labelledby="handoff-result-heading-{{ loop.index }}">
+              <h5 id="handoff-result-heading-{{ loop.index }}">{{ choice.label }}</h5>
+              <p class="catalogue-decision-change tabular">{{ choice.change }} <span>open jobs</span></p>
+              <p>{{ choice.explanation }}</p>
+              <h5>Next step</h5>
+              <p>{{ choice.next }}</p>
+            </section>
+            {% endfor %}
+          </div>
+        </div>
+        {% elif product.sample.worked %}
+        {% set worked = product.sample.worked %}
+        <div class="catalogue-course-sample-parts">
+          <div class="catalogue-worked-evidence">
+            <h4>{{ worked.evidence_label }}</h4>
+            <p>{{ worked.context }}</p>
+            {% if worked.figures %}
+            <dl class="catalogue-worked-figures tabular">
+              {% for figure in worked.figures %}
+              <div><dt>{{ figure.label }}</dt><dd>{{ figure.value }}</dd></div>
+              {% endfor %}
+            </dl>
+            {% else %}
+            <blockquote>{{ worked.evidence }}</blockquote>
+            {% endif %}
+          </div>
+          <div class="catalogue-worked-task">
+            <h4>Your task</h4>
+            <p>{{ product.sample.task }}</p>
+          </div>
+        </div>
+        <details class="catalogue-course-sample-check catalogue-worked-response">
+          <summary>
+            <svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+            <span class="catalogue-worked-show">Show a worked response</span>
+            <span class="catalogue-worked-hide">Hide worked response</span>
+          </summary>
+          <div class="catalogue-worked-answer">
+            <div><h4>Worked response</h4><p>{{ worked.response }}</p></div>
+            <div><h4>Why this works</h4>
+              <dl>{% for item in worked.reasons %}<div><dt>{{ item.field }}</dt><dd>{{ item.reason }}</dd></div>{% endfor %}</dl>
+            </div>
+          </div>
+        </details>
+        {% else %}
+        <div class="catalogue-course-sample-parts">
+          <div>
+            <h4>Scenario</h4>
+            <p>{{ product.sample.scenario }}</p>
+          </div>
+          <div>
+            <h4>Your task</h4>
+            <p>{{ product.sample.task }}</p>
+          </div>
+        </div>
+        <details class="catalogue-course-sample-check">
+          <summary>Check your approach</summary>
+          <ul>
+            {%- for item in product.sample.check %}
+            <li>{{ item }}</li>
+            {%- endfor %}
+          </ul>
+        </details>
+        {% endif %}
+      </section>
+      {%- endif %}
+    </div>
+
+  <div class="section page-columns course-records">
+  <section class="page-primary" id="course-order-list" tabindex="-1" aria-labelledby="course-orders">
+    <div>{{ section_head("Orders", "course-orders", product.orders | length) }}</div>
+    {%- if product.orders %}
+    <ul class="card list">
+      {%- for order in product.orders %}
+      <li>
+        <a class="row record-row course-order-row press" href="{{ order.href }}">
+          <span class="record-identity">
+            <span class="record-name vt-title" data-vt-title>{{ order.title }}</span>
+            <span class="course-order-meta tabular"><span><span class="visually-hidden">Ordered </span>{{ order.date_text }}</span><span>{{ order.quantity }}</span></span>
+          </span>
+          <span class="badge tone-{{ order.tone }} record-status">{{ order.status }}</span>
+          <svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        </a>
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- else %}
+    <p class="empty-text">No orders include this course.</p>
+    {%- endif %}
+  </section>
+
+  <section class="page-rail" id="course-programme-list" tabindex="-1" aria-labelledby="course-programmes">
+    <div>{{ section_head("Programmes", "course-programmes", product.programmes | length) }}</div>
+    {%- if product.programmes %}
+    {%- if not booking %}
+    {{ learning_sync_status(learning_sync) }}
+    {%- endif %}
+    <ul class="card list">
+      {%- for programme in product.programmes %}
+      <li>
+        {% call related_row(programme.name, programme.href, programme.dates_text, programme.state.label, programme.state.tone, programme.target) %}
+        <dl class="record-metrics course-programme-metrics tabular">
+          <div><dt>Completed</dt><dd>{% if programme.has_enrolments %}{{ programme.completed }} of {{ programme.enrolled }}{% else %}No learners enrolled{% endif %}</dd></div>
+          {%- if programme.in_progress %}<div><dt>In progress</dt><dd>{{ "{:,}".format(programme.in_progress) }}</dd></div>{% endif %}
+          {%- if programme.withdrawn %}<div><dt>Withdrawn</dt><dd>{{ "{:,}".format(programme.withdrawn) }}</dd></div>{% endif %}
+        </dl>
+        {% endcall %}
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- else %}
+    <p class="empty-text">No programmes use this course.</p>
+    {%- endif %}
+  </section>
+  </div>
+  {%- if product.artwork %}
+  <section class="section course-world" aria-labelledby="course-world-title">
+    <div class="rise" style="--i: 5">
+      {{ section_head("Workplace illustrations", "course-world-title") }}
+    </div>
+    <div class="course-world-gallery">
+      {%- for image in product.artwork %}
+      <figure class="rise" style="--i: {{ loop.index + 5 }}"><img src="/static/{{ image }}" alt="" width="768" height="512" loading="lazy" decoding="async"></figure>
+      {%- endfor %}
+    </div>
+  </section>
+  {%- endif %}
+  {%- if product.warehouse_walkthrough %}
+  {{ warehouse_walkthrough() }}
+  {%- endif %}
+</div>
+{% endblock %}
