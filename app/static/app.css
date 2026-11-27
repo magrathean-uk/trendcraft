@@ -727,6 +727,12 @@ a.row:focus-visible::after,
 .sheet-facts dt { color: var(--text-2); }
 .sheet-facts dd { min-width: 0; overflow-wrap: anywhere; }
 .sheet-facts .id { font-size: inherit; line-height: inherit; }
+/* A link among the facts keeps a 44px target: it reaches into its row's 12px padding without making the row taller. */
+.sheet-facts dd a {
+  display: inline-block;
+  padding-block: var(--s3);
+  margin-block: calc(var(--s3) * -1);
+}
 
 /* ---------- Status: a word and a mark, never colour alone ---------- */
 .status {

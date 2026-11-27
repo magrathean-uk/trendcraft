@@ -11,6 +11,7 @@
 #   5. Audit rows are written only after the transaction has ended, so a rolled-back request keeps them.
 import datetime
 from collections import Counter
+from decimal import ROUND_HALF_UP, Decimal
 import hashlib
 import json
 import logging
@@ -955,7 +956,7 @@ def programme_detail_values(programme, source, origin, role_view=False, selected
     for row in programme["roster"]:
         learner = {
             "name": row["full_name"], "attendance": row["attendance_pct"], "score": row["score"],
-            "status": COMPLETION_LABELS[row["status"]],
+            "status": COMPLETION_LABELS[row["status"]], "role": recorded_role(row.get("job_title")),
             "href": person_href(row["person_id"], profile_context), "target": learner_target(row["person_id"]),
             "completion": ({"iso": row["completed_on"].isoformat(), "date_text": short_date(row["completed_on"])}
                            if row["status"] == "completed" and row["completed_on"] is not None else None),
@@ -976,8 +977,6 @@ def programme_detail_values(programme, source, origin, role_view=False, selected
             "ends_text": short_date(programme["ends_on"]),
             "product_href": learning_href(f"/products/{programme['product_id']}", course_order_params(origin, "from")),
             "product_name": programme["product_name"],
-            "warehouse_walkthrough": str(programme.get("product_id")) in _WAREHOUSE_WALKTHROUGH_COURSES,
-
             "roster_count": len(programme["roster"]),
             "roles": sorted(roles.values(), key=lambda role: (-role["in_progress"], role["name"].casefold())),
             "role_view": role_view,
@@ -986,6 +985,43 @@ def programme_detail_values(programme, source, origin, role_view=False, selected
             "roster_groups": [{"key": status.replace(" ", "-"),
                                "title": COMPLETION_LABELS[status], "learners": learners}
                               for status, learners in groups.items() if learners]}
+
+
+def rounded_average(values):
+    """The mean of the recorded values, rounded half up like the database's round(), or None when none is recorded."""
+    values = [value for value in values if value is not None]
+    if not values:
+        return None
+    return int((Decimal(sum(values)) / len(values)).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def programme_figures(programme, roster, today):
+    """Enrolled, Completed (n of n), Average attendance and, for a running programme, Days left; otherwise Average
+    score. All four come from the roster the page lists."""
+    enrolled = len(roster)
+    counts = Counter(row["status"] for row in roster)
+    completed, in_progress = counts["completed"], counts["in progress"]
+    attendance = rounded_average(row["attendance_pct"] for row in roster)
+    score = rounded_average(row["score"] for row in roster)
+    dates = handover_dates(programme, today)
+    items = [
+        figure("Enrolled", number_text(enrolled), "learner" if enrolled == 1 else "learners",
+               note=f"{in_progress:,} in progress" if enrolled else "No learners enrolled"),
+        figure("Completed", number_text(completed), f"of {enrolled:,}",
+               meter={"share": share(completed, enrolled), "series": "success",
+                      "label": f"{completed:,} of {enrolled:,} learners completed"}),
+        figure("Average attendance", "-" if attendance is None else f"{attendance}%",
+               note="Not recorded" if attendance is None else None,
+               meter=None if attendance is None else {"share": attendance, "series": "series-attendance",
+                                                      "label": f"{attendance}% average attendance"}),
+    ]
+    if dates:
+        items.append(figure("Days left", number_text(dates["remaining_days"]),
+                            note=f"Ends {dates['end']['label']}"))
+    else:
+        items.append(figure("Average score", "-" if score is None else f"{score}%",
+                            note="Not recorded" if score is None else "Across recorded scores"))
+    return items
 
 
 def programme_state(programme, today):
@@ -1676,9 +1712,11 @@ def programme_page(request: Request, programme_id: str):
     if programme is None:
         raise NotFound()
     active_nav = origin["section"] if origin else source
+    today = datetime.datetime.now(UK_TIME).date()
     return render_page(request, "programme_detail.html",
                        **signed_in_values(caller, user, page["customer"], active_nav, programme["name"]),
                        crumbs=programme_crumbs(programme, source, origin, course_entry),
+                       stamp=stamp_values(stamp), figures=programme_figures(programme, programme["roster"], today),
                        attendance_by_role=activity.attendance_by_role(programme["roster"]),
                        programme=programme_detail_values(programme, source, origin,
                                                          role_view=request.query_params.get("view") == "roles",

@@ -1917,15 +1917,19 @@ def test_roster_columns_align_across_groups(portal, browsers, width):
         page.goto(base + "/reports")
         programme = page.locator("a.report-programme-link").first.get_attribute("href")
         page.goto(base + programme)
-        groups = page.locator(".learning-roster-group")
+        groups = page.locator(".roster-group")
         assert groups.count() >= 2
         rows = groups.locator(".learning-roster-row").count()
-        for column in (2, 3):
-            positions = groups.locator(f".learning-roster-metric:nth-child({column})").evaluate_all(
+        # Attendance and Score keep one right edge on every row of every group (and under the column labels).
+        for cell, label in ((".roster-attendance", 4), (".roster-score", 5)):
+            positions = groups.locator(cell).evaluate_all(
                 "cells => cells.map(cell => cell.getBoundingClientRect().right)"
             )
-            assert len(positions) == rows + groups.count()
-            assert max(positions) - min(positions) < 1, (width, column, positions)
+            if width >= 1024:
+                positions += page.locator(f".roster-head > span:nth-child({label})").evaluate_all(
+                    "cells => cells.map(cell => cell.getBoundingClientRect().right)")
+            assert len(positions) == rows + (1 if width >= 1024 else 0)
+            assert max(positions) - min(positions) < 1, (width, cell, positions)
         arrows = groups.locator(".learning-roster-row .record-chevron").evaluate_all(
             "icons => icons.map(icon => icon.getBoundingClientRect().right)"
         )

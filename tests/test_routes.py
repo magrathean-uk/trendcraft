@@ -759,6 +759,14 @@ def test_unknown_page_ignores_help_navigation_context(client):
     assert direct.status_code == with_context.status_code == 404
     assert direct.content == with_context.content
 
+def roster_group_of(html, element_id):
+    """The group row title (a status or a role) of the roster group holding the element with this id."""
+    for section in re.findall(r'<section class="roster-group".*?</section>', html, re.S):
+        if f'id="{element_id}"' in section:
+            return re.search(r'<span class="roster-group-label">([^<]+)</span>', section)[1]
+    return None
+
+
 def test_roster_by_role_returns_to_the_selected_learner(client, callers, customers, owner_conn):
     headers = callers["A"]
     with as_ops(owner_conn):
@@ -778,11 +786,10 @@ def test_roster_by_role_returns_to_the_selected_learner(client, callers, custome
     assert "Shift Supervisor" in page.text
     assert "Operations Coordinator" in page.text
     assert "Compliance Officer" in page.text
-    assert page.text.count('class="learning-role-row') == 14
+    assert page.text.count('learning-roster-row press') == 14
     assert "3 in progress" in page.text
     assert "3 completed" in page.text
-    groups = re.findall(r'<details class="learning-role"([^>]*)>\s*<summary[^>]*>\s*<span class="learning-role-title">([^<]+)', page.text)
-    assert [name for attributes, name in groups if " open" in attributes] == ["Shift Supervisor"]
+    assert roster_group_of(page.text, f"learner-{programme['person_id']}") == "Shift Supervisor"
     person = str(programme["person_id"])
     profile = client.get(f"/people/{person}?programme={programme['programme_id']}&roster_view=roles", headers=headers)
     assert "Shift Supervisor · Learner 1 of 3 in progress" in profile.text
@@ -791,11 +798,9 @@ def test_roster_by_role_returns_to_the_selected_learner(client, callers, custome
     provider = client.get(f"/contact?from=people&person={person}&programme={programme['programme_id']}&roster_view=roles", headers=headers)
     assert f'roster_view=roles' in provider.text
     back = client.get(f"{path}?view=roles&selected={person}", headers=headers)
-    assert f'<details class="learning-role" open' in back.text
-    assert f'id="learner-{person}"' in back.text
+    assert roster_group_of(back.text, f"learner-{person}") == "Shift Supervisor"
     other_back = client.get(f"{path}?view=roles&selected={other['person_id']}", headers=headers)
-    groups = re.findall(r'<details class="learning-role"([^>]*)>\s*<summary[^>]*>\s*<span class="learning-role-title">([^<]+)', other_back.text)
-    assert [name for attributes, name in groups if " open" in attributes] == ["Compliance Officer"]
+    assert roster_group_of(other_back.text, f"learner-{other['person_id']}") == "Compliance Officer"
 
 
 def test_customer_can_follow_learning_records(client, callers, customers, owner_conn, monkeypatch):
@@ -854,15 +859,13 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     assert len(role_links) == 4
     role_path, role_heading = role_links[1].replace("&amp;", "&").split("#")
     selected_role = client.get(role_path, headers=headers).text
-    open_role = selected_role.split('<details class="learning-role" open', 1)[1].split('</details>', 1)[0]
-    assert f'id="{role_heading}"' in open_role
-    assert '<span class="learning-role-title">Compliance Officer</span>' in open_role
+    assert roster_group_of(selected_role, role_heading) == "Compliance Officer"
     depot_path, depot_heading = role_links[3].replace("&amp;", "&").split("#")
     depot_roster = client.get(depot_path, headers=headers)
     assert depot_roster.status_code == 200
-    depot_role = depot_roster.text.split('<details class="learning-role" open', 1)[1].split('</details>', 1)[0]
-    assert f'id="{depot_heading}"' in depot_role
-    assert '<span class="learning-role-title">Depot Supervisor</span>' in depot_role
+    assert roster_group_of(depot_roster.text, depot_heading) == "Depot Supervisor"
+    depot_role = next(section for section in re.findall(r'<section class="roster-group".*?</section>', depot_roster.text, re.S)
+                      if f'id="{depot_heading}"' in section)
     assert 'Jack Jennings' in depot_role
 
     read_overview = data.read_overview_page
@@ -903,12 +906,11 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     assert f'{enrolled["attendance_pct"]}%' in profile.text
     assert enrolled["score"] is None
     assert "<dt>Score</dt><dd>Not recorded</dd>" in profile.text
-    assert "In progress" in report.text and report.text.index("In progress") < report.text.index("Completed")
-    assert f'href="#roster-in-progress" aria-label="7 in progress in {name}"' in report.text
-    assert f'href="#roster-completed" aria-label="7 completed in {name}"' in report.text
-    assert 'id="roster-completed" tabindex="-1"' in report.text
+    assert report.text.index('id="roster-in-progress"') < report.text.index('id="roster-completed"')
+    assert re.search(r'id="roster-in-progress" tabindex="-1">\s*<span class="roster-group-name"><span class="roster-group-label">In progress</span> <span class="sheet-count tabular">7</span>', report.text)
+    assert re.search(r'id="roster-completed" tabindex="-1">\s*<span class="roster-group-name"><span class="roster-group-label">Completed</span> <span class="sheet-count tabular">7</span>', report.text)
     assert "Score not recorded" in report.text
-    assert report.text.count('class="learning-roster-metric">Score</span>') == 2
+    assert report.text.count('<span class="num">Score</span>') == 1
     assert 'record-status' not in report.text
     reports_programme = client.get(path, headers=headers)
     report_target = quote("programme-" + programme["reference"], safe="")

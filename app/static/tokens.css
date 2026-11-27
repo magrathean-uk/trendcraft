@@ -116,7 +116,7 @@
   --col-go: 40px;
   --col-qty: 224px;
   --col-count: 120px; /* a count or "n of n" (Reports' roles) */
-  --col-role: 168px;  /* a job title beside a name (roster, People) */
+  --col-role: 200px;  /* a job title beside a name (roster, People) */
   --col-meter: 136px; /* a small meter and its percentage (attendance) */
   --col-score: 72px;  /* a percentage on its own (score) */
   --detail-max: 680px;
