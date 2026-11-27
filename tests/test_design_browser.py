@@ -795,7 +795,7 @@ def test_theme_control_switches_and_is_remembered(portal, browsers, engine):
         dark.click()
         expect(dark).to_have_attribute("aria-pressed", "true")
         expect(light).to_have_attribute("aria-pressed", "false")
-        assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+        expect(page.locator("html")).to_have_attribute("data-theme", "dark")  # applied as the crossfade runs
         page.goto(base + "/")
         assert page.evaluate("document.documentElement.dataset.theme") == "dark"
         assert is_dark(page.evaluate("getComputedStyle(document.querySelector('.worksheet')).backgroundColor"))
