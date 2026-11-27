@@ -1782,14 +1782,22 @@ def test_order_references_and_dates_share_columns(portal, browsers, width):
 
 @pytest.mark.parametrize("width", (1440, 1920))
 def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
-    """The band is one height on the five root pages and the order page; every section rule starts on the figures'
-    left edge; every heading, figure label and head line sits on one text edge 12px inside it; main and side
-    columns start on the same y; the twelve-month chart is one row; the worksheet is centred beside the rail."""
+    """The band is one height on the five root pages and on every record page (order, programme, learner,
+    organisation contact); every section rule starts on the figures' left edge; every heading, figure label and head
+    line sits on one text edge 12px inside it; side-column headings sit 12px inside their own rule; main and side
+    columns start on the same y and their first heading hairlines share one y; every twelve-month chart is one row;
+    the worksheet is centred beside the rail."""
     context, base = new_context(browsers("chromium"), portal, "a", width, reduced_motion="reduce")
     try:
         page = context.new_page()
-        bands, rule_edges, text_edges, chart_rows = set(), set(), set(), set()
-        for path in ("/", "/orders", "/products", "/people", "/reports", portal["order"]):
+        page.goto(base + portal["programme"])
+        programme_learner = page.locator(".learning-roster-row").first.get_attribute("href")
+        bands, rule_edges, text_edges = set(), set(), set()
+        paths = ("/", "/orders", "/products", "/people", "/reports", portal["order"], portal["programme"],
+                 programme_learner, portal["learner"], portal["contact"])
+        skeleton_pages = ("/", "/orders", "/people", "/reports", portal["order"], portal["programme"],
+                          programme_learner, portal["learner"], portal["contact"])
+        for path in paths:
             page.goto(base + path)
             assert page.evaluate(CLIPPED_TEXT) == [], path
             bands.add(round(page.locator(".band").bounding_box()["height"], 1))
@@ -1799,34 +1807,43 @@ def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
             for selector in (".head-parent", ".head-title", ".figure:first-child .figure-label"):
                 text_edges.update(round(box, 1) for box in page.locator(selector).evaluate_all(
                     "nodes => nodes.map(node => node.getBoundingClientRect().left)"))
-            if path in ("/", "/orders", portal["order"]):
-                sections = page.locator(".sheet-section")
-                rule_edges.update(round(x, 1) for x in sections.evaluate_all(
-                    "nodes => nodes.filter(node => node.closest('.sheet-main') || node.getBoundingClientRect().left < innerWidth / 2)"
-                    ".map(node => node.getBoundingClientRect().left)"))
+            if path in skeleton_pages:
+                rule_edges.update(round(x, 1) for x in page.locator(".sheet-main > .sheet-section").evaluate_all(
+                    "nodes => nodes.map(node => node.getBoundingClientRect().left)"))
                 text_edges.update(round(x, 1) for x in page.locator(".sheet-main .sheet-title").evaluate_all(
                     "nodes => nodes.map(node => node.getBoundingClientRect().left)"))
-                main_top = page.locator(".sheet-main > .sheet-section").first.bounding_box()["y"]
-                aside_top = page.locator(".sheet-aside > .sheet-section").first.bounding_box()["y"]
-                assert abs(main_top - aside_top) < 1, path
-                aside_rule = page.locator(".sheet-aside > .sheet-section").first.bounding_box()
                 main_rule = page.locator(".sheet-main > .sheet-section").first.bounding_box()
+                aside_rule = page.locator(".sheet-aside > .sheet-section").first.bounding_box()
+                assert abs(main_rule["y"] - aside_rule["y"]) < 1, path
                 assert abs(aside_rule["x"] + aside_rule["width"] - (figures["x"] + figures["width"])) < 1, path
                 assert abs(main_rule["x"] - figures["x"]) < 1, path
-            if path == "/":
-                months = page.locator("figure[aria-labelledby='overview-completions'] .activity-month")
-                assert months.count() == 12
-                chart_rows.update(round(y, 1) for y in months.evaluate_all(
-                    "nodes => nodes.map(node => node.getBoundingClientRect().top)"))
+                aside_titles = page.locator(".sheet-aside > .sheet-section").evaluate_all(
+                    "sections => sections.map(section => section.querySelector('.sheet-title').getBoundingClientRect().left"
+                    " - section.getBoundingClientRect().left)")
+                assert aside_titles and all(abs(inset - 12) < 1 for inset in aside_titles), (path, aside_titles)
+                hairlines = [page.locator(f"{column} > .sheet-section .sheet-head").first.evaluate(
+                    "head => head.getBoundingClientRect().bottom") for column in (".sheet-main", ".sheet-aside")]
+                assert abs(hairlines[0] - hairlines[1]) < 1, (path, hairlines)
+            for chart in page.locator(".activity-months").all():
+                assert chart.locator(".activity-month").count() == 12, path
+                assert len({round(y) for y in chart.locator(".activity-month").evaluate_all(
+                    "nodes => nodes.map(node => node.getBoundingClientRect().top)")}) == 1, path
             if path == "/reports":
                 programme = page.locator("a.report-programme-link").first
                 expect(programme).to_have_accessible_name("View programme")
                 expect(programme).to_have_accessible_description(re.compile(r"\S"))
+                assert page.locator(".activity-months").count() == 2
+            if path == "/":
+                attendance = page.locator(".figure-linked .figure-link")
+                expect(attendance).to_have_attribute("href", "/reports#attendance")
+                figure_box = page.locator(".figure-linked").bounding_box()
+                link_box = attendance.bounding_box()
+                # The link covers the whole figure below its 1px rule.
+                assert abs(figure_box["width"] - link_box["width"]) < 1 and abs(figure_box["height"] - 1 - link_box["height"]) < 1
         assert len(bands) == 1, bands
         assert len(rule_edges) == 1, rule_edges
         assert len(text_edges) == 1, text_edges
         assert abs(text_edges.pop() - rule_edges.pop() - 12) < 1
-        assert len(chart_rows) == 1, chart_rows
         rail_right = page.locator(".sidebar").bounding_box()["width"]
         wrap = page.locator(".band > .wrap").bounding_box()
         assert abs((wrap["x"] - rail_right) - (width - wrap["x"] - wrap["width"])) < 1
@@ -1841,7 +1858,8 @@ def test_narrow_skeleton_stacks_the_same_zones(portal, browsers, width):
     context, base = new_context(browsers("chromium"), portal, "a", width, reduced_motion="reduce")
     try:
         page = context.new_page()
-        for path in ("/", "/orders", portal["order"]):
+        for path in ("/", "/orders", portal["order"], "/reports", "/people", portal["programme"], portal["learner"],
+                     portal["contact"]):
             page.goto(base + path)
             figures = page.locator(".figures .figure").evaluate_all(
                 "nodes => nodes.map(node => [node.getBoundingClientRect().left, node.getBoundingClientRect().top])")
@@ -1852,9 +1870,8 @@ def test_narrow_skeleton_stacks_the_same_zones(portal, browsers, width):
             assert abs(main["x"] - aside["x"]) < 1 and aside["y"] > main["y"], path
             if width < 768:
                 assert abs(page.locator(".figures").bounding_box()["x"] - 4) < 1, path
-            months = page.locator(".activity-month")
-            if months.count():
-                assert len({round(y) for y in months.evaluate_all(
+            for chart in page.locator(".activity-months").all():
+                assert len({round(y) for y in chart.locator(".activity-month").evaluate_all(
                     "nodes => nodes.map(node => node.getBoundingClientRect().top)")}) == 1, path
             assert page.evaluate("document.documentElement.scrollWidth") == width
     finally:

@@ -727,6 +727,19 @@ a.row:focus-visible::after,
 .sheet-facts dt { color: var(--text-2); }
 .sheet-facts dd { min-width: 0; overflow-wrap: anywhere; }
 .sheet-facts .id { font-size: inherit; line-height: inherit; }
+/* Every value among the facts is one size: an identifier or a status word takes the value's 15px, not its own. */
+.sheet-facts dd .status, .sheet-facts dd.status { font-size: inherit; }
+/* Receipt links under Paid spend by course are second lines: 13/18 like every other, with the 44px target reaching
+   into the space around them rather than spacing them out. */
+.catalogue-paid-spend .catalogue-paid-spend-source,
+.catalogue-paid-spend .catalogue-paid-spend-sources summary {
+  min-height: 0;
+  padding-block: calc((var(--hit) - var(--lh-label)) / 2);
+  margin-block: calc((var(--lh-label) - var(--hit)) / 2);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+}
+.catalogue-paid-spend .catalogue-paid-spend-sources li a { display: inline-block; }
 /* A link among the facts keeps a 44px target: it reaches into its row's 12px padding without making the row taller. */
 .sheet-facts dd a {
   display: inline-block;
