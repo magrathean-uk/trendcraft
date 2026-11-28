@@ -2654,6 +2654,7 @@ def test_interactive_surfaces_share_the_hover_feedback(portal, browsers, engine)
             "/admin": ('.nav-item[href="/orders"]', ".access-details > summary", ".access-choice", ".sheet-button"),
             "/people": (".people-view", "#people-search", ".register-people .register-row"),
             "/products": (".register-products a.register-row",),
+            portal["programme"]: (".roster-views a",),
             "/faq": (".faq-question > summary",),
             "/": (".figure-link", ".sheet-link"),
         }
@@ -2672,6 +2673,23 @@ def test_interactive_surfaces_share_the_hover_feedback(portal, browsers, engine)
                     timeout=1200,
                 )
                 assert control.bounding_box() == bounds, (path, selector)
+                if selector == ".roster-views a":
+                    spacing = control.evaluate("""link => {
+                        const bounds = link.getBoundingClientRect();
+                        const range = document.createRange();
+                        range.selectNodeContents(link);
+                        const label = range.getBoundingClientRect();
+                        const wash = getComputedStyle(link, "::after");
+                        const outline = parseFloat(wash.outlineWidth);
+                        return {
+                            left: label.left - bounds.left - parseFloat(wash.left) + outline,
+                            right: bounds.right - parseFloat(wash.right) + outline - label.right,
+                            top: label.top - bounds.top - parseFloat(wash.top) + outline,
+                            bottom: bounds.bottom - parseFloat(wash.bottom) + outline - label.bottom,
+                            trimmed: parseFloat(wash.top) > outline && parseFloat(wash.bottom) > outline,
+                        };
+                    }""")
+                    assert spacing.pop("trimmed") and min(spacing.values()) >= 4, spacing
     finally:
         context.close()
 

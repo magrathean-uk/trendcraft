@@ -305,7 +305,9 @@
   flex: 1 1 auto;
   min-width: 0;
   min-height: var(--hit);
-  padding: 0;
+  padding: 0 var(--s2);
+  margin-inline-start: calc(-1 * var(--s2));
+  border-radius: var(--radius-hover);
   border: 0;
   background: transparent;
   color: var(--text);
