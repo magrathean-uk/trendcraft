@@ -45,9 +45,9 @@ def customer_name(owner_conn, customer_id):
         return owner_conn.execute("SELECT name FROM customers WHERE customer_id = %s", [customer_id]).fetchone()["name"]
 
 
-def head_parent(page):
-    """The organisation line of the page head."""
-    return unescape(re.search(r'<p class="head-parent">\s*(?:<span class="icon-link"><svg[^>]*><use[^>]*/></svg>)?<span>([^<]*)</span>', page).group(1))
+def active_organisation(page):
+    """The organisation displayed by the picker in the navigation."""
+    return unescape(re.search(r'class="org-text">([^<]*)</span>', page).group(1))
 
 
 def switch(client, headers, customer_id, return_to="/", extra=SAME_SITE):
@@ -75,7 +75,7 @@ def test_switch_shows_the_other_customer_and_returns_to_the_same_section(
     assert references_on(after, order_refs["B"]), "the switched-to customer's orders must show"
     assert not references_on(after, order_refs["A"]), "nothing of the first customer may remain"
     overview = client.get("/", headers=headers).text
-    assert head_parent(overview) == customer_name(owner_conn, customers["B"])
+    assert active_organisation(overview) == customer_name(owner_conn, customers["B"])
 
     switched = [r for r in audit_rows_for(owner_conn, object_id) if r["event"] == "switch customer"]
     assert [(r["outcome"], r["customer_id"]) for r in switched] == [("customer switched", customers["B"])]
@@ -154,7 +154,7 @@ def test_forged_cookies_headers_and_query_parameters_change_nothing(client, two_
         for path in ("/", "/orders", "/products", "/people", "/reports", "/me"):
             page = client.get(f"{path}?customer_id={b}&customer={b}&organisation={b}", headers=forged_headers)
             assert page.status_code == 200
-            assert head_parent(page.text) == customer_name(owner_conn, customers["A"]), path
+            assert active_organisation(page.text) == customer_name(owner_conn, customers["A"]), path
             assert not references_on(page.text, order_refs["B"]), path
     finally:
         client.cookies.clear()
@@ -183,7 +183,7 @@ def test_a_removed_chosen_customer_falls_back_to_the_other(client, two_customer_
     with as_ops(owner_conn):
         db.remove_membership(owner_conn, user_id_of(owner_conn, object_id), customers["B"])
     assert chosen_of(owner_conn, object_id) is None
-    assert head_parent(client.get("/", headers=headers).text) == customer_name(owner_conn, customers["A"])
+    assert active_organisation(client.get("/", headers=headers).text) == customer_name(owner_conn, customers["A"])
 
 
 # ---------------------------------------------------------------------------

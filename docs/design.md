@@ -52,13 +52,11 @@ Every signed-in page is the same four zones, filled differently:
   current item is shown by colour and weight only; the others take the hover tint. Rows are 36px for a fine pointer
   and 44px for touch. Below 768px the rail gives way to the frosted tab bar and a compact account button.
 - **Band.** The same `--frame`, so rail and band read as one L. It holds the page head (`page_head`) and the figures
-  strip (`figures`). The head is always three lines: the parent line in small capitals and the accent colour (the
-  customer's name on the five root pages, the link back on a record page), the 28/34 semibold `h1`, and one line of
+  strip (`figures`). The head has the 28/34 semibold `h1`, an optional context line for the back link or section label, and a line of
   meta. Nothing sits on its right: there is no data stamp in any head (the owner withdrew it, 28/11/26). When the
   last sync is more than two hours old, one plain line, "Sync overdue. Records last synced 14:05, 3 hours ago.", runs
-  across the top of the worksheet instead. No greeting and no status badge beside the title. Because the head always has three
-  lines and every page has exactly four figures, the band is one height everywhere and both worksheet columns start
-  at the same y on every page.
+  across the top of the worksheet instead. No greeting and no status badge beside the title. A shared minimum height keeps the worksheet columns aligned
+  across data pages.
 - **Figures.** Four equal cells in one row that share their dividers, under one rule from line to line, ending on the
   band's edge (two by two with a cross below 768px): a 12px label, a 22px semibold value with its unit split off
   smaller, then one caption line or a 6px meter. Values come from the views; none is invented.
@@ -190,7 +188,7 @@ course page draws it with the `point_of_contact` macro in `_parts.html`.
 the contact's name is the `h1` and the role the meta. Main: Your question (only from a learner's completion record),
 How to reach them (Email and Call as action rows, then the prepared enquiry), What to share (one register: about,
 where to find it, an example reference). Side: Contact details, and the programme record when there is a question.
-My account: the customer as parent line, the person's name as `h1`, the access as meta. Main: Account details (with
+My account: the person's name as `h1` and the access as meta. Main: Account details (with
 the account photo, and Support details as a disclosure with Copy), Appearance (phones only), Session with Sign out.
 Side: How it works and Privacy, each carrying where the person came from.
 

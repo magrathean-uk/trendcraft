@@ -8,7 +8,7 @@
 {% from "_parts.html" import page_head, sheet_section, sheet_action, account_avatar, id_text, theme_control, learning_sync_status, icon %}
 
 {% block band %}
-{{ page_head(user.display_name or "My account", parent=user.customer_name, meta=user.role_label, alone=true) }}
+{{ page_head(user.display_name or "My account", meta=user.role_label, alone=true) }}
 {% endblock %}
 
 {% block content %}

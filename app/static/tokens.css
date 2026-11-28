@@ -126,7 +126,7 @@
   --pad: 24px;       /* text sits this far inside its cell: the lines are 12px outside the grid, text 12px inside it */
   --cell-edge: calc(var(--pad) - var(--inset)); /* a row's hover tint stops this far short of the lines */
   --sheet-max: calc(var(--content-max) + var(--inset) * 2); /* the ruled sheet: the 1128px grid plus 12px to each line */
-  --head-min-h: 80px; /* the page head is always three lines, so the band is one height everywhere */
+  --head-min-h: calc(var(--lh-label) + var(--lh-title) + var(--lh-body) + 2 * var(--s1)); /* Reserve one band height for titles with or without a context line. */
   --section-head-h: 48px;
   --figure-min-h: 96px;
   --meter-h: 6px;

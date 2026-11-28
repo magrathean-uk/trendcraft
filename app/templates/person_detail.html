@@ -9,7 +9,7 @@
 
 {% block band %}
 {{ page_head(person.name, crumbs=crumbs, transition=true,
-             meta=[person.role, employer] | select | join(" · ")) }}
+             meta=[person.role, employer if employer != user.customer_name else none] | select | join(" · ")) }}
 {{ figures_strip(figures) }}
 {% endblock %}
 

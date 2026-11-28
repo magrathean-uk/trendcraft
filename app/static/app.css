@@ -533,7 +533,10 @@ a.row:focus-visible::after,
   padding: 0 var(--pad);
 }
 .head-text { min-width: 0; }
-/* The parent line is in small capitals, in the accent colour: the customer's name, or the link back. */
+@media (min-width: 768px) {
+  .head:not(:has(.head-parent)) { align-items: center; }
+}
+/* The context line holds a link back or a short section label. */
 .head-parent {
   display: flex;
   align-items: center;
@@ -559,6 +562,7 @@ a.row:focus-visible::after,
 .head-meta { color: var(--text-2); overflow-wrap: anywhere; }
 @media (max-width: 767px) {
   .head { flex-direction: column; align-items: flex-start; padding-inline-end: calc(var(--hit) + var(--s1)); }
+  .head:not(:has(.head-parent)) { justify-content: center; }
 }
 /* ---------- Figures: four equal cells in one row that share their dividers ----------
    One rule above the row runs from line to line; the row ends on the band's bottom edge. Each divider belongs to the
@@ -1815,7 +1819,6 @@ details.learning-role.catalogue-paid-spend-sources { background: transparent; }
 .icon-label { width: var(--icon-label); height: var(--icon-label); }
 .icon-link { display: inline-flex; align-items: center; gap: var(--icon-gap); }
 .sheet-link, .learning-status-recheck { gap: var(--icon-gap); }
-.head-parent .icon-link { gap: var(--s1); }
 .figure-label { display: flex; align-items: center; gap: var(--icon-gap); }
 .catalogue-paid-spend .catalogue-paid-spend-sources li a.icon-link { display: inline-flex; }
 /* Facts: the icon hangs in its own 24px at the head of the label column, so the label keeps its full width. */

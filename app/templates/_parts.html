@@ -56,20 +56,18 @@
 <span class="meter" role="img" aria-label="{{ label }}" style="--meter-ink: var(--{{ series }})"><span class="meter-fill" style="--meter: {{ ((share or 0) / 100) | round(4) }}"></span></span>
 {%- endmacro %}
 
-{#- The page head: always three lines (parent, h1, one line of meta), so the head is one height on every page.
-    parent is the customer's name on a root page (org=true sets the building icon before it); on a record page pass back=(href, label) or crumbs, and the parent
-    line is the link back. The caller, if any, is the meta line.
+{#- The page head holds the title, meta and an optional context line. On a record page, pass back=(href, label)
+    or crumbs for the link back. The caller, if any, is the meta line.
     The band has two forms and only two: a data page follows the head with the four figures; a service page (My
     account, Point of contact, How it works, Privacy, the signed-out and refusal pages) passes alone=true, and the
     band ends on its edge directly under the head. -#}
-{% macro page_head(title, parent=none, back=none, crumbs=none, transition=false, meta=none, alone=false, org=false) -%}
+{% macro page_head(title, parent=none, back=none, crumbs=none, transition=false, meta=none, alone=false) -%}
 <header class="head{% if alone %} head-alone{% endif %}" data-page-header>
   <div class="head-text">
     {%- if crumbs or back or parent %}
     <p class="head-parent">
       {%- if crumbs %}{{ back_link(crumbs[-1][0], crumbs[-1][1]) }}
       {%- elif back %}{{ back_link(back[0], back[1]) }}
-      {%- elif org and parent %}<span class="icon-link">{{ icon("building-2", "xs") }}<span>{{ parent }}</span></span>
       {%- else %}<span>{{ parent }}</span>{% endif -%}
     </p>
     {%- endif %}

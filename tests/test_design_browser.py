@@ -33,7 +33,7 @@ Then, one at a time:
 - test_organisation_switcher: a person with two customers switches from the rail with the keyboard alone (three
   engines at 1440px, with and without JavaScript) and from the phone's account menu (three engines at 390px); the
   switcher sits above the account button at the account button's height, the current
-  current organisation is bold, Escape closes it, and after the switch the page head's organisation line and
+  current organisation is bold, Escape closes it, and after the switch the organisation picker and
   the records are the other customer's, with nothing of the first left on the page. One customer: no switcher.
 - test_faq: the FAQ is readable with and without JavaScript and retains help for accessing a shared link.
 - test_every_choice_is_a_square_tick_box: each checkbox is square, inside a 44px label, and the exercise shows one
@@ -1537,7 +1537,7 @@ def test_organisation_switcher(portal, browsers, urls, customers, engine, width,
         if javascript:
             settle(page)
         main = page.locator("main")
-        assert page.locator(".head-parent").text_content().strip() == names["A"]
+        assert page.locator(".org-switch-rail .org-text").text_content().strip() == names["A"]
         assert any(ref in main.text_content() for ref in refs["A"])
         if width >= 768:
             switcher = page.locator(".org-switch-rail")
@@ -1605,7 +1605,7 @@ def test_organisation_switcher(portal, browsers, urls, customers, engine, width,
         assert page.url == base + "/orders"
         if javascript:
             settle(page)
-        assert page.locator(".head-parent").text_content().strip() == names["B"]
+        assert page.locator(".org-switch-rail .org-text").text_content().strip() == names["B"]
         shown = main.text_content()
         assert any(ref in shown for ref in refs["B"]), "the other customer's orders"
         assert not any(ref in shown for ref in refs["A"]), "an order of the first customer is still on the page"
@@ -2281,9 +2281,11 @@ def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
         for path in paths:
             page.goto(base + path)
             assert page.evaluate(CLIPPED_TEXT) == [], path
-            # The head is its three lines only: no data stamp beside or under them.
+            # The head has no data stamp beside or under the title.
             assert page.locator(".head > :not(.head-text)").count() == 0, path
             assert not re.search(r"Connected|synced|Sync overdue", page.locator(".head").inner_text()), path
+            if path in ("/", "/orders", "/products", "/people", "/reports"):
+                expect(page.locator(".head-parent")).to_have_count(0)
             bands.add(round(page.locator(".band").bounding_box()["height"], 1))
             assert page.locator(".figures .figure").count() == 4, path
             sheet = page.evaluate(LATTICE)
@@ -2390,7 +2392,7 @@ def test_every_page_is_one_ruled_sheet(portal, browsers, width):
                 "nodes => nodes.filter(node => node.getBoundingClientRect().width).map(node => node.getBoundingClientRect().left)")
             for selector in (".head-parent", ".head-title", ".sheet-main > .sheet-section .sheet-title"):
                 found = lefts(selector)
-                assert found and all(abs(x - sheet["sheetLeft"] - 24) < 1 for x in found), (name, selector, found)
+                assert (found or selector == ".head-parent") and all(abs(x - sheet["sheetLeft"] - 24) < 1 for x in found), (name, selector, found)
             assert all(abs(x - sheet["divider"] - 24) < 1 for x in lefts(".sheet-aside > .sheet-section .sheet-title")), name
             # Main and side heading lines start directly under the band.
             main_head, aside_head = sheet["heads"]
@@ -3010,11 +3012,11 @@ def test_people_search_after_a_switch_in_another_tab_reloads_the_whole_page(port
         page = context.new_page()
         page.goto(base + "/people")
         settle(page)
-        assert page.locator(".head-parent").text_content().strip() == names["A"]
+        assert page.locator(".org-switch-rail .org-text").text_content().strip() == names["A"]
         switch_elsewhere(context, base, customers["B"])
         page.locator("#people-search").press_sequentially("a")
         # The results now come from B, so the heading, the figures and everything else must be B's too.
-        expect(page.locator(".head-parent")).to_have_text(names["B"], timeout=8000)
+        expect(page.locator(".org-switch-rail .org-text")).to_have_text(names["B"], timeout=8000)
         assert names["A"] not in page.locator("main").text_content()
     finally:
         context.close()
@@ -3036,7 +3038,7 @@ def test_reports_check_for_updates_after_a_switch_in_another_tab_reloads_the_who
             pytest.skip("customer A has no running programme to check")
         switch_elsewhere(context, base, customers["B"])
         check.click()
-        expect(page.locator(".head-parent")).to_have_text(names["B"], timeout=8000)
+        expect(page.locator(".org-switch-rail .org-text")).to_have_text(names["B"], timeout=8000)
     finally:
         context.close()
         dual_starts_in_customer_a(urls, portal)
@@ -3068,13 +3070,13 @@ def test_a_page_restored_from_the_back_forward_cache_shows_nothing_until_confirm
         page.evaluate("() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))")
         page.wait_for_function(SHOWN, timeout=8000)
         assert page.evaluate("window.__sameDocument === true"), "an unchanged customer must not reload the page"
-        assert page.locator(".head-parent").text_content().strip() == names["A"]
+        assert page.locator(".org-switch-rail .org-text").text_content().strip() == names["A"]
         # Switched to B in another tab while the page was cached: it reloads and shows B, never A's orders.
         page.evaluate(RESTORE, False)
         switch_elsewhere(context, base, customers["B"])
         with page.expect_navigation():
             page.evaluate("() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))")
-        expect(page.locator(".head-parent")).to_have_text(names["B"])
+        expect(page.locator(".org-switch-rail .org-text")).to_have_text(names["B"])
         assert page.evaluate(SHOWN)
     finally:
         context.close()
@@ -3153,7 +3155,7 @@ def test_no_view_transition_runs_across_a_switch(portal, browsers, urls, custome
                 .map(el => getComputedStyle(el).viewTransitionName)""") == ["none", "none"]
         with page.expect_navigation():
             switcher.locator(".org-option", has_text=names["B"]).click()
-        expect(page.locator(".head-parent")).to_have_text(names["B"])
+        expect(page.locator(".org-switch-rail .org-text")).to_have_text(names["B"])
         if native_transition:
             page.wait_for_function("() => window.__reveal !== 'pending'")
             assert page.evaluate("window.__reveal") in ("none", "skipped"), "A's page crossfaded into B's"
