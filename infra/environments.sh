@@ -54,7 +54,11 @@ if [ "$DRY_RUN" = 0 ]; then
 fi
 
 # The short-lived firewall rule for this machine is removed however the script ends (helpers are in lib.sh).
-trap 'remove_temporary_firewall_rule || true; rm -rf "$WORKDIR"' EXIT
+# The temporary firewall rule is closed however the script ends; its cleanup runs last, so a warning that it may
+# still be open is the last line printed.
+trap 'rm -rf "$WORKDIR"; firewall_rule_cleanup_on_exit' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
 
 # ---------------------------------------------------------------------------
 # Shared pieces
@@ -242,7 +246,7 @@ check_no_other_firewall_rules() {
   while IFS=$'\t' read -r name start; do
     [ -n "$name" ] || continue
     if [ "$start" = "0.0.0.0" ]; then
-      fail "Firewall rule '${name}' on ${server} starts at 0.0.0.0, so it lets in Azure services or every address. Delete it (az postgres flexible-server firewall-rule delete --resource-group ${PORTAL_RG} --server-name ${server} --name ${name} --yes) and run this script again."
+      fail "Firewall rule '${name}' on the $(environment_of_server "$server") database starts at 0.0.0.0, so it lets in Azure services or every address. Delete it (az postgres flexible-server firewall-rule delete --resource-group <prefix>-rg --server-name <prefix>-$(environment_of_server "$server")-pg --name ${name} --yes) and run this script again."
     fi
     case "$name" in
       webapp-*) ;;
@@ -253,8 +257,8 @@ check_no_other_firewall_rules() {
     esac
   done <<<"$all"
   if [ -n "$unknown" ]; then
-    printf 'WARNING: %s has firewall rules these scripts did not make, left in place:%s\n' "$server" "$unknown" >&2
-    printf '         Check them in the portal or delete each with: az postgres flexible-server firewall-rule delete --resource-group %s --server-name %s --name <rule> --yes\n' "$PORTAL_RG" "$server" >&2
+    printf 'WARNING: the %s database has firewall rules these scripts did not make, left in place:%s\n' "$(environment_of_server "$server")" "$unknown" >&2
+    printf '         Check them in the portal or delete each with: az postgres flexible-server firewall-rule delete --resource-group <prefix>-rg --server-name <prefix>-%s-pg --name <rule> --yes\n' "$(environment_of_server "$server")" >&2
   fi
 }
 

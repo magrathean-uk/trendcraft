@@ -25,8 +25,40 @@ fail() {
   exit 1
 }
 
-# Replaces anything that looks like an account, tenant or subscription ID.
+# Replaces anything that looks like an account, tenant or subscription ID. Used on dry-run text, which names only
+# the stand-in or chosen resource names.
 hide_ids() { sed -E "s/${UUID_REGEX}/<id-hidden>/g"; }
+
+# For anything a real run prints from a tool: IDs, connection strings, Azure host names, IPv4 and IPv6 addresses
+# and every resource name built from the prefix (resource group, servers, apps, vault) are replaced.
+redact() {
+  local names='$^'
+  if [ -n "${PREFIX:-}" ]; then names="${PREFIX}-[A-Za-z0-9-]*"; fi
+  sed -E \
+    -e "s/${UUID_REGEX}/<id-hidden>/g" \
+    -e 's#postgres(ql)?://[^[:space:]"'"'"']*#<connection-string-hidden>#g' \
+    -e 's/(password|user|host|hostaddr|dbname)=[^[:space:]"'"'"']*/\1=<hidden>/g' \
+    -e 's/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.(azure\.com|azure\.net|azurewebsites\.net|windows\.net)/<host-hidden>/g' \
+    -e "s/${names}/<name-hidden>/g" \
+    -e 's/[0-9]{1,3}(\.[0-9]{1,3}){3}/<address-hidden>/g' \
+    -e 's/[0-9A-Fa-f]{0,4}(:[0-9A-Fa-f]{0,4}){3,7}/<address-hidden>/g' \
+    -e 's/[0-9A-Fa-f]{0,4}::[0-9A-Fa-f:]*/<address-hidden>/g'
+}
+
+# Runs a command that handles a secret or an address and prints its output only through redact. On failure it
+# stops with a fixed message.   run_redacted "WHAT IT DOES" command...
+run_redacted() {
+  local what="$1" log="$WORKDIR/redacted-output.log"
+  shift
+  if "$@" >"$log" 2>&1; then
+    redact <"$log"
+    rm -f "$log"
+    return 0
+  fi
+  redact <"$log" >&2
+  rm -f "$log"
+  fail "${what} failed (its output is above, with names, hosts and addresses hidden)."
+}
 
 # Prints a command so it can be read and copied. It never holds a secret: secrets travel in files.
 show_command() {
@@ -50,7 +82,7 @@ run() {
     printf 'DRY-RUN  %s\n' "$(show_command "$@" | hide_ids)"
     return 0
   fi
-  "$@" >/dev/null 2> >(hide_ids >&2)
+  "$@" >/dev/null 2> >(redact >&2)
 }
 
 # Runs a command and keeps what it prints in a variable (never echoed).
@@ -65,7 +97,7 @@ capture() {
     return 0
   fi
   local output
-  output="$("$@" 2> >(hide_ids >&2))" || fail "A lookup failed (${1:-} ${2:-})."
+  output="$("$@" 2> >(redact >&2))" || fail "A lookup failed (${1:-} ${2:-})."
   printf -v "$variable" '%s' "$output"
 }
 
@@ -176,42 +208,87 @@ capture_my_address() {
 }
 
 # A short-lived firewall rule for this machine, so a script here can reach one database server. Removed again however the script ends.
-# Scripts that use it must set: trap 'remove_temporary_firewall_rule || true; rm -rf "$WORKDIR"' EXIT
+# Scripts that use it must set: trap 'rm -rf "$WORKDIR"; firewall_rule_cleanup_on_exit' EXIT (the cleanup last, so its
+# warning is the last line printed), and trap 'exit 130' INT, 'exit 143' TERM HUP so Ctrl-C runs it too.
 # TEMP_RULE_SERVER names the server whose rule must be removed. It is set before the rule is created, so an interrupted
-# create is still cleaned up, and never in a dry run, so a dry run cannot delete a real rule on its way out.
+# create is still cleaned up, never in a dry run, so a dry run cannot delete a real rule on its way out, and cleared
+# only once the rule is confirmed gone.
 TEMP_RULE_NAME="setup-from-this-machine"
 # deploy.sh uses its own name, so a database-command.sh run at the same time keeps its rule.
 DEPLOY_RULE_NAME="deploy-from-this-machine"
 TEMP_RULE_SERVER=""
-open_database_for_this_machine() {
-  local server="$1" my_address
-  capture_my_address my_address
-  if [ "$DRY_RUN" = 0 ]; then
-    TEMP_RULE_SERVER="$server"
-  fi
-  run az postgres flexible-server firewall-rule create --resource-group "$PORTAL_RG" --server-name "$server" \
-    --name "$TEMP_RULE_NAME" --start-ip-address "$my_address" --end-ip-address "$my_address" --output none
+# 1 once the create command has returned success. Until then an empty listing may only mean Azure is still applying it.
+TEMP_RULE_CREATED=0
+# 1 once a removal has run its whole window without confirming the rule gone; the exit cleanup then only reports it.
+TEMP_RULE_GAVE_UP=0
+# How removal retries: listings and deletes, a pause between, about two and a half minutes in all.
+TEMP_RULE_ATTEMPTS=10
+TEMP_RULE_PAUSE=15
+# After an interrupted create, the rule must be absent from this many listings in a row, one pause apart.
+TEMP_RULE_EMPTY_LISTINGS=3
+
+# test or prod, from a server name made by server_name_for. Used in messages instead of the server's name.
+environment_of_server() {
+  local env="${1#"${PREFIX:-}"-}"
+  printf '%s' "${env%-pg}"
 }
 
-# Removes this machine's rule if one may exist. A failure is reported with the command to finish it by hand, never hidden.
+open_database_for_this_machine() {
+  local server="$1" my_address env
+  env="$(environment_of_server "$server")"
+  capture_my_address my_address
+  if [ "$DRY_RUN" = 1 ]; then
+    run az postgres flexible-server firewall-rule create --resource-group "$PORTAL_RG" --server-name "$server" \
+      --name "$TEMP_RULE_NAME" --start-ip-address "$my_address" --end-ip-address "$my_address" --output none
+    return 0
+  fi
+  TEMP_RULE_SERVER="$server"
+  TEMP_RULE_CREATED=0
+  TEMP_RULE_GAVE_UP=0
+  # Its error text would name the server and this machine's address, so only a fixed message is shown.
+  az postgres flexible-server firewall-rule create --resource-group "$PORTAL_RG" --server-name "$server" \
+    --name "$TEMP_RULE_NAME" --start-ip-address "$my_address" --end-ip-address "$my_address" --output none >/dev/null 2>&1 \
+    || fail "Could not open the temporary firewall rule on the ${env} database."
+  TEMP_RULE_CREATED=1
+}
+
+# Removes this machine's rule if one may exist, and returns 0 only once a listing shows it gone. Retries for a bounded
+# window; the state stays set until then, so the exit cleanup can still see it. Prints only fixed messages.
 remove_temporary_firewall_rule() {
   if [ "$DRY_RUN" = 1 ] || [ -z "$TEMP_RULE_SERVER" ]; then
     return 0
   fi
-  local server="$TEMP_RULE_SERVER" found
-  TEMP_RULE_SERVER=""
-  # An interrupted create may never have reached Azure, so look first. If the lookup itself fails, try the delete anyway.
-  found="$(az postgres flexible-server firewall-rule list --resource-group "$PORTAL_RG" --server-name "$server" \
-    --query "[?name=='${TEMP_RULE_NAME}'].name" --output tsv 2>/dev/null)" || found="unknown"
-  if [ -z "$found" ]; then
-    return 0
-  fi
-  if ! az postgres flexible-server firewall-rule delete --resource-group "$PORTAL_RG" --server-name "$server" \
-    --name "$TEMP_RULE_NAME" --yes --output none 2> >(hide_ids >&2); then
-    printf 'WARNING: could not remove the temporary firewall rule %s on %s. Remove it by hand:\n' "$TEMP_RULE_NAME" "$server" >&2
-    printf '  az postgres flexible-server firewall-rule delete --resource-group %s --server-name %s --name %s --yes\n' "$PORTAL_RG" "$server" "$TEMP_RULE_NAME" >&2
-    return 1
-  fi
+  local server="$TEMP_RULE_SERVER" env found attempt empty=0 needed=1
+  env="$(environment_of_server "$server")"
+  # A create that never returned may still be on its way into Azure: wait for several empty listings, not one.
+  [ "$TEMP_RULE_CREATED" = 1 ] || needed="$TEMP_RULE_EMPTY_LISTINGS"
+  for attempt in $(seq 1 "$TEMP_RULE_ATTEMPTS"); do
+    if found="$(az postgres flexible-server firewall-rule list --resource-group "$PORTAL_RG" --server-name "$server" \
+      --query "[?name=='${TEMP_RULE_NAME}'].name" --output tsv 2>/dev/null)"; then
+      if [ -z "$found" ]; then
+        empty=$((empty + 1))
+        if [ "$empty" -ge "$needed" ]; then
+          TEMP_RULE_SERVER=""
+          TEMP_RULE_CREATED=0
+          return 0
+        fi
+        note "   Checking the ${env} database firewall rule stays gone (${empty} of ${needed})"
+        sleep "$TEMP_RULE_PAUSE"
+        continue
+      fi
+    fi
+    # Present, or the listing failed: delete (again). A rule still being created makes the next listing show it.
+    empty=0
+    if az postgres flexible-server firewall-rule delete --resource-group "$PORTAL_RG" --server-name "$server" \
+      --name "$TEMP_RULE_NAME" --yes --output none >/dev/null 2>&1; then
+      continue
+    fi
+    printf 'WARNING: removing the temporary firewall rule on the %s database failed (attempt %s of %s); trying again.\n' \
+      "$env" "$attempt" "$TEMP_RULE_ATTEMPTS" >&2
+    sleep "$TEMP_RULE_PAUSE"
+  done
+  TEMP_RULE_GAVE_UP=1
+  return 1
 }
 
 # The normal way to remove the rule once the work is done. In a dry run it only prints the command.
@@ -220,8 +297,24 @@ close_database_for_this_machine() {
   if [ "$DRY_RUN" = 1 ]; then
     run az postgres flexible-server firewall-rule delete --resource-group "$PORTAL_RG" --server-name "$server" --name "$TEMP_RULE_NAME" --yes
   else
-    remove_temporary_firewall_rule || fail "The temporary firewall rule is still open (see above)."
+    remove_temporary_firewall_rule \
+      || fail "The temporary firewall rule on the $(environment_of_server "$server") database could not be confirmed removed."
   fi
+}
+
+# Last thing a script using the rule runs on exit, however it ends. Retries the removal if no removal has used its
+# window yet; if the rule still cannot be confirmed gone, the last line printed says so loudly and how to close it.
+firewall_rule_cleanup_on_exit() {
+  if [ "$DRY_RUN" = 1 ] || [ -z "$TEMP_RULE_SERVER" ]; then
+    return 0
+  fi
+  if [ "$TEMP_RULE_GAVE_UP" = 0 ] && remove_temporary_firewall_rule; then
+    return 0
+  fi
+  local env
+  env="$(environment_of_server "$TEMP_RULE_SERVER")"
+  printf '!!! A FIREWALL RULE MAY STILL BE OPEN on the %s database: rule %s could not be confirmed removed. Close it now: az postgres flexible-server firewall-rule delete --resource-group <prefix>-rg --server-name <prefix>-%s-pg --name %s --yes (then the same with "list" to confirm it is gone) !!!\n' \
+    "$env" "$TEMP_RULE_NAME" "$env" "$TEMP_RULE_NAME" >&2
 }
 
 # A new firewall rule can take up to a minute to start working. Usage: wait_for_database CONNECTION_URL

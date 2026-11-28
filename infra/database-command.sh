@@ -62,7 +62,11 @@ if [ "$DRY_RUN" = 0 ]; then
   fi
 fi
 
-trap 'remove_temporary_firewall_rule || true; rm -rf "$WORKDIR"' EXIT
+# The temporary firewall rule is closed however the script ends; its cleanup runs last, so a warning that it may
+# still be open is the last line printed.
+trap 'rm -rf "$WORKDIR"; firewall_rule_cleanup_on_exit' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
 
 SERVER="$(server_name_for "$ENVIRONMENT")"
 note "1. Open the ${ENVIRONMENT} database firewall for this machine (temporary rule)"
@@ -102,8 +106,8 @@ note "3. Run: python -m app.cli ${COMMAND}"
   if [ "$DRY_RUN" = 1 ]; then
     printf 'DRY-RUN  %s\n' "$(show_command "$PYTHON" -m app.cli "$COMMAND")"
   else
-    # Run directly so the command's own summary line is shown (it holds no secret).
-    "$PYTHON" -m app.cli "$COMMAND" 2> >(hide_ids >&2)
+    # Its own summary line is shown; any error text passes through redact (it could name the host or address).
+    run_redacted "python -m app.cli ${COMMAND}" "$PYTHON" -m app.cli "$COMMAND"
   fi
 )
 
