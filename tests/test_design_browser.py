@@ -950,8 +950,8 @@ def test_page_transitions_run_both_ways(portal, browsers, engine):
     assert disallowed_animations(page.evaluate("window.__animations")) == []
 
     page.goto(base + "/products")
-    source = page.locator(".catalogue-product-row").first
-    title = source.locator(".catalogue-product-title").inner_text()
+    source = page.locator(".register-products a.register-row").first
+    title = source.locator(".sheet-row-title").inner_text()
     settle(page)
     source.press("Enter")
     page.wait_for_url("**/products/*")
@@ -1401,9 +1401,10 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
         provider = context.new_page()
         provider_href = page.get_by_role("link", name="Contact Priya Raman").get_attribute("href")
         provider.goto(base + provider_href)
-        provider_record = provider.get_by_role("region", name="Completion record")
-        expect(provider_record.locator(".service-result-date dd")).to_have_text("Not recorded")
-        expect(provider_record.locator(".record-status.tone-accent")).to_have_text("In progress")
+        provider_record = provider.get_by_role("region", name="Your question")
+        provider_date = provider_record.get_by_text("Recorded completion date", exact=True).locator("xpath=following-sibling::dd")
+        expect(provider_date).to_have_text("Not recorded")
+        expect(provider_record.locator("dd.status-accent")).to_have_text("In progress")
         expect(provider_record.locator(".learning-sync-time")).to_have_attribute("datetime", first_sync)
         page.screenshot(path=captures / "learner-before.png", animations="disabled")
         notice = completion.locator("[role=status]")
@@ -1452,8 +1453,8 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
             page.reload()
             expect(notice).to_have_text("")
         provider.reload()
-        expect(provider_record.locator(".service-result-date dd")).to_have_text("26/11/26")
-        expect(provider_record.locator(".record-status.tone-success")).to_have_text("Completed")
+        expect(provider_date).to_have_text("26/11/26")
+        expect(provider_record.locator("dd.status-success")).to_have_text("Completed")
         expect(provider_record.locator(".learning-sync-time")).to_have_attribute("datetime", applied_iso)
         provider.close()
         page.screenshot(path=captures / "learner-after.png", animations="disabled")
@@ -2179,18 +2180,18 @@ def test_detail_values_follow_fixed_columns(portal, browsers, width):
 
         page.goto(base + "/me")
         page.get_by_text("Support details", exact=True).click()
-        values = page.locator(".service-account-identifiers dl.def dd")
-        value_edges = values.evaluate_all("cells => cells.map(cell => cell.getBoundingClientRect().left)")
-        assert len(value_edges) == 2
-        assert max(value_edges) - min(value_edges) < 1, (width, value_edges)
+        # The account's facts and its support details share one value column, and the disclosure's chevron sits on
+        # the section's right text edge like every action row's.
         identity = page.get_by_role("region", name="Account details")
-        heading = page.locator(".service-account .page-head").bounding_box()
-        identity_box = identity.bounding_box()
+        values = identity.locator(".sheet-facts dd")
+        value_edges = values.evaluate_all("cells => cells.map(cell => cell.getBoundingClientRect().left)")
+        assert len(value_edges) == 5
+        assert max(value_edges) - min(value_edges) < 1, (width, value_edges)
+        section = identity.bounding_box()
         disclosure = page.locator(".service-account-identifiers summary .record-chevron").bounding_box()
-        assert abs(identity_box["x"] - heading["x"]) < 1
-        assert abs(identity_box["width"] - heading["width"]) < 1
-        assert abs(heading["x"] + heading["width"] - disclosure["x"] - disclosure["width"]) < 1
-        expect(identity.locator(".service-avatar")).to_be_visible()
+        pad = 16 if width < 768 else 24
+        assert abs(section["x"] + section["width"] - pad - disclosure["x"] - disclosure["width"]) < 1
+        expect(identity.locator(".account-photo")).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth") == width
     finally:
         context.close()

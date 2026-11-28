@@ -725,6 +725,8 @@ a.row:focus-visible::after,
 .account-name > .account-photo { width: var(--icon-lg); height: var(--icon-lg); }
 .account-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s3); padding: 0 var(--pad) var(--s3); }
 .account-copy > [data-copy-support-status]:empty { display: none; }
+/* Copy works only on the open details, so it is not there to press while they are closed. */
+.service-account-identifiers:not([open]) [data-copy-support] { display: none; }
 @media (min-width: 768px) {
   .account-appearance { display: none; }
 }
@@ -995,15 +997,18 @@ a.row:focus-visible::after,
 }
 .register > li.access-row > * { min-width: 0; padding: var(--s3) var(--inset); }
 .access-account { display: flex; flex-direction: column; gap: var(--s1); }
-.access-account .def-compact { grid-template-columns: var(--def-compact-label-w) var(--col-account); }
+.access-account .def-compact { grid-template-columns: var(--def-compact-label-w) minmax(0, var(--col-account)); }
 .access-staff { font-size: var(--fs-label); }
 .access-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); }
 .register > li.access-row > .access-action { padding-block: var(--s1); }
 .register > li.empty, .sheet-list > li.empty { padding: 0; }
-@media (max-width: 767px) {
+/* Below 1024px the action goes under the account, which then has the row's width to itself. */
+@media (max-width: 1023px) {
   .register-access { --register-columns: minmax(0, 1fr); }
   .register > li.access-row > * + * { padding-top: 0; }
   .access-action { justify-content: flex-start; }
+}
+@media (max-width: 767px) {
   .access-account .def-compact { grid-template-columns: minmax(0, 1fr); }
 }
 /* The data sync: its state, three facts, then the two actions. */
