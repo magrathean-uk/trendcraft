@@ -77,6 +77,8 @@ One skeleton for every page, signed in or not, drawn as one ruled sheet: rail an
 - **Register.** One column per kind of value, fixed widths shared between lists of the same kind, top-aligned rows, group rows on the frame colour, status as a word with a 6px mark, hairlines from line to line, a row hover tint with 10px corners that stops 12px short of the lines. Restore row focus on return. Orders, Products, a course's programmes and orders, the programme roster, a learner's enrolments, People, Reports' roles and finished programmes, and the staff page's access lists and audit log are registers. Column labels stay on one line.
 - **Actions.** A section's action below its text is a row: the label in the accent colour, a chevron at the end, the row's tint on hover. No filled or edged buttons.
 - **Prose.** Paragraphs in a cell keep a measure of about 72 characters.
+- **Point of contact.** Overview, Orders and a course end their side column with the same "Point of contact" section: name, role, email and phone.
+- **People.** Name, Role, Programmes and Latest (the most recent enrolment's status word, or its completion date); contacts show a quiet dash. More than twenty learners split into role groups, alphabetical. Below 1280px each row stacks.
 - **Roster.** One register grouped by status or by role: Learner, Role, Completed, Attendance (meter and figure), Score. Its column labels stay in view and are frosted; on phones the group row carries the programme name and stays in view instead.
 
 ## Do's and Don'ts

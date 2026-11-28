@@ -114,8 +114,13 @@ the right. The training pages use the same widths where a value repeats:
   and on phones each group row sticks instead, carrying "Programme · Group".
 - A learner's enrolments: Programme (dates as its second line), Status 108px, Attendance 136px, Score 72px,
   Completed 96px, chevron. The enrolment the visitor came from is marked for assistive technology only.
-- People: Name and Role in two equal columns, chevron; group rows "Organisation contacts n" and "Learners n" in the
-  All view only. The search field sits directly under the heading line and filters as you type.
+- People: Name, Role (the two share the free width 4:5), Programmes 120px (how many programmes a learner is or was
+  on), Latest 108px (their most recent enrolment's status word with its mark, or the date they completed it), chevron;
+  contacts show a quiet dash in the last two. Both come from the programmes' rosters, read once for the page. Group
+  rows only in the All view: "Organisation contacts n", then "Learners n", or, with more than twenty learners, one
+  group row per role in alphabetical order ("Shift Supervisor 4"); a group whose rows a search removes is left out.
+  Below 1280px a row stacks: name with Latest on the right, then the role; Programmes stays on the person page. The
+  search field sits directly under the heading line and filters as you type.
 - Reports' In progress by role: Role, In progress 136px, chevron; a role opens its learners in place (learner and
   attendance in the same two columns).
 
@@ -169,7 +174,12 @@ format). The course page's band has the back link, the course as `h1`, format an
 four figures. Its main column is Your booking (only when opened from an order line: quantity, unit price, amount,
 and View programme when one programme uses the course), Example exercise (the scenario or evidence, the task, then
 the decision, the worked response or Check your approach), Programmes and Orders as registers. The side column is
-Course details and the point of contact. No pictures, no breadcrumbs.
+Course details and Point of contact. No pictures, no breadcrumbs. The exercise's question line is a row of the sheet,
+padded like the choices under it.
+
+**Point of contact section.** Overview, Orders and a course end their side column with the same section, "Point of
+contact": the name (opening the Point of contact page) with the role under it, then email and phone as the foot. The
+course page draws it with the `point_of_contact` macro in `_parts.html`.
 
 **Point of contact and My account.** Point of contact: the parent line links back (Overview, People or the learner),
 the contact's name is the `h1` and the role the meta. Main: Your question (only from a learner's completion record),

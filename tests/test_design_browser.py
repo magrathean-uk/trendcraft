@@ -34,6 +34,9 @@ Then, one at a time:
 - test_a_year_of_records_holds_its_shape (its own app on a database reset with PORTAL_DEMO_HISTORY=1, Chromium at
   1440 and 390px): no sideways scroll, twelve-month charts in one row, money never wraps, side and main heading
   lines level, each stacked bar's parts add up to its printed total, one colour per course on every page.
+- test_people_with_a_year_of_records (the same app, 1440 and 390px): no sideways scroll, learners grouped by role in
+  alphabetical order, column labels on one line, every row one height whatever its Latest cell holds, and live search
+  hides a role group whose rows all drop out.
 - test_admin_live_updates (last, because it changes data and resets it): assigning moves a row from "Waiting for
   access" to "With access", "Simulate upstream change" and "Sync now" swap to the activity bar and bring the page up
   to date in place, a new audit row slides in at the top on its own while the page is open, and the page after a
@@ -2436,5 +2439,46 @@ def test_a_year_of_records_holds_its_shape(history_portal, browsers, width):
             assert len({token for tokens in by_page.values() for token in tokens}) == 1, (name, by_page)
         shared = [name for name, by_page in colours.items() if len(by_page) == 4]
         assert len(shared) >= 3, colours
+    finally:
+        context.close()
+
+
+PEOPLE_SHAPE = """
+() => {
+  const visible = node => node.getClientRects().length > 0;
+  const groups = [...document.querySelectorAll('.people-group-title')].filter(visible)
+    .map(node => node.firstChild.textContent.trim());
+  const heads = [...document.querySelectorAll('.register-people .register-head > span')].filter(visible)
+    .map(node => { const range = document.createRange(); range.selectNodeContents(node);
+                   return [...range.getClientRects()].filter(rect => rect.width).length <= 1; });
+  const rows = [...document.querySelectorAll('.register-people .register-row')].filter(visible);
+  const heights = rows.filter(row => !row.querySelector('.people-role').textContent.includes('Lead'))
+    .map(row => Math.round(row.getBoundingClientRect().height));
+  return { scroll: document.documentElement.scrollWidth - innerWidth, groups, heads, heights, rows: rows.length };
+}
+"""
+
+
+@pytest.mark.parametrize("width", (1440, 390))
+def test_people_with_a_year_of_records(history_portal, browsers, width):
+    """People with a year of records: learners split by role, alphabetical, under the contacts; nothing scrolls
+    sideways; column labels stay on one line; a status in Latest does not make its row taller than a date does; live
+    search leaves only the groups that still have rows."""
+    context, base = new_context(browsers("chromium"), history_portal, "a", width, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        page.goto(base + "/people")
+        shape = page.evaluate(PEOPLE_SHAPE)
+        assert shape["scroll"] <= 0, shape["scroll"]
+        assert shape["groups"][0] == "Organisation contacts", shape["groups"]
+        roles = shape["groups"][1:]
+        assert len(roles) >= 5 and roles == sorted(roles, key=str.casefold), roles
+        assert all(shape["heads"]), shape["heads"]
+        assert len(set(shape["heights"])) == 1, sorted(set(shape["heights"]))
+        page.fill("#people-search", roles[0])
+        page.wait_for_function("name => [...document.querySelectorAll('.people-group-title')]"
+                               ".map(n => n.firstChild.textContent.trim()).join('|') === 'Organisation contacts|' + name",
+                               arg=roles[0])
+        assert page.evaluate(PEOPLE_SHAPE)["rows"] >= 1
     finally:
         context.close()
