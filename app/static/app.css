@@ -726,6 +726,11 @@ a.row:focus-visible::after,
   color: var(--text-2);
   text-wrap: pretty;
 }
+.sheet-empty a {
+  display: inline-block;
+  padding-block: calc((var(--hit) - var(--lh-label)) / 2);
+  margin-block: calc((var(--lh-label) - var(--hit)) / 2);
+}
 .sheet-empty > span {
   padding: var(--s1) var(--s2);
   margin-inline: calc(var(--s2) * -1);
