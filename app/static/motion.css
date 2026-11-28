@@ -11,6 +11,10 @@
 .sidebar { view-transition-name: sidebar; }
 .tabbar { view-transition-name: tabbar; }
 .popover.is-open { view-transition-name: popover; }
+/* An open organisation switcher means the next page may be another customer's: nothing is captured, so no part of
+   this customer's page can fade over the next one, even where transitions.js cannot skip the transition. */
+:root:has(details[data-org-switch][open]),
+:root:has(details[data-org-switch][open]) :is(.sidebar, .tabbar, .popover.is-open) { view-transition-name: none; }
 ::view-transition-group(sidebar),
 ::view-transition-group(tabbar) { z-index: 2; }
 ::view-transition-group(popover) { z-index: 5; }

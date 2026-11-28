@@ -13,6 +13,16 @@
   var root = document.documentElement;
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
+  // A page shows one customer. A background read answers for whichever customer the person is working in now, which
+  // another tab may have changed. A reply drawn for another customer is never used: the whole page reloads, so the
+  // heading, figures and rows all come from one customer again. A reply drawn for no customer holds no customer's
+  // rows; the checks after this one refuse it as an unexpected page.
+  /** @param {Document} fresh */
+  function drawnForAnotherCustomer(fresh) {
+    const drawnFor = fresh.body?.dataset.customer || "";
+    return drawnFor !== "" && drawnFor !== (document.body.dataset.customer || "");
+  }
+
   // Use the directory's existing server-rendered search while preserving the input and its caret.
   const peopleInput = document.querySelector("#people-search");
   const peopleStatus = document.querySelector("[data-people-search-status]");
@@ -36,6 +46,10 @@
         if (!response.ok) throw new Error("Directory search failed");
         const html = new DOMParser().parseFromString(await response.text(), "text/html");
         if (controller.signal.aborted) return;
+        if (drawnForAnotherCustomer(html)) {
+          location.reload();
+          return;
+        }
         const nextRegions = regions.map(selector => html.querySelector(selector));
         if (nextRegions.some(region => !region)) throw new Error("Directory search returned an unexpected page");
 
@@ -196,6 +210,10 @@
             responseUrl.pathname !== "/reports" ||
             !response.headers.get("content-type")?.toLowerCase().includes("text/html")) throw new Error("Report unavailable");
         const fresh = new DOMParser().parseFromString(await response.text(), "text/html");
+        if (drawnForAnotherCustomer(fresh)) {
+          location.reload();
+          return;
+        }
         const matches = Array.from(fresh.querySelectorAll("[data-report-programme]")).filter(function (row) {
           return row instanceof HTMLElement && row.dataset.reportProgramme === programmePath;
         });
@@ -872,9 +890,24 @@
         updatePageFrom(new DOMParser().parseFromString(html, "text/html"));
       });
     }).catch(function () {
+      // The outcome is unknown: the save may have committed and only the answer been lost. Sending it again could
+      // undo a newer decision, so it is never resent by itself. Admin reloads to show what is saved; another write
+      // takes another press of Save.
       setBusy(button, false);
-      form.submit(); // let the browser show whatever the server says
+      try { sessionStorage.setItem(ADMIN_UNCONFIRMED, "1"); } catch (_) { /* The reload still shows the saved state. */ }
+      location.assign("/admin");
     });
+  }
+
+  var ADMIN_UNCONFIRMED = "portal-admin-unconfirmed";
+  var unconfirmedNotice = document.querySelector("[data-admin-unconfirmed]");
+  if (unconfirmedNotice instanceof HTMLElement) {
+    try {
+      if (sessionStorage.getItem(ADMIN_UNCONFIRMED) === "1") {
+        sessionStorage.removeItem(ADMIN_UNCONFIRMED);
+        unconfirmedNotice.hidden = false;
+      }
+    } catch (_) { /* Without storage the page still shows the saved state, without the note. */ }
   }
 
   /** @param {HTMLFormElement | null} except */

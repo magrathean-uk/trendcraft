@@ -49,6 +49,8 @@
 {% endblock %}
 
 {% block content %}
+{#- Shown by app.js after a background save whose answer never came: the page was reloaded, not the save resent. -#}
+<p class="admin-unconfirmed sheet-note" data-admin-unconfirmed role="status" hidden><span class="sheet-note-subject">Change not confirmed.</span> The portal did not answer, so this page shows what is saved now. Save again if it is not what you meant.</p>
 <div class="sheet-grid">
 <div class="sheet-main">
   {% call sheet_section("Waiting for access", "pending-heading", count=pending | length, count_swap="pending-count", section_id="waiting") %}

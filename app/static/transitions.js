@@ -1,10 +1,12 @@
-// The shared document crossfade and return focus for linked records.
+// The shared document crossfade and return focus for linked records, no crossfade across an organisation switch,
+// and no customer content on a page restored from the back/forward cache until a fresh request confirms it.
 // Loaded in the head so navigation events are handled before first paint.
 (function () {
   "use strict";
 
+  var root = document.documentElement;
   // Enable the scripted presentation before app.js runs.
-  document.documentElement.classList.add("js");
+  root.classList.add("js");
 
   /** @type {ViewTransition | null} */
   var activeReveal = null;
@@ -38,17 +40,41 @@
     } catch (error) { /* Navigation still works when history state cannot be changed. */ }
   });
 
+  // An organisation switch never crossfades: the outgoing page is one customer's and the incoming another's. The
+  // form is marked as it is sent, and the transition skipped on both sides (motion.css also names nothing while the
+  // switcher is open, for when this script cannot run).
+  var SWITCHING = "portal-switching";
+  var switching = false;
+  document.addEventListener("submit", function (event) {
+    if (!(event.target instanceof Element) || !event.target.closest("[data-org-switch]")) return;
+    switching = true;
+    try { sessionStorage.setItem(SWITCHING, "1"); } catch (error) { /* The outgoing side still skips it. */ }
+  });
+  function arrivedBySwitch() {
+    try {
+      var marked = sessionStorage.getItem(SWITCHING) === "1";
+      sessionStorage.removeItem(SWITCHING);
+      return marked;
+    } catch (error) { return false; }
+  }
+
   // Finish an interrupted reveal before the outgoing page is captured.
-  window.addEventListener("pageswap", function () {
+  window.addEventListener("pageswap", function (event) {
     if (activeReveal) {
       activeReveal.skipTransition();
       activeReveal = null;
     }
+    if (switching && event.viewTransition) event.viewTransition.skipTransition();
   });
 
   // The document crossfade replaces individual arrival animations on navigation.
   window.addEventListener("pagereveal", function (event) {
+    var bySwitch = arrivedBySwitch();
     if (!event.viewTransition) return;
+    if (bySwitch) {
+      event.viewTransition.skipTransition();
+      return;
+    }
     var transition = event.viewTransition;
     activeReveal = transition;
     document.documentElement.classList.add("skip-entrance");
@@ -58,7 +84,50 @@
     transition.finished.then(clearReveal, clearReveal);
   });
 
+  // A page that may go into the back/forward cache is hidden as it leaves (motion.css, :root.is-unconfirmed), so if
+  // Back restores it, nothing of its customer shows from memory. On restore it stays hidden until a fresh request for
+  // the same address names the same customer; anything else (a switch, a removed membership, no answer) reloads it,
+  // and the server decides what to show. Pages with no customer, and pages without this script, are never hidden.
+  var UNCONFIRMED = "is-unconfirmed";
+  window.addEventListener("pagehide", function (event) {
+    if (event.persisted && document.body && document.body.dataset.customer) root.classList.add(UNCONFIRMED);
+  });
+
+  /** @returns {Promise<boolean>} */
+  function stillTheSameCustomer() {
+    var expected = document.body.dataset.customer || "";
+    return fetch(location.href, { cache: "no-store", credentials: "same-origin" }).then(function (reply) {
+      var landed = urlOf(reply.url);
+      if (!reply.ok || !landed || landed.pathname !== location.pathname) return false;
+      return reply.text().then(function (html) {
+        var fresh = new DOMParser().parseFromString(html, "text/html");
+        return Boolean(expected) && (fresh.body && fresh.body.dataset.customer || "") === expected;
+      });
+    }).catch(function () { return false; });
+  }
+
   window.addEventListener("pageshow", function (event) {
+    if (!root.classList.contains(UNCONFIRMED)) {
+      restoreReturnFocus(event);
+      return;
+    }
+    if (!event.persisted) {
+      root.classList.remove(UNCONFIRMED);
+      restoreReturnFocus(event);
+      return;
+    }
+    stillTheSameCustomer().then(function (same) {
+      if (!same) {
+        location.reload();
+        return;
+      }
+      root.classList.remove(UNCONFIRMED);
+      restoreReturnFocus(event);
+    });
+  });
+
+  /** @param {PageTransitionEvent} event */
+  function restoreReturnFocus(event) {
     // On a fresh navigation, honour the fragment. History can restore the more recent row.
     var fragment = location.hash && document.querySelector(":target");
     if (document.activeElement !== document.body && document.activeElement !== fragment) return;
@@ -81,5 +150,5 @@
         target.focus({ preventScroll: true });
       }
     }
-  });
+  }
 })();

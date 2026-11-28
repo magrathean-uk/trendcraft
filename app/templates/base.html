@@ -57,7 +57,7 @@
 <script src="{{ static_url('transitions.js') }}"></script>
 <script src="{{ static_url('app.js') }}" defer></script>
 </head>
-<body class="{% if user %}has-nav{% else %}no-nav{% endif %}">
+<body class="{% if user %}has-nav{% else %}no-nav{% endif %}"{% if user and user.customer_id %} data-customer="{{ user.customer_id }}"{% endif %}>
 {% include "_icons.html" %}
 <a class="skip-link" href="#content">Skip to content</a>
 <div class="shell">

@@ -328,6 +328,9 @@ def account_values(caller, user, customer):
             "tenant_id": str(caller.tenant_id), "object_id": str(caller.object_id),
             "role_label": role_of(user).capitalize(), "is_staff": user.is_staff,
             "is_assigned": user.customer_id is not None,
+            # The customer this page was drawn for, on <body data-customer>: app.js applies a background update, and
+            # shows a page restored from the back/forward cache, only while a fresh request names the same one.
+            "customer_id": str(user.customer_id) if user.customer_id else "",
             "organisations": organisation_choices(caller, user)}
 
 

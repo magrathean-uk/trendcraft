@@ -19,6 +19,9 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+/* A customer page restored from the back/forward cache stays blank until a fresh request confirms it still belongs
+   to the customer being worked in (transitions.js sets and clears the class; without scripting it is never set). */
+:root.is-unconfirmed body { visibility: hidden; }
 /* One background for every page, fixed to the screen so it never moves during a transition. */
 body::before {
   content: "";
@@ -1343,7 +1346,7 @@ input:is([type="checkbox"], [type="radio"]):checked::before { visibility: visibl
 }
 .portal-content > .narrow { max-width: none; }
 /* Sync overdue: one plain line across the top of the worksheet, a row of the sheet with a hairline under it. */
-.sync-overdue { margin: 0; padding: var(--s3) var(--pad); border-bottom: var(--hairline-w) solid var(--hairline); color: var(--text-2); }
+.sync-overdue, .admin-unconfirmed { margin: 0; padding: var(--s3) var(--pad); border-bottom: var(--hairline-w) solid var(--hairline); color: var(--text-2); }
 .contact {
   display: grid;
   min-height: var(--hit);

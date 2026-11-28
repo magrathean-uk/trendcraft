@@ -2778,3 +2778,177 @@ def test_people_with_a_year_of_records(history_portal, browsers, width):
         assert page.evaluate(PEOPLE_SHAPE)["rows"] >= 1
     finally:
         context.close()
+
+
+# ---------------------------------------------------------------------------
+# One customer per page: nothing a background request or a restored page brings may belong to another customer
+# ---------------------------------------------------------------------------
+
+def customer_names(urls, customers):
+    with connect(urls["owner"]) as conn, as_ops(conn):
+        return {letter: conn.execute("SELECT name FROM customers WHERE customer_id = %s",
+                                     [customers[letter]]).fetchone()["name"] for letter in "AB"}
+
+
+def switch_elsewhere(context, base, customer_id):
+    """The same person switches in another tab: the same sign-in, a same-origin form post."""
+    reply = context.request.post(base + "/switch", form={"customer_id": str(customer_id), "return_to": "/"},
+                                 headers={"Origin": base}, max_redirects=0)
+    assert reply.status == 303
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_people_search_after_a_switch_in_another_tab_reloads_the_whole_page(portal, browsers, urls, customers, engine):
+    dual_starts_in_customer_a(urls, portal)
+    names = customer_names(urls, customers)
+    context, base = new_context(browsers(engine), portal, "dual", 1440, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        page.goto(base + "/people")
+        settle(page)
+        assert page.locator(".head-parent").text_content().strip() == names["A"]
+        switch_elsewhere(context, base, customers["B"])
+        page.locator("#people-search").press_sequentially("a")
+        # The results now come from B, so the heading, the figures and everything else must be B's too.
+        expect(page.locator(".head-parent")).to_have_text(names["B"], timeout=8000)
+        assert names["A"] not in page.locator("main").text_content()
+    finally:
+        context.close()
+        dual_starts_in_customer_a(urls, portal)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_reports_check_for_updates_after_a_switch_in_another_tab_reloads_the_whole_page(
+        portal, browsers, urls, customers, engine):
+    dual_starts_in_customer_a(urls, portal)
+    names = customer_names(urls, customers)
+    context, base = new_context(browsers(engine), portal, "dual", 1440, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        page.goto(base + "/reports")
+        settle(page)
+        check = page.locator("[data-report-check]")
+        if check.count() == 0:
+            pytest.skip("customer A has no running programme to check")
+        switch_elsewhere(context, base, customers["B"])
+        check.click()
+        expect(page.locator(".head-parent")).to_have_text(names["B"], timeout=8000)
+    finally:
+        context.close()
+        dual_starts_in_customer_a(urls, portal)
+
+
+RESTORE = """persisted => {
+  window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+  if (persisted) window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+}"""
+SHOWN = "() => getComputedStyle(document.querySelector('main')).visibility === 'visible'"
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_page_restored_from_the_back_forward_cache_shows_nothing_until_confirmed(
+        portal, browsers, urls, customers, engine):
+    """The browser's own back/forward cache cannot be forced in every engine, so its two events are sent by hand:
+    the page as the cache keeps it after pagehide, then as it comes back with pageshow."""
+    dual_starts_in_customer_a(urls, portal)
+    names = customer_names(urls, customers)
+    context, base = new_context(browsers(engine), portal, "dual", 1440, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        page.goto(base + "/orders")
+        settle(page)
+        # Still A's: hidden while it is in the cache, shown again once a fresh request confirms A, with no reload.
+        page.evaluate("window.__sameDocument = true")
+        page.evaluate(RESTORE, False)
+        assert not page.evaluate(SHOWN), "a page put into the cache keeps its customer's records visible"
+        page.evaluate("() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))")
+        page.wait_for_function(SHOWN, timeout=8000)
+        assert page.evaluate("window.__sameDocument === true"), "an unchanged customer must not reload the page"
+        assert page.locator(".head-parent").text_content().strip() == names["A"]
+        # Switched to B in another tab while the page was cached: it reloads and shows B, never A's orders.
+        page.evaluate(RESTORE, False)
+        switch_elsewhere(context, base, customers["B"])
+        with page.expect_navigation():
+            page.evaluate("() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))")
+        expect(page.locator(".head-parent")).to_have_text(names["B"])
+        assert page.evaluate(SHOWN)
+    finally:
+        context.close()
+        dual_starts_in_customer_a(urls, portal)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_an_admin_save_with_an_unknown_outcome_is_never_sent_again(portal, browsers, urls, customers, engine):
+    object_id = str(uuid.uuid4())
+    user_id = record_user(ALLOWED_TENANT, object_id)
+    with connect(urls["owner"]) as conn, as_ops(conn):
+        db.assign_user_to_customer(conn, user_id, customers["A"])
+    context, base = new_context(browsers(engine), portal, "staff", 1440, reduced_motion="reduce")
+    posts = []
+
+    def committed_but_lost(route):
+        # The first save reaches the server and commits, but the browser never hears back. Any later one goes through.
+        posts.append(route.request.method)
+        if len(posts) > 1:
+            route.continue_()
+            return
+        route.fetch()
+        route.abort()
+
+    try:
+        page = context.new_page()
+        page.goto(base + "/admin")
+        settle(page)
+        page.route(base + "/admin/access", committed_but_lost)
+        row = page.locator("#members .access-row", has_text=object_id)
+        row.locator(f"input[name='customer_id'][value='{customers['B']}']").check()
+        with page.expect_navigation(url=base + "/admin"):
+            row.get_by_role("button", name=f"Save access for object ID {object_id}").click()
+        settle(page)
+        assert posts == ["POST"], "the save was sent again by itself"
+        row = page.locator("#members .access-row", has_text=object_id)
+        expect(row.locator(f"input[name='customer_id'][value='{customers['B']}']")).to_be_checked()
+        expect(page.locator("[data-admin-unconfirmed]")).to_be_visible()
+    finally:
+        context.close()
+        with connect(urls["owner"]) as conn, as_ops(conn):
+            db.remove_membership(conn, user_id)
+
+
+REVEAL_OUTCOME = """
+addEventListener('pagereveal', event => {
+  const transition = event.viewTransition;
+  window.__reveal = transition ? 'pending' : 'none';
+  if (transition) transition.ready.then(() => { window.__reveal = 'ran'; }, () => { window.__reveal = 'skipped'; });
+});
+"""
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_no_view_transition_runs_across_a_switch(portal, browsers, urls, customers, engine):
+    dual_starts_in_customer_a(urls, portal)
+    names = customer_names(urls, customers)
+    context, base = new_context(browsers(engine), portal, "dual", 1440)
+    context.add_init_script(REVEAL_OUTCOME)
+    try:
+        page = context.new_page()
+        page.goto(base + "/")
+        settle(page)
+        page.get_by_role("link", name="Orders", exact=True).first.click()
+        page.wait_for_url(base + "/orders")
+        settle(page)
+        if page.evaluate("window.__reveal") != "ran":
+            pytest.skip(f"{engine} runs no document transition between pages")
+        switcher = page.locator(".org-switch-rail")
+        switcher.locator("summary").click()
+        # Without JavaScript nothing can skip it, so while the list is open nothing on the page is captured.
+        assert page.evaluate("""() => [document.documentElement, document.querySelector('.sidebar')]
+            .map(el => getComputedStyle(el).viewTransitionName)""") == ["none", "none"]
+        with page.expect_navigation():
+            switcher.locator(".org-option", has_text=names["B"]).click()
+        page.wait_for_function("() => window.__reveal !== 'pending'")
+        assert page.evaluate("window.__reveal") in ("none", "skipped"), "A's page crossfaded into B's"
+        expect(page.locator(".head-parent")).to_have_text(names["B"])
+    finally:
+        context.close()
+        dual_starts_in_customer_a(urls, portal)
