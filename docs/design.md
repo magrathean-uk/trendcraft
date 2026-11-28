@@ -123,7 +123,7 @@ the right. The training pages use the same widths where a value repeats:
   on), Latest 108px (their most recent enrolment's status as a plain word with no mark, or the date they completed it), chevron;
   contacts show a quiet dash in the last two. Both come from the programmes' rosters, read once for the page. Group
   rows only in the All view: "Organisation contacts n", then "Learners n", or, with more than twenty learners, one
-  group row per role in alphabetical order ("Shift Supervisor 4"); a group whose rows a search removes is left out.
+  group row per role in alphabetical order ("Paralegal 4"); a group whose rows a search removes is left out.
   Below 1280px a row stacks: name with Latest on the right, then the role; Programmes stays on the person page. The
   search field sits directly under the heading line and filters as you type.
 - Reports' In progress by role: Role, In progress 136px, chevron; a role opens its learners in place (learner and

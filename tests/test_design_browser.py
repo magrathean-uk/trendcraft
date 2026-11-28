@@ -997,7 +997,7 @@ def test_page_transitions_run_both_ways(portal, browsers, engine):
     expect(source).to_be_focused()
 
     page.goto(base + "/reports")
-    page.get_by_role("link", name="Review 7 learners in progress in Safety Refresher 2026").click()
+    page.get_by_role("link", name="Review 7 learners in progress in Accounting Fundamentals 2026").click()
     page.wait_for_url("**#roster-in-progress")
     settle(page)
     expect(page.locator("#roster-in-progress")).to_be_focused()
@@ -1634,7 +1634,7 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
         expect(latest).to_contain_text("Isla Cole")
         expect(latest.locator("time")).to_have_attribute("datetime", "2026-10-16")
         page.screenshot(path=captures / "reports-before.png", animations="disabled")
-        page.get_by_role("link", name="Review 7 learners in progress in Safety Refresher 2026").press("Enter")
+        page.get_by_role("link", name="Review 7 learners in progress in Accounting Fundamentals 2026").press("Enter")
 
         roster = page.locator('[aria-labelledby="roster-in-progress"]')
         selected = roster.locator(".learning-roster-row", has_text="Jack Jennings")
@@ -1713,10 +1713,10 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
         expect(completed.locator("time")).to_have_attribute("datetime", "2026-11-26")
         if width <= 390:
             sticky = page.locator('[aria-labelledby="roster-completed"] .learning-roster-programme-title:visible')
-            expect(sticky).to_have_text("Safety Refresher 2026 · Completed")
+            expect(sticky).to_have_text("Accounting Fundamentals 2026 · Completed")
         page.screenshot(path=captures / "completed-row.png", animations="disabled")
         page.goto(base + "/reports")
-        expect(page.get_by_role("link", name="Review 6 learners in progress in Safety Refresher 2026")).to_be_visible()
+        expect(page.get_by_role("link", name="Review 6 learners in progress in Accounting Fundamentals 2026")).to_be_visible()
         expect(latest).to_contain_text("Jack Jennings")
         expect(latest.locator("time")).to_have_attribute("datetime", "2026-11-26")
         page.screenshot(path=captures / "reports-after.png", animations="disabled")
@@ -1724,7 +1724,7 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
         expect(completed).to_be_focused()
         programme_id = page.url.split("#", 1)[0].rsplit("/", 1)[-1]
         page.goto(base + "/")
-        expect(page.get_by_role("link", name="Review 6 learners in progress in Safety Refresher 2026")).to_be_visible()
+        expect(page.get_by_role("link", name="Review 6 learners in progress in Accounting Fundamentals 2026")).to_be_visible()
         expect(overview_latest).to_contain_text("Jack Jennings")
         expect(page.locator(".overview-programme .sheet-foot time").first).to_have_attribute("datetime", "2026-11-26")
         expect(overview_latest).to_have_attribute("href", f"/programmes/{programme_id}?from=overview#{target}")
@@ -1737,7 +1737,7 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
                    WHERE programme_id = %s AND status = 'in progress'""", [programme_id])
         page.goto(base + "/reports")
         closed = page.locator(".report-programme").filter(
-            has=page.get_by_role("heading", name="Safety Refresher 2026", exact=True))
+            has=page.get_by_role("heading", name="Accounting Fundamentals 2026", exact=True))
         expect(closed.get_by_role("link", name=re.compile(r"^Review "))).to_have_count(0)
         closed_completion = closed.locator(".report-latest-link")
         expect(closed_completion.locator("time")).to_have_attribute("datetime", "2026-11-27")
@@ -1796,7 +1796,7 @@ def test_report_check_compares_recorded_completion(portal, browsers, urls, engin
             for _ in range(2):
                 with fallback.expect_navigation():
                     fallback.get_by_role("link", name="Check for updates", exact=True).press("Enter")
-                expect(fallback.get_by_role("heading", name="Safety Refresher 2026")).to_be_visible()
+                expect(fallback.get_by_role("heading", name="Accounting Fundamentals 2026")).to_be_visible()
         finally:
             no_script.close()
         admin = staff.new_page()
@@ -1810,7 +1810,7 @@ def test_report_check_compares_recorded_completion(portal, browsers, urls, engin
         table = page.get_by_role("table", name=re.compile(r"^Follow-up by role"))
         expect(table).to_be_visible()
         expect(table.get_by_role("columnheader")).to_have_text(["Role", "When opened", "Now"])
-        expect(table.get_by_role("row").filter(has=page.get_by_role("rowheader", name="Depot Supervisor")).get_by_role("cell")).to_have_text(["1", "0"])
+        expect(table.get_by_role("row").filter(has=page.get_by_role("rowheader", name="Finance Manager")).get_by_role("cell")).to_have_text(["1", "0"])
         recorded = page.get_by_role("link", name="Jack Jennings · completed 26/11/26", exact=True)
         expect(recorded).to_be_visible()
         assert recorded.bounding_box()["height"] >= 44
@@ -1904,10 +1904,10 @@ def test_report_check_shows_role_changes_when_completion_total_is_unchanged(port
         table = page.get_by_role("table", name=re.compile(r"^Follow-up by role"))
         expect(table).to_be_visible()
         expect(table.get_by_role("columnheader")).to_have_text(["Role", "When opened", "Now"])
-        depot = table.get_by_role("row").filter(has=page.get_by_role("rowheader", name="Depot Supervisor"))
-        warehouse = table.get_by_role("row").filter(has=page.get_by_role("rowheader", name="Warehouse Operative"))
-        expect(depot.get_by_role("cell")).to_have_text(["1", "0"])
-        expect(warehouse.get_by_role("cell")).to_have_text(["0", "1"])
+        manager = table.get_by_role("row").filter(has=page.get_by_role("rowheader", name="Finance Manager"))
+        trainee = table.get_by_role("row").filter(has=page.get_by_role("rowheader", name="Trainee Solicitor"))
+        expect(manager.get_by_role("cell")).to_have_text(["1", "0"])
+        expect(trainee.get_by_role("cell")).to_have_text(["0", "1"])
         expect(page.get_by_role("link", name="Show updated report")).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth") == 390
 
@@ -2656,7 +2656,7 @@ def history_portal(urls, customers):
             pass  # not assigned yet: the visit has recorded the user, which is all it is for
         with connect(owner_url) as conn, as_ops(conn):
             customer = conn.execute("SELECT customer_id FROM customers WHERE name = %s",
-                                    ["Larkspur & Vane Logistics"]).fetchone()["customer_id"]
+                                    ["Larkspur & Vane LLP"]).fetchone()["customer_id"]
             user_id = conn.execute("SELECT user_id FROM app_users WHERE object_id = %s", [object_id]).fetchone()["user_id"]
             db.assign_user_to_customer(conn, user_id, customer)
         yield {"url": url, "header": principal_header(ALLOWED_TENANT, str(uuid.uuid4()), "Robin")}

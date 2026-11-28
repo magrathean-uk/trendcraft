@@ -10,9 +10,9 @@
     {
       "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
       "reference": "AC-EX7R9X",
-      "name": "Larkspur & Vane Logistics",
+      "name": "Larkspur & Vane LLP",
       "status": "active",
-      "sector": "Freight and logistics",
+      "sector": "Commercial law",
       "city": "Leeds",
       "client_since": "2023-03-14",
       "account_manager": {
@@ -26,9 +26,9 @@
     {
       "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
       "reference": "AC-9MQMC7",
-      "name": "Ferncastle Assurance",
+      "name": "Ferncastle Accountants",
       "status": "active",
-      "sector": "Insurance",
+      "sector": "Accountancy and audit",
       "city": "Bristol",
       "client_since": "2022-09-05",
       "account_manager": {
@@ -42,9 +42,9 @@
     {
       "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
       "reference": "AC-VWWWPD",
-      "name": "Brindlemoor Foods",
+      "name": "Brindlemoor Tax Advisers",
       "status": "dormant",
-      "sector": "Food manufacturing",
+      "sector": "Tax advisory",
       "city": "Norwich",
       "client_since": "2021-01-18",
       "account_manager": {
@@ -103,7 +103,7 @@
       "reference": "PN-JV4CT4",
       "full_name": "Martin Dyce",
       "email": "martin.dyce@brindlemoor.example.invalid",
-      "job_title": "Operations Director"
+      "job_title": "Practice Director"
     }
   ],
   "products": [
@@ -111,7 +111,7 @@
       "product_id": "6b68624c-69b4-4c88-8eda-a119456382e3",
       "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
       "reference": "PR-DK9KQT",
-      "name": "Leadership Essentials",
+      "name": "Corporate Finance for Lawyers",
       "format": "Two-day workshop",
       "price_gbp": "1850.00"
     },
@@ -119,7 +119,7 @@
       "product_id": "b402093e-c086-4ed0-bb78-91b0737586c2",
       "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
       "reference": "PR-3CCXEY",
-      "name": "Operational Excellence for Team Leads",
+      "name": "Financial Statement Analysis",
       "format": "Blended, six weeks",
       "price_gbp": "3240.00"
     },
@@ -127,7 +127,7 @@
       "product_id": "b5fb77ef-c508-45b3-ab07-4368a0104466",
       "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
       "reference": "PR-KVMYPE",
-      "name": "Health and Safety Refresher",
+      "name": "Accounting Fundamentals",
       "format": "E-learning, per seat",
       "price_gbp": "96.00"
     },
@@ -135,7 +135,7 @@
       "product_id": "ea5f0981-aa4f-44a9-ace6-12540143ee17",
       "account_id": "1fe52838-127f-42fd-bd21-e6ef4db35835",
       "reference": "PR-3KKJCP",
-      "name": "Coaching Conversations",
+      "name": "Valuation Essentials",
       "format": "Half-day workshop",
       "price_gbp": "725.00"
     },
@@ -143,7 +143,7 @@
       "product_id": "fc0d7a05-f1e6-4f71-9312-131c529e2f07",
       "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
       "reference": "PR-3F4ECD",
-      "name": "Regulatory Foundations",
+      "name": "Excel for Audit and Assurance",
       "format": "E-learning, per seat",
       "price_gbp": "148.00"
     },
@@ -151,7 +151,7 @@
       "product_id": "e98e3ffb-8aff-4ae7-a599-446f66f8c44d",
       "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
       "reference": "PR-M4E43C",
-      "name": "Underwriting Masterclass",
+      "name": "Financial Modelling Masterclass",
       "format": "Three-day course",
       "price_gbp": "2960.00"
     },
@@ -159,7 +159,7 @@
       "product_id": "73590516-6738-478f-8b8c-7fc8015fe41a",
       "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
       "reference": "PR-9MFMHQ",
-      "name": "Managing Hybrid Teams",
+      "name": "Business Valuation",
       "format": "One-day workshop",
       "price_gbp": "1180.00"
     },
@@ -167,7 +167,7 @@
       "product_id": "125b9ca4-6890-48ae-bc0c-8791ad999946",
       "account_id": "c09c7126-4eb7-4aea-a050-49270530f689",
       "reference": "PR-XXAT9D",
-      "name": "Data Protection in Practice",
+      "name": "IFRS Update",
       "format": "E-learning, per seat",
       "price_gbp": "84.00"
     },
@@ -175,7 +175,7 @@
       "product_id": "04a27267-e1bd-4be6-9e34-2f13e354d7b8",
       "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
       "reference": "PR-FFQNY4",
-      "name": "Food Safety Level 3",
+      "name": "Corporate Tax Modelling",
       "format": "Two-day course, per seat",
       "price_gbp": "410.00"
     },
@@ -183,7 +183,7 @@
       "product_id": "79c9acc8-55d5-4926-a62c-b1f024c150f0",
       "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
       "reference": "PR-NM9RXD",
-      "name": "Lean Production Basics",
+      "name": "Deal Structuring Basics",
       "format": "One-day workshop",
       "price_gbp": "1560.00"
     },
@@ -191,7 +191,7 @@
       "product_id": "17715c14-d1c9-4601-84c7-cc611605ff75",
       "account_id": "f9dcac25-0858-4338-accb-362bdc3e8f68",
       "reference": "PR-U9EJMJ",
-      "name": "Supervisory Skills",
+      "name": "Advanced Excel for Advisers",
       "format": "Blended, four weeks",
       "price_gbp": "1340.00"
     }

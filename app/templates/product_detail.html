@@ -46,7 +46,7 @@
     {%- set worked = sample.worked %}
     <dl class="course-evidence tabular" aria-label="{{ worked.evidence_label }}">
       {%- for figure in worked.figures %}
-      <div><dt>{{ figure.label }} handoff</dt><dd>{{ figure.value }}</dd></div>
+      <div><dt>{{ figure.label }}</dt><dd>{{ figure.value }}</dd></div>
       {%- endfor %}
     </dl>
     {%- elif sample.worked %}
@@ -71,7 +71,7 @@
       {%- endfor %}
       {%- for choice in worked.choices %}
       <section class="sheet-prose course-decision-result" id="handoff-result-{{ loop.index }}" aria-labelledby="handoff-result-heading-{{ loop.index }}">
-        <h4 id="handoff-result-heading-{{ loop.index }}">{{ choice.label }} <span class="tabular course-decision-change">{{ choice.change }} open jobs</span></h4>
+        <h4 id="handoff-result-heading-{{ loop.index }}">{{ choice.label }} <span class="tabular course-decision-change">{{ choice.change }}</span></h4>
         <p>{{ choice.explanation }}</p>
         <p><strong>Next step.</strong> {{ choice.next }}</p>
       </section>

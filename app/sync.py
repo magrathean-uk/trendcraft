@@ -140,7 +140,7 @@ def names_by_id(rows_by_table):
 
 def describe(table, row, names):
     """A record as the staff page names it: "Order SO-UEMPW3", "Order line on SO-KKWXDD",
-    "Enrolment of Jack Jennings on Safety Refresher 2026"."""
+    "Enrolment of Jack Jennings on Accounting Fundamentals 2026"."""
     if table == "order_lines":
         return f"Order line on {names.get(row['order_id'], 'an order')}"
     if table == "enrolments":
