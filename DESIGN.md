@@ -17,9 +17,15 @@ typography:
     fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: "0.9375rem"
     fontWeight: 500
+  kicker:
+    fontFamily: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace'
+    fontSize: "0.75rem"
+    fontWeight: 500
+    letterSpacing: "0.04em"
 spacing:
   unit: "4px"
   inset: "12px"
+  pad: "24px"
   gutter: "36px"
   content: "1128px"
 rounded:
@@ -47,13 +53,14 @@ Use the light and dark pairs in [tokens.css](app/static/tokens.css). The accent 
 
 ## Layout
 
-One skeleton for every signed-in page: rail and header band form one frame around the worksheet. The band holds a three-line page head with the data stamp on the right, then four figures. The worksheet is 12 columns of 72px with 24px gutters (1128px), a main column of 8 and a side column of 4. Rules sit on the grid and text sits 12px inside them, so a page has two left edges. Use a 4px grid. Use bottom navigation below 768px, a 176px rail at 768–1023px and a 240px rail from 1024px. Let long titles wrap.
+One skeleton for every signed-in page, drawn as one ruled sheet: rail and header band form one frame around the worksheet. The band holds a three-line page head with the data stamp on the right, then four figures. The worksheet is 12 columns of 72px with 24px gutters (1128px), a main column of 8 and a side column of 4. Two vertical lines, 12px outside the grid, run from the top of the page to its foot; a third divides main from side in the middle of the old gutter and also reaches the foot. Cells share their lines, every horizontal rule runs from line to line, and text sits 24px inside its cell (still 12px inside the grid). Use a 4px grid. Use bottom navigation below 768px, a 176px rail at 768–1023px and a 240px rail from 1024px. Let long titles wrap.
 
 ## Components
 
-- **Sections.** A rule, a 48px heading line, a hairline, then content. No boxes, no pills.
-- **Figures.** Exactly four per page, each opened by a rule: label, value with its unit smaller, then a caption or a 6px meter. A figure that opens another page is a link as large as the figure, with a 12px chevron (Overview's Average attendance opens Reports' attendance chart).
-- **Register.** One column per kind of value, fixed widths shared between lists of the same kind, top-aligned rows, group rows on the frame colour, status as a word with a 6px mark, whole-row hover tint with 10px corners. Restore row focus on return. Orders, the programme roster, a learner's enrolments, People and Reports' roles are registers.
+- **Sections.** A rule from line to line, a 48px heading line, a hairline, then content, with the white space inside the section under it. Sections stack with no gap; the first in each column is opened by the band's edge. No boxes, no pills. A section with nothing recorded shows the hatch with one plain line on a solid patch. A foot's note is one sentence: its subject in ink, the rest in grey.
+- **Small capitals.** System monospace, 12px, medium, upper case, slight tracking, for exactly: the head's parent line (accent), register column labels, register group rows and the month letters under charts.
+- **Figures.** Exactly four per page, four equal cells sharing their dividers under one rule and ending on the band's edge (two by two below 768px): label, value with its unit smaller, then a caption or a 6px meter. A figure that opens another page is a link as large as the figure, with a 12px chevron (Overview's Average attendance opens Reports' attendance chart).
+- **Register.** One column per kind of value, fixed widths shared between lists of the same kind, top-aligned rows, group rows on the frame colour, status as a word with a 6px mark, hairlines from line to line, a row hover tint with 10px corners that stops 12px short of the lines. Restore row focus on return. Orders, the programme roster, a learner's enrolments, People and Reports' roles are registers.
 - **Roster.** One register grouped by status or by role: Learner, Role, Completed, Attendance (meter and figure), Score. Its column labels stay in view and are frosted; on phones the group row carries the programme name and stays in view instead.
 
 ## Do's and Don'ts

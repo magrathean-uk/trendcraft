@@ -4,8 +4,8 @@ The root [DESIGN.md](../DESIGN.md) summarises the visual system and provides des
 
 Every signed-in page fills one skeleton: a rail and a header band in one pale frame colour form an L around a white
 worksheet (dark slate in the dark theme). The band holds the page head and four figures; the worksheet holds a main
-column of eight grid columns and a side column of four. There are no boxes: structure comes from rules that sit on
-the grid, with text 12px inside them. The accent is the training provider's green. One system font, a 4px grid,
+column of eight grid columns and a side column of four. There are no boxes: the page is one ruled sheet, a lattice of
+cells that share their lines, with text 24px inside its cell. The accent is the training provider's green. One system font, a 4px grid,
 the motion ladder below, and a Light / Dark choice that defaults to light.
 
 Everything raw lives in one file, `app/static/tokens.css`. Everything else refers to its names, and
@@ -22,7 +22,7 @@ Everything raw lives in one file, `app/static/tokens.css`. Everything else refer
 | `app/static/transitions.js` | Runs before first paint, coordinates page arrival and restores focus to the selected record on return. |
 | `app/static/app.js` | Digit roll, account menu, Light / Dark, "Updated" age, chart draw-in and readout, the "How it works" steps, and the live staff page. |
 | `app/templates/_icons.html` | The icon set as an inline SVG sprite. |
-| `app/templates/_parts.html` | The skeleton's shared macros (`page_head`, `figures`, `sheet_section`, `status`, `meter`, `theme_control`) and small shared pieces: an identifier shown whole, a line of facts, the system-page state, the back link. `figures` takes an optional `href` per figure; `sheet_section` takes a `section_id` (a focusable link target), extra `attrs` and a `mark` (a status beside the heading that is not part of its name). |
+| `app/templates/_parts.html` | The skeleton's shared macros (`page_head`, `figures`, `sheet_section`, `sheet_empty`, `status`, `meter`, `theme_control`) and small shared pieces: an identifier shown whole, a line of facts, the system-page state, the back link. `figures` takes an optional `href` per figure; `sheet_section` takes a `section_id` (a focusable link target), extra `attrs` and a `mark` (a status beside the heading that is not part of its name). |
 | `app/templates/_record_rows.html` | The order register (`order_register`, `order_row`) shared by Overview and Orders, and related-record rows. |
 | `app/templates/base.html` | The skeleton every page extends: rail, band, worksheet, tab bar, account menu. Pages fill the `band` and `content` blocks. |
 | `app/templates/*.html` | Page templates lay out the values passed by `app/main.py`. |
@@ -52,38 +52,58 @@ Every signed-in page is the same four zones, filled differently:
   current item is shown by colour and weight only; the others take the hover tint. Rows are 36px for a fine pointer
   and 44px for touch. Below 768px the rail gives way to the frosted tab bar and a compact account button.
 - **Band.** The same `--frame`, so rail and band read as one L. It holds the page head (`page_head`) and the figures
-  strip (`figures`). The head is always three lines: the parent line (the customer's name on the five root pages, the
-  link back on a record page), the 28/34 `h1`, and one line of meta. The data stamp sits on the right: "Connected ·
+  strip (`figures`). The head is always three lines: the parent line in small capitals and the accent colour (the
+  customer's name on the five root pages, the link back on a record page), the 28/34 semibold `h1`, and one line of
+  meta. The data stamp sits on the right: "Connected ·
   updated 14:05 · 3 minutes ago" with the success mark after a recent sync, "Sync overdue" or "Not synced yet" in the
   warning colour when not. No greeting and no status badge beside the title. Because the head always has three
   lines and every page has exactly four figures, the band is one height everywhere and both worksheet columns start
   at the same y on every page.
-- **Figures.** Four, each three grid columns wide and opened by a rule: a 13px label, a 22px semibold value with its
-  unit split off smaller, then one caption line or a 6px meter. Values come from the views; none is invented.
+- **Figures.** Four equal cells in one row that share their dividers, under one rule from line to line, ending on the
+  band's edge (two by two with a cross below 768px): a 13px label, a 22px semibold value with its unit split off
+  smaller, then one caption line or a 6px meter. Values come from the views; none is invented.
   Overview: In progress, Completed (n of n), Average attendance, Days left. Orders: Orders, Open, Total value, Paid.
   An order: Order total, Ordered, Order items, Booked units. Reports: Programmes, Enrolments, Completion, Learners.
   People: People, Contacts, Learners, Roles. A programme: Enrolled, Completed (n of n), Average attendance, then Days
   left while it runs or Average score once it has finished. A learner: Enrolments, Completed (n of n), Average
   attendance, Average score; an organisation contact has no enrolments, so the same four read 0 and "-" with "Not
   recorded" rather than invent a number. Products has its own four. A figure can be a link to the page behind it:
-  the whole figure is the target, takes the hover tint and shows a focus ring, and a 12px chevron sits beside its
+  the whole figure is the target, takes the hover tint (12px short of the lines) and shows a focus ring, and a 12px chevron sits beside its
   label. Overview's Average attendance opens `/reports#attendance`.
-- **Worksheet.** White (dark: `--bg`). One centred 1128px wrap shared with the band: 12 columns of 72px with 24px
-  gutters, a 36px page gutter either side. From 1024px the main column spans 8 and the side column 4 (the 360px
-  aside); below 1024px they stack in one column. Below 768px rules sit 4px from the screen edge and text 16px.
+- **Worksheet.** White (dark: `--bg`). One centred sheet shared with the band (`--sheet-max`, 1152px): the 1128px grid
+  (12 columns of 72px with 24px gutters) plus 12px each side to the outer lines, with a 36px page gutter from the
+  grid. From 1024px the main cell is two thirds and the side cell one third, divided in the middle of the old 24px
+  gutter, so the grid's columns do not move; below 1024px they stack in one column and the side column is opened by
+  a rule. Below 768px there are no outer lines (the screen edges are the lines) and text sits 16px in.
 
-**Two left edges.** Every rule (figures, sections) starts on the grid's edge; every line of text sits 12px
-(`--inset`) inside it, the page head included. A hover tint therefore reaches the rule edge and is wider than the
-words.
+**The lattice.** Two vertical lines (`--lattice`, the same value as the band's edge, so they join it) carry the
+sheet's edges from the top of the page through the band to the foot of the worksheet, however short the content. A
+third divides main from side and also runs to the foot. They are drawn 1px outside the sheet (a box shadow) and each
+divider belongs to the cell on its left, so no cell loses room and nothing painted inside a cell covers a line.
+Horizontal rules run from line to line: a section's opening rule, the hairline under its heading line, the hairlines
+between rows of a register, facts or list, and the hairline above a foot. Every line of text sits 24px (`--pad`)
+inside its cell, which is 12px (`--inset`) inside the grid, the page head and figures included. A row's hover tint
+keeps its 10px corners and stops 12px (`--cell-edge`) short of the lines: the row is padded by that much and its tint
+covers the padded content, so it is wider than the words and never touches the lattice, in every engine.
 
-**Sections** (`sheet_section`): a rule, a 48px heading line (title and count on the left, one action or meta on the
-right), a hairline, then content: a body, a list, a register, and optionally a foot.
+**Sections** (`sheet_section`): a rule from line to line, a 48px heading line (title and count on the left, one action
+or meta on the right), a hairline, then content: a body, a list, a register, and optionally a foot. Sections stack
+with no gap between them; the 32px of white space sits inside the section, under its content. The first section of
+each column is opened by the band's edge, so main and side heading lines start directly under it at one y.
+
+**Nothing recorded** (`sheet_empty`): when a section has nothing to show (no orders, enrolments or learners, a search
+with no result, no completions in twelve months) its content cell shows `--hatch`, thin diagonal lines in the grid
+colour, with its one plain line on a solid patch of the worksheet so it reads at full contrast. The hatch is used
+nowhere else.
+
+**Notes.** A foot's one-line note is one sentence: its subject in ink, the rest in grey. "Latest recorded
+completion. Isla Cole, 16/10/26"; "Portal last synced. 14:05, 3 minutes ago".
 
 **The register** (`order_register`, the Order items list and the training pages' lists): one column per kind of
 value, so each value is in the same place on every row. Orders and Overview's recent orders share fixed widths:
 Course, Reference 120px, Booked 96px, Status 108px, Total 88px, chevron 40px. Rows are top-aligned; the whole row is
-the link and takes the hover tint with 10px corners. Orders is one register with "Open n" and "Closed n" group rows
-on `--frame`. Below 1024px a row stacks into course, then reference and date on the left with total and status on
+the link and takes the hover tint with 10px corners, 12px short of the lines. Column labels and group rows are small
+capitals. Orders is one register with "Open n" and "Closed n" group rows on `--frame`. Below 1024px a row stacks into course, then reference and date on the left with total and status on
 the right. The training pages use the same widths where a value repeats:
 
 - Programme roster: Learner, Role 200px, Completed 96px, Attendance 136px (a 6px meter and the figure), Score 72px,
@@ -100,8 +120,10 @@ the right. The training pages use the same widths where a value repeats:
 **Status** is a word with a 6px mark in the same colour, never colour alone: confirmed, delivered and running in
 `--info`, paid and completed in the green, invoiced in the warning colour.
 
-**Charts.** Twelve months are always one row; a narrow chart labels months by initial instead of wrapping. Each
-value sits above its bar as its own line, so a bar narrower than its value never squeezes it.
+**Charts.** Twelve months are always one row; a narrow chart labels months by initial instead of wrapping, in small
+capitals. Each value sits above its bar as its own line, so a bar narrower than its value never squeezes it. Behind
+the bars is graph paper: one faint dot (`--paper-dot`) where each month meets each quarter of the scale; the
+baseline stays.
 
 **The training pages.** Reports is one section per programme (the running one first) with its learner segments,
 dates meter and latest recorded completion; then In progress by role and Attendance and score in the main column,
@@ -113,7 +135,8 @@ reviewing learners in progress), their details and the point of contact. People'
 each row a link to that role's filter. There are no pictures or video on these pages.
 
 **Pages not yet on the skeleton.** Products uses the shared head and figures with its former content in the
-worksheet. Course detail, Point of contact, My account and Admin keep their former layout inside the new shell.
+worksheet. Course detail, Point of contact, My account and Admin keep their former layout inside the new shell. All of
+them sit inside the sheet's outer lines, their content on the grid's edge (`.worksheet-legacy`).
 
 Pages with no navigation (public and system pages) are one column of 680px (880px for "How it works"), centred in
 the window with its text left-aligned.
@@ -145,24 +168,25 @@ mark is a 6px dot. Frost only where content really passes under something: the p
 wide screens and the sticky roster labels. No pictures except people's account photos on the pages on the skeleton.
 
 **Space.** 4, 8, 12, 16 and 20px inside components. Wide screens add 24, 32 and 40px on the same 4px grid for page
-gutters and the gap between sections (32px), which the phone scale has no step for. 12 between tiles, 44px minimum
+gutters and the white space under a section (32px), which the phone scale has no step for. 12 between tiles, 44px minimum
 hit target except the 36px rail rows (nav, Light / Dark, account) on devices with a fine pointer and no touch input. The
-skeleton adds a 36px page gutter, 24px grid gutters, the 12px text inset, a 48px section heading line and an 86px
-minimum figure height.
+skeleton adds a 36px page gutter, 24px grid gutters, the 12px tint inset, a 48px section heading line and a 96px
+minimum figure height, and `--pad` (24px, 16px on phones) for text inside a cell.
 
 **Type.** One system font (`system-ui, -apple-system, "Segoe UI", sans-serif`), weights 400 for sidebar labels and 500, 600 and 700 elsewhere, sizes
 in rem so browser zoom works. The compact scale:
 
 | Role | Size / line height | Weight |
 |---|---|---|
-| Page title | 28 / 34 | 700 |
+| Page title | 28 / 34 | 600, -.02em |
 | Section | 20 / 25 | 700 |
 | Section heading, card and row title | 15 / 20 | 600 |
 | Body | 15 / 20 | 500 |
 | Label | 13 / 18 | 500 |
 | Caption (smallest anywhere) | 12 / 16 | 500 |
 | Identifier | 13 / 18 | 500, system monospace |
-| Metric value | 22 / 28 | 600, tabular digits |
+| Metric value | 22 / 28 | 600, -.02em, tabular digits |
+| Small capitals | 12 / 16 (18 on the parent line) | 500, monospace, upper case, .04em |
 | Hero metric | 28 / 34 | 700, tabular digits |
 
 Numbers are split from their unit: the value in the metric style, the unit smaller and in the secondary colour; a
@@ -170,8 +194,10 @@ pound sign is the size of its figure and in the secondary colour. Dates are dd/M
 including the staff audit log. A section heading is in the primary colour and lines up with the card under it; its
 count follows in the secondary colour, "Open 4", and is left out when it would be zero.
 
-One system font for all words and numbers. The system monospace font is used for identifiers only, where every
-character has to be told apart.
+One system font for all words and numbers. The system monospace stack (`--font-kicker`, no web font) is used for the
+small capitals only: 12px, medium, upper case, `--track-kicker` (.04em), for exactly the head's parent line, register
+column labels, register group rows and the month letters under charts. Page titles and figure values are semibold
+with `--track-title` (-.02em); section titles take `--track-section` (-.01em).
 
 Form fields (the staff page's customer picker) use the 15px body size, except on touch screens (`pointer: coarse`),
 where they are 16px: below 16px iPhone Safari zooms the whole page when the field takes focus.
@@ -249,7 +275,7 @@ and shows the signed-in person's identifiers under Support details.
 
 ## Rules
 
-1. One skeleton: rail, band (head and four figures), worksheet (main 8, side 4). No boxes; rules on the grid.
+1. One skeleton: rail, band (head and four figures), worksheet (main 8, side 4), drawn as one ruled sheet. No boxes.
 2. Compact type, nothing below 12px; one font.
 3. Spacing only from the 4px scale; same controls are the same size; edges line up.
 4. Labels are one to three words in sentence case (only the product name, people's names and job titles, and
@@ -290,9 +316,10 @@ identity shim and the throwaway test database), opens every page as a customer, 
 WebKit and Firefox at 390, 820 and 1440px in light and dark, and checks: no sideways scroll, no clipped or shortened
 text, no console or network error, no layout shift after load, text contrast, clickable targets and response to the first
 real click, only transform and opacity animate, reduced motion means nothing moves, the first paint follows the
-stored theme (light when none is stored), the skeleton holds on the root pages and on every record page (one band
-height, one rule edge, one text edge, side headings 12px inside their rule, level column tops and heading hairlines,
-every twelve-month chart in one row),
+stored theme (light when none is stored), the ruled sheet holds on the root pages and on every record page (one band
+height, the outer lines and the column divider at one x on every page and reaching its foot, the figures ending on
+the band's edge, heading lines level under the band, every text edge 24px inside its line, the hover tint 12px short
+of the lines, every twelve-month chart in one row), the small capitals reach 4.5:1 in both themes,
 page transitions run in both directions, the charts and the "How it works" steps animate as described, and the staff
 page updates in place. The page sweep runs one browser per thread, so the whole suite takes a few minutes.
 

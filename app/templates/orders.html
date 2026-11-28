@@ -41,9 +41,11 @@
 {%- if order_activity or order_contact or paid_spend %}
 <aside class="sheet-aside">
   {%- if order_activity %}
-  {%- set period %}<span class="sheet-meta">{{ order_activity.period }}</span>{% endset %}
-  {% call sheet_section("Orders placed by month", "orders-monthly", end=period) %}
-    <div class="sheet-body">{{ month_bars(order_activity, "orders-monthly", "bookings", short=true) }}</div>
+  {% call sheet_section("Orders placed by month", "orders-monthly") %}
+    <div class="sheet-body sheet-stack">
+      <p class="sheet-quiet">{{ order_activity.period }}</p>
+      {{ month_bars(order_activity, "orders-monthly", "bookings", short=true) }}
+    </div>
   {% endcall %}
   {%- endif %}
 
