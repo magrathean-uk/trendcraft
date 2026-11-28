@@ -244,6 +244,13 @@ MISSING_ICON_DRAWINGS = """
 })
 """
 
+HOVER_SURFACE = """
+element => [element, element.parentElement].flatMap(node => [null, '::before', '::after'].map(part => {
+  const style = getComputedStyle(node, part);
+  return [style.backgroundColor, style.backgroundImage, style.boxShadow, style.opacity];
+}))
+"""
+
 # The truncation guard. Text must always be shown whole: wrapped or laid out to fit, never cut. This fails on
 #   - a document that scrolls sideways;
 #   - any visible element holding text whose content is wider than its box (scrollWidth > clientWidth + 1), which
@@ -2629,6 +2636,37 @@ def test_detail_values_follow_fixed_columns(portal, browsers, width):
         assert abs(section["x"] + section["width"] - pad - disclosure["x"] - disclosure["width"]) < 1
         expect(identity.locator(".account-photo")).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth") == width
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_interactive_surfaces_share_the_hover_feedback(portal, browsers, engine):
+    context, base = new_context(browsers(engine), portal, "staff", 1440, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        probes = {
+            "/admin": ('.nav-item[href="/orders"]', ".access-details > summary", ".access-choice", ".sheet-button"),
+            "/people": (".people-view", "#people-search", ".register-people .register-row"),
+            "/products": (".register-products a.register-row",),
+            "/faq": (".faq-question > summary",),
+            "/": (".figure-link", ".sheet-link"),
+        }
+        for path, selectors in probes.items():
+            page.goto(base + path)
+            for selector in selectors:
+                control = page.locator(selector).first
+                control.scroll_into_view_if_needed()
+                page.mouse.move(1, 1)
+                bounds = control.bounding_box()
+                resting = control.evaluate(HOVER_SURFACE)
+                control.hover()
+                page.wait_for_function(
+                    f"([target, resting]) => JSON.stringify(({HOVER_SURFACE})(target)) !== JSON.stringify(resting)",
+                    arg=[control.element_handle(), resting],
+                    timeout=1200,
+                )
+                assert control.bounding_box() == bounds, (path, selector)
     finally:
         context.close()
 

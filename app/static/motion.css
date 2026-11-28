@@ -66,12 +66,18 @@
   .press,
   .card.press::after,
   a.row::after,
+  .register a.register-row::after,
   .overview-order::after,
   .nav-item::after,
   .menu-head::after,
   .menu-action::after,
   .account-button-wide::after,
   .button::after { transition: opacity var(--dur-ack) var(--ease-out); }
+  :is(.tab, .sheet-button, .account-button-compact, .sheet-disclosure > summary, .course-decision-choice,
+      .sheet-list-link, .org-button, .org-option, .register-roles .register-row,
+      .register-roster .register-row, .register-people .register-row,
+      .register-enrolments .register-row)::after,
+  .figure-link::before { transition: opacity var(--dur-ack) var(--ease-out); }
   /* Move the glyph within its fixed track so the row and its right edge stay aligned. */
   a.row > .record-chevron > use,
   .service-account-identifiers summary .record-chevron { transition: transform var(--dur-ack) var(--ease-out); }
@@ -124,6 +130,7 @@
   .press,
   .card.press::after,
   a.row::after,
+  .register a.register-row::after,
   .overview-order::after,
   .nav-item::after,
   .menu-head::after,

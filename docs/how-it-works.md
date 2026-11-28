@@ -239,7 +239,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 |---|---|
 | `app/templates/base.html` | The shell every page shares: device appearance, sidebar, phone tab bar and account menu. The menu links to My account, Sign out and Admin for staff. |
 | `app/templates/_parts.html` | Small shared pieces: a line of facts joined by dots, the system-page layout, the back link. |
-| `app/templates/_icons.html` | The interface icons as one inline drawing set (Material Symbols Outlined, Apache 2.0). |
+| `app/templates/_icons.html` | The interface icons as one inline drawing set (Material Symbols Rounded, Apache 2.0). |
 | `app/templates/overview.html` | The customer's home page with running programmes, recent orders and a point of contact. |
 | `app/templates/orders.html` | The customer's orders in open and closed groups, each linked to its receipt. |
 | `app/templates/order_detail.html` | One order receipt with links from its lines to their courses. |

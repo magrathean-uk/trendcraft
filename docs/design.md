@@ -264,7 +264,7 @@ section titles use `--track-section` (-.01em).
 Form fields use the 14px body size, except on touch screens (`any-pointer: coarse`), where they are 16px to avoid
 iPhone Safari zooming the page when a field takes focus.
 
-**Icons.** [Material Symbols Outlined](https://github.com/google/material-design-icons) (Apache 2.0, notice in
+**Icons.** [Material Symbols Rounded](https://github.com/google/material-design-icons) (Apache 2.0, notice in
 `app/static/icons-licence.txt`), inlined as an SVG sprite and filled with the current text colour. One size per
 context: 24 in the tab bar and on system pages, 20 in the sidebar and menu, 16 beside text, 12 for chevrons (the back
 link's included). An icon appears only where it tells something apart: navigation, an audit event's kind, the sync
@@ -321,8 +321,9 @@ Motion uses `transform` and `opacity` apart from the short native Support detail
 geometry. Under `prefers-reduced-motion: reduce`, page changes and acknowledgements use a 120ms opacity fade, and
 the disclosure opens and closes immediately.
 
-Pointer hover uses a 6% neutral tint and 10px corners over 200ms. Focus keeps its visible outline, and record arrows
-move within their reserved track. Press reduces the opacity to 80%.
+On devices with a fine pointer, links, rows, buttons, disclosures and form controls use the same 6% neutral hover tint
+as the rail. Use 10px corners for the wash and the 200ms acknowledgement timing for its fade. Focus keeps its visible
+outline, and record arrows move within their reserved track. Press reduces the opacity to 80%.
 
 ## Appearance and account
 

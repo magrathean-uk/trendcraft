@@ -95,11 +95,14 @@ button { color: inherit; background: none; border: 0; padding: 0; margin: 0; cur
   touch-action: manipulation;
 }
 .press:active { opacity: var(--o-press); }
-.card, .row, .overview-order, .nav-item, .menu-action, .account-button-wide, .button, .tab, .back-link { position: relative; }
+.card, .row, .register a.register-row, .overview-order, .nav-item, .menu-action,
+.account-button-wide, .button, .tab, .back-link { position: relative; }
 /* The wash is painted behind the contents, without moving the text or hit area. */
-.card.press, a.row, .nav-item, .menu-head, .menu-action, .account-button-wide, .button { isolation: isolate; }
+.card.press, a.row, .register a.register-row, .nav-item, .menu-head, .menu-action,
+.account-button-wide, .button { isolation: isolate; }
 .card.press::after,
 a.row::after,
+.register a.register-row::after,
 .overview-order::after,
 .nav-item::after,
 .menu-head::after,
@@ -124,6 +127,7 @@ a.row::after {
 }
 .card.press:focus-visible::after,
 a.row:focus-visible::after,
+.register a.register-row:focus-visible::after,
 .nav-item:focus-visible::after,
 .menu-head:focus-visible::after,
 .menu-action:focus-visible::after,
@@ -1171,6 +1175,11 @@ input[type="checkbox"]:checked::before { visibility: visible; }
 .admin-section .sheet-title { display: flex; align-items: center; gap: var(--s2); }
 .access-details { border-top: 0; min-width: 0; }
 .sheet-disclosure.access-details > summary { justify-content: flex-start; gap: var(--s1); padding: 0; color: var(--accent); }
+.sheet-disclosure.access-details > summary::after {
+  inset: var(--s2) 0;
+  border-radius: calc(var(--radius-hover) - var(--s2));
+  outline: var(--s2) solid var(--tint-hover);
+}
 .sheet-disclosure.access-details > summary > .record-chevron { color: currentColor; }
 .admin-account-ids { padding-bottom: var(--s2); }
 .access-staff { font-size: var(--fs-label); }
@@ -1831,3 +1840,34 @@ details.learning-role.catalogue-paid-spend-sources { background: transparent; }
 .faq-question > summary { color: var(--text); }
 .faq-question > summary > .icon { flex: none; color: var(--text-3); }
 .faq-question[open] > summary > .icon { transform: rotate(90deg); }
+
+/* Pointer feedback for controls outside the shared row wash. Keep the wash within each existing target. */
+.tab, .sheet-button, .account-button-compact { isolation: isolate; }
+.tab::after, .sheet-button::after, .account-button-compact::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-hover);
+  background: var(--tint-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.tab::after { inset: var(--s1); }
+:is(.text-link, .sheet-link, .sheet-foot a, .back-link, .report-latest-link, .roster-views a, .people-views a, .landing-owner a,
+    .audit-details-wrap summary, .catalogue-paid-spend-sources summary, .sheet-control,
+    .select, .owner-sign-in-form input, .people-search input) { border-radius: var(--radius-hover); }
+@media (hover: hover) and (pointer: fine) {
+  :is(.tab, .sheet-button:not(:disabled), .account-button-compact):hover::after,
+  .sheet-disclosure > summary:hover::after,
+  .course-decision-choice:hover::after { opacity: 1; }
+  :is(.text-link:not(:disabled), .sheet-link, .sheet-foot a, .back-link, .report-latest-link, .roster-views a,
+      .people-views a, .landing-owner a, .audit-details-wrap summary,
+      .catalogue-paid-spend-sources summary, .sheet-control:not(:has(:disabled)),
+      .select:not(:disabled)):hover {
+    box-shadow: inset 0 0 0 var(--hit) var(--tint-hover);
+  }
+  :is(.owner-sign-in-form input, .people-search input):not(:disabled):hover {
+    background-image: linear-gradient(var(--tint-hover), var(--tint-hover));
+  }
+}
