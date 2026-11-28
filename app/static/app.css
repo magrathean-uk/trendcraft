@@ -1153,8 +1153,10 @@ input:is([type="checkbox"], [type="radio"]):checked::before { visibility: visibl
 /* With access: the Contractor tick box in its own column, then one square tick box per customer, one under another,
    then Save under the customers. A person's row reads as whether they are a contractor and which customers they can
    see and which they cannot; saving sends the whole set. */
-.access-form { display: grid; grid-template-columns: auto auto; justify-content: end; align-items: start; column-gap: var(--s4); }
+.access-form { display: grid; grid-template-columns: auto auto; justify-content: end; align-items: start; column-gap: var(--s2); }
 .access-form > button { grid-column: 2; justify-self: start; }
+/* Beside the account, the account cell's own padding is the gap, so the identifiers keep their full column. */
+.register > li.access-row > .access-form { padding-left: 0; }
 .access-set { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 0; border: 0; }
 .access-choice { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); }
 .access-choice > span { overflow-wrap: anywhere; }
@@ -1164,6 +1166,7 @@ input:is([type="checkbox"], [type="radio"]):checked::before { visibility: visibl
   .register-access { --register-columns: minmax(0, 1fr); }
   .register > li.access-row > * + * { padding-top: 0; }
   .access-action { justify-content: flex-start; }
+  .register > li.access-row > .access-form { padding-left: var(--inset); }
 }
 @media (max-width: 767px) {
   .access-account .def-compact { grid-template-columns: minmax(0, 1fr); }

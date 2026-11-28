@@ -1394,6 +1394,9 @@ def test_contractor_word(portal, browsers, engine, customers):
     ticked = row.locator("input[name='customer_id']:checked")
     assert sorted(ticked.evaluate_all("els => els.map(e => e.value)")) == sorted([str(customers["A"]), str(customers["B"])])
     assert row.evaluate(ONE_LINE_IDS) == [1, 1], "the object and tenant IDs each stay whole on one line"
+    # Whatever IDs this run drew: the identifier column keeps the full width the design gives any identifier.
+    assert row.evaluate("row => row.querySelector('.def-v').getBoundingClientRect().width") >= page.evaluate(
+        "parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--col-account'))")
     member = page.locator("#members .access-row", has_text=portal["object_ids"]["a"])
     expect(member.locator(".access-kind")).to_have_count(0)
     expect(member.locator("input[name='kind']")).not_to_be_checked()
