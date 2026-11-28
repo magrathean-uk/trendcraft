@@ -191,7 +191,7 @@ def test_privacy_keeps_account_and_retention_details_without_a_sample_log(client
     for target in ("stored", "not-stored", "audit-entry", "where", "deletion"):
         assert f'id="{target}"' in reply.text
     text = page_text(reply.text)
-    for statement in ("Organisation ID", "Account ID", "audit log", "email address", "IP address", "31/12/26"):
+    for statement in ("Organisation ID", "Account ID", "audit log", "email address", "IP address", "31 December 2026"):
         assert statement in text
     assert "Example" not in text
     assert "register-audit" not in reply.text

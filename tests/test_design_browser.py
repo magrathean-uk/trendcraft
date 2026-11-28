@@ -1814,7 +1814,7 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
         expect(page.locator(".learning-sync-time")).to_have_count(0)
         account.reload()
         expect(account.locator(".learning-sync-time")).to_have_attribute("datetime", applied_iso)
-        expect(completion_date).to_have_text("26/11/26")
+        expect(completion_date).to_have_text("26 Nov 2026")
         expect(notice).to_have_text("Completion now recorded" if javascript else "")
         if javascript:
             assert page.evaluate("sessionStorage.getItem('portal-completion-check')") is None
@@ -1822,7 +1822,7 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
             page.reload()
             expect(notice).to_have_text("")
         provider.reload()
-        expect(provider_date).to_have_text("26/11/26")
+        expect(provider_date).to_have_text("26 Nov 2026")
         expect(provider_record.locator("dd.status-success")).to_have_text("Completed")
         expect(provider_record.locator(".learning-sync-time")).to_have_attribute("datetime", applied_iso)
         provider.close()
@@ -1933,7 +1933,7 @@ def test_report_check_compares_recorded_completion(portal, browsers, urls, engin
         expect(table).to_be_visible()
         expect(table.get_by_role("columnheader")).to_have_text(["Role", "When opened", "Now"])
         expect(table.get_by_role("row").filter(has=page.get_by_role("rowheader", name="Finance Manager")).get_by_role("cell")).to_have_text(["1", "0"])
-        recorded = page.get_by_role("link", name="Jack Jennings · completed 26/11/26", exact=True)
+        recorded = page.get_by_role("link", name="Jack Jennings · completed 26 Nov 2026", exact=True)
         expect(recorded).to_be_visible()
         assert recorded.bounding_box()["height"] >= 44
         recorded_href = recorded.get_attribute("href")

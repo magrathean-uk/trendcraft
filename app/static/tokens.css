@@ -139,7 +139,7 @@
   --bars-h: 128px;    /* the plot of a twelve-month column chart in the main column */
   --bars-aside-h: 96px; /* the same in the side column */
   --col-ref: 120px;   /* register columns, shared by every list of orders */
-  --col-date: 96px;
+  --col-date: 120px;
   --col-status: 108px;
   --col-total: 88px;
   --col-go: 40px;
@@ -149,7 +149,7 @@
   --col-meter: 136px; /* a small meter and its percentage (attendance) */
   --col-score: 72px;  /* a percentage on its own (score) */
   --measure: 34rem;   /* prose in a cell: about 72 characters to a line */
-  --col-when: 88px;   /* the audit register's time and date */
+  --col-when: 112px;  /* the audit register's time and date */
   --col-account: 296px; /* an identifier whole on one line in a staff register */
   --col-audit-event: 12rem; /* an audit row's event and outcome: room for the longest word, never broken inside one */
   --col-audit-details: 420px; /* an audit row's labelled details: a label and an identifier whole on one line */

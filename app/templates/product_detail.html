@@ -126,7 +126,7 @@
       <li>
         <a class="register-row press" href="{{ order.href }}">
           <span class="course-order-reference"><span class="vt-title" data-vt-title>{{ order.title }}</span></span>
-          <span class="course-order-date tabular"><span class="visually-hidden">Ordered </span>{{ order.date_text }}</span>
+          <span class="course-order-date tabular date"><span class="visually-hidden">Ordered </span>{{ order.date_text }}</span>
           <span class="course-order-quantity num tabular"><span class="visually-hidden">Units </span>{{ order.quantity }}</span>
           <span class="course-order-status">{{ status(order.status, order.tone) }}</span>
           <span class="course-order-document-slot" aria-hidden="true"></span>
@@ -154,7 +154,7 @@
       <li>
         <a class="sheet-list-link press record-return-target" href="{{ programme.href }}" id="{{ programme.target }}">
           <span class="sheet-split"><span class="sheet-row-title vt-title" data-vt-title>{{ programme.name }}</span>{{ status(programme.state.label, programme.state.tone) }}</span>
-          <span class="sheet-row-sub tabular">{{ programme.dates_text }}</span>
+          <span class="sheet-row-sub tabular date-range">{{ programme.dates_text }}</span>
           <span class="sheet-row-sub tabular">
             {%- if programme.has_enrolments %}Completed {{ programme.completed }} of {{ programme.enrolled }}{% else %}No learners enrolled{% endif %}
             {%- if programme.in_progress %} · {{ "{:,}".format(programme.in_progress) }} in progress{% endif %}

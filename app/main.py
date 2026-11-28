@@ -37,6 +37,7 @@ from starlette.datastructures import MutableHeaders
 import psycopg
 
 from app import activity, data, db, identity, order_documents, owner_auth, photo, sync
+from app.dates import long_date, short_date, short_date_clock
 
 log = logging.getLogger("portal")
 
@@ -399,8 +400,8 @@ def reject_control_ids(*values):
 
 # ---------------------------------------------------------------------------
 # Rendering. Every page goes through render_page with a template name and plain
-# display values. Everything a template shows is formatted here first (dates as
-# dd/MM/yy, pounds, numbers, labels in sentence case), so templates only lay it out.
+# display values. Everything a template shows is formatted here first (dates, from app/dates.py, as
+# "15 Nov 2026", pounds, numbers, labels in sentence case), so templates only lay it out.
 # Identifiers are passed whole; templates show them whole and let them wrap.
 # ---------------------------------------------------------------------------
 
@@ -508,25 +509,22 @@ def number_text(value):
     return "-" if value is None else f"{int(value):,}"
 
 
-def short_date(value):
-    """dd/MM/yy."""
-    return value.strftime("%d/%m/%y") if value else "-"
-
-
 def uk_time(value):
     return value.astimezone(UK_TIME)
 
 
 def short_date_time(value):
-    return uk_time(value).strftime("%d/%m/%y\u00a0%H:%M") if value else "-"  # no break between date and time
+    """"15 Nov 2026 14:05" in UK time: when a person was first or last seen.
+    The date comes from app/dates.py, so it matches every other page."""
+    return short_date_clock(uk_time(value)) if value else "-"
 
 
 def time_or_date_text(value):
-    """"14:05" for today (UK time), otherwise "24/11/26 14:05"."""
+    """"14:05" for today (UK time), otherwise "24 Nov 2026 14:05"."""
     local = uk_time(value)
     if local.date() == datetime.datetime.now(UK_TIME).date():
         return local.strftime("%H:%M")
-    return local.strftime("%d/%m/%y\u00a0%H:%M")
+    return short_date_clock(local)
 
 
 def updated_values(synced_at, age_seconds):
@@ -1024,7 +1022,8 @@ def programme_crumbs(programme, source, origin, course_entry=None):
 
 
 def date_range(starts_on, ends_on):
-    return f"{short_date(starts_on)}\u00a0to\u00a0{short_date(ends_on)}"
+    """"12 Jan 2026 to 18 Dec 2026": the ordinary spaces around "to" are the only places the range may break."""
+    return f"{short_date(starts_on)} to {short_date(ends_on)}"
 
 
 def programme_summary(row, today, source, origin=None):
@@ -1143,10 +1142,7 @@ def handover_dates(programme, today):
         return None
 
     def point(day):
-        label = f"{day.day} {day:%B}"
-        if day.year != today.year:
-            label += f" {day.year}"
-        return {"iso": day.isoformat(), "label": label}
+        return {"iso": day.isoformat(), "label": short_date(day), "long": long_date(day)}
 
     total_days = (end - start).days
     return {
@@ -1447,7 +1443,7 @@ def audit_row_for_screen(row, customer_names):
     return {"key": str(row["audit_id"]), "event": label, "icon": icon, "tone": tone,
             # An outcome that only repeats the event's name is left out.
             "outcome": "" if outcome.lower() == label.lower() else outcome,
-            "time_text": at.strftime("%H:%M"), "date_text": at.strftime("%d/%m/%y"), "details": details,
+            "time_text": at.strftime("%H:%M"), "date_text": short_date(at), "details": details,
             "classification": first_upper(classification),
             "classification_tone": CLASSIFICATION_TONES.get(classification, "neutral")}
 
@@ -1521,7 +1517,7 @@ def first_upper(text):
 
 def change_value(table, field, text):
     """A value from the list of changes as the other pages show it: nothing as "-", statuses with the labels
-    Orders and Reports use, pounds with the sign, ISO dates as dd/MM/yy."""
+    Orders and Reports use, pounds with the sign, ISO dates as "15 Nov 2026"."""
     if text in (None, "", "None"):
         return "-"
     if field == "status" and table == "orders":
@@ -1565,7 +1561,7 @@ def healthz():
 
 
 def privacy_page(request: Request):
-    return render_page(request, "privacy.html", page_title="Privacy", deletion_date=short_date(DELETION_DAY))
+    return render_page(request, "privacy.html", page_title="Privacy", deletion_date=long_date(DELETION_DAY))
 
 
 def how_it_works_page(request: Request):
@@ -2126,6 +2122,7 @@ def contact_page(request: Request):
                 question_context = {"programme": programme["name"], "learner": person["full_name"],
                                     **programme_checkpoint(programme),
                                     "completed_on": short_date(programme["completed_on"]) if programme["completed_on"] else None,
+                                    "completed_on_long": long_date(programme["completed_on"]) if programme["completed_on"] else None,
                                     "completed_on_iso": programme["completed_on"].isoformat() if programme["completed_on"] else None}
                 context = {"programme": programme["programme_id"],
                            **programme_params(source, origin, request.query_params.get("course_entry")),
@@ -2150,10 +2147,11 @@ def contact_page(request: Request):
                 f"Programme reference: {' '.join(reference.split())}",
                 f"Learner: {' '.join(question_context['learner'].split())}",
                 f"Recorded status: {question_context['status']}",
-                f"Recorded completion date: {question_context['completed_on'] or 'Not recorded'}",
+                f"Recorded completion date: {question_context['completed_on_long'] or 'Not recorded'}",
             ]
             if stamp and stamp["synced_at"]:
-                synced = uk_time(stamp["synced_at"]).strftime("%d/%m/%y %H:%M %Z")
+                local = uk_time(stamp["synced_at"])
+                synced = f"{long_date(local)} {local:%H:%M %Z}"
                 draft_lines.append(f"Records last updated: {synced}")
             draft_body = "\n".join(draft_lines + ["", "Thank you"])
             draft_href = contact_email_href + "&body=" + quote(draft_body.replace("\n", "\r\n"), safe="")

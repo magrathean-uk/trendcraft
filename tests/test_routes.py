@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 from starlette.routing import Mount
 
 from app import cli, data, db, identity
+from app.dates import short_date
 from app.main import create_app, lead_programme, orders_values, overview_figures, overview_programmes, reports_values
 from checks.build_check import customer_tables
 from tests.conftest import as_ops, connect
@@ -133,7 +134,7 @@ def test_paid_spend_groups_recorded_lines_and_excludes_unpaid_orders():
     two_lines["purchase_lines"][0]["line_id"] = "not-a-uuid"
     assert orders_values([two_lines])["paid_spend"][0]["sources"][0]["href"] == f"/orders/{two_lines['order_id']}?paid_course=tax"
     assert all(source["label"] == "SO-EXAMPLE" for source in tax_sources)
-    assert all(source["date"] == "01/01/26" for source in tax_sources)
+    assert all(source["date"] == "1\u00a0Jan\u00a02026" for source in tax_sources)
     assert all(source["target"] == f"paid-spend-tax-{order_id}" for source, order_id in
                zip(tax_sources, (paid["order_id"], duplicate["order_id"])))
     assert orders_values([unpaid, zero])["paid_spend"] == []
@@ -998,8 +999,8 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     overview = client.get("/", headers=headers)
     assert f'href="{path}?from=overview"' in overview.text
     for page in (reports_index, overview):
-        assert re.search(r'<time\b[^>]*\sdatetime="2026-01-12"[^>]*>12 January</time>', page.text)
-        assert re.search(r'<time\b[^>]*\sdatetime="2026-12-18"[^>]*>18 December</time>', page.text)
+        assert re.search(r'<time\b[^>]*\sdatetime="2026-01-12"[^>]*>12\u00a0Jan\u00a02026</time>', page.text)
+        assert re.search(r'<time\b[^>]*\sdatetime="2026-12-18"[^>]*>18\u00a0Dec\u00a02026</time>', page.text)
         assert "22 days left" in page.text
     # The completions chart lives on Reports only; Overview links there through its attendance figure.
     assert 'aria-labelledby="overview-completions"' not in overview.text
@@ -1055,9 +1056,9 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     assert f'href="{course_href}"' in report.text
     # The head states the programme's course, dates, reference and status once; no details card repeats them.
     head = report.text.split('<p class="head-meta">', 1)[1].split("</p>", 1)[0]
-    assert f'href="{course_href}"' in head and "12/01/26" in head and "18/12/26" in head
+    assert f'href="{course_href}"' in head and "12\u00a0Jan\u00a02026" in head and "18\u00a0Dec\u00a02026" in head
     assert programme["reference"] in head and 'class="status status-' in head
-    assert report.text.count("12/01/26") == 1 and "Programme details" not in report.text
+    assert report.text.count("12\u00a0Jan\u00a02026") == 1 and "Programme details" not in report.text
     profile_href = f"{person_href}?programme={programme['programme_id']}&from=overview"
     assert f'href="{profile_href.replace("&", "&amp;")}"' in report.text
 
@@ -1301,6 +1302,9 @@ def test_contextual_provider_draft_uses_selected_learner_record(client, callers,
             assert sync.reconcile(owner)["snapshot"] == 2
         after = draft()
         assert "Completed" in after and "Not recorded" not in after
+        # A plain-text email: the long form of a date and ordinary spaces, as in the sentence about the last sync.
+        assert re.search(r"Recorded completion date: \d{1,2} [A-Z][a-z]{3,8} 20\d\d\r\n", after)
+        assert "\u00a0" not in after
         assert before != after
         with connect(urls["owner"]) as owner, as_ops(owner):
             owner.execute("UPDATE people SET full_name = %s WHERE person_id = %s", ["Jack & Jamie? 50%", person])
@@ -1362,8 +1366,8 @@ def test_training_provider_returns_to_the_people_view_that_opened_it(client, cal
     selected = client.get(paths[2][0], headers=headers)
     assert 'aria-label="Programme record"' in selected.text
     assert escape(enrolled["programme_reference"]) in selected.text
-    assert enrolled["starts_on"].strftime("%d/%m/%y") in selected.text
-    assert enrolled["ends_on"].strftime("%d/%m/%y") in selected.text
+    assert short_date(enrolled["starts_on"]) in selected.text
+    assert short_date(enrolled["ends_on"]) in selected.text
     email = "mailto:provider@example.invalid"
     subject = "Question%20about%20" + quote(enrolled["programme_reference"], safe="")
     assert f'href="{email}?subject={subject}"' in contextual.text
@@ -1371,14 +1375,14 @@ def test_training_provider_returns_to_the_people_view_that_opened_it(client, cal
     assert escape(enrolled["programme_name"]) in contextual.text
     assert 'aria-label="Your question"' in contextual.text
     assert 'aria-label="Programme record"' in contextual.text
-    assert enrolled["starts_on"].strftime("%d/%m/%y") in contextual.text
-    assert enrolled["ends_on"].strftime("%d/%m/%y") in contextual.text
+    assert short_date(enrolled["starts_on"]) in contextual.text
+    assert short_date(enrolled["ends_on"]) in contextual.text
     assert f'Learner: {escape(enrolled["full_name"])}' in contextual.text
     completed_on = enrolled["completed_on"]
     completion = "Not recorded"
     if completed_on is not None:
         completion = (rf'<time\b[^>]*\bdatetime="{completed_on.isoformat()}">'
-                      rf'{completed_on:%d/%m/%y}</time>')
+                      rf'{short_date(completed_on)}</time>')
     status = re.escape(enrolled["status"].capitalize())
     for response in (selected, contextual):
         assert re.search(rf'<span>Learner status</span></dt><dd\b[^>]*>{status}</dd>', response.text)
@@ -1871,6 +1875,12 @@ def test_reports_can_check_a_programme_that_has_just_finished(client, callers, c
             assert tag.startswith("<li") and 'class="register register-finished"' in page.text
             assert found == opened, "the finished row gives the update check other figures than the running section"
             assert latest[1].startswith(path + "#learner-")
+            finished = page.text[page.text.index('class="register register-finished"'):]
+            ranges = re.findall(r'class="sheet-row-sub tabular date-range">([^<]*)<', finished)
+            assert ranges, "the finished register shows each programme's dates"
+            # Only the gaps around "to" may break; the words of each date are joined by non-breaking spaces.
+            assert all(re.fullmatch(r"\d{1,2}\u00a0[A-Z][a-z]{2}\u00a0\d{4} to \d{1,2}\u00a0[A-Z][a-z]{2}\u00a0\d{4}", text)
+                       for text in ranges), ranges
 
 
 def test_reports_always_has_the_attendance_section_overview_links_to(client, callers, monkeypatch):

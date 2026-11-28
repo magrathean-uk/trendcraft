@@ -46,7 +46,7 @@
       {%- for enrolment in person.enrolments %}
       <li{% if enrolment.selected %} class="learning-selected-enrolment"{% endif %}>
         <a class="register-row enrolment-row press" href="{{ enrolment.href }}"{% if enrolment.selected %} aria-current="true"{% endif %}>
-          <span class="enrolment-programme"><span class="sheet-row-title">{{ enrolment.name }}</span><span class="sheet-row-sub tabular">{{ enrolment.dates_text }}</span></span>
+          <span class="enrolment-programme"><span class="sheet-row-title">{{ enrolment.name }}</span><span class="sheet-row-sub tabular date-range">{{ enrolment.dates_text }}</span></span>
           <span class="enrolment-status"><span class="visually-hidden">Status </span>{{ status(enrolment.status, enrolment.tone, "record-status" if enrolment.selected else "") }}</span>
           <span class="roster-attendance tabular"><span class="visually-hidden enrolment-label">Attendance </span>
             {%- if enrolment.attendance is not none %}{{ meter(enrolment.attendance, enrolment.attendance ~ "% attendance", "series-attendance") }}{% endif -%}
@@ -79,7 +79,7 @@
       <dl class="sheet-facts" aria-label="Programme record" data-vt-result>
         <div><dt>{{ icon("graduation-cap", "sm") }}<span>Programme</span></dt><dd><a class="text-link press" href="{{ selected.href }}"><span class="vt-title" data-vt-title>{{ selected.name }}</span></a></dd></div>
         <div><dt>{{ icon("hash", "sm") }}<span>Reference</span></dt><dd>{{ record.reference }}</dd></div>
-        <div><dt>{{ icon("calendar", "sm") }}<span>Dates</span></dt><dd class="tabular">{{ record.dates }}</dd></div>
+        <div><dt>{{ icon("calendar", "sm") }}<span>Dates</span></dt><dd class="tabular date-range">{{ record.dates }}</dd></div>
         <div><dt>{{ icon("flag", "sm") }}<span>Learner status</span></dt><dd class="status status-{{ selected.tone }}">{{ selected.status }}</dd></div>
         <div><dt>{{ icon("calendar", "sm") }}<span>Recorded completion date</span></dt><dd>{% if selected.completed_on_iso %}<time class="tabular" datetime="{{ selected.completed_on_iso }}">{{ selected.completed_on }}</time>{% else %}Not recorded{% endif %}</dd></div>
       </dl>

@@ -8,11 +8,10 @@
 {% block sheet_class %}{% endblock %}
 
 {% block band %}
-{%- set start_date, end_date = programme.dates_text.split(' to ') %}
 {%- set back_is_course = crumbs and crumbs[-1][1] == programme.product_name %}
 {%- call page_head(programme.name, crumbs=crumbs, transition=true) -%}
 {% if not back_is_course %}<span class="visually-hidden">Course </span><a class="text-link press head-meta-link" href="{{ programme.product_href }}">{{ programme.product_name }}</a><span aria-hidden="true"> · </span>{% endif -%}
-<span class="tabular">{{ start_date }} to {{ end_date }}</span><span aria-hidden="true"> · </span><span class="visually-hidden">Reference </span>{{ programme.reference }}<span aria-hidden="true"> · </span>{{ status(programme.state.label, programme.state.tone) }}
+<span class="tabular date-range">{{ programme.dates_text }}</span><span aria-hidden="true"> · </span><span class="visually-hidden">Reference </span>{{ programme.reference }}<span aria-hidden="true"> · </span>{{ status(programme.state.label, programme.state.tone) }}
 {%- endcall %}
 {{ figures_strip(figures) }}
 {% endblock %}

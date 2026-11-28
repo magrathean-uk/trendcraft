@@ -119,7 +119,7 @@
       {%- set latest = programme.latest_completion %}
       <li{{ refresh_attrs(programme) }}>
         <a class="register-row press record-return-target" id="programme-{{ programme.reference }}" href="{{ programme.href }}">
-          <span class="finished-programme"><span class="sheet-row-title vt-title" data-vt-title>{{ programme.name }}</span><span class="sheet-row-sub tabular">{{ programme.dates_text | replace(" ", " ") }}</span></span>
+          <span class="finished-programme"><span class="sheet-row-title vt-title" data-vt-title>{{ programme.name }}</span><span class="sheet-row-sub tabular date-range">{{ programme.dates_text }}</span></span>
           <span class="finished-completed tabular"><span class="visually-hidden">Completed </span>{{ programme.completion_text }}<span class="phone-word" aria-hidden="true"> completed</span></span>
           <span class="finished-attendance tabular">
             {%- if programme.attendance is not none %}{{ meter(programme.attendance, programme.attendance ~ "% average attendance", "series-attendance") }}{% endif -%}
