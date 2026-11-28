@@ -13,7 +13,7 @@
     {"key": "people", "label": "People", "href": "/people", "icon": "users"},
     {"key": "reports", "label": "Reports", "href": "/reports", "icon": "chart-column"}
 ] -%}
-{%- set is_public_help = request.url.path in ("/privacy", "/how-it-works") -%}
+{%- set is_public_help = request.url.path in ("/privacy", "/how-it-works", "/faq") -%}
 {%- set account_return = is_public_help and request.query_params.get("from") == "account" -%}
 {%- set account_section = request.query_params.get("section") if account_return else none -%}
 {%- if account_section not in ("overview", "orders", "products", "people", "reports", "admin") -%}{%- set account_section = none -%}{%- endif -%}
@@ -23,11 +23,14 @@
   {%- if item.key == navigation_source_key -%}{%- set navigation_source.value = item -%}{%- endif -%}
 {%- endfor -%}
 {%- set help_from = navigation_source.value.key if navigation_source.value else none -%}
-{#- On How it works and Privacy, the head's parent line links back to where the visitor came from, if anywhere. -#}
+{#- Help pages preserve their return context when linking to each other. -#}
+{%- set public_help_query = "" -%}
 {%- if not user and account_return -%}
   {%- set help_back = ("/me" ~ ("?from=" ~ account_section if account_section else ""), "My account") -%}
+  {%- set public_help_query = "?from=account" ~ ("&section=" ~ account_section if account_section else "") -%}
 {%- elif not user and navigation_source.value and is_public_help -%}
   {%- set help_back = (navigation_source.value.href, navigation_source.value.label) -%}
+  {%- set public_help_query = "?from=" ~ help_from -%}
 {%- else -%}
   {%- set help_back = none -%}
 {%- endif -%}

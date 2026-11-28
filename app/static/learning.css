@@ -433,3 +433,12 @@
 .learning-review-sequence .learning-review-position { flex-basis: 100%; margin: 0; padding-top: var(--s2); font-weight: var(--fw-medium); color: var(--text-2); overflow-wrap: anywhere; }
 .learning-review-sequence a { display: inline-flex; align-items: center; min-height: var(--hit); }
 .person-records .record-chevron { flex: none; align-self: center; color: var(--text-3); }
+
+/* Recorded attendance and assessment scores on a learner's profile. */
+.person-progress-chart { display: grid; gap: var(--s4); }
+.person-progress-item { display: grid; gap: var(--s1); }
+.person-progress-label { display: flex; justify-content: space-between; gap: var(--s3); align-items: baseline; }
+.person-progress-label span { min-width: 0; overflow-wrap: anywhere; }
+.person-progress-date { color: var(--text-2); font-size: var(--fs-label); line-height: var(--lh-label); }
+.person-assessments .sheet-list-link { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--s3); }
+.person-assessments strong { flex: none; }

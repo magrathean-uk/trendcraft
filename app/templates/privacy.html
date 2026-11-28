@@ -1,89 +1,42 @@
-{#- Privacy: exactly what the portal stores about a signed-in person, what it does not, and when it is deleted.
-    Rendered by privacy_page in app/main.py. The page is public and linked from My account and the app registration.
-    Without it people could not see what the portal keeps about them.
-
-    Context it expects, on top of base.html's (with no user; help_back, from base.html, is the way back, if any):
-      deletion_date  the date everything is deleted, dd/MM/yy, "31/12/26" -#}
+{#- Explains what the portal records about an account and when it is deleted.
+    Rendered by privacy_page, with an optional return link to the visitor's account.
+    Without it visitors could not see what account information the portal keeps. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_section, audit_row %}
-{%- set stored = [
-  ("Two identifiers", "Your organisation's tenant ID and your object ID, two random values from your organisation's sign-in. You and staff see them in full."),
-  ("Your access", "When you first and last used the portal, whether you are staff, and which client organisation you are linked to."),
-  ("An audit log", "Refusals, pages not found, staff actions and data syncs, with the same two identifiers, the page path and the time."),
-] -%}
-{%- set not_stored = [
-  ("Your name", "Your first name is read from your sign-in to greet you, and is never saved or logged."),
-  ("Your email address", "Not stored, and never used to decide what you can see."),
-  ("Your IP address", "Not stored by the portal."),
-] -%}
-{%- set places = [
-  ("My account · support details", "These are the two identifiers staff can use to locate your account."),
-  ("Admin · With access", "Staff can see the linked client and when the account was last used."),
-  ("Account menu · display name", "The display name comes from sign-in for display in the account menu and is not saved."),
-  ("Admin · Audit log", "Staff can see when a sync ran and whether it was started by the timer."),
-] -%}
+{% from "_parts.html" import page_head, sheet_section, sheet_action %}
 
 {% block band %}
-{{ page_head("Privacy", parent=portal_name, back=help_back, meta="What the portal stores about you, and where it appears", alone=true) }}
+{{ page_head("Privacy", parent=portal_name, back=help_back, meta="How the portal uses your account information", alone=true) }}
 {% endblock %}
-
-{% macro statements(items, label) -%}
-<ul class="sheet-list sheet-list-static sheet-statements" role="list" aria-label="{{ label }}">
-  {%- for title, text in items %}
-  <li><span class="sheet-row-title">{{ title }}</span><span class="sheet-row-sub">{{ text }}</span></li>
-  {%- endfor %}
-</ul>
-{%- endmacro %}
 
 {% block content %}
 <div class="sheet-grid">
 <div class="sheet-main">
-  {% call sheet_section("Stored", "privacy-stored", count=stored | length, section_id="stored") %}
-    {{ statements(stored, "Stored") }}
-  {% endcall %}
-  {% call sheet_section("Not stored", "privacy-not-stored", count=not_stored | length, section_id="not-stored") %}
-    {{ statements(not_stored, "Not stored") }}
-  {% endcall %}
-  {% call sheet_section("What an audit entry contains", "privacy-example-heading", section_id="audit-entry") %}
+  {% call sheet_section("What we store", "privacy-stored", section_id="stored") %}
     <div class="sheet-prose">
-      <p>Example: a page that could not be found.</p>
+      <p>The portal stores your organisation’s Tenant ID and your account’s Object ID from Microsoft sign-in. It also stores your first and last visit, staff status and the client organisations you can access.</p>
+      <p id="audit-entry">The audit log records access refusals, unavailable pages, staff actions and data syncs. Entries can include the two identifiers, page path and time.</p>
     </div>
-    <ul class="register register-audit" role="list" aria-label="Example audit entry">
-      <li class="register-head" aria-hidden="true"><span>When</span><span>Action</span><span>Details</span></li>
-      {{ audit_row({"key": "example", "event": "Detail not found", "tone": "warning", "outcome": "Not-found page shown",
-                    "time_text": "10:05", "date_text": "26/11/26", "classification": "", "classification_tone": "neutral",
-                    "details": [{"label": "Page", "value": "/orders/{order_id}", "is_id": false},
-                                {"label": "Tenant ID", "value": "11111111-1111-4111-8111-111111111111", "is_id": true},
-                                {"label": "Object ID", "value": "33333333-3333-4333-8333-333333333333", "is_id": true}]}) }}
-    </ul>
-    <p class="sheet-foot">Your name, email address and IP address are not included in the portal's audit log.</p>
   {% endcall %}
-  {% call sheet_section("Where these details appear", "privacy-examples-heading", count=places | length, section_id="where") %}
-    {{ statements(places, "Where these details appear") }}
+  {% call sheet_section("What we do not store", "privacy-not-stored", section_id="not-stored") %}
+    <div class="sheet-prose">
+      <p>The name from your sign-in is used for display and is not saved in your portal account or audit log. Your sign-in email address is not stored in your portal account or audit log and does not decide what you can access. The portal does not store your IP address. Contact and learner records can include their own names and email addresses.</p>
+    </div>
+  {% endcall %}
+  {% call sheet_section("Where it appears", "privacy-where", section_id="where") %}
+    <div class="sheet-prose">
+      <p>You can find your identifiers under Support details in My account. Staff can view account access and audit entries in Admin.</p>
+    </div>
   {% endcall %}
   {% call sheet_section("Deletion", "privacy-deleted", section_id="deletion") %}
     <div class="sheet-prose">
-      <p>Everything above, including the identifiers and the audit log, is deleted by <strong class="tabular">{{ deletion_date }}</strong>.</p>
+      <p>The account information and audit log described here are deleted by <strong class="tabular">{{ deletion_date }}</strong>.</p>
     </div>
   {% endcall %}
 </div>
-
 <aside class="sheet-aside">
-  {% call sheet_section("Key facts", "privacy-facts") %}
-    <dl class="sheet-facts" aria-label="Key facts">
-      <div><dt>Stored</dt><dd>Two identifiers, your access and an audit log</dd></div>
-      <div><dt>Not stored</dt><dd>Your name, email address and IP address</dd></div>
-      <div><dt>Deleted by</dt><dd class="tabular">{{ deletion_date }}</dd></div>
-    </dl>
-  {% endcall %}
-  {% call sheet_section("On this page", "privacy-contents") %}
-    <ul class="sheet-list" role="list">
-      <li><a class="sheet-list-link press" href="#stored"><span class="sheet-row-title">Stored</span></a></li>
-      <li><a class="sheet-list-link press" href="#not-stored"><span class="sheet-row-title">Not stored</span></a></li>
-      <li><a class="sheet-list-link press" href="#audit-entry"><span class="sheet-row-title">What an audit entry contains</span></a></li>
-      <li><a class="sheet-list-link press" href="#where"><span class="sheet-row-title">Where these details appear</span></a></li>
-      <li><a class="sheet-list-link press" href="#deletion"><span class="sheet-row-title">Deletion</span></a></li>
-    </ul>
+  {% call sheet_section("Need help?", "privacy-help") %}
+    <div class="sheet-prose"><p>Find answers about sign-in, access and portal records.</p></div>
+    <ul class="sheet-list sheet-actions" role="list">{{ sheet_action("/faq" ~ public_help_query, "Open FAQ") }}</ul>
   {% endcall %}
 </aside>
 </div>

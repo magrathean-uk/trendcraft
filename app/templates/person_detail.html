@@ -3,7 +3,7 @@
     Rendered by person_page in app/main.py inside the customer's own transaction.
     Without it a roster row or a People row would lead nowhere. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, id_text, learning_sync_status, icon %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, id_text, icon %}
 
 {% block sheet_class %}{% endblock %}
 
@@ -47,6 +47,40 @@
     <p class="sheet-empty empty-text"><span>This learner has no enrolments.</span></p>
     {%- endif %}
   {% endcall %}
+
+  {%- set attendance_records = person.enrolments | selectattr("attendance", "ne", none) | list %}
+  {% call sheet_section("Attendance by programme", "person-attendance-heading") %}
+    {%- if attendance_records %}
+    <div class="sheet-body person-progress-chart" role="group" aria-label="Attendance by programme">
+      {%- for enrolment in attendance_records %}
+      <div class="person-progress-item">
+        <div class="person-progress-label"><span>{{ enrolment.name }}</span><strong class="tabular">{{ enrolment.attendance }}%</strong></div>
+        {{ meter(enrolment.attendance, enrolment.name ~ ": " ~ enrolment.attendance ~ "% attendance", "series-attendance") }}
+        <span class="person-progress-date">{{ enrolment.dates_text }}</span>
+      </div>
+      {%- endfor %}
+    </div>
+    {%- else %}
+    <p class="sheet-empty empty-text"><span>No attendance recorded.</span></p>
+    {%- endif %}
+  {% endcall %}
+
+  {%- set score_records = person.enrolments | selectattr("score", "ne", none) | list %}
+  {% call sheet_section("Assessment results", "person-assessments-heading") %}
+    {%- if score_records %}
+    <ul class="sheet-list person-assessments" role="list">
+      {%- for enrolment in score_records %}
+      <li><a class="sheet-list-link press" href="{{ enrolment.href }}">
+        <span><span class="sheet-row-title">{{ enrolment.name }}</span>
+          <span class="sheet-row-sub">{% if enrolment.completed_on_iso %}<time datetime="{{ enrolment.completed_on_iso }}">{{ enrolment.completed_on }}</time>{% else %}{{ enrolment.dates_text }}{% endif %}</span></span>
+        <strong class="tabular">{{ enrolment.score }}%</strong>
+      </a></li>
+      {%- endfor %}
+    </ul>
+    {%- else %}
+    <p class="sheet-empty empty-text"><span>No assessment scores recorded.</span></p>
+    {%- endif %}
+  {% endcall %}
   {%- else %}
   {% call sheet_section("Organisation records", "person-records-heading") %}
     <ul class="sheet-list person-records">
@@ -73,12 +107,11 @@
         <div><dt>{{ icon("calendar", "sm") }}<span>Recorded completion date</span></dt><dd>{% if selected.completed_on_iso %}<time class="tabular" datetime="{{ selected.completed_on_iso }}">{{ selected.completed_on }}</time>{% else %}Not recorded{% endif %}</dd></div>
       </dl>
     </div>
+    {%- if programme_return and selected.status == "Completed" %}
     <div class="sheet-foot person-record-foot">
-      {{ learning_sync_status(learning_sync, note=true) }}
-      {%- if programme_return and selected.status == "Completed" %}
       <a class="text-link press" href="{{ programme_return }}">Return to {{ person.name }} in Completed</a>
-      {%- endif %}
     </div>
+    {%- endif %}
     {%- if review and person.from_roster %}
     <nav class="learning-review-sequence" aria-label="Review learners in progress">
       <p class="learning-review-position tabular">{% if review.role %}{{ review.role }} · {% endif %}Learner {{ review.position }} of {{ review.total }} in progress</p>

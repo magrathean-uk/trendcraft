@@ -13,7 +13,7 @@
 {#- The organisation switcher, for a person holding two or more customers (user.organisations: id, name, current).
     A native disclosure, so it opens, closes and posts without JavaScript: the summary is built like the account
     button (one rail row, an icon, the current organisation's name cut to one line, the up-down chevron), and the list
-    is a form of plain submit buttons, one per organisation, the current one marked with a ticked square box. Choosing
+    is a form of plain submit buttons, one per organisation, the current one shown in bold. Choosing
     one posts /switch with that customer's ID and the page to return to; the server decides whether it is allowed.
     app.js adds Escape, a click elsewhere to close, and focus on the current organisation when opened by keyboard.
     place names the copy: "rail" floats its list above the summary; "menu" (inside the phone's account menu) opens
@@ -31,7 +31,7 @@
     <p class="org-menu-label" id="org-label-{{ place }}">Organisation</p>
     <ul class="org-options" role="list" aria-labelledby="org-label-{{ place }}">
       {%- for organisation in user.organisations %}
-      <li><button class="org-option press" type="submit" name="customer_id" value="{{ organisation.id }}"{% if organisation.current %} aria-current="true"{% endif %}><span class="org-tick" aria-hidden="true"></span><span class="org-option-name">{{ organisation.name }}</span></button></li>
+      <li><button class="org-option press" type="submit" name="customer_id" value="{{ organisation.id }}"{% if organisation.current %} aria-current="true"{% endif %}><span class="org-option-name">{{ organisation.name }}</span></button></li>
       {%- endfor %}
     </ul>
   </form>

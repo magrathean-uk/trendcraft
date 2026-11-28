@@ -5,7 +5,7 @@
     Context it expects: only base.html's (user carries every value shown; active_nav is the page it was opened from,
     which the help links carry so How it works and Privacy can link back here). -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_section, sheet_action, account_avatar, id_text, theme_control, icon %}
+{% from "_parts.html" import page_head, sheet_section, sheet_action, account_avatar, id_text, theme_control, learning_sync_status, icon %}
 
 {% block band %}
 {{ page_head(user.display_name or "My account", parent=user.customer_name, meta=user.role_label, alone=true) }}
@@ -36,6 +36,9 @@
   {% call sheet_section("Appearance", "appearance-heading", extra_class="account-appearance") %}
     <div class="sheet-body">{{ theme_control(theme, "account-theme") }}</div>
   {% endcall %}
+  {% call sheet_section("Data sync", "account-sync-heading") %}
+    <div class="sheet-body">{{ learning_sync_status(learning_sync) }}</div>
+  {% endcall %}
   {% call sheet_section("Session", "session-heading") %}
     <div class="sheet-prose">
       <p>Signing out ends your session on this device. On a shared computer, close the browser as well.</p>
@@ -47,7 +50,7 @@
 <aside class="sheet-aside">
   {% call sheet_section("Help and privacy", "help-heading") %}
     <ul class="sheet-list" role="list" aria-label="Help and privacy">
-      <li><a class="sheet-list-link press" href="/how-it-works{{ help_query }}"><span class="sheet-row-title">How it works</span><span class="sheet-row-sub">How your organisation’s data is kept apart</span></a></li>
+      <li><a class="sheet-list-link press" href="/faq{{ help_query }}"><span class="sheet-row-title">FAQ</span><span class="sheet-row-sub">Answers about access, records and support</span></a></li>
       <li><a class="sheet-list-link press" href="/privacy{{ help_query }}"><span class="sheet-row-title">Privacy</span><span class="sheet-row-sub">What the portal stores about you</span></a></li>
     </ul>
   {% endcall %}

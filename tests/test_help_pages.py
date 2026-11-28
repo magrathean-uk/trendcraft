@@ -18,8 +18,8 @@ from app.main import create_app
 from tests.conftest import as_ops, connect
 
 ALLOWED_TENANT = str(uuid.uuid4())
-SIGNED_IN_HELP = ("/contact", "/how-it-works", "/privacy", "/me")
-PUBLIC_HELP = ("/how-it-works", "/privacy", "/signed-out")
+SIGNED_IN_HELP = ("/contact", "/faq", "/how-it-works", "/privacy", "/me")
+PUBLIC_HELP = ("/faq", "/how-it-works", "/privacy", "/signed-out")
 
 
 def records_by_customer():
@@ -157,3 +157,39 @@ def test_the_design_notes_say_where_the_switcher_needs_javascript():
     design = (pathlib.Path(__file__).resolve().parent.parent / "DESIGN.md").read_text(encoding="utf-8")
     switcher = next(line for line in design.splitlines() if line.startswith("- **Organisation switcher.**"))
     assert "needs JavaScript" in switcher, "on a phone its only way in is the scripted account menu"
+
+
+
+def test_faq_retains_existing_links_and_supports_a_configured_helpdesk(client, monkeypatch):
+    monkeypatch.delenv("PORTAL_HELPDESK_EMAIL", raising=False)
+    for path in ("/faq", "/how-it-works"):
+        reply = client.get(path)
+        assert reply.status_code == 200
+        assert "<title>FAQ · Client Portal</title>" in reply.text
+        assert 'href="mailto:?subject=Client%20Portal%20help"' in reply.text
+        assert "Add its address" in reply.text
+        for target in ("steps", "access-help", "training-link-example", "hiw-audit-section",
+                       "access-sign-in", "access-assigned", "access-refused", "access-not-found", "shared-links"):
+            assert f'id="{target}"' in reply.text
+        assert "data-journey" not in reply.text
+
+    monkeypatch.setenv("PORTAL_HELPDESK_EMAIL", "support@training.test")
+    configured = client.get("/faq")
+    assert 'href="mailto:support@training.test?subject=Client%20Portal%20help"' in configured.text
+    assert "Add its address" not in configured.text
+
+    monkeypatch.setenv("PORTAL_HELPDESK_EMAIL", "bad address")
+    invalid = client.get("/faq")
+    assert 'href="mailto:?subject=Client%20Portal%20help"' in invalid.text
+
+
+def test_privacy_keeps_account_and_retention_details_without_a_sample_log(client):
+    reply = client.get("/privacy")
+    assert reply.status_code == 200
+    for target in ("stored", "not-stored", "audit-entry", "where", "deletion"):
+        assert f'id="{target}"' in reply.text
+    text = page_text(reply.text)
+    for statement in ("Tenant ID", "Object ID", "audit log", "email address", "IP address", "31/12/26"):
+        assert statement in text
+    assert "Example" not in text
+    assert "register-audit" not in reply.text

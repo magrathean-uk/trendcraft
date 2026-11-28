@@ -134,7 +134,7 @@
   .popover { opacity: 0; }
   .popover.is-open { opacity: 1; transition-property: opacity; }
 }
-/* ---------- Charts, the How It Works journey, and the live staff page ---------- */
+/* ---------- Charts and the live staff page ---------- */
 @keyframes grow-up { from { transform: scaleY(0); } }
 @keyframes grow-right { from { transform: scaleX(0); } }
 @keyframes live-arrive { from { opacity: 0; transform: translateY(var(--slide-in)); } }
@@ -152,11 +152,6 @@
   /* Meters grow from the left once, when first seen; arriving by a page transition or Back they are in place. */
   .js [data-chart].is-seen .meter-fill { animation: grow-right var(--dur-show) var(--ease-snappy) backwards; }
   :root.skip-entrance [data-chart].is-seen .meter-fill { animation: none; }
-  /* Journey: Next lights the node and draws the connector into it at the showcase speed; the card swaps. */
-  .journey-node-fill { transition: opacity var(--dur-show) var(--ease-out); }
-  .journey-line-fill { transition: transform var(--dur-show) var(--ease-snappy); }
-  .js .journey-step { transition: opacity var(--dur-swap) var(--ease-out), transform var(--dur-swap) var(--ease-out); }
-  .js .journey-step:not(.is-current) { transform: translateY(var(--rise)); }
   /* Live staff page: neighbours travel to their new places, new rows slide in, changed rows flash. */
   .live-moving { z-index: 1; transition: transform var(--dur-value) var(--ease-snappy); }
   .live-arrive { animation: live-arrive var(--dur-value) var(--ease-snappy) backwards; }
@@ -171,10 +166,6 @@
   .is-busy .activity-fill.is-again { animation-name: activity-sweep-again; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .journey-node-fill,
-  .journey-line-fill,
-  .js .journey-step { transition: opacity var(--dur-reduce) var(--ease-out); }
-  .js .journey-stop:not(.is-lit) .journey-line-fill { transform: none; opacity: 0; }
   .live-arrive, .swap-in { animation: fade-in var(--dur-reduce) var(--ease-out) backwards; }
   .live-flash::before { animation: flash var(--dur-reduce) var(--ease-out) both; }
   .button-busy > .button-label,

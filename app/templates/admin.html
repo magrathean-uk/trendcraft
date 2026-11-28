@@ -115,7 +115,7 @@
 <aside class="sheet-aside">
   {%- set sync_actions %}
   <div class="sync-actions">
-    <form method="post" action="/admin/simulate-change" data-live-form>{{ busy_button("Simulate upstream change", "sheet-inline-button") }}</form>
+    <form method="post" action="/admin/simulate-change" data-live-form>{{ busy_button("Stage next update", "sheet-inline-button") }}</form>
     <form method="post" action="/admin/sync" data-live-form>{{ busy_button("Sync now") }}</form>
   </div>
   {%- endset %}

@@ -121,6 +121,7 @@ def create_app():
     web.add_api_route("/healthz", healthz, methods=["GET"])
     web.add_api_route("/healthz/", healthz, methods=["GET"])
     web.add_api_route("/privacy", privacy_page, methods=["GET"])
+    web.add_api_route("/faq", how_it_works_page, methods=["GET"])
     web.add_api_route("/how-it-works", how_it_works_page, methods=["GET"])
     web.add_api_route("/signed-out", signed_out_page, methods=["GET"])
     web.add_api_route("/owner/sign-in", owner_sign_in_page, methods=["GET"])
@@ -590,7 +591,7 @@ def order_detail_values(order, from_overview):
               "amount": pounds_text(line["line_pence"])} for line in order["lines"]]
     return {"title": order["reference"], "target": f"order-{order['order_id']}", **look, "purchase_order": order["purchase_order"],
             "document_href": f"/orders/{order['order_id']}/document.pdf",
-            "document_label": "Download receipt (PDF)" if order["status"] == "paid" else "Download order confirmation (PDF)",
+            "document_label": "Receipt PDF" if order["status"] == "paid" else "Order PDF",
             "quantity": number_text(sum(line["quantity"] for line in order["lines"])),
             "line_count": number_text(len(lines)),
             "amount": pounds_text(order["total_pence"]), "date_text": short_date(order["ordered_on"]),
@@ -649,7 +650,7 @@ def product_detail_values(product, origin):
          "title": order["reference"],
          "order_id": str(order["order_id"]),
          "document_href": f"/orders/{order['order_id']}/document.pdf",
-         "document_label": "Download receipt" if order["status"] == "paid" else "Download order confirmation",
+         "document_label": "Receipt PDF" if order["status"] == "paid" else "Order PDF",
          "date_text": short_date(order["ordered_on"]),
          "quantity": plural(order["quantity"], "unit", "units"), **order_look(order["status"])}
         for order in product["orders"]
@@ -1451,7 +1452,15 @@ def privacy_page(request: Request):
 
 
 def how_it_works_page(request: Request):
-    return render_page(request, "how_it_works.html", page_title="How it works")
+    helpdesk_email = os.environ.get("PORTAL_HELPDESK_EMAIL", "").strip()
+    helpdesk_href = email_action(helpdesk_email)
+    if not helpdesk_href:
+        helpdesk_email = ""
+        helpdesk_href = "mailto:?subject=" + quote("Client Portal help", safe="")
+    else:
+        helpdesk_href += "?subject=" + quote("Client Portal help", safe="")
+    return render_page(request, "how_it_works.html", page_title="FAQ",
+                       helpdesk_email=helpdesk_email, helpdesk_href=helpdesk_href)
 
 
 def signed_out_page(request: Request):
@@ -2043,6 +2052,7 @@ def who_am_i_page(request: Request):
     caller = signed_in_caller(request)
     with db.customer_request(caller.tenant_id, caller.object_id) as (conn, user):
         page = data.read_who_am_i_page(conn) if user.customer_id is not None else {"customer": None}
+        stamp = data.read_sync_stamp(conn) if user.customer_id is not None else None
     destinations = {
         "overview": ("overview", "/", "Overview"),
         "orders": ("orders", "/orders", "Orders"),
@@ -2057,7 +2067,9 @@ def who_am_i_page(request: Request):
     active_nav, back_href, back_label = destinations[source]
     return render_page(request, "me.html",
                        **signed_in_values(caller, user, page["customer"], active_nav, "My account"),
-                       back_href=back_href, back_label=back_label)
+                       back_href=back_href, back_label=back_label,
+                       learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"])
+                       if stamp else None)
 
 
 PHOTO_MISS_HEADERS = {**NO_STORE, "X-Content-Type-Options": "nosniff"}

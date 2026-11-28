@@ -33,10 +33,9 @@ Then, one at a time:
 - test_organisation_switcher: a person with two customers switches from the rail with the keyboard alone (three
   engines at 1440px, with and without JavaScript) and from the phone's account menu (three engines at 390px); the
   switcher sits under Light / Dark and over the account button at the account button's height, the current
-  organisation is the one ticked box, Escape closes it, and after the switch the page head's organisation line and
+  current organisation is bold, Escape closes it, and after the switch the page head's organisation line and
   the records are the other customer's, with nothing of the first left on the page. One customer: no switcher.
-- test_how_it_works_steps and test_how_it_works_without_javascript: Next lights a node and draws its connector at the
-  600ms showcase speed, Back reverses it, and with JavaScript off every step is on the page.
+- test_faq: the FAQ is readable with and without JavaScript and retains help for accessing a shared link.
 - test_every_choice_is_a_square_tick_box: each checkbox is square, inside a 44px label, and the exercise shows one
   selected answer at a time (three engines).
 - test_charts_draw_once: stacked bars and meters grow at 600ms once seen.
@@ -52,7 +51,7 @@ Then, one at a time:
   page returns at #provider-contact with the link on screen and focused (three engines at 390px with JavaScript,
   Chromium at 320px without).
 - test_admin_live_updates (last, because it changes data and resets it): assigning moves a row from "Waiting for
-  access" to "With access", "Simulate upstream change" and "Sync now" swap to the activity bar and bring the page up
+  access" to "With access", "Stage next update" and "Sync now" swap to the activity bar and bring the page up
   to date in place (the side panel's sync time with them), a new audit row slides in at the top
   on its own while the page is open, and the page after a sync (snapshot 2) still has no clipped or shortened text.
 
@@ -120,7 +119,7 @@ PAGES = {
     "not-found": ("a", "/no-such-page", 404),
     "cross-site": ("staff", "cross-site:/admin/simulate-change", 403),
     "privacy": (None, "/privacy", 200),
-    "how-it-works": (None, "/how-it-works", 200),
+    "faq": (None, "/faq", 200),
     "signed-out": (None, "/signed-out", 200),
     "sign-in-problem": ("plain", "/orders", 401),
     "error": ("plain-signed-in", "/", 500),
@@ -652,7 +651,7 @@ def click_centre(page, index):
 
 
 # The one control on each page whose motion matters most, used under reduced motion.
-MAIN_CONTROL = {"orders": "a.row", "how-it-works": "[data-journey-next]", "admin": "form[action='/admin/sync'] button",
+MAIN_CONTROL = {"orders": "a.row", "admin": "form[action='/admin/sync'] button",
                 "overview": ".overview-contact a.sheet-list-link"}
 
 
@@ -1287,7 +1286,7 @@ def test_account_menu(portal, browsers, engine, width, who):
     expect(support).to_have_attribute("open", "")
     expect(tenant).to_be_visible()
     section = "admin" if who in ("staff", "staff_only") else "overview" if who == "newcomer" else "orders"
-    for label, path in (("Privacy", "/privacy"), ("How it works", "/how-it-works")):
+    for label, path in (("Privacy", "/privacy"), ("FAQ", "/faq")):
         page.get_by_role("link", name=label).click()
         page.wait_for_url("**" + path + "?from=account&section=" + section)
         page.get_by_role("link", name="My account").click()
@@ -1529,10 +1528,10 @@ def test_organisation_switcher(portal, browsers, urls, customers, engine, width,
         for index in range(2):
             option = options.nth(index)
             current = option.get_attribute("aria-current") == "true"
-            tick = option.locator(".org-tick")
-            box = tick.bounding_box()
-            assert abs(box["width"] - 16) < 0.6 and abs(box["height"] - 16) < 0.6, "a 16px square tick box"
-            assert tick.evaluate("el => getComputedStyle(el, '::before').visibility") == ("visible" if current else "hidden")
+            assert option.locator(".org-tick").count() == 0
+            name_weight = int(option.locator(".org-option-name").evaluate(
+                "element => getComputedStyle(element).fontWeight"))
+            assert name_weight >= 600 if current else name_weight < 600
             assert option.evaluate("el => el.offsetHeight") >= (44 if width < 768 else 36)
             assert (option.text_content().strip() == names["A"]) == current
         if javascript:
@@ -1574,61 +1573,71 @@ def test_one_customer_has_no_switcher(portal, browsers, engine):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_how_it_works_steps(portal, browsers, engine):
-    context, base = new_context(browsers(engine), portal, None, 1440)
-    page = context.new_page()
-    page.goto(base + "/how-it-works")
-    settle(page)
-    visible = "[...document.querySelectorAll('[data-journey-step]')].filter(s => getComputedStyle(s).opacity !== '0').length"
-    assert page.evaluate(visible) == 1
-    assert page.locator(".journey-stop.is-lit").count() == 1
-    page.evaluate("window.__watchMore(2000)")
-    next_step = page.locator("[data-journey-next]")
-    next_step.scroll_into_view_if_needed()
-    control = next_step.bounding_box()
-    next_x, next_y = control["x"] + control["width"] / 2, control["y"] + control["height"] / 2
-    page.mouse.click(next_x, next_y)
-    page.wait_for_timeout(800)
-    assert page.locator(".journey-stop.is-lit").count() == 2
-    assert page.locator("[data-journey-step='1']").get_attribute("class").find("is-current") >= 0
-    drawn = [a for a in page.evaluate("window.__animations") if a["duration"] == 600]
-    assert {"transform"} <= {p for a in drawn for p in a["properties"]}, "connector did not draw at 600ms"
-    assert {"opacity"} <= {p for a in drawn for p in a["properties"]}, "node did not light at 600ms"
-    page.mouse.click(next_x, next_y)
-    assert page.locator(".journey-stop.is-lit").count() == 3
-    for _ in range(2):
-        next_step.click()
-    page.wait_for_timeout(700)
-    assert page.locator(".journey-stop.is-lit").count() == 5
-    assert page.locator("[data-journey-next]").inner_text().strip() == "Start again"
-    page.locator("[data-journey-back]").click()
-    page.wait_for_timeout(700)
-    assert page.locator(".journey-stop.is-lit").count() == 4
-    page.keyboard.press("ArrowLeft")
-    page.wait_for_timeout(700)
-    assert page.locator(".journey-stop.is-lit").count() == 3
-    assert disallowed_animations(page.evaluate("window.__animations")) == []
-    page.keyboard.press("ArrowLeft")
-    page.locator("[data-journey-back]").press("Enter")
-    assert page.locator(".journey-stop.is-lit").count() == 1
-    expect(next_step).to_be_focused()
-    context.close()
+@pytest.mark.parametrize("javascript", (True, False))
+def test_faq(portal, browsers, engine, javascript):
+    """The FAQ and its helpdesk action are available with or without JavaScript."""
+    context, base = new_context(browsers(engine), portal, None, 390, javascript=javascript)
+    try:
+        page = context.new_page()
+        page.goto(base + "/faq")
+        expect(page.get_by_role("heading", level=1)).to_have_text("FAQ")
+        for heading in ("Signing in and access", "Finding records", "Privacy and security", "Need more help?"):
+            expect(page.get_by_role("heading", name=heading)).to_be_visible()
+        expect(page.locator(".journey-track, [data-journey]")).to_have_count(0)
+        questions = page.locator(".faq-question")
+        assert questions.count() == 8
+        expect(page.locator(".faq-question[open]")).to_have_count(0)
+        question = questions.first
+        summary = question.locator("summary")
+        summary.focus()
+        page.keyboard.press("Enter")
+        expect(question).to_have_attribute("open", "")
+        expect(question.locator(".sheet-prose")).to_be_visible()
+        page.keyboard.press("Enter")
+        expect(question).not_to_have_attribute("open", "")
+        helpdesk = page.get_by_role("link", name="Email IT helpdesk")
+        expect(helpdesk).to_have_attribute("href", re.compile(r"^mailto:"))
+        page.goto(base + "/how-it-works#training-link-example")
+        expect(page.locator("#training-link-example")).to_be_visible()
+    finally:
+        context.close()
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_how_it_works_without_javascript(portal, browsers, engine):
-    context, base = new_context(browsers(engine), portal, None, 390, javascript=False)
-    page = context.new_page()
-    page.goto(base + "/how-it-works")
-    page.wait_for_timeout(500)
-    steps = page.locator("[data-journey-step]")
-    assert steps.count() == 5
-    for index in range(5):
-        assert steps.nth(index).is_visible()
-        assert page.evaluate(f"getComputedStyle(document.querySelectorAll('[data-journey-step]')[{index}]).opacity") == "1"
-    assert not page.locator("[data-journey-controls]").is_visible()
-    page.screenshot(path=SCREENSHOTS / f"how-it-works-no-javascript-390-light-{engine}.png", full_page=True)
-    context.close()
+def test_learner_profile_shows_recorded_progress(portal, browsers, urls, customers, engine):
+    """Attendance and assessment sections reflect the selected learner's stored enrolments."""
+    context, base = new_context(browsers(engine), portal, "a", 1440)
+    try:
+        learner_id = portal["learner"].rsplit("/", 1)[1]
+        with connect(urls["owner"]) as conn, as_ops(conn):
+            recorded = conn.execute(
+                """SELECT g.name, e.attendance_pct, e.score
+                   FROM enrolments e JOIN programmes g USING (programme_id)
+                   WHERE e.person_id = %s AND e.customer_id = %s
+                   ORDER BY g.starts_on DESC, g.reference""",
+                [learner_id, customers["A"]],
+            ).fetchall()
+        page = context.new_page()
+        page.goto(base + portal["learner"])
+        expect(page.get_by_role("heading", name="Attendance by programme")).to_be_visible()
+        expect(page.get_by_role("heading", name="Assessment results")).to_be_visible()
+        for row in recorded:
+            if row["attendance_pct"] is not None:
+                progress = page.locator(".person-progress-item").filter(has_text=row["name"])
+                expect(progress).to_have_count(1)
+                expect(progress).to_contain_text(f'{row["attendance_pct"]}%')
+            if row["score"] is not None:
+                score = page.locator(".person-assessments a").filter(has_text=row["name"])
+                expect(score).to_have_count(1)
+                expect(score).to_contain_text(f'{row["score"]}%')
+        expect(page.locator(".person-record-foot .learning-sync-status")).to_have_count(0)
+        page.goto(base + "/me")
+        expect(page.locator("#account-sync-heading")).to_be_visible()
+        expect(page.locator(".learning-sync-status")).to_have_count(1)
+        page.goto(base + portal["contact"])
+        expect(page.locator("#person-attendance-heading, #person-assessments-heading")).to_have_count(0)
+    finally:
+        context.close()
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -1692,6 +1701,10 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
         expect(provider_date).to_have_text("Not recorded")
         expect(provider_record.locator("dd.status-accent")).to_have_text("In progress")
         expect(provider_record.locator(".learning-sync-time")).to_have_attribute("datetime", first_sync)
+        expect(completion.locator(".learning-sync-time")).to_have_count(0)
+        account = context.new_page()
+        account.goto(base + "/me?from=reports")
+        expect(account.locator(".learning-sync-time")).to_have_attribute("datetime", first_sync)
         page.screenshot(path=captures / "learner-before.png", animations="disabled")
         notice = completion.locator("[role=status]")
         page.get_by_role("link", name="Check for updates", exact=True).click()
@@ -1730,7 +1743,9 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
             applied = conn.execute("SELECT synced_at FROM sync_status").fetchone()["synced_at"]
         applied_iso = applied.isoformat(timespec="seconds")
         assert applied_iso >= first_sync
-        expect(page.locator(".learning-sync-time")).to_have_attribute("datetime", applied_iso)
+        expect(page.locator(".learning-sync-time")).to_have_count(0)
+        account.reload()
+        expect(account.locator(".learning-sync-time")).to_have_attribute("datetime", applied_iso)
         expect(completion_date).to_have_text("26/11/26")
         expect(notice).to_have_text("Completion now recorded" if javascript else "")
         if javascript:
@@ -1743,6 +1758,7 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
         expect(provider_record.locator("dd.status-success")).to_have_text("Completed")
         expect(provider_record.locator(".learning-sync-time")).to_have_attribute("datetime", applied_iso)
         provider.close()
+        account.close()
         page.screenshot(path=captures / "learner-after.png", animations="disabled")
 
         page.get_by_role("link", name="Return to Jack Jennings in Completed", exact=True).press("Enter")

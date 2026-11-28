@@ -168,7 +168,7 @@ def test_paid_spend_groups_recorded_lines_and_excludes_unpaid_orders():
     assert [source["reference"] for source in other_source] == ["SO-NEW", "SO-OLD"]
 
 # Routes anyone may open without signing in. Nothing on them depends on a customer.
-PUBLIC_ROUTES = {"/healthz", "/healthz/", "/privacy", "/how-it-works", "/signed-out", "/favicon.ico", "/static"}
+PUBLIC_ROUTES = {"/healthz", "/healthz/", "/privacy", "/faq", "/how-it-works", "/signed-out", "/favicon.ico", "/static"}
 
 # Public only while the setting that adds it is on (off under the tests).
 PUBLIC_ROUTES_WHEN_ON = {"/local/switch/{label}": identity.shim_is_enabled}
@@ -783,7 +783,7 @@ def test_selected_learner_context_uses_the_scoped_reports_attendance(member_of, 
 @pytest.mark.parametrize("source", ["people", "unknown", "admin", None])
 def test_public_help_keeps_only_known_customer_tabs_as_return_destinations(client, source):
     query = f"?from={source}" if source else ""
-    for path in ("/privacy", "/how-it-works"):
+    for path in ("/privacy", "/faq", "/how-it-works"):
         reply = client.get(path + query)
         assert reply.status_code == 200
         if source == "people":
@@ -797,11 +797,14 @@ def test_public_help_keeps_only_known_customer_tabs_as_return_destinations(clien
 def test_public_help_returns_to_account_with_safe_context(client, section):
     query = "?from=account" + (f"&section={section}" if section else "")
     suffix = f"?from={section}" if section in ("people", "admin", "overview") else ""
-    for path in ("/privacy", "/how-it-works"):
+    for path in ("/privacy", "/faq", "/how-it-works"):
         reply = client.get(path + query)
         assert reply.status_code == 200
         assert f'class="back-link press" href="/me{suffix}"' in reply.text
         assert ">My account</span>" in reply.text
+        other_help = "/faq" if path == "/privacy" else "/privacy"
+        clean_query = "?from=account" + (f"&amp;section={section}" if suffix else "")
+        assert f'href="{other_help}{clean_query}"' in reply.text
 
 
 def test_unknown_page_ignores_help_navigation_context(client):
@@ -1230,7 +1233,8 @@ def test_training_provider_returns_to_the_people_view_that_opened_it(client, cal
     for response in (selected, contextual):
         assert re.search(rf'<span>Learner status</span></dt><dd\b[^>]*>{status}</dd>', response.text)
         assert re.search(rf"<span>Recorded completion date</span></dt><dd>{completion}</dd>", response.text)
-        assert "Portal last synced" in response.text
+    assert "Portal last synced" not in selected.text
+    assert "Portal last synced" in contextual.text
     assert "Open email draft" in contextual.text
     assert 'aria-label="Your question"' not in client.get(paths[1][1], headers=headers).text
     invalid_programme = client.get(paths[1][1] + "&programme=invalid", headers=headers)
@@ -1771,11 +1775,21 @@ def test_roster_by_role_shows_each_learners_status_or_completion_date(client, ca
                                [enrolment["completed_on"], enrolment["enrolment_id"]])
 
 
-def test_order_document_links_follow_course_context(client, callers, customers):
-    order_id = first_id("orders", "order_id", customers["A"])
+@pytest.mark.parametrize("paid", [False, True])
+def test_order_document_links_follow_course_context(client, callers, customers, owner_conn, paid):
+    with as_ops(owner_conn):
+        order = owner_conn.execute(
+            "SELECT order_id, reference FROM orders WHERE customer_id = %s AND (status = 'paid') = %s "
+            "ORDER BY order_id LIMIT 1",
+            [customers["A"], paid],
+        ).fetchone()
+    order_id = order["order_id"]
+    label = "Receipt PDF" if paid else "Order PDF"
     detail = client.get(f"/orders/{order_id}", headers=callers["A"])
     assert f'href="/orders/{order_id}/document.pdf"' in detail.text
+    assert f">{label}</span>" in detail.text
     course = re.search(r'href="(/products/[a-f0-9-]+\?order=[^"]+)"', detail.text)
     assert course
     course_page = client.get(unescape(course.group(1)), headers=callers["A"])
     assert f'href="/orders/{order_id}/document.pdf"' in course_page.text
+    assert f">{label} · {escape(order['reference'])}</span>" in course_page.text

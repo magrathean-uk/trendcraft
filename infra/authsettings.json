@@ -13,6 +13,7 @@
         "/healthz",
         "/healthz/",
         "/privacy",
+        "/faq",
         "/how-it-works",
         "/signed-out",
         "/favicon.ico",

@@ -14,12 +14,11 @@
 {% from "_parts.html" import page_head, sheet_section, sheet_empty, learning_sync_status, id_text, icon %}
 {%- set phone_href = contact.phone_href if contact and contact.phone_href != 'tel:' else none %}
 {%- set first_name = contact.name.split(' ', 1)[0] if contact else none %}
-{#- The examples are made up in the references' own form and match no record of any customer (tests/test_help_pages.py). -#}
 {%- set guide = [
-  ("An order", "In Orders, in the Reference column beside the course", "SO-ABC123", "/orders"),
-  ("A programme", "In Reports, open the programme; it is under Programme details", "PG-ABC123", "/reports"),
-  ("A learner", "In People, choose Learners, open the name; it is under Learner details", "PN-ABC123", "/people?view=learners"),
-  ("Your sign-in", "In My account, under Support details", "Tenant ID and Object ID", "/me"),
+  ("An order", "Find its reference in Orders", "/orders"),
+  ("A programme", "Open it in Reports to find Programme details", "/reports"),
+  ("A learner", "Open their profile in People to find Learner details", "/people?view=learners"),
+  ("Your sign-in", "Open Support details in My account", "/me"),
 ] -%}
 
 {% block band %}
@@ -80,19 +79,11 @@
 
   {% call sheet_section("What to share", "guide-heading", count=guide | length, extra_class="contact-guide") %}
     <div class="sheet-prose">
-      <p>Share the matching reference when you ask your training provider about an order, programme or learner. The references below are examples.</p>
+      <p>Share the relevant reference when you ask your training provider about an order, programme or learner.</p>
     </div>
-    <ul class="register register-guide" role="list" aria-label="What to share">
-      <li class="register-head" aria-hidden="true"><span>About</span><span>Where to find it</span><span>Example</span><span></span></li>
-      {%- for about, where, example, href in guide %}
-      <li>
-        <a class="register-row press" href="{{ href }}">
-          <span class="sheet-row-title">{{ about }}</span>
-          <span class="guide-where">{{ where }}</span>
-          <span class="guide-example"><span class="visually-hidden">Example: </span>{{ example }}</span>
-          <svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-        </a>
-      </li>
+    <ul class="sheet-list sheet-actions" role="list" aria-label="What to share">
+      {%- for about, where, href in guide %}
+      <li><a class="sheet-list-link press" href="{{ href }}"><span><span class="sheet-row-title">{{ about }}</span><span class="sheet-row-sub">{{ where }}</span></span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></li>
       {%- endfor %}
     </ul>
   {% endcall %}

@@ -1,123 +1,82 @@
-{#- The public "How it works" page: the journey from signing in to seeing your own rows, in five steps.
-    Rendered by how_it_works_page in app/main.py. This public page is linked from My account. The words follow docs/how-it-works.md.
-    Without it a visitor would have no plain account of how each client's data is kept apart.
-
-    Without JavaScript, or for a screen reader, every step is listed in full. With it, app.js shows one step at a
-    time: Next lights the next mark and draws the line to it, Back reverses it, and the arrow keys do the same.
-
-    Context it expects: only base.html's, with no user (help_back, from base.html, is the way back, if any). -#}
+{#- Answers common questions about sign-in, access, records and data freshness.
+    Rendered by how_it_works_page at /faq and its existing /how-it-works address.
+    The helpdesk link opens the visitor's email application with a subject ready. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_section, sheet_action %}
-{%- set steps = [
-  ("Sign-in", "You sign in with your work account at Microsoft.",
-   "The portal never sees your password; it is handed a short note of who you are.",
-   "If the note is missing or damaged, you see a sign-in problem page instead."),
-  ("Identity", "The portal reads two facts it can trust: your organisation and your account.",
-   "Both are long random identifiers that never change. Your organisation must be on the portal's list.",
-   "An organisation not on the list gets a refusal page, and the visit is written to the audit log."),
-  ("Membership", "Staff give your account access to one or more client organisations.",
-   "That access is the only thing that opens a client's data to you. With more than one, you work in one at a time and switch between them; the portal keeps which one with your account, not in your browser.",
-   "Until you have access you see a page saying you are not yet assigned, and nothing else."),
-  ("Database filter", "For each page, the portal tells the database which organisation you are working in.",
-   "The setting lasts for that one request. The database itself, not the website, then filters every table.",
-   "With no organisation set, the database returns no rows at all."),
-  ("Your rows", "You see the orders, people and reports of the organisation you are working in.",
-   "Every other organisation's rows, your other ones included, are filtered out before the page is built.",
-   "Another organisation's record shows the same not-found page as one that never existed."),
-] -%}
-{%- set messages = [
-  ("sign-in", "Sign-in problem", "Your sign-in could not be read, so the portal cannot tell who you are.",
-   "Choose Sign in again. If the problem continues, ask your organisation's IT team to check your sign-in."),
-  ("refused", "Not available", "You are signed in, but this portal is not available to your organisation.",
-   "Check which work account you used, then sign out if you need to change it."),
-  ("assigned", "Not yet assigned", "Staff have not yet assigned your account to a client organisation.",
-   "Share the Tenant ID and Object ID shown on the page if staff ask for them. Choose Check again after they have checked."),
-  ("not-found", "Page not found", "This address does not match a page you can open.",
-   "Choose Go to overview and find the record again. If it is still missing, ask your training provider for the correct link."),
-] -%}
+{% from "_parts.html" import page_head, sheet_section, sheet_action, icon %}
+
+{% macro question(title, id=none, alias=none) -%}
+<details class="sheet-disclosure faq-question"{% if id %} id="{{ id }}"{% endif %}>
+  <summary class="press"><span{% if alias %} id="{{ alias }}"{% endif %}>{{ title }}</span>{{ icon("chevron-right", "sm") }}</summary>
+  <div class="sheet-prose">{{ caller() }}</div>
+</details>
+{%- endmacro %}
 
 {% block band %}
-{{ page_head("How it works", parent=portal_name, back=help_back, meta="How the portal keeps each client's data to itself, in five steps", alone=true) }}
+{{ page_head("FAQ", parent=portal_name, back=help_back, meta="Help with your account and portal records", alone=true) }}
 {% endblock %}
 
 {% block content %}
 <div class="sheet-grid">
 <div class="sheet-main">
-  {%- set journey_controls %}
-  <div class="journey-controls" data-journey-controls hidden>
-    <button class="sheet-button press" type="button" data-journey-back><svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>Back</span></button>
-    <button class="sheet-button press" type="button" data-journey-next><span data-journey-next-label>Next</span><svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
-  </div>
-  {%- endset %}
-  {%- set journey_attrs %} data-journey data-at="0"{% endset %}
-  {% call sheet_section("The five steps", "steps-heading", end=journey_controls, section_id="steps", extra_class="journey", attrs=journey_attrs) %}
-    <ol class="journey-track" aria-hidden="true">
-      {%- for title, _lead, _detail, _fails in steps %}
-      <li class="journey-stop{% if loop.first %} is-lit{% endif %}" data-journey-stop="{{ loop.index0 }}">
-        {%- if not loop.first %}<span class="journey-line"><span class="journey-line-fill"></span></span>{% endif %}
-        <span class="journey-node"><span class="journey-node-fill"></span></span>
-        <span class="journey-name">{{ title }}</span>
-      </li>
-      {%- endfor %}
-    </ol>
-    <ol class="journey-steps">
-      {%- for title, lead, detail, fails in steps %}
-      <li class="journey-step{% if loop.first %} is-current{% endif %}" data-journey-step="{{ loop.index0 }}" aria-labelledby="step-{{ loop.index }}-title">
-        <p class="journey-count tabular">Step {{ loop.index }} of {{ steps | length }}</p>
-        <h3 class="journey-title" id="step-{{ loop.index }}-title">{{ title }}</h3>
-        <p class="journey-lead">{{ lead }}</p>
-        <p class="journey-detail">{{ detail }}</p>
-        <p class="journey-fails"><span class="journey-fails-label">If it fails.</span> {{ fails }}</p>
-      </li>
-      {%- endfor %}
-    </ol>
-    <p class="visually-hidden" aria-live="polite" data-journey-status></p>
+  {% call sheet_section("Signing in and access", "faq-access-heading", section_id="access-help", extra_class="faq-section", heading_extra=icon("user", "sm")) %}
+    <div class="faq-questions" id="steps">
+      {% call question("How do I sign in?", id="access-sign-in") %}
+        <p>Use your Microsoft work account. If sign-in fails, try again and ask your organisation’s IT helpdesk if the problem continues.</p>
+      {% endcall %}
+      {% call question("Why is my account not yet assigned?", id="access-assigned") %}
+        <p>Portal staff need to link your account to a client organisation. Share the Tenant ID and Object ID shown on the page if staff ask for them, then select Check again after they have confirmed access.</p>
+      {% endcall %}
+      {% call question("Can I access more than one organisation?") %}
+        <p>Staff can assign you to one or more client organisations. You work in one at a time and can use the organisation switcher to move between those you can access.</p>
+      {% endcall %}
+      {% call question("Why is the portal unavailable to my organisation?", id="access-refused") %}
+        <p>Check which work account you used. If needed, sign out and try the account your organisation uses for the portal.</p>
+      {% endcall %}
+    </div>
   {% endcall %}
 
-  {% call sheet_section("One training link, two outcomes", "link-example-heading", section_id="training-link-example") %}
-    <div class="sheet-prose">
-      <p>Two organisations open the same programme address. Each sees only what belongs to it.</p>
-    </div>
-    <ul class="register register-outcomes" role="list" aria-label="What each organisation sees">
-      <li class="register-head" aria-hidden="true"><span>Organisation</span><span>What it sees</span></li>
-      <li class="register-line"><span class="sheet-row-title">The organisation that runs it</span><span>The programme opens with its own learner roster.</span></li>
-      <li class="register-line"><span class="sheet-row-title">Any other organisation</span><span>The same address shows Page not found, as for an address that never existed.</span></li>
-    </ul>
-    <div class="sheet-prose sheet-prose-after">
-      <p>If a copied link does not open, go to Reports in your own account and find the programme, or ask your training provider for the correct link.</p>
+  {% call sheet_section("Finding records", "faq-records-heading", section_id="shared-links", extra_class="faq-section", heading_extra=icon("file-text", "sm")) %}
+    <div class="faq-questions">
+      {% call question("Why does a link say Page not found?", id="training-link-example", alias="access-not-found") %}
+        <p>A link opens only when its record is available to the organisation you are working in. Check the organisation switcher, then find the record again in Orders, People or Reports. Ask your training provider for the correct link if it is still missing.</p>
+      {% endcall %}
+      {% call question("Where can I find a programme or learner?") %}
+        <p>Reports contains programmes and their rosters. Use People to find a learner and see their enrolments.</p>
+      {% endcall %}
+      {% call question("When was the information last updated?") %}
+        <p>Open My account to see when the portal last synced. If a completion needs checking, open the learner’s completion record and select Check for updates.</p>
+      {% endcall %}
     </div>
     <ul class="sheet-list sheet-actions" role="list">{{ sheet_action("/reports", "Open Reports", id="training-link-open-reports", extra_class="record-return-target") }}</ul>
   {% endcall %}
 
-  {% call sheet_section("If you cannot open a page", "access-examples-heading", count=messages | length, section_id="access-help") %}
-    <div class="sheet-prose">
-      <p>Match the message on your screen to the next step.</p>
+  {% call sheet_section("Privacy and security", "faq-privacy-heading", section_id="hiw-audit-section", extra_class="faq-section", heading_extra=icon("shield", "sm")) %}
+    <div class="faq-questions">
+      {% call question("Who can see my organisation’s information?") %}
+        <p>Each page shows records for the organisation you are working in. Access is assigned to your account and the database filters each request to that organisation.</p>
+        <p>Read the <a class="text-link press" href="/privacy{{ public_help_query }}">privacy page</a> for details of what the portal stores.</p>
+      {% endcall %}
     </div>
-    <ul class="register register-messages" role="list" aria-label="Access messages">
-      <li class="register-head" aria-hidden="true"><span>Message</span><span>What to do</span></li>
-      {%- for key, title, says, next in messages %}
-      <li class="register-line" id="access-{{ key }}" tabindex="-1">
-        <span><span class="sheet-row-title">{{ title }}</span><span class="sheet-row-sub">{{ says }}</span></span>
-        <span>{{ next }}</span>
-      </li>
-      {%- endfor %}
-    </ul>
   {% endcall %}
 
-  {% call sheet_section("Behind the scenes", "hiw-audit", section_id="hiw-audit-section") %}
+  {% call sheet_section("Need more help?", "faq-helpdesk-heading", section_id="helpdesk", extra_class="faq-section", heading_extra=icon("mail", "sm")) %}
     <div class="sheet-prose">
-      <p>Staff see access refusals, pages not found, staff actions and syncs in an audit log. It records the two identifiers from the sign-in and never a name, email address or IP address.</p>
+      {%- if helpdesk_email %}
+      <p>Email the IT helpdesk if you need help with sign-in or access.</p>
+      {%- else %}
+      <p>Email your organisation’s IT helpdesk if you need help with sign-in or access. Add its address when your email application opens.</p>
+      {%- endif %}
     </div>
+    <ul class="sheet-list sheet-actions" role="list">{{ sheet_action(helpdesk_href, "Email IT helpdesk") }}</ul>
   {% endcall %}
 </div>
-
 <aside class="sheet-aside">
-  {% call sheet_section("On this page", "contents-heading") %}
+  {% call sheet_section("On this page", "faq-contents-heading") %}
     <ul class="sheet-list" role="list">
-      <li><a class="sheet-list-link press" href="#steps"><span class="sheet-row-title">The five steps</span></a></li>
-      <li><a class="sheet-list-link press" href="#training-link-example"><span class="sheet-row-title">One training link, two outcomes</span></a></li>
-      <li><a class="sheet-list-link press" href="#access-help"><span class="sheet-row-title">If you cannot open a page</span></a></li>
-      <li><a class="sheet-list-link press" href="#hiw-audit-section"><span class="sheet-row-title">Behind the scenes</span></a></li>
+      <li><a class="sheet-list-link press" href="#access-help"><span class="sheet-row-title">Signing in and access</span></a></li>
+      <li><a class="sheet-list-link press" href="#shared-links"><span class="sheet-row-title">Finding records</span></a></li>
+      <li><a class="sheet-list-link press" href="#hiw-audit-section"><span class="sheet-row-title">Privacy and security</span></a></li>
+      <li><a class="sheet-list-link press" href="#helpdesk"><span class="sheet-row-title">Need more help?</span></a></li>
     </ul>
   {% endcall %}
 </aside>

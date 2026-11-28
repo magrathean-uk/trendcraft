@@ -1,5 +1,5 @@
 // Small page behaviours: digit roll, account menu, theme control, "last synced" age, chart draw-in,
-// the How It Works steps, and the live staff page (background forms, rows that move in place, the polled audit list).
+// and the live staff page (background forms, rows that move in place, the polled audit list).
 // Loaded by base.html with defer, so it runs once the page is parsed and before anyone can click.
 // Without it every page still works as plain HTML and forms, but nothing rolls, draws, steps or updates in place.
 (function () {
@@ -716,56 +716,6 @@
     charts.forEach(function (chart) { observer.observe(chart); });
   }
 
-  /* ---------- How It Works: one step at a time, Next and Back ---------- */
-
-  /** @param {HTMLElement} journey */
-  function setUpJourney(journey) {
-    var stops = journey.querySelectorAll("[data-journey-stop]");
-    var steps = journey.querySelectorAll("[data-journey-step]");
-    var back = journey.querySelector("[data-journey-back]");
-    var next = journey.querySelector("[data-journey-next]");
-    var nextLabel = journey.querySelector("[data-journey-next-label]");
-    var status = journey.querySelector("[data-journey-status]");
-    var controls = journey.querySelector("[data-journey-controls]");
-    if (!steps.length || !(back instanceof HTMLButtonElement) || !(next instanceof HTMLButtonElement) ||
-        !(nextLabel instanceof HTMLElement)) return;
-    var nextButton = next;
-    var journeyNextLabel = nextLabel;
-    if (!(controls instanceof HTMLElement)) controls = null;
-    if (!(status instanceof HTMLElement)) status = null;
-    var at = 0;
-    if (controls) controls.hidden = false;
-
-    /** @param {number} index */
-    function show(index) {
-      at = Math.max(0, Math.min(steps.length - 1, index));
-      if (at === 0 && document.activeElement === back) nextButton.focus({ preventScroll: true });
-      journey.dataset.at = String(at);
-      stops.forEach(function (stop, i) {
-        if (stop instanceof HTMLElement) stop.classList.toggle("is-lit", i <= at);
-      });
-      steps.forEach(function (step, i) {
-        if (!(step instanceof HTMLElement)) return;
-        var current = i === at;
-        step.classList.toggle("is-current", current);
-        if (current) step.removeAttribute("inert"); else step.setAttribute("inert", "");
-      });
-      journeyNextLabel.textContent = at === steps.length - 1 ? "Start again" : "Next";
-      var title = steps[at].querySelector(".journey-title");
-      if (status) status.textContent = "Step " + (at + 1) + " of " + steps.length +
-        (title ? ": " + title.textContent.trim() : "");
-    }
-
-    next.addEventListener("click", function () { show(at === steps.length - 1 ? 0 : at + 1); });
-    back.addEventListener("click", function () { show(at - 1); });
-    document.addEventListener("keydown", function (event) {
-      if (event.target instanceof Element && event.target.closest("input, select, textarea")) return;
-      if (event.key === "ArrowRight") show(at + 1);
-      if (event.key === "ArrowLeft") show(at - 1);
-    });
-    show(0);
-  }
-
   /* ---------- Staff page: forms in the background, rows that move in place, the live audit list ---------- */
 
   var liveRegions = "[data-live] > [data-key]";
@@ -1103,7 +1053,4 @@
 
   rollMetricsWhenSeen();
   drawChartsWhenSeen();
-  document.querySelectorAll("[data-journey]").forEach(function (candidate) {
-    if (candidate instanceof HTMLElement) setUpJourney(candidate);
-  });
 })();

@@ -33,7 +33,7 @@
 
   {%- if product.sample %}
   {%- set sample = product.sample %}
-  {% call sheet_section("Example exercise", "course-sample-heading", extra_class="course-exercise", section_id="exercise") %}
+  {% call sheet_section("Practice exercise", "course-sample-heading", extra_class="course-exercise", section_id="exercise") %}
     <div class="sheet-prose">
       <h3 class="course-exercise-title">{{ sample.title }}</h3>
       {%- if sample.worked %}
@@ -176,7 +176,7 @@
   {% call sheet_section("Order documents", "course-documents-title") %}
     <ul class="sheet-list sheet-actions" role="list">
       {%- for order in product.orders if not booking or booking.order == order.order_id %}
-      {{ sheet_action(order.document_href, order.document_label ~ " " ~ order.title ~ " (PDF)") }}
+      {{ sheet_action(order.document_href, order.document_label ~ " · " ~ order.title) }}
       {%- endfor %}
     </ul>
   {% endcall %}
