@@ -3,7 +3,7 @@
     app.js replaces the four data-people regions as the visitor types; without JavaScript the form submits as usual.
     Without it a buyer could not find a learner or a contact. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, meter, status %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, meter %}
 
 {% block sheet_class %}{% endblock %}
 
@@ -61,7 +61,7 @@
               <span class="num tabular people-programmes"><span class="visually-hidden">Programmes </span>{{ person.programmes }}</span>
               <span class="people-latest">
                 {%- if person.latest and person.latest.date %}<span class="visually-hidden">Latest: completed </span><span class="tabular">{{ person.latest.date }}</span>
-                {%- elif person.latest %}<span class="visually-hidden">Latest: </span>{{ status(person.latest.status, person.latest.tone) }}
+                {%- elif person.latest %}<span class="visually-hidden">Latest: </span><span class="people-latest-word">{{ person.latest.status }}</span>
                 {%- else %}<span class="people-none" aria-hidden="true">-</span><span class="visually-hidden">No enrolments</span>{% endif -%}
               </span>
               {%- else %}

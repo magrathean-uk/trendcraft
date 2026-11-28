@@ -120,7 +120,7 @@ the right. The training pages use the same widths where a value repeats:
 - A learner's enrolments: Programme (dates as its second line), Status 108px, Attendance 136px, Score 72px,
   Completed 96px, chevron. The enrolment the visitor came from is marked for assistive technology only.
 - People: Name, Role (the two share the free width 4:5), Programmes 120px (how many programmes a learner is or was
-  on), Latest 108px (their most recent enrolment's status word with its mark, or the date they completed it), chevron;
+  on), Latest 108px (their most recent enrolment's status as a plain word with no mark, or the date they completed it), chevron;
   contacts show a quiet dash in the last two. Both come from the programmes' rosters, read once for the page. Group
   rows only in the All view: "Organisation contacts n", then "Learners n", or, with more than twenty learners, one
   group row per role in alphabetical order ("Shift Supervisor 4"); a group whose rows a search removes is left out.

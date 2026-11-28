@@ -982,6 +982,9 @@ def test_people_register_counts_programmes_and_groups_a_long_list_by_role(client
         row = re.search(rf'id="person-{learner["person_id"]}">(.*?)</a>', page, re.S).group(1)
         assert f'<span class="visually-hidden">Programmes </span>{learner["programmes"]}</span>' in row
     assert page.count('<span class="num people-programmes people-none" aria-hidden="true">-</span>') >= 1
+    # Latest is a plain word or a date: no status mark in this column.
+    for cell in re.findall(r'<span class="people-latest">(.*?)</span>\s*<svg', page, re.S):
+        assert 'class="status' not in cell, cell
     roles = sorted({learner["job_title"] for learner in learners}, key=str.casefold)
     groups = re.findall(r'<h3 class="register-group people-group-title"[^>]*>([^<]+) <span', page)
     if len(learners) > 20:
