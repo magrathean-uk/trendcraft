@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs one of the portal's database commands (migrate, reset or grant-staff) against the test or prod database from this machine, as portal_owner.
-# Run by hand: the first seed after the environments are built, "reset" after a demo, "grant-staff" to name the staff user. The pipeline does every later migration;
-# on prod, "migrate" here is only the agreed first-seed bootstrap and refuses once the schema exists, so prod schema changes always pass the approval gate.
+# Run by hand: the first seed after the environments are built, "reset" after a demo, "grant-staff" to name the staff user. infra/deploy.sh does every later migration;
+# on prod, "migrate" here is only the agreed first-seed bootstrap and refuses once the schema exists, so prod schema changes always go through deploy.sh prod after test.
 # Without it every one of those would need a hand-made firewall rule and a hand-copied password.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,9 +15,9 @@ usage() {
   cat <<'USAGE'
 Usage: database-command.sh [--dry-run] <prefix> <test|prod> <migrate|reset|grant-staff>
 
-  migrate       apply any migrations not yet applied (the pipeline does this on every deploy). On prod only the
-                first seed: it refuses once prod has a schema, because later prod migrations go through the
-                approved migrate-prod job of the deploy pipeline
+  migrate       apply any migrations not yet applied (infra/deploy.sh does this on every deployment). On prod only
+                the first seed: it refuses once prod has a schema, because later prod migrations go through
+                infra/deploy.sh prod, which runs only after test is healthy on the same commit
   reset         put the customer data back to snapshot 1; users, memberships and the audit log stay
   grant-staff   make one person staff; reads PORTAL_STAFF_TENANT_ID and PORTAL_STAFF_OBJECT_ID from your environment
   --dry-run     print the commands without running anything
@@ -71,13 +71,13 @@ open_database_for_this_machine "$SERVER"
 note "2. Read the portal_owner connection string for ${ENVIRONMENT} from the vault (not shown)"
 capture OWNER_URL "postgresql://portal_owner:password@host:5432/portal" az keyvault secret show --vault-name "$PORTAL_VAULT" --name "${ENVIRONMENT}-owner-url" --query value --output tsv
 
-# Prod's schema changes belong to the approved pipeline job. By hand, prod may only be migrated once: the first seed.
+# Prod's schema changes belong to infra/deploy.sh prod. By hand, prod may only be migrated once: the first seed.
 refuse_prod_migration_once_schema_exists() {
   if [ "$ENVIRONMENT" != prod ] || [ "$COMMAND" != migrate ]; then
     return 0
   fi
   if [ "$DRY_RUN" = 1 ]; then
-    printf 'DRY-RUN  %s\n' "(stop here if prod already has a schema_migrations table with any row: later prod migrations go through the pipeline)"
+    printf 'DRY-RUN  %s\n' "(stop here if prod already has a schema_migrations table with any row: later prod migrations go through infra/deploy.sh prod)"
     return 0
   fi
   local applied
@@ -88,7 +88,7 @@ with psycopg.connect(os.environ["OWNER_DATABASE_URL"], connect_timeout=8) as con
     else:
         print(conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0])')" || fail "Could not read prod's migration history."
   if [ "$applied" != 0 ]; then
-    fail "prod already has its schema (${applied} migrations applied). By hand, prod is migrated only once, as the first seed. Later prod migrations go through the deploy pipeline: merge to main and approve the 'Migrate the prod database' job in GitHub."
+    fail "prod already has its schema (${applied} migrations applied). By hand, prod is migrated only once, as the first seed. Later prod migrations go through infra/deploy.sh prod, after infra/deploy.sh test on the same commit."
   fi
   note "   prod has no schema yet: this is the first seed, the one hand migration of prod (infra/README.md, step 6)."
 }

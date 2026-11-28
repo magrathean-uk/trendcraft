@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes the zip that is uploaded to a web app: the committed files plus the Python packages from requirements.txt, built here for Linux.
-# Run by .github/workflows/deploy.yml for test and prod, so both ship the same thing. Usage: build-zip.sh <output.zip>
+# Run by infra/deploy.sh for test and prod, so both ship the same thing. Usage: build-zip.sh <output.zip>
 # Without it the web app would have to download and build the packages itself, which takes about four minutes and made the upload time out.
 set -euo pipefail
 
@@ -23,7 +23,7 @@ echo "Packing the committed files"
 rm -f "$OUTPUT"
 git -C "$ROOT" archive --format=zip --output "$OUTPUT" HEAD
 
-# The platform flags make the result the same whether this runs on the Linux runner or on a Mac:
+# The platform flags make the result the same whether this runs on a Mac or on Linux:
 # wheels for 64-bit Linux and Python 3.13 only, never a package that must be compiled on the server.
 echo "Installing requirements.txt for Linux, Python 3.13"
 mkdir -p "$STAGING/$PACKAGES_IN_ZIP"

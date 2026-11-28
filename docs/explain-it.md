@@ -43,12 +43,12 @@ Open:
 
 ## 5. What if someone adds a table and forgets the policy?
 
-The build check treats every table in every user schema as a customer table unless it is on a short, schema-qualified allow-list of four (plus the migration record). It fails, naming the table, if row-level security is off or not forced, if the table has no policy, or if it lacks the one pinned customer policy for every command. The isolation tests discover the customer tables from the database catalogue at run time with the same rule, so a new table is tested without anyone editing a list, and both run on every pull request.
+The build check treats every table in every user schema as a customer table unless it is on a short, schema-qualified allow-list of four (plus the migration record). It fails, naming the table, if row-level security is off or not forced, if the table has no policy, or if it lacks the one pinned customer policy for every command. The isolation tests discover the customer tables from the database catalogue at run time with the same rule, so a new table is tested without anyone editing a list, and both run in `./check.sh`, the gate before every commit and every deployment.
 
 Open:
 - `checks/build_check.py` lines 12-17 (`ALLOW_LIST` and the pinned expression), lines 89-92 (`customer_tables`) and lines 133-155 (`every_customer_table_has_the_customer_policy_for_portal_app`, after the forced and any-policy rules).
 - `tests/test_db_isolation.py` lines 18-28 (`customer_tables_from_catalogue`).
-- `.github/workflows/ci.yml` lines 56-57 (`./check.sh` on every pull request).
+- `check.sh` line 88 (`checks.build_check`, on a fresh database) and line 94 (`pytest`, every suite but the browser one).
 
 ## 6. How does staff see everything without BYPASSRLS?
 
@@ -71,11 +71,11 @@ Open:
 
 ## 8. How are secrets handled?
 
-There are no secrets in the repository: locally and in CI, `check.sh` invents fresh random database passwords on every run, and on Azure each password is generated once and kept in Key Vault, with each app able to read two secrets through Key Vault references: its own `portal_app` connection string and its own sign-in client secret. The owner connection string used for migrations is kept in Key Vault and copied into a GitHub environment secret that only the migration job's steps receive; the running app never holds it, and GitHub reaches Azure through OIDC with no stored password at all. The infra scripts mask anything ID-shaped in their own output, the allow-list is never logged, and an error page shows no detail; the server log gets the error type and the request path.
+There are no secrets in the repository: locally, `check.sh` invents fresh random database passwords on every run, and on Azure each password is generated once and kept in Key Vault, with each app able to read two secrets through Key Vault references: its own `portal_app` connection string and its own sign-in client secret. The owner connection string used for migrations stays in Key Vault: `infra/deploy.sh` reads it at run time on the operator's Mac and hands it, in the environment, only to the wait, migrate and build-check commands; it is never printed and the running app never holds it. The infra scripts mask anything ID-shaped in their own output, the allow-list is never logged, and an error page shows no detail; the server log gets the error type and the request path.
 
 Open:
 - `check.sh` line 59 (`new_password`, random passwords per run) and lines 77-78 (`new_password`, used for both logins).
-- `.github/workflows/deploy.yml` lines 5-9 (`Rules this file keeps`) and lines 79-99 (`OWNER_DATABASE_URL`, given only to the wait, migrate and build-check steps).
+- `infra/deploy.sh` lines 39-41 (`never printed`) and lines 140-157 (`OWNER_DATABASE_URL`, held only by the subshell that waits, migrates and runs the build check).
 - `infra/README.md` lines 99-100 (`Key Vault`: what it holds and the app's two readable secrets).
 - `app/main.py` lines 1986-1995 (`generic_server_error` logs the error type and page path, then serves a generic error page).
 

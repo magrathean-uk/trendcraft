@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Signs the two demo accounts out everywhere, then deletes them from the directory. Takes exactly two user principal names; a dry run unless you pass --yes.
-# Run by hand after the demo; it never runs from a pipeline. The portal keeps only a tenant ID and object ID per person, so nothing else needs cleaning there.
+# Run by hand after the demo; nothing runs it automatically. The portal keeps only a tenant ID and object ID per person, so nothing else needs cleaning there.
 # Without it the two demo logins (and any Temporary Access Pass issued for them) would stay valid after the demo.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -8,8 +8,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/lib.sh"
 
 PYTHON="${PYTHON:-python3}"
-# APP_VERSION is not here: the pipeline sets it on every deploy, and a re-run must not reset it (see create_web_app).
-APP_SETTINGS_FOR_ALL="$APP_SETTINGS_FOR_BUILD_ON_RUNNER"
+# APP_VERSION is not here: infra/deploy.sh sets it on every deployment, and a re-run must not reset it (see create_web_app).
+APP_SETTINGS_FOR_ALL="$APP_SETTINGS_FOR_SHIPPED_PACKAGES"
 
 usage() {
   cat <<'USAGE'
@@ -151,7 +151,7 @@ create_web_app() {
   capture FOUND "" az webapp list --resource-group "$PORTAL_RG" --query "[?name=='${app}'].name" --output tsv
   if [ -z "$FOUND" ]; then
     run az webapp create --resource-group "$PORTAL_RG" --plan "$PORTAL_PLAN" --name "$app" --runtime "PYTHON:3.13" --output none
-    # Only a brand-new app gets the placeholder version; after that the deploy pipeline owns APP_VERSION.
+    # Only a brand-new app gets the placeholder version; after that infra/deploy.sh owns APP_VERSION.
     run az webapp config appsettings set --resource-group "$PORTAL_RG" --name "$app" --settings APP_VERSION=initial --output none
   fi
   run az webapp config set --resource-group "$PORTAL_RG" --name "$app" --always-on true --startup-file "$STARTUP_COMMAND" \
@@ -247,7 +247,8 @@ check_no_other_firewall_rules() {
     case "$name" in
       webapp-*) ;;
       "$TEMP_RULE_NAME") note "   Note: '${name}' is this machine's temporary rule (left by an interrupted run, or another run is in progress); the database bootstrap below replaces and removes it." ;;
-      ci-*) note "   Note: '${name}' belongs to a pipeline run. Its run removes it; if no deploy is running, it is stale and can be deleted." ;;
+      "$DEPLOY_RULE_NAME") note "   Note: '${name}' belongs to infra/deploy.sh. The deployment removes it; if no deployment is running, it is stale and can be deleted." ;;
+      ci-*) note "   Note: '${name}' was left by the retired GitHub pipeline (retired 27 November 2026); it is stale and can be deleted." ;;
       *) unknown+=" ${name}" ;;
     esac
   done <<<"$all"
@@ -342,5 +343,5 @@ done
 
 note ""
 note "Web apps:   https://$(app_name_for test).azurewebsites.net  and  https://$(app_name_for prod).azurewebsites.net  (nothing is deployed yet)"
-note "Next: infra/monitoring.sh, then infra/github-setup.sh, then merge to main (README, order for Thursday evening)."
+note "Next: infra/sign-in.sh, infra/monitoring.sh, the first seed with infra/database-command.sh, then infra/deploy.sh test (infra/README.md, run order)."
 dry_run_footer

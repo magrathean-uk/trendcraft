@@ -1,5 +1,5 @@
 # Shared helpers for the infra scripts: dry-run mode, quiet az calls, and hiding of IDs in any error text.
-# Sourced by every script in this folder (app-registration, environments, sign-in, monitoring, github-setup, database-command, teardown, demo-accounts-cleanup); it is not run on its own.
+# Sourced by every script in this folder (app-registration, environments, sign-in, monitoring, database-command, deploy, teardown, demo-accounts-cleanup); it is not run on its own.
 # Without it each script would repeat this code, and one of them could forget to hide account or tenant IDs.
 
 # shellcheck shell=bash
@@ -100,11 +100,11 @@ dry_run_footer() {
 LOCATION="${PORTAL_LOCATION:-ukwest}"
 DATABASE_NAME="portal"
 ADMIN_LOGIN="portaladmin"
-# The packages are built on the runner and shipped in the zip (infra/build-zip.sh), so the web app never builds anything.
+# The packages are built on the Mac and shipped in the zip (infra/build-zip.sh, run by infra/deploy.sh), so the web app never builds anything.
 # PYTHONPATH puts that folder ahead of the image's own packages, so the shipped gunicorn and uvicorn-worker are the ones used.
 PYTHONPATH_FOR_APP="/home/site/wwwroot/.python_packages/lib/site-packages"
 # These three settings together switch the server-side build off and point Python at the shipped packages.
-APP_SETTINGS_FOR_BUILD_ON_RUNNER="SCM_DO_BUILD_DURING_DEPLOYMENT=false ENABLE_ORYX_BUILD=false PYTHONPATH=$PYTHONPATH_FOR_APP WEBSITES_PORT=8000"
+APP_SETTINGS_FOR_SHIPPED_PACKAGES="SCM_DO_BUILD_DURING_DEPLOYMENT=false ENABLE_ORYX_BUILD=false PYTHONPATH=$PYTHONPATH_FOR_APP WEBSITES_PORT=8000"
 # One worker; trust forwarded headers so redirects stay https; port 8000 is what App Service expects from Python apps.
 # "python -m gunicorn" runs the copy found through PYTHONPATH, not the gunicorn program the image puts on its own path.
 STARTUP_COMMAND="python -m gunicorn --worker-class uvicorn_worker.UvicornWorker --workers 1 --bind 0.0.0.0:8000 --forwarded-allow-ips='*' --timeout 120 app.main:app"
@@ -180,6 +180,8 @@ capture_my_address() {
 # TEMP_RULE_SERVER names the server whose rule must be removed. It is set before the rule is created, so an interrupted
 # create is still cleaned up, and never in a dry run, so a dry run cannot delete a real rule on its way out.
 TEMP_RULE_NAME="setup-from-this-machine"
+# deploy.sh uses its own name, so a database-command.sh run at the same time keeps its rule.
+DEPLOY_RULE_NAME="deploy-from-this-machine"
 TEMP_RULE_SERVER=""
 open_database_for_this_machine() {
   local server="$1" my_address
