@@ -313,3 +313,27 @@ def test_two_customers_get_the_switcher_with_the_current_one_ticked(client, two_
                                    [customers["A"]]).fetchone()["order_id"]
     detail = client.get(f"/orders/{order}", headers=headers).text
     assert '<input type="hidden" name="return_to" value="/">' in detail
+
+
+def test_admin_shows_one_row_per_person_with_a_tick_box_per_customer(client, new_caller, two_customer_caller, owner_conn,
+                                                                      customers):
+    staff, staff_object = new_caller()
+    make_staff(owner_conn, staff_object)
+    _headers, object_id = two_customer_caller
+    user_id = str(user_id_of(owner_conn, object_id))
+    page = client.get("/admin", headers=staff).text
+    rows = re.findall(rf'<li class="access-row" data-key="{user_id}">.*?</li>', page, re.S)
+    assert len(rows) == 1, "a person with two customers is one row"
+    ticks = re.findall(r'<input type="checkbox" name="customer_id" value="([^"]+)"( checked)?>', rows[0])
+    with as_ops(owner_conn):
+        every = [str(r["customer_id"]) for r in owner_conn.execute("SELECT customer_id FROM customers ORDER BY name")]
+        with_access = owner_conn.execute("SELECT count(DISTINCT user_id) AS n FROM membership").fetchone()["n"]
+        waiting = owner_conn.execute("""SELECT count(*) AS n FROM app_users u
+                                        WHERE NOT EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.user_id)""").fetchone()["n"]
+    assert [value for value, _ in ticks] == every
+    assert {value for value, held in ticks if held} == {str(customers["A"]), str(customers["B"])}
+    assert 'action="/admin/access"' in rows[0]
+    figures = dict(re.findall(r'<dt class="figure-label">([^<]+)</dt>\s*<dd class="figure-value tabular"[^>]*>'
+                              r'(?:<span class="figure-sign">[^<]*</span>)?<span data-roll>([^<]+)</span>', page))
+    assert figures["With access"] == f"{with_access:,}" and figures["Waiting"] == f"{waiting:,}"
+    assert f"<span>{with_access} with access</span><span>{waiting} waiting</span>" in page

@@ -1,7 +1,7 @@
 {#- The staff page: people waiting for access, people with access and the live audit log in the main column; the data
     sync with its two actions, what the portal holds and what the last sync changed in the side column.
     Rendered by admin_page in app/main.py, for staff only (everyone else gets not_found.html).
-    Without it staff could not assign people, run a sync or watch the audit log.
+    Without it staff could not give or take away access per customer, run a sync or watch the audit log.
 
     Works as plain forms without JavaScript. With it, app.js sends each form in the background, then brings the page
     up to date in place: regions marked data-live are matched row by row on data-key (new rows slide in, moved rows
@@ -15,7 +15,8 @@
                  changes (list, one per record: key, kind "new", "changed" or "removed", subject ("Order SO-UEMPW3"),
                  detail ("Added", "Removed"), and fields when changed (list: label, old, new))
       pending    list of user dicts: key, user_id, object_id and tenant_id (both whole), first_seen, last_seen, is_staff
-      members    list of user dicts as pending, plus customer (name)
+      members    list of user dicts as pending, plus access (list, one per customer: id, name, held), drawn as one
+                 square tick box per customer and saved together, so "access to X but not Y" is one row
       customers  list of dicts: id, name (choices for Assign)
       audit_limit how many audit rows the list keeps (the newest), the same number /admin/audit-rows sends
       audit      list of audit row dicts, newest first (see audit_row in _parts.html) -#}
@@ -67,14 +68,20 @@
     <ul class="register register-access" role="list" data-live="members">
       {%- for person in members %}
       <li class="access-row" data-key="{{ person.key }}">
-        <span class="access-account"><span class="sheet-row-title">{{ person.customer }}{% if person.is_staff %} {{ status("Staff", "accent", "access-staff") }}{% endif %}</span>{{ account_ids(person, "Last seen", person.last_seen) }}</span>
-        <form class="remove access-action" method="post" action="/admin/remove" data-live-form data-confirm>
+        <span class="access-account">{% if person.is_staff %}{{ status("Staff", "accent", "access-staff") }}{% endif %}{{ account_ids(person, "Last seen", person.last_seen) }}</span>
+        <form class="access-form access-action" method="post" action="/admin/access" data-live-form>
           <input type="hidden" name="user_id" value="{{ person.user_id }}">
-          <button class="sheet-button sheet-button-danger button-busy press" type="submit" aria-label="Remove access for object ID {{ person.object_id }}"><span class="button-label"><span class="confirm-idle">Remove</span><span class="confirm-armed">Confirm</span></span><span class="activity" aria-hidden="true"><span class="activity-fill"></span></span></button>
+          <fieldset class="access-set">
+            <legend class="visually-hidden">Customers object ID {{ person.object_id }} can see</legend>
+            {%- for customer in person.access %}
+            <label class="sheet-control access-choice"><input type="checkbox" name="customer_id" value="{{ customer.id }}"{% if customer.held %} checked{% endif %}><span>{{ customer.name }}</span></label>
+            {%- endfor %}
+          </fieldset>
+          <button class="sheet-button button-busy press" type="submit" aria-label="Save access for object ID {{ person.object_id }}"><span class="button-label">Save</span><span class="activity" aria-hidden="true"><span class="activity-fill"></span></span></button>
         </form>
       </li>
       {%- else %}
-      <li class="empty">{{ sheet_empty("Nobody has access. Assign someone who is waiting to give them access to one client organisation.") }}</li>
+      <li class="empty">{{ sheet_empty("Nobody has access. Assign someone who is waiting to give them access to a client organisation; tick more here later.") }}</li>
       {%- endfor %}
     </ul>
   {% endcall %}
