@@ -53,6 +53,12 @@ case "$*" in
       exit 1
     fi
     rm -f "$state/rule"; exit 0 ;;
+  "webapp show"*) printf '%s\n' "${STUB_PRE_STOP_STATE:-Running}"; exit 0 ;;
+  "webapp stop"*)
+    touch "$state/app-stopped"
+    [ -z "${STUB_STOP_ACK_LOST:-}" ] || exit 27
+    exit 0 ;;
+  "webapp start"*) rm -f "$state/app-stopped"; exit 0 ;;
   "webapp deploy"*)
     [ -n "${STUB_DEPLOY_FAILS:-}" ] && { echo "ERROR: upload to demo-test failed" >&2; exit 1; }
     # The site runs what the zip holds: its /healthz then reports the zip's build-commit.txt.
@@ -419,6 +425,17 @@ def test_stop_app_dry_run_shows_the_stop_and_the_start(clone, tmp_path):
     upload = next(i for i, line in enumerate(lines) if "az webapp deploy" in line)
     assert stop < migrate < upload < start
     assert any("poll /healthz" in line for line in lines[start:]), "the smoke test is unchanged and comes last"
+
+
+@pytest.mark.parametrize("prior_state,restart_expected", [("Running", True), ("Stopped", False)])
+def test_stop_app_recovers_a_running_app_when_stop_returns_an_error(clone, tmp_path, prior_state, restart_expected):
+    code, out, calls = deploy(clone, tmp_path, "test", "--stop-app",
+                              pre_stop_state=prior_state, stop_ack_lost=1)
+    assert code == 27, out
+    assert not calls_of(calls, "-m app.cli migrate")
+    assert not calls_of(calls, "webapp deploy")
+    assert bool(calls_of(calls, "webapp start")) is restart_expected
+    assert (tmp_path / "state" / "app-stopped").exists() is not restart_expected
 
 
 def test_stop_app_starts_the_old_code_again_when_the_migration_fails(clone, tmp_path):
