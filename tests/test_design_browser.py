@@ -1670,6 +1670,23 @@ def test_faq(portal, browsers, engine, javascript):
         context.close()
 
 
+def test_people_shows_assigned_contact_portrait_after_search(portal, browsers):
+    """The fictional contact's assigned portrait stays beside her name when search filters the register."""
+    context, base = new_context(browsers("chromium"), portal, "a", 390)
+    try:
+        page = context.new_page()
+        page.goto(base + "/people?q=Gemma")
+        row = page.locator(".people-rows a").filter(has_text="Gemma Thornbury")
+        expect(row).to_have_count(1)
+        portrait = row.locator("img.people-portrait-photo")
+        expect(portrait).to_have_attribute("src", "/static/people-portraits/03.webp")
+        expect(portrait).to_have_attribute("alt", "")
+        expect(portrait).to_be_visible()
+        assert portrait.evaluate("image => image.complete && image.naturalWidth > 0")
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("engine", ENGINES)
 def test_learner_profile_shows_recorded_progress(portal, browsers, urls, customers, engine):
     """Attendance and assessment sections reflect the selected learner's stored enrolments."""
@@ -2408,8 +2425,8 @@ def test_every_page_is_one_ruled_sheet(portal, browsers, width):
             if aside_head:
                 assert abs(aside_head[0] - main_head[0]) < 1 and abs(aside_head[1] - main_head[1]) < 1, name
             assert sheet["scrollWidth"] == width, name
-            # No pictures anywhere: account photos are the only images a page may show.
-            assert page.locator("img:not(.account-avatar-photo), picture, video").count() == 0, name
+            # Images are limited to account photos and the assigned People portraits.
+            assert page.locator("img:not(.account-avatar-photo):not(.people-portrait-photo), picture, video").count() == 0, name
             assert page.evaluate(CLIPPED_TEXT) == [], name
         finally:
             context.close()

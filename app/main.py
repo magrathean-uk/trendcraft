@@ -764,6 +764,17 @@ def person_target(person_id):
     return f"person-{person_id}"
 
 
+# Portraits assigned to fictional contacts in the demo fixtures, keyed by their stable references.
+PEOPLE_PORTRAITS = {
+    "PN-4UJUYN": "03",
+    "PN-DPEMWQ": "04",
+    "PN-7EQVMC": "14",
+    "PN-CUTCHH": "17",
+    "PN-VE7DPV": "10",
+    "PN-JV4CT4": "11",
+}
+
+
 def person_rows(people, context, history=None):
     """The register rows that match the search and role. history (learners only) maps a person to how many
     programmes they are or were on and their most recent enrolment; contacts have none and show a dash."""
@@ -774,7 +785,9 @@ def person_rows(people, context, history=None):
         same_role = not context["role"] or (person["job_title"] or "").strip().casefold() == context["role"].casefold()
         if same_role and all(term in searchable for term in search_terms):
             record = history.get(person["person_id"]) if history is not None else None
+            portrait = PEOPLE_PORTRAITS.get(person["reference"]) if history is None else None
             rows.append({"href": person_href(person["person_id"], context), "name": person["full_name"],
+                         "portrait": f"/static/people-portraits/{portrait}.webp" if portrait else None,
                          "job_title": person["job_title"], "target": person_target(person["person_id"]),
                          "learner": history is not None, **(record or {"programmes": 0, "latest": None})})
     return rows

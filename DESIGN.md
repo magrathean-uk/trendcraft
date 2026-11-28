@@ -82,7 +82,7 @@ One skeleton for every page, signed in or not, drawn as one ruled sheet: rail an
 - **Tick boxes.** Every choice, one-answer or several, is a square tick box: 16px, a 1.5px line in the secondary text colour, square corners, never a round radio mark. Chosen, the line and a drawn tick turn the accent colour, so the tick, not the colour, says it is chosen. The label around it is the 44px target; focus shows the usual ring. Forced-colors mode draws it in the system's colours.
 - **Prose.** Paragraphs in a cell keep a measure of about 72 characters.
 - **Point of contact.** Overview, Orders and a course end their side column with the same "Point of contact" section: name, role, email and phone.
-- **People.** Name, Role, Programmes and Latest (the most recent enrolment's status word, or its completion date); contacts show a quiet dash. More than twenty learners split into role groups, alphabetical. Below 1280px each row stacks.
+- **People.** Assigned fictional contact portraits sit beside names. Name, Role, Programmes and Latest (the most recent enrolment's status word, or its completion date); contacts show a quiet dash. More than twenty learners split into role groups, alphabetical. Below 1280px each row stacks.
 - **Roster.** One register grouped by status or by role: Learner, Role, Completed, Attendance (meter and figure), Score. Its column labels stay in view and are frosted; on phones the group row carries the programme name and stays in view instead.
 
 ## Do's and Don'ts

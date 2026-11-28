@@ -134,7 +134,7 @@ def read_products(conn):
 def read_people(conn, kind):
     """The fictional client contacts or learners. Never the sign-in table."""
     return conn.execute(
-        """SELECT person_id, full_name, job_title FROM people
+        """SELECT person_id, reference, full_name, job_title FROM people
            WHERE kind = %s ORDER BY full_name, reference""",
         [kind]).fetchall()
 

@@ -320,6 +320,10 @@
 /* People: Name, Role, Programmes (how many a learner is or was on), Latest (their most recent enrolment's status, or
    the date they completed it), chevron. Contacts have a quiet dash in the last two. */
 .register-people { --register-columns: minmax(0, 4fr) minmax(0, 5fr) var(--col-count) var(--col-status) var(--col-go); }
+/* Keep the name column aligned when a fictional contact has no assigned portrait. */
+.register-people .people-name { display: flex; align-items: center; gap: var(--s2); }
+.people-portrait { flex: none; width: var(--avatar); height: var(--avatar); }
+.people-portrait-photo { display: block; width: 100%; height: 100%; object-fit: cover; }
 .register-people .register-row > .people-latest { display: flex; align-items: flex-start; }
 .people-none { color: var(--text-3); }
 .people-rows > li { position: relative; border-top: var(--hairline-w) solid var(--hairline); }

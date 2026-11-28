@@ -55,7 +55,7 @@
           <ul class="people-rows" role="list">
             {%- for person in section.people %}
             <li><a class="register-row learning-person-row press record-return-target" href="{{ person.href }}" id="{{ person.target }}">
-              <span class="people-name"><span class="sheet-row-title vt-title" data-vt-title>{{ person.name }}</span></span>
+              <span class="people-name"><span class="people-portrait" aria-hidden="true">{% if person.portrait %}<img class="people-portrait-photo" src="{{ person.portrait }}" alt="" width="32" height="32" loading="lazy">{% endif %}</span><span class="sheet-row-title vt-title" data-vt-title>{{ person.name }}</span></span>
               <span class="people-role">{% if person.job_title %}<span class="visually-hidden">Role </span>{{ person.job_title }}{% else %}<span class="visually-hidden">No role recorded</span>{% endif %}</span>
               {%- if person.learner %}
               <span class="num tabular people-programmes"><span class="visually-hidden">Programmes </span>{{ person.programmes }}</span>
