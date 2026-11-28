@@ -15,6 +15,8 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import BaseDocTemplate, Frame, PageTemplate, Paragraph, Spacer, Table, TableStyle
 
+from app.dates import short_date
+
 APP = Path(__file__).resolve().parent
 SUPPLIER = "TrendCraft"
 # The document each order status stands for; its heading and the PDF's title. An invoiced order prints as that, not
@@ -82,8 +84,8 @@ def money(pence):
 
 
 def document_date(value):
-    """'4 Aug 2026': the day without a leading zero, the short month, the year."""
-    return f"{value.day} {value:%b %Y}" if value else "Not recorded"
+    """'4 Aug 2026', as every portal page writes it (app/dates.py), with ordinary spaces for the PDF's text."""
+    return short_date(value).replace("\u00a0", " ") if value else "Not recorded"
 
 
 def document_type(status):

@@ -205,7 +205,7 @@
   </div>
   {{ meter(dates.elapsed_share, "Programme dates: " ~ dates.elapsed_days ~ " of " ~ dates.total_days ~ " days elapsed", "text-2") }}
   {%- else %}
-  <p class="sheet-quiet tabular">{{ programme.dates_text }}</p>
+  <p class="sheet-quiet tabular date-range">{{ programme.dates_text }}</p>
   {%- endif %}
   {%- if programme.attendance is not none or programme.score is not none %}
   <p class="sheet-split sheet-quiet tabular report-results">
@@ -234,7 +234,7 @@
     the template at the foot of the Admin page, for rows that arrive while the page is open. -#}
 {% macro audit_row(row) -%}
 <li class="audit-row" data-key="{{ row.key }}">
-  <span class="audit-when tabular"><span class="audit-time" data-field="time_text">{{ row.time_text }}</span><span class="audit-date" data-field="date_text">{{ row.date_text }}</span></span>
+  <span class="audit-when tabular"><span class="audit-time" data-field="time_text">{{ row.time_text }}</span><span class="audit-date date" data-field="date_text">{{ row.date_text }}</span></span>
   <span class="audit-what">
     <span class="audit-title tone-{{ row.tone }}" data-field-tone="tone"><span class="audit-event" data-field="event">{{ row.event }}</span></span>
     <span class="audit-outcome" data-field="outcome">{{ row.outcome }}</span>

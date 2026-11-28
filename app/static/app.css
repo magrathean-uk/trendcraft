@@ -46,6 +46,10 @@ button { color: inherit; background: none; border: 0; padding: 0; margin: 0; cur
   outline-offset: calc(-1 * var(--rule-w));
 }
 .tabular { font-variant-numeric: tabular-nums; }
+/* A date never breaks inside itself: its words are joined by non-breaking spaces, and these refuse the emergency break
+   the registers allow in their cells. A range of dates breaks only at its "to". */
+.date, time:not(.age) { white-space: nowrap; overflow-wrap: normal; }
+.date-range.date-range { overflow-wrap: normal; }
 /* An identifier, always shown whole. It breaks after a hyphen (the templates mark those places), and anywhere
    at all rather than overflow its box. */
 .id {
@@ -1306,8 +1310,13 @@ input[type="checkbox"]:checked::before { visibility: visible; }
 .register > li.register-line:target { background: var(--tint-accent); }
 .register-messages .register-line > :last-child, .register-outcomes .register-line > :last-child { color: var(--text-2); }
 @media (max-width: 767px) {
-  .register-outcomes, .register-messages, .register-audit { --register-columns: minmax(0, 1fr); }
-  .register > li.register-line > * + *, .register > li.audit-row > * + * { padding-top: 0; }
+  .register-outcomes, .register-messages { --register-columns: minmax(0, 1fr); }
+  .register > li.register-line > * + * { padding-top: 0; }
+}
+/* The audit log stacks one step earlier: its details column is wide, and beside it the event's words would be squeezed. */
+@media (max-width: 1023px) {
+  .register-audit { --register-columns: minmax(0, 1fr); }
+  .register > li.audit-row > * + * { padding-top: 0; }
 }
 /* The audit row: time over date, the event with its outcome and classification, then the labelled details. */
 .audit-when { display: flex; flex-direction: column; }

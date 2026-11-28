@@ -44,7 +44,7 @@
 {%- endmacro %}
 
 {% macro account_ids(person, seen_label, seen) -%}
-<span class="def-compact"><span class="def-k">{{ seen_label }}</span><span class="def-v">{{ seen }}</span></span>
+<span class="def-compact"><span class="def-k">{{ seen_label }}</span><span class="def-v date">{{ seen }}</span></span>
 <details class="sheet-disclosure row-disclosure access-details">
   <summary class="press"><span>Details</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
   <span class="def-compact admin-account-ids">

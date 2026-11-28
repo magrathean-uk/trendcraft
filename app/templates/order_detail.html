@@ -47,7 +47,7 @@
       {%- for programme in order.programmes %}
       <li>
         <a class="register-row press record-return-target" href="{{ programme.href }}" id="{{ programme.target }}">
-          <span class="course-programme-name"><span class="sheet-row-title vt-title" data-vt-title>{{ programme.name }}</span><span class="sheet-row-sub tabular">{{ programme.dates_text }}</span></span>
+          <span class="course-programme-name"><span class="sheet-row-title vt-title" data-vt-title>{{ programme.name }}</span><span class="sheet-row-sub tabular date-range">{{ programme.dates_text }}</span></span>
           <span class="course-programme-status">{{ status(programme.state.label, programme.state.tone) }}</span>
           <span class="course-programme-completed num tabular">
             {%- if programme.has_enrolments %}<span class="visually-hidden">Completed </span>{{ programme.completed }} of {{ programme.enrolled }}{% else %}<span class="sheet-quiet">No learners enrolled</span>{% endif %}

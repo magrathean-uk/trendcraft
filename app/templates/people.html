@@ -71,7 +71,7 @@
               {%- if person.learner %}
               <span class="num tabular people-programmes"><span class="visually-hidden">Programmes </span>{{ person.programmes }}</span>
               <span class="people-latest">
-                {%- if person.latest and person.latest.date %}<span class="visually-hidden">Latest: </span><span class="visually-hidden people-latest-label">Completed </span><span class="tabular">{{ person.latest.date }}</span>
+                {%- if person.latest and person.latest.date %}<span class="visually-hidden">Latest: </span><span class="visually-hidden people-latest-label">Completed </span><span class="tabular date">{{ person.latest.date }}</span>
                 {%- elif person.latest %}<span class="visually-hidden">Latest: </span><span class="people-latest-word">{{ person.latest.status }}</span>
                 {%- else %}<span class="people-none" aria-hidden="true">–</span><span class="visually-hidden">No enrolments</span>{% endif -%}
               </span>
