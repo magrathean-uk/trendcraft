@@ -42,27 +42,47 @@ exit 0
 """
 
 
-def test_rerun_preserves_callbacks_for_currently_bound_hostnames(tmp_path):
+def run_registration(tmp_path, *options):
     bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
+    bin_dir.mkdir(exist_ok=True)
     (bin_dir / "az").write_text(AZ)
     (bin_dir / "curl").write_text("#!/bin/bash\nprintf 204\n")
     for command in bin_dir.iterdir():
         command.chmod(0o755)
-    state = tmp_path / "calls"
     env = {
         **os.environ,
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
-        "STUB_STATE": str(state),
+        "STUB_STATE": str(tmp_path / "calls"),
         "TMPDIR": str(tmp_path),
     }
-    result = subprocess.run(
-        ["bash", str(ROOT / "infra/app-registration.sh"), "--webapp-rg", "demo-rg",
-         "--webapp", "portal", "Client Portal", "portal.azurewebsites.net"],
+    return subprocess.run(
+        ["bash", str(ROOT / "infra/app-registration.sh"), *options, "--webapp-rg", "demo-rg",
+         "--webapp", "portal", "TrendCraft", "portal.azurewebsites.net"],
         env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
     )
+
+
+def register(tmp_path, *options):
+    """Runs the registration script and returns the az ad app update line it made, which holds the callbacks."""
+    result = run_registration(tmp_path, *options)
     assert result.returncode == 0, result.stdout
-    update = next(line for line in state.read_text().splitlines() if line.startswith("ad app update "))
+    return next(line for line in (tmp_path / "calls").read_text().splitlines() if line.startswith("ad app update "))
+
+
+def test_rerun_preserves_callbacks_for_currently_bound_hostnames(tmp_path):
+    update = register(tmp_path)
     assert "https://portal.azurewebsites.net/.auth/login/aad/callback" in update
     assert "https://demo.example.invalid/.auth/login/aad/callback" in update
     assert "portal.scm.azurewebsites.net" not in update
+
+
+def test_rerun_keeps_the_custom_domain_callback_even_when_it_is_not_listed_as_bound(tmp_path):
+    update = register(tmp_path, "--extra-host", "trendcraft.hu", "--extra-host", "demo.example.invalid")
+    assert "https://trendcraft.hu/.auth/login/aad/callback" in update
+    assert update.count("https://demo.example.invalid/.auth/login/aad/callback") == 1, "no callback twice"
+    assert update.index("https://portal.azurewebsites.net/") < update.index("https://trendcraft.hu/"), "the app's own address stays first"
+
+
+def test_an_extra_host_that_is_not_a_host_name_is_refused(tmp_path):
+    result = run_registration(tmp_path, "--extra-host", "evil.example/x")
+    assert result.returncode != 0 and "extra host name looks wrong" in result.stdout

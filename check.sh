@@ -115,7 +115,7 @@ design_browser_suite() {
   "$PYTHON" -m pytest -q tests/test_design_browser.py
 }
 
-# Stand-in az, gh and curl come first on PATH and write down every call; a dry run must make none.
+# Stand-in az and curl come first on PATH and write down every call; a dry run must make none.
 # Needs jq and git; shellcheck is used when installed.
 infra_scripts() {
   step "Infrastructure scripts: shellcheck, valid JSON, dry runs that call nothing, no secret on a command line"
@@ -124,10 +124,10 @@ infra_scripts() {
   else
     printf 'shellcheck is not installed; that part is skipped (brew install shellcheck).\n'
   fi
-  jq empty infra/monitoring.json infra/authsettings.json
+  jq empty infra/authsettings.json
   local stubs calls tool
   stubs="$(mktemp -d)"; calls="$stubs/calls.log"; : >"$calls"
-  for tool in az gh curl; do
+  for tool in az curl; do
     printf '#!/bin/sh\necho "%s $*" >> "%s"\nexit 1\n' "$tool" "$calls" >"$stubs/$tool"
     chmod +x "$stubs/$tool"
   done
@@ -137,14 +137,12 @@ infra_scripts() {
     if ! env -u PORTAL_PREFIX PATH="$stubs:$PATH" "$@" >/dev/null; then failed+=$'\n  '"$*"; fi
   }
   dry_run infra/environments.sh --dry-run cidry
-  dry_run infra/monitoring.sh --dry-run cidry
+  dry_run infra/budget.sh --dry-run cidry
   dry_run infra/sign-in.sh --dry-run cidry
-  dry_run infra/database-command.sh --dry-run cidry test migrate
   dry_run infra/database-command.sh --dry-run cidry prod migrate
-  dry_run infra/teardown.sh --environments cidry
+  dry_run infra/teardown.sh --delete-production cidry
   dry_run infra/demo-accounts-cleanup.sh one@example.invalid two@example.invalid
   # A dry run of deploy.sh works in any checkout (a real run still needs a clean main).
-  dry_run infra/deploy.sh --dry-run test
   dry_run infra/deploy.sh --dry-run prod
   if [ -n "$failed" ]; then
     rm -rf "$stubs"; stop "these infrastructure dry runs failed (output above):${failed}"
@@ -153,8 +151,8 @@ infra_scripts() {
     cat "$calls" >&2; rm -rf "$stubs"; stop "an infrastructure dry run called a real tool (listed above)."
   fi
   rm -rf "$stubs"
-  if PORTAL_ALERT_EMAIL=real-address@example.invalid infra/monitoring.sh --dry-run cidry | grep -q real-address@example.invalid; then
-    stop "a monitoring dry run printed the real alert address."
+  if PORTAL_ALERT_EMAIL=real-address@example.invalid infra/budget.sh --dry-run cidry | grep -q real-address@example.invalid; then
+    stop "a budget dry run printed the real alert address."
   fi
   if grep -nE -- '--admin-password "\$|sys\.argv' infra/*.sh; then
     stop "an infrastructure script puts a secret on a command line (above)."

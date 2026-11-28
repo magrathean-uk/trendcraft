@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes the zip that is uploaded to a web app: the committed files, the Python packages from requirements.txt built here for Linux, and build-commit.txt naming the commit.
-# Run by infra/deploy.sh for test and prod on the files it exported from the pinned commit, so both ship the same thing; usable alone on HEAD. Usage: [BUILD_COMMIT_SHA=<full sha>] build-zip.sh <output.zip> [<exported folder>]
+# Run by infra/deploy.sh on the files it exported from the pinned commit, so what ships is exactly that commit; usable alone on HEAD. Usage: [BUILD_COMMIT_SHA=<full sha>] build-zip.sh <output.zip> [<exported folder>]
 # Without it the web app would have to download and build the packages itself, which takes about four minutes and made the upload time out.
 set -euo pipefail
 

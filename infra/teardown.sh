@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Deletes what the infra scripts built: with --environments the test and prod group, its Key Vault, its custom role and the budget.
-# Run by hand when the work is finished; it only prints what it would do unless you pass --yes.
-# Without it the plans, web apps and database servers keep costing money, and the budget, vault name and role would be left behind.
+# Deletes the production environment: the whole resource group (web app, plan, PostgreSQL server and its data, Key Vault and its secrets, uploaded certificate), the vault name, a leftover custom role and the budget.
+# Run by hand when the system is to be removed; it only prints what it would do unless you pass --yes.
+# Without it the plan, web app and database server keep costing money, and the budget, vault name and role would be left behind.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source-path=SCRIPTDIR source=lib.sh
@@ -9,33 +9,36 @@ source "$HERE/lib.sh"
 
 usage() {
   cat <<'USAGE'
-Usage: teardown.sh [--yes] --environments <prefix>
+Usage: teardown.sh [--yes] --delete-production <prefix>
+
+THIS DELETES THE PRODUCTION ENVIRONMENT, including the database and everything in it. It cannot be undone.
 
   <prefix>                    the same prefix environments.sh was run with
-  --environments              required: the test and prod group (both web apps, both databases, the Key Vault, monitoring,
-                              deploy identities), then the vault name is purged, the custom firewall role removed and the budget deleted
+  --delete-production         required: delete the resource group (the web app, the plan, the PostgreSQL server and its data,
+                              the Key Vault and its secrets, the uploaded certificate), then purge the vault name, remove the
+                              custom firewall role if one is left and delete the budget
   --yes                       actually delete. Without it this is a dry run and changes nothing.
   --dry-run                   explicit dry run (the default); wins over --yes
 
-The sign-in registrations made by sign-in.sh live in the tenant and are not deleted here; remove them by hand.
+Not touched, delete by hand if wanted: the TrendCraft app registration in Microsoft Entra, and the DNS records for trendcraft.hu.
 USAGE
   exit 2
 }
 
 DRY_RUN=1
-WANT_YES=0 FORCE_DRY=0 DO_ENVIRONMENTS=0 PREFIX=""
+WANT_YES=0 FORCE_DRY=0 DELETE_PRODUCTION=0 PREFIX=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --yes) WANT_YES=1 ;;
     --dry-run) FORCE_DRY=1 ;;
-    --environments) DO_ENVIRONMENTS=1 ;;
+    --delete-production) DELETE_PRODUCTION=1 ;;
     -h | --help) usage ;;
     -*) fail "Unknown option $1" ;;
     *) [ -z "$PREFIX" ] || usage; PREFIX="$1" ;;
   esac
   shift
 done
-if [ -z "$PREFIX" ] || [ "$DO_ENVIRONMENTS" != 1 ]; then usage; fi
+if [ -z "$PREFIX" ] || [ "$DELETE_PRODUCTION" != 1 ]; then usage; fi
 if [ "$WANT_YES" = 1 ] && [ "$FORCE_DRY" = 0 ]; then DRY_RUN=0; fi
 check_prefix "$PREFIX"
 set_environment_names "$PREFIX"
@@ -105,12 +108,12 @@ delete_the_budget() {
     --url "https://management.azure.com/subscriptions/{subscriptionId}/providers/Microsoft.Consumption/budgets/${PORTAL_BUDGET}?api-version=2023-05-01"
 }
 
+note "This deletes the production environment."
 delete_the_resource_group "$PORTAL_RG" portal
 purge_the_key_vault
 delete_the_firewall_role
 delete_the_budget
-note "GitHub is not touched: the 'test' and 'prod' environments and their secrets stay but no longer work. Delete them in the repository settings if you want them gone."
-note "The sign-in registrations in the tenant are not touched either; delete them by hand if you want them gone."
+note "The TrendCraft app registration in Microsoft Entra and the DNS records for trendcraft.hu are not touched; delete them by hand if you want them gone."
 
 if [ "$DRY_RUN" = 1 ]; then
   note ""

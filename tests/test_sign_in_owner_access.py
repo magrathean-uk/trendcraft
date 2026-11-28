@@ -47,7 +47,7 @@ def setup(tmp_path):
     for name in ("sign-in.sh", "lib.sh", "authsettings.json"):
         shutil.copy2(ROOT / "infra" / name, infra / name)
     registration = infra / "app-registration.sh"
-    registration.write_text("#!/bin/bash\necho registration >>\"$STUB_STATE/calls\"\n")
+    registration.write_text("#!/bin/bash\necho \"registration $*\" >>\"$STUB_STATE/calls\"\n")
     registration.chmod(0o755)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -63,7 +63,7 @@ def setup(tmp_path):
 def sign_in(setup, *args, owner_ref="", owner_status=""):
     infra, state, env = setup
     result = subprocess.run(
-        ["bash", str(infra / "sign-in.sh"), "--only", "prod", *args, "demo"],
+        ["bash", str(infra / "sign-in.sh"), *args, "demo"],
         env={**env, "STUB_OWNER_REF": owner_ref, "STUB_OWNER_STATUS": owner_status},
         text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
     )
@@ -103,3 +103,12 @@ def test_normal_mode_keeps_authentication_required(setup):
     assert auth["unauthenticatedClientAction"] == "RedirectToLoginPage"
     assert auth["excludedPaths"] == json.loads((ROOT / "infra" / "authsettings.json").read_text())["properties"]["globalValidation"]["excludedPaths"]
     assert "/" in auth["excludedPaths"]
+
+
+def test_the_registration_is_named_trendcraft_and_keeps_the_custom_domain_callback(setup):
+    result, state = sign_in(setup)
+    assert result.returncode == 0, result.stdout
+    registration = next(line for line in (state / "calls").read_text().splitlines() if line.startswith("registration "))
+    assert registration.endswith(" TrendCraft portal.azurewebsites.net")
+    assert "--extra-host trendcraft.hu" in registration, "a re-run must not drop the custom domain's callback"
+    assert "Client Portal" not in registration

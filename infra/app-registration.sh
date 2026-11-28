@@ -19,7 +19,7 @@ KEY_VAULT_SECRET_NAME="portal-signin-client-secret"
 
 usage() {
   cat <<'USAGE'
-Usage: app-registration.sh [--dry-run] [--rotate-secret] [--registration-key KEY] [--legacy-name NAME] --webapp-rg GROUP --webapp APP [--key-vault VAULT [--secret-name NAME]] <name> <hostname>
+Usage: app-registration.sh [--dry-run] [--rotate-secret] [--registration-key KEY] [--legacy-name NAME] [--extra-host HOST]... --webapp-rg GROUP --webapp APP [--key-vault VAULT [--secret-name NAME]] <name> <hostname>
 
   <name>          display name of the app registration
   <hostname>      the web app's host name, for the sign-in redirect address
@@ -28,6 +28,7 @@ Usage: app-registration.sh [--dry-run] [--rotate-secret] [--registration-key KEY
   --secret-name   the vault secret's name when --key-vault is used (default: portal-signin-client-secret)
   --registration-key stable lower-case key for the registration tag (default: web app name)
   --legacy-name   old display name to adopt once when no tag exists
+  --extra-host    a host whose sign-in callback is always kept, bound to the web app or not (the custom domain); may be repeated
   --rotate-secret add a new secret even if the app setting already exists
   --dry-run       print the commands without running anything
 USAGE
@@ -35,6 +36,7 @@ USAGE
 }
 
 WEBAPP_RG="" WEBAPP="" VAULT="" ROTATE=0 REG_KEY="" LEGACY_NAME=""
+EXTRA_HOSTS=()
 POSITIONAL=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -42,6 +44,7 @@ while [ $# -gt 0 ]; do
     --rotate-secret) ROTATE=1 ;;
     --registration-key) REG_KEY="${2:-}"; shift ;;
     --legacy-name) LEGACY_NAME="${2:-}"; shift ;;
+    --extra-host) EXTRA_HOSTS+=("${2:-}"); shift ;;
     --webapp-rg) WEBAPP_RG="${2:-}"; shift ;;
     --webapp) WEBAPP="${2:-}"; shift ;;
     --key-vault) VAULT="${2:-}"; shift ;;
@@ -63,6 +66,9 @@ REG_KEY="${REG_KEY:-$WEBAPP}"
 [ -z "$LEGACY_NAME" ] || [[ "$LEGACY_NAME" =~ ^[a-z0-9-]+$ ]] || fail "The legacy name looks wrong."
 TAG="portal:${REG_KEY}"
 [[ "$HOSTNAME_ARG" =~ ^[A-Za-z0-9.-]+$ ]] || fail "The host name looks wrong."
+for host in "${EXTRA_HOSTS[@]+"${EXTRA_HOSTS[@]}"}"; do
+  [[ "$host" =~ ^[A-Za-z0-9.-]+$ ]] || fail "The extra host name looks wrong."
+done
 REDIRECT_URI="https://${HOSTNAME_ARG}/.auth/login/aad/callback"
 
 need_tool az
@@ -98,8 +104,8 @@ if [ -z "$EXISTING" ] && [ -n "$LEGACY_NAME" ]; then
   capture EXISTING "" az ad app list --query "[?displayName=='${LEGACY_NAME}'].appId" --output tsv
   [ "$(printf '%s' "$EXISTING" | grep -c . || true)" -le 1 ] || fail "Multiple legacy registrations match."
 fi
-# Keep callbacks for the hostnames currently bound to this web app, including its custom domain.
-# The SCM hostname is a deployment endpoint and must never become a sign-in callback.
+# Keep callbacks for the hostnames currently bound to this web app, and for every --extra-host (the custom domain), so a
+# re-run never drops one. The SCM hostname is a deployment endpoint and must never become a sign-in callback.
 capture BOUND_HOSTS "[\"$HOSTNAME_ARG\"]" az webapp show --resource-group "$WEBAPP_RG" --name "$WEBAPP" --query hostNames --output json
 printf '%s' "$BOUND_HOSTS" | jq -e 'type == "array" and all(.[]; type == "string" and test("^[A-Za-z0-9.-]+$"))' >/dev/null \
   || fail "The web app's bound hostnames could not be verified."
@@ -109,9 +115,9 @@ CALLBACKS=("$REDIRECT_URI")
 while IFS= read -r host; do
   [ -n "$host" ] || continue
   case "$host" in *.scm.azurewebsites.net) continue ;; esac
-  [ "$host" = "$HOSTNAME_ARG" ] && continue
+  case " ${CALLBACKS[*]} " in *" https://${host}/.auth/login/aad/callback "*) continue ;; esac
   CALLBACKS+=("https://${host}/.auth/login/aad/callback")
-done < <(printf '%s' "$BOUND_HOSTS" | jq -r 'unique[]')
+done < <({ printf '%s\n' "${EXTRA_HOSTS[@]+"${EXTRA_HOSTS[@]}"}"; printf '%s' "$BOUND_HOSTS" | jq -r 'unique[]'; })
 CALLBACKS_JSON="$(printf '%s\n' "${CALLBACKS[@]}" | jq -R . | jq -s .)"
 SHARED_FLAGS=(--sign-in-audience AzureADMultipleOrgs --web-redirect-uris "${CALLBACKS[@]}" --enable-id-token-issuance true --required-resource-accesses "@$RESOURCES_FILE")
 if [ -z "$EXISTING" ]; then
