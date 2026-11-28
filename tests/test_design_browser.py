@@ -1579,9 +1579,12 @@ def test_organisation_switcher(portal, browsers, urls, customers, engine, width,
             switcher = menu.locator(".org-switch-menu")
             assert menu.locator(".menu-facts").is_hidden(), "on a phone the switcher stands in for the customer fact"
             # The menu lists the organisations directly; no second button repeats the current one.
-            expect(switcher.locator("summary")).to_be_hidden()
+            summary = switcher.locator("summary")
+            expect(summary).to_be_hidden()
             expect(switcher.locator(".org-option").first).to_be_visible()
             assert switcher.locator(".org-option").first.evaluate("el => el.offsetHeight") >= 44
+            if javascript:  # the arrow keys start from the current organisation
+                switcher.locator(".org-option[aria-current='true']").focus()
         options = switcher.locator(".org-option")
         expect(options).to_have_count(2)
         for index in range(2):
@@ -2140,7 +2143,7 @@ def test_admin_live_updates(portal, browsers, urls, customers, engine):
         page.locator("form[action='/admin/simulate-change'] button").click()
         page.wait_for_function("() => document.querySelector(\"[data-swap='sync-upstream']\").textContent.includes('2')")
         sync_button = page.locator("form[action='/admin/sync'] button")
-        side_time = page.locator("[data-swap='sync-updated'] time")
+        side_time = page.locator("[data-swap='sync-updated'] time.age")
         side_before = side_time.get_attribute("datetime")
         page.wait_for_timeout(1100)  # stamps are to the second: make sure the sync's is a later one
         sync_button.click()

@@ -32,7 +32,7 @@
   {%- set public_help_query = "?from=" ~ help_from -%}
 {%- elif user and is_public_help -%}
   {#- Signed in: the page keeps the rail, and the way back is where the person came from. -#}
-  {%- set help_back = ("/me", "My account") if account_return else ("/", "Overview") -%}
+  {%- set help_back = ("/me" ~ ("?from=" ~ account_section if account_section else ""), "My account") if account_return else ("/", "Overview") -%}
 {%- elif not user and is_public_help -%}
   {#- Opened from nowhere in particular (the sign-in page's footer, a bookmark): the way back is the sign-in page, named
       for what it is, since the wordmark above already says the product's name. -#}
