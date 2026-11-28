@@ -1314,7 +1314,7 @@ def detail(label, value, is_id=False):
 def user_row(row, customers=()):
     """One person on the staff page. access: one entry per customer (id, name, held), for the tick boxes."""
     held = set(row["customer_ids"] or [])
-    names = [name for customer_id, name in zip(row["customer_ids"] or [], row["customer_names"] or [])]
+    names = list(row["customer_names"] or [])
     return {"key": str(row["user_id"]), "user_id": str(row["user_id"]), "object_id": str(row["object_id"]),
             "tenant_id": str(row["tenant_id"]), "first_seen": short_date_time(row["first_seen"]),
             "last_seen": short_date_time(row["last_seen"]), "customer": ", ".join(names),

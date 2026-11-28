@@ -520,8 +520,8 @@
 
   /* ---------- Organisation switcher ---------- */
   // A native disclosure that already opens and posts without this code. Here: Escape closes it and returns focus
-  // to its summary, a click anywhere else closes it, and opening it from the keyboard moves focus to the current
-  // organisation, as the account menu moves focus into itself.
+  // to its summary, a click anywhere else closes it, opening it from the keyboard moves focus to the current
+  // organisation, as the account menu moves focus into itself, and the arrow keys move between organisations.
 
   /** @returns {HTMLDetailsElement[]} */
   function organisationSwitchers() {
@@ -542,6 +542,20 @@
         if (current instanceof HTMLElement) current.focus({ preventScroll: true });
       }
       delete switcher.dataset.keyboardActivation;
+    });
+  });
+
+  // In the open list the arrow keys, Home and End move between organisations, as in any menu; Tab still works.
+  organisationSwitchers().forEach(function (switcher) {
+    switcher.addEventListener("keydown", function (event) {
+      if (!switcher.open || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      var options = Array.from(switcher.querySelectorAll(".org-option")).filter(isHtmlElement);
+      if (!options.length) return;
+      var at = options.indexOf(/** @type {HTMLElement} */ (document.activeElement));
+      var next = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
+        : event.key === "ArrowDown" ? Math.min(options.length - 1, at + 1) : Math.max(0, at < 0 ? 0 : at - 1);
+      options[next].focus();
+      event.preventDefault();
     });
   });
 

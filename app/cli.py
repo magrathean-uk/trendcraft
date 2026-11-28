@@ -1,4 +1,4 @@
-# What it is for: the four operator commands: bootstrap (roles and database), migrate (schema), reset (customer data back to snapshot 1) and grant-staff.
+# What it is for: the operator commands: bootstrap (roles and database), migrate (schema), reset (customer data back to snapshot 1), grant-staff and grant-access.
 # What uses it: people and scripts, as `python -m app.cli <command>`; check.sh and the test suite call the same functions.
 # What would break without it: there would be no way to create the roles, build the schema, restore the demo data or name a staff user.
 
@@ -16,7 +16,7 @@ from psycopg.rows import dict_row
 from app import sync
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
-USAGE = "usage: python -m app.cli bootstrap | migrate | reset | grant-staff"
+USAGE = "usage: python -m app.cli bootstrap | migrate | reset | grant-staff | grant-access"
 
 
 def require_setting(name):
@@ -139,6 +139,40 @@ def grant_staff(owner_url, tenant_id, object_id):
     print("grant-staff: staff flag set")
 
 
+# ---------------------------------------------------------------------------
+# grant-access: give one user memberships of the customers named in the environment
+# ---------------------------------------------------------------------------
+
+def grant_access(owner_url, tenant_id, object_id, references):
+    """Create the user if needed and give them a membership of each customer named by its reference (for example
+    AC-EX7R9X), in the order given, so the first is their earliest. Memberships they already hold stay. Local and
+    demo use: staff do the same from the Admin page."""
+    try:
+        tenant_id, object_id = uuid.UUID(tenant_id), uuid.UUID(object_id)
+    except ValueError:
+        sys.exit("PORTAL_ACCESS_TENANT_ID and PORTAL_ACCESS_OBJECT_ID must be IDs")
+    wanted = [part.strip() for part in references.split(",") if part.strip()]
+    with psycopg.connect(owner_url, autocommit=True, row_factory=dict_row) as conn:
+        with conn.transaction():
+            conn.execute("SET LOCAL ROLE portal_ops")
+            user_id = conn.execute(
+                """INSERT INTO app_users (tenant_id, object_id) VALUES (%s, %s)
+                   ON CONFLICT (tenant_id, object_id) DO UPDATE SET last_seen = app_users.last_seen
+                   RETURNING user_id""", [tenant_id, object_id]).fetchone()["user_id"]
+            names = []
+            for reference in wanted:
+                customer = conn.execute("SELECT customer_id, name FROM customers WHERE reference = %s",
+                                        [reference]).fetchone()
+                if customer is None:
+                    sys.exit(f"grant-access: no customer with reference {reference}")
+                # One statement per customer, so each grant gets its own (increasing) assigned_at.
+                conn.execute("""INSERT INTO membership (user_id, customer_id, assigned_at)
+                                VALUES (%s, %s, clock_timestamp()) ON CONFLICT DO NOTHING""",
+                             [user_id, customer["customer_id"]])
+                names.append(customer["name"])
+    print(f"grant-access: {len(names)} customer(s): {', '.join(names)}")
+
+
 def main(argv):
     command = argv[1] if len(argv) > 1 else ""
     if command == "bootstrap":
@@ -150,6 +184,9 @@ def main(argv):
     elif command == "grant-staff":
         grant_staff(require_setting("OWNER_DATABASE_URL"),
                     require_setting("PORTAL_STAFF_TENANT_ID"), require_setting("PORTAL_STAFF_OBJECT_ID"))
+    elif command == "grant-access":
+        grant_access(require_setting("OWNER_DATABASE_URL"), require_setting("PORTAL_ACCESS_TENANT_ID"),
+                     require_setting("PORTAL_ACCESS_OBJECT_ID"), require_setting("PORTAL_ACCESS_CUSTOMERS"))
     else:
         sys.exit(USAGE)
 

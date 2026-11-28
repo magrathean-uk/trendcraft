@@ -329,6 +329,8 @@ a.row:focus-visible::after,
    account menu it opens in place. Each organisation is a full-width row with a square tick box, ticked for the
    current one, the same box every choice in the portal uses. */
 .org-switch { position: relative; }
+/* Closed means gone: some engines still lay out an absolutely placed child of a closed disclosure. */
+.org-switch:not([open]) > .org-menu { display: none; }
 .org-button {
   position: relative;
   isolation: isolate;
@@ -338,14 +340,13 @@ a.row:focus-visible::after,
   min-height: var(--hit);
   padding: 0 var(--s3);
   border-radius: var(--radius-hover);
-  font-weight: var(--fw-semibold);
   list-style: none;
   cursor: pointer;
 }
 .org-button::-webkit-details-marker { display: none; }
 .org-button::marker { content: ""; }
 .org-button > .icon:first-child { color: var(--text-2); }
-.org-text { flex: 1; min-width: 0; padding-block: var(--s1); overflow-wrap: anywhere; }
+.org-text { flex: 1; min-width: 0; padding-block: var(--s1); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
 .org-chevron { flex: none; color: var(--text-2); }
 .org-option {
   position: relative;

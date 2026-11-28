@@ -27,6 +27,11 @@ Then, one at a time:
   Firefox 142 has no cross-document view transitions, so it navigates plainly and is skipped.
 - test_account_menu: the account menu and account page support keyboard navigation and keep identifiers private.
 - test_staff_see_admin_and_members_do_not.
+- test_organisation_switcher: a person with two customers switches from the rail with the keyboard alone (three
+  engines at 1440px, with and without JavaScript) and from the phone's account menu (three engines at 390px); the
+  switcher sits under Light / Dark and over the account button at the account button's height, the current
+  organisation is the one ticked box, Escape closes it, and after the switch the page head's organisation line and
+  the records are the other customer's, with nothing of the first left on the page. One customer: no switcher.
 - test_how_it_works_steps and test_how_it_works_without_javascript: Next lights a node and draws its connector at the
   600ms showcase speed, Back reverses it, and with JavaScript off every step is on the page.
 - test_every_choice_is_a_square_tick_box: every radio and checkbox is a 16px square with square corners inside a 44px
@@ -86,7 +91,8 @@ ALLOWED_TENANT = str(uuid.uuid4())
 OTHER_TENANT = str(uuid.uuid4())
 # The invented people the local identity shim plays. Staff is listed first, so it is the default identity:
 # a cross-site form post carries no cookie, and must still come from staff to reach the cross-site check.
-PEOPLE = {"staff": "Tamsin", "staff_only": "Morgan", "a": "Maren", "newcomer": "Kit", "outsider": "Rory"}
+PEOPLE = {"staff": "Tamsin", "staff_only": "Morgan", "a": "Maren", "newcomer": "Kit", "outsider": "Rory",
+          "dual": "Ines"}  # dual holds customers A (granted first) and B
 
 # Every page: who opens it, how, and the status it must answer with.
 #   who: a label from PEOPLE, None for nobody (public pages), or "plain" for the second app with no shim.
@@ -103,6 +109,7 @@ PAGES = {
     "reports": ("a", "/reports", 200),
     "contact": ("a", "/contact", 200),
     "who-am-i": ("a", "/me", 200),
+    "overview-two-customers": ("dual", "/", 200),
     "admin": ("staff", "/admin", 200),
     "not-assigned": ("newcomer", "/", 200),
     "refused": ("outsider", "/", 403),
@@ -330,8 +337,9 @@ CLICKABLES = """
     const style = getComputedStyle(element);
     if (!box.width || !box.height || style.visibility === 'hidden' || style.display === 'none') continue;
     element.setAttribute('data-click-check', String(index));
-    // The rail's rows (nav items, Light / Dark, the account button) are 36px for a fine pointer, 44px for touch.
-    const minimumHeight = compactRail && element.matches('.sidebar :is(.nav-item, .theme-button, .account-button-wide)') ? 36 : 44;
+    // The rail's rows (nav items, Light / Dark, the organisation switcher, the account button) are 36px for a fine
+    // pointer, 44px for touch.
+    const minimumHeight = compactRail && element.matches('.sidebar :is(.nav-item, .theme-button, .org-button, .org-option, .account-button-wide)') ? 36 : 44;
     found.push({ index, tag: element.tagName, label: (element.getAttribute('aria-label') || element.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 30),
                  href: element.getAttribute('href'), disabled: element.disabled === true,
                  minimumHeight, small: box.height < minimumHeight });
@@ -387,11 +395,13 @@ def record_user(tenant_id, object_id):
 def portal(urls, customers):
     """Starts both apps and returns their addresses, the people and the first order of customer A."""
     object_ids = {label: str(uuid.uuid4()) for label in PEOPLE}
-    for label in ("staff", "staff_only", "a", "newcomer"):
+    for label in ("staff", "staff_only", "a", "newcomer", "dual"):
         user_id = record_user(ALLOWED_TENANT, object_ids[label])
         with connect(urls["owner"]) as conn, as_ops(conn):
-            if label in ("staff", "a"):
+            if label in ("staff", "a", "dual"):
                 db.assign_user_to_customer(conn, user_id, customers["A"])
+            if label == "dual":
+                db.assign_user_to_customer(conn, user_id, customers["B"])
             if label in ("staff", "staff_only"):
                 conn.execute("UPDATE app_users SET is_staff = true WHERE user_id = %s", [user_id])
     with connect(urls["owner"]) as conn, as_ops(conn):
@@ -505,6 +515,9 @@ def answer_staff_posts(context, base):
             route.continue_()
 
     context.route(f"{base}/admin/**", answer)
+    # A switch is answered as the server answers one, without storing the choice.
+    context.route(f"{base}/switch", lambda route: route.fulfill(status=303, headers={"Location": "/"})
+                  if route.request.method == "POST" else route.continue_())
 
 
 # ---------------------------------------------------------------------------
@@ -1338,6 +1351,137 @@ def test_staff_see_admin_and_members_do_not(portal, browsers, engine):
     context.close()
 
 
+def dual_starts_in_customer_a(urls, portal):
+    with connect(urls["owner"]) as conn, as_ops(conn):
+        conn.execute("UPDATE app_users SET chosen_customer_id = NULL WHERE object_id = %s", [portal["object_ids"]["dual"]])
+
+
+def tab_key(engine, back=False):
+    """WebKit on macOS tabs only to text fields unless full keyboard access is on; Option+Tab reaches every control."""
+    return ("Alt+" if engine == "webkit" else "") + ("Shift+Tab" if back else "Tab")
+
+
+def focus_option_named(page, name, step):
+    """Move the keyboard focus among the open list's options with the given key until it is on the named one."""
+    for _ in range(6):
+        if page.evaluate("n => (document.activeElement.textContent || '').trim() === n", name):
+            return
+        page.keyboard.press(step)
+    raise AssertionError(f"the keyboard never reached {name}")
+
+
+@pytest.mark.parametrize(("engine", "width", "javascript"),
+                         [(engine, 1440, True) for engine in ENGINES] + [(engine, 1440, False) for engine in ENGINES]
+                         + [(engine, 390, True) for engine in ENGINES])
+def test_organisation_switcher(portal, browsers, urls, customers, engine, width, javascript):
+    dual_starts_in_customer_a(urls, portal)
+    with connect(urls["owner"]) as conn, as_ops(conn):
+        names = {letter: conn.execute("SELECT name FROM customers WHERE customer_id = %s",
+                                      [customers[letter]]).fetchone()["name"] for letter in "AB"}
+        refs = {letter: [r["reference"] for r in conn.execute("SELECT reference FROM orders WHERE customer_id = %s",
+                                                              [customers[letter]])] for letter in "AB"}
+    context, base = new_context(browsers(engine), portal, "dual", width, cookies={"theme": "dark"}, javascript=javascript)
+    try:
+        page = context.new_page()
+        page.goto(base + "/orders")
+        if javascript:
+            settle(page)
+        main = page.locator("main")
+        assert page.locator(".head-parent").text_content().strip() == names["A"]
+        assert any(ref in main.text_content() for ref in refs["A"])
+        if width >= 768:
+            switcher = page.locator(".org-switch-rail")
+            summary = switcher.locator("summary")
+            account = page.locator(".account-button-wide")
+            theme = page.locator(".sidebar .theme-control")
+            boxes = [each.bounding_box() for each in (theme, summary, account)]
+            assert boxes[0]["y"] < boxes[1]["y"] < boxes[2]["y"], "Light / Dark, then the switcher, then the account"
+            # The account button's row: the same minimum height and type; a name too long for one line wraps to two,
+            # as the account button's own name does.
+            row = "el => getComputedStyle(el).minHeight"
+            text = "el => { const s = getComputedStyle(el); return [s.fontSize, s.fontWeight, s.lineHeight]; }"
+            assert summary.evaluate(row) == account.evaluate(row), "the switcher is one rail row, as the account button is"
+            assert summary.locator(".org-text").evaluate(text) == account.locator(".account-text").evaluate(text)
+            line = float(summary.evaluate("el => getComputedStyle(el.querySelector('.org-text')).lineHeight").removesuffix("px"))
+            assert boxes[1]["height"] >= boxes[2]["height"] - 0.5 and boxes[1]["height"] <= boxes[2]["height"] + 2 * line
+            assert abs(boxes[1]["x"] - boxes[2]["x"]) < 1 and abs(boxes[1]["width"] - boxes[2]["width"]) < 1
+            assert summary.get_attribute("aria-label") == f"Organisation: {names['A']}"
+            summary.focus()
+            page.keyboard.press("Enter")
+            expect(switcher).to_have_attribute("open", "")
+            if javascript:
+                expect(switcher.locator(".org-option[aria-current='true']")).to_be_focused()
+                page.keyboard.press("Escape")
+                expect(switcher).not_to_have_attribute("open", "")
+                expect(summary).to_be_focused()
+                page.keyboard.press("Enter")
+                expect(switcher).to_have_attribute("open", "")
+        else:
+            page.locator(".account-button-compact").focus()
+            page.keyboard.press("Enter")
+            menu = page.locator("#account-popover")
+            assert menu.get_attribute("inert") is None
+            switcher = menu.locator(".org-switch-menu")
+            summary = switcher.locator("summary")
+            assert menu.locator(".menu-facts").is_hidden(), "on a phone the switcher stands in for the customer fact"
+            for _ in range(4):
+                if summary.evaluate("el => document.activeElement === el"):
+                    break
+                page.keyboard.press(tab_key(engine))
+            expect(summary).to_be_focused()
+            assert summary.evaluate("el => el.offsetHeight") >= 44
+            page.keyboard.press("Enter")
+            expect(switcher).to_have_attribute("open", "")
+            expect(switcher.locator(".org-option[aria-current='true']")).to_be_focused()
+        options = switcher.locator(".org-option")
+        expect(options).to_have_count(2)
+        for index in range(2):
+            option = options.nth(index)
+            current = option.get_attribute("aria-current") == "true"
+            tick = option.locator(".org-tick")
+            box = tick.bounding_box()
+            assert abs(box["width"] - 16) < 0.6 and abs(box["height"] - 16) < 0.6, "a 16px square tick box"
+            assert tick.evaluate("el => getComputedStyle(el, '::before').visibility") == ("visible" if current else "hidden")
+            assert option.evaluate("el => el.offsetHeight") >= (44 if width < 768 else 36)
+            assert (option.text_content().strip() == names["A"]) == current
+        if javascript:
+            assert page.evaluate(CLIPPED_TEXT) == []
+        # The other organisation, chosen with the keyboard alone.
+        if javascript:  # the arrow keys move within the open list
+            focus_option_named(page, names["B"], "ArrowUp" if names["B"] < names["A"] else "ArrowDown")
+        else:  # without JavaScript the focus is still on the summary, and Tab walks the list in order
+            focus_option_named(page, names["B"], tab_key(engine))
+        with page.expect_navigation():
+            page.keyboard.press("Enter")
+        assert page.url == base + "/orders"
+        if javascript:
+            settle(page)
+        assert page.locator(".head-parent").text_content().strip() == names["B"]
+        shown = main.text_content()
+        assert any(ref in shown for ref in refs["B"]), "the other customer's orders"
+        assert not any(ref in shown for ref in refs["A"]), "an order of the first customer is still on the page"
+        assert names["A"] not in shown, "the first customer's name is still on the page"
+        assert summary.get_attribute("aria-label") == f"Organisation: {names['B']}"
+        page.screenshot(path=SCREENSHOTS / f"switched-{width}-dark-{engine}{'' if javascript else '-no-js'}.png")
+    finally:
+        context.close()
+        dual_starts_in_customer_a(urls, portal)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_one_customer_has_no_switcher(portal, browsers, engine):
+    context, base = new_context(browsers(engine), portal, "a", 1440)
+    try:
+        page = context.new_page()
+        page.goto(base + "/")
+        assert page.locator("[data-org-switch]").count() == 0
+        theme, account = page.locator(".sidebar .theme-control").bounding_box(), page.locator(".account-button-wide").bounding_box()
+        gap = float(page.evaluate("getComputedStyle(document.querySelector('.rail-foot')).rowGap").removesuffix("px"))
+        assert abs(account["y"] - (theme["y"] + theme["height"]) - gap) < 1, "no empty gap where a switcher would be"
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("engine", ENGINES)
 def test_how_it_works_steps(portal, browsers, engine):
     context, base = new_context(browsers(engine), portal, None, 1440)
@@ -2029,7 +2173,7 @@ def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
 
 
 # The two band forms. Data pages carry the head and four figures; service pages carry the head alone.
-DATA_PAGES = ("overview", "orders", "order-detail", "contact-detail", "learner-detail", "programme-detail",
+DATA_PAGES = ("overview", "overview-two-customers", "orders", "order-detail", "contact-detail", "learner-detail", "programme-detail",
               "course-detail", "products", "people", "reports", "admin")
 SERVICE_PAGES = tuple(name for name in PAGES if name not in DATA_PAGES)
 
