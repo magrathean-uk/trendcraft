@@ -1795,13 +1795,14 @@ def order_document(request: Request, order_id: str):
     """Download one order from the same customer-scoped read as its detail page."""
     reject_control_ids(order_id)
     wanted = data.uuid_text_or_none(order_id)
-    caller, user, page = run_customer_request(request, lambda conn: data.read_order_page(conn, wanted))
+    caller, user, page = run_customer_request(
+        request, lambda conn: {**data.read_order_page(conn, wanted), "contact": data.read_point_of_contact(conn)})
     if page["order"] is None:
         db.write_audit("detail not found", "not-found page shown", route_of(request),
                        caller.tenant_id, caller.object_id, user.customer_id, order_id)
         raise NotFound()
     order = page["order"]
-    content = order_documents.render_order_document(page["customer"], order)
+    content = order_documents.render_order_document(page["customer"], order, contact_override() or page["contact"])
     reference = re.sub(r"[^A-Za-z0-9_-]+", "-", order["reference"]).strip("-_")[:80] or str(wanted)
     prefix = "receipt" if order["status"] == "paid" else "order"
     return Response(content, media_type="application/pdf", headers={
