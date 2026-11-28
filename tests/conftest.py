@@ -16,8 +16,8 @@ from psycopg.rows import dict_row
 from app import cli, db
 
 DEFAULT_ADMIN_URL = "postgresql:///postgres"
-ACTIVE_CUSTOMER_A = "Larkspur & Vane Logistics"
-ACTIVE_CUSTOMER_B = "Ferncastle Assurance"
+ACTIVE_CUSTOMER_A = "Larkspur & Vane LLP"
+ACTIVE_CUSTOMER_B = "Ferncastle Chartered Accountants"
 
 _test_database = {}
 

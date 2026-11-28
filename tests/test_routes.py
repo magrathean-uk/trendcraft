@@ -102,40 +102,40 @@ def test_paid_spend_groups_recorded_lines_and_excludes_unpaid_orders():
         return {"product_id": product_id, "name": name, "quantity": quantity, "unit_price_pence": price}
 
     paid = order("paid", [
-        line("food", "Food Safety", 9, 41000),
-        line("lean", "Lean Production", 1, 156000),
-        line("lead", "Supervisory Skills", 1, 134000),
+        line("tax", "Corporate Tax", 9, 41000),
+        line("deal", "Deal Structuring", 1, 156000),
+        line("excel", "Advanced Excel", 1, 134000),
     ])
-    duplicate = order("paid", [line("food", "Food Safety", 2, 25)])
+    duplicate = order("paid", [line("tax", "Corporate Tax", 2, 25)])
     paid_line_id = uuid.uuid4()
     duplicate_line_id = uuid.uuid4()
     paid["purchase_lines"][0]["line_id"] = paid_line_id
     duplicate["purchase_lines"][0]["line_id"] = duplicate_line_id
-    unpaid = order("confirmed", [line("food", "Food Safety", 100, 41000)])
+    unpaid = order("confirmed", [line("tax", "Corporate Tax", 100, 41000)])
     zero = order("paid", [line("free", "No charge", 1, 0)])
     values = orders_values([paid, duplicate, unpaid, zero])
     assert values["paid_spend_total"] == "6,590.50"
     assert [(item["name"], item["amount"]) for item in values["paid_spend"]] == [
-        ("Food Safety", "3,690.50"), ("Lean Production", "1,560"), ("Supervisory Skills", "1,340")
+        ("Corporate Tax", "3,690.50"), ("Deal Structuring", "1,560"), ("Advanced Excel", "1,340")
     ]
-    food_sources = values["paid_spend"][0]["sources"]
-    assert [source["amount"] for source in food_sources] == ["3,690", "0.50"]
-    assert [source["href"] for source in food_sources] == [
-        f"/orders/{paid['order_id']}?paid_course=food#line-{paid_line_id}",
-        f"/orders/{duplicate['order_id']}?paid_course=food#line-{duplicate_line_id}"
+    tax_sources = values["paid_spend"][0]["sources"]
+    assert [source["amount"] for source in tax_sources] == ["3,690", "0.50"]
+    assert [source["href"] for source in tax_sources] == [
+        f"/orders/{paid['order_id']}?paid_course=tax#line-{paid_line_id}",
+        f"/orders/{duplicate['order_id']}?paid_course=tax#line-{duplicate_line_id}"
     ]
-    two_lines = order("paid", [line("food", "Food Safety", 1, 100), line("food", "Food Safety", 2, 100)])
+    two_lines = order("paid", [line("tax", "Corporate Tax", 1, 100), line("tax", "Corporate Tax", 2, 100)])
     for purchase_line in two_lines["purchase_lines"]:
         purchase_line["line_id"] = uuid.uuid4()
-    assert orders_values([two_lines])["paid_spend"][0]["sources"][0]["href"] == f"/orders/{two_lines['order_id']}?paid_course=food"
+    assert orders_values([two_lines])["paid_spend"][0]["sources"][0]["href"] == f"/orders/{two_lines['order_id']}?paid_course=tax"
     two_lines["purchase_lines"] = two_lines["purchase_lines"][:1]
     two_lines["total_pence"] = 100
     two_lines["purchase_lines"][0]["line_id"] = "not-a-uuid"
-    assert orders_values([two_lines])["paid_spend"][0]["sources"][0]["href"] == f"/orders/{two_lines['order_id']}?paid_course=food"
-    assert all(source["label"] == "SO-EXAMPLE" for source in food_sources)
-    assert all(source["date"] == "01/01/26" for source in food_sources)
-    assert all(source["target"] == f"paid-spend-food-{order_id}" for source, order_id in
-               zip(food_sources, (paid["order_id"], duplicate["order_id"])))
+    assert orders_values([two_lines])["paid_spend"][0]["sources"][0]["href"] == f"/orders/{two_lines['order_id']}?paid_course=tax"
+    assert all(source["label"] == "SO-EXAMPLE" for source in tax_sources)
+    assert all(source["date"] == "01/01/26" for source in tax_sources)
+    assert all(source["target"] == f"paid-spend-tax-{order_id}" for source, order_id in
+               zip(tax_sources, (paid["order_id"], duplicate["order_id"])))
     assert orders_values([unpaid, zero])["paid_spend"] == []
     unnamed = order("paid", [line("unnamed", "", 1, 250)])
     unnamed["ordered_on"] = None
@@ -569,7 +569,7 @@ def test_overview_programmes_exclude_inactive_and_handle_zero_enrolments(monkeyp
         {"name": "Zero enrolments", "reference": "PG-ZERO", "programme_id": uuid.uuid4(),
          "starts_on": datetime.date(2026, 1, 1),
          "ends_on": datetime.date(2026, 11, 27), "enrolled": 0, "completed": 0, "in_progress": 0, "attendance_pct": None},
-        {"name": "Safety Refresher", "reference": "PG-SAFETY", "programme_id": uuid.uuid4(),
+        {"name": "Accounting Fundamentals", "reference": "PG-ACCOUNTS", "programme_id": uuid.uuid4(),
          "starts_on": datetime.date(2026, 1, 1),
          "ends_on": datetime.date(2026, 12, 18), "enrolled": 14, "completed": 7, "in_progress": 7, "withdrawn": 0, "attendance_pct": 83},
         {"name": "Winter cohort", "reference": "PG-WINTER", "programme_id": uuid.uuid4(),
@@ -577,7 +577,7 @@ def test_overview_programmes_exclude_inactive_and_handle_zero_enrolments(monkeyp
          "ends_on": datetime.date(2027, 1, 3), "enrolled": 10, "completed": 4, "in_progress": 1, "attendance_pct": None},
     ])
     running = overview_programmes(programmes)
-    assert [programme["reference"] for programme in running] == ["PG-ZERO", "PG-SAFETY", "PG-WINTER"]
+    assert [programme["reference"] for programme in running] == ["PG-ZERO", "PG-ACCOUNTS", "PG-WINTER"]
     assert running[0]["completion_text"] == "No learners enrolled"
     assert running[0]["completed_share"] == 0
     assert running[0]["follow_up_text"] is None
@@ -598,7 +598,7 @@ def test_reports_omit_course_photography(client, callers):
     page = client.get("/reports", headers=callers["A"])
     assert page.status_code == 200
     assert "<img" not in page.text
-    assert "Safety Refresher 2026" in page.text
+    assert "Accounting Fundamentals 2026" in page.text
 
 
 def test_recent_overview_orders_show_the_three_latest_orders_with_their_course_names(member_of, customers):
@@ -624,8 +624,8 @@ def test_order_register_shows_course_names_without_thumbnails(client, callers):
     names = re.findall(r'<span class="catalogue-purchase-name">([^<]+)</span>', row)
     assert len(names) == 2
     assert "<img" not in row
-    assert re.fullmatch(r"Health and Safety Refresher(?: cnry[0-9a-f]{12})?", names[0])
-    assert re.fullmatch(r"Leadership Essentials(?: cnry[0-9a-f]{12})?", names[1])
+    assert re.fullmatch(r"Accounting Fundamentals(?: cnry[0-9a-f]{12})?", names[0])
+    assert re.fullmatch(r"Corporate Finance for Lawyers(?: cnry[0-9a-f]{12})?", names[1])
 
 
 def test_order_register_keeps_booked_quantities_when_catalogue_format_changes(client, callers, urls):
@@ -634,7 +634,7 @@ def test_order_register_keeps_booked_quantities_when_catalogue_format_changes(cl
         assert re.search(r'<p class="head-meta">\d+ orders · \d+ open</p>', page.text)
         row = next(row for row in re.findall(r'<a class="row catalogue-order-row\b.*?</a>', page.text, re.S)
                    if "SO-73EQ97" in row)
-        assert "Health and Safety Refresher" in row
+        assert "Accounting Fundamentals" in row
         assert "PO-89635" in row
         return row
 
@@ -674,8 +674,8 @@ def test_brindlemoor_order_register_shows_course_names_without_thumbnails(client
     names = re.findall(r'<span class="catalogue-purchase-name">([^<]+)</span>', row)
     assert len(names) == 2
     assert "<img" not in row
-    assert re.fullmatch(r"Food Safety Level 3(?: cnry[0-9a-f]{12})?", names[0])
-    assert re.fullmatch(r"Supervisory Skills(?: cnry[0-9a-f]{12})?", names[1])
+    assert re.fullmatch(r"Advanced Excel for Advisers(?: cnry[0-9a-f]{12})?", names[0])
+    assert re.fullmatch(r"Corporate Tax Modelling(?: cnry[0-9a-f]{12})?", names[1])
 
 
 def test_order_help_uses_scoped_contact_and_honours_override(client, callers, monkeypatch):
@@ -796,33 +796,33 @@ def test_roster_by_role_returns_to_the_selected_learner(client, callers, custome
             """SELECT g.programme_id, p.person_id, p.job_title, p.full_name
                FROM programmes g JOIN enrolments e USING (programme_id, customer_id)
                JOIN people p USING (person_id, customer_id)
-               WHERE g.customer_id = %s AND p.job_title = 'Shift Supervisor'
+               WHERE g.customer_id = %s AND p.job_title = 'Paralegal'
                ORDER BY p.full_name LIMIT 1""", [customers["A"]]).fetchone()
         other = owner_conn.execute(
             """SELECT p.person_id FROM enrolments e JOIN people p USING (person_id, customer_id)
-               WHERE e.programme_id = %s AND p.job_title = 'Compliance Officer'
+               WHERE e.programme_id = %s AND p.job_title = 'Finance Assistant'
                ORDER BY p.full_name LIMIT 1""", [programme["programme_id"]]).fetchone()
     path = f"/programmes/{programme['programme_id']}"
     page = client.get(path + "?view=roles", headers=headers)
     assert page.status_code == 200
-    assert "Shift Supervisor" in page.text
-    assert "Operations Coordinator" in page.text
-    assert "Compliance Officer" in page.text
+    assert "Paralegal" in page.text
+    assert "Legal Analyst" in page.text
+    assert "Finance Assistant" in page.text
     assert page.text.count('learning-roster-row press') == 14
     assert "3 in progress" in page.text
     assert "3 completed" in page.text
-    assert roster_group_of(page.text, f"learner-{programme['person_id']}") == "Shift Supervisor"
+    assert roster_group_of(page.text, f"learner-{programme['person_id']}") == "Paralegal"
     person = str(programme["person_id"])
     profile = client.get(f"/people/{person}?programme={programme['programme_id']}&roster_view=roles", headers=headers)
-    assert "Shift Supervisor · Learner 1 of 3 in progress" in profile.text
+    assert "Paralegal · Learner 1 of 3 in progress" in profile.text
     returned = f"{path}?view=roles&amp;selected={person}#learner-{person}"
     assert f'href="{returned}"' in profile.text
     provider = client.get(f"/contact?from=people&person={person}&programme={programme['programme_id']}&roster_view=roles", headers=headers)
     assert f'roster_view=roles' in provider.text
     back = client.get(f"{path}?view=roles&selected={person}", headers=headers)
-    assert roster_group_of(back.text, f"learner-{person}") == "Shift Supervisor"
+    assert roster_group_of(back.text, f"learner-{person}") == "Paralegal"
     other_back = client.get(f"{path}?view=roles&selected={other['person_id']}", headers=headers)
-    assert roster_group_of(other_back.text, f"learner-{other['person_id']}") == "Compliance Officer"
+    assert roster_group_of(other_back.text, f"learner-{other['person_id']}") == "Finance Assistant"
 
 
 def test_customer_can_follow_learning_records(client, callers, customers, owner_conn, monkeypatch):
@@ -869,9 +869,9 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     assert f'href="{path}?from=overview#attendance"' in overview.text
     assert f'href="{path}?view=roles#roles"' in reports_index.text
     assert 'In progress by role' in reports_index.text
-    assert 'Shift Supervisor</span>' in reports_index.text
+    assert 'Paralegal</span>' in reports_index.text
     assert '<strong>3</strong><span class="visually-hidden"> in progress</span>' in reports_index.text
-    assert 'Compliance Officer</span>' in reports_index.text
+    assert 'Finance Assistant</span>' in reports_index.text
     assert '<strong>2</strong><span class="visually-hidden"> in progress</span>' in reports_index.text
     assert reports_index.text.count('report-worklist-person press record-return-target"') == 7
     assert f'href="{path}?from=overview&amp;view=roles#roles"' in overview.text
@@ -881,14 +881,14 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     assert len(role_links) == 4
     role_path, role_heading = role_links[1].replace("&amp;", "&").split("#")
     selected_role = client.get(role_path, headers=headers).text
-    assert roster_group_of(selected_role, role_heading) == "Compliance Officer"
-    depot_path, depot_heading = role_links[3].replace("&amp;", "&").split("#")
-    depot_roster = client.get(depot_path, headers=headers)
-    assert depot_roster.status_code == 200
-    assert roster_group_of(depot_roster.text, depot_heading) == "Depot Supervisor"
-    depot_role = next(section for section in re.findall(r'<section class="roster-group".*?</section>', depot_roster.text, re.S)
-                      if f'id="{depot_heading}"' in section)
-    assert 'Jack Jennings' in depot_role
+    assert roster_group_of(selected_role, role_heading) == "Finance Assistant"
+    manager_path, manager_heading = role_links[3].replace("&amp;", "&").split("#")
+    manager_roster = client.get(manager_path, headers=headers)
+    assert manager_roster.status_code == 200
+    assert roster_group_of(manager_roster.text, manager_heading) == "Finance Manager"
+    manager_role = next(section for section in re.findall(r'<section class="roster-group".*?</section>', manager_roster.text, re.S)
+                      if f'id="{manager_heading}"' in section)
+    assert 'Jack Jennings' in manager_role
 
     read_overview = data.read_overview_page
 
@@ -1057,27 +1057,27 @@ def test_people_tabs_filter_and_keep_the_search_and_view(client, callers, custom
 
 def test_people_role_filter_matches_the_complete_recorded_role(client, callers):
     headers = callers["B"]
-    result = client.get("/people", params={"view": "learners", "role": "Line Manager"}, headers=headers)
+    result = client.get("/people", params={"view": "learners", "role": "Graduate Trainee"}, headers=headers)
     assert result.status_code == 200
     assert "4 learners" in result.text
     results = result.text.split("data-people-results", 1)[1].split("data-people-roles", 1)[0]
-    assert "Claims Team Leader" not in results
-    assert 'name="role" value="Line Manager"' in result.text
+    assert "Audit Manager" not in results
+    assert 'name="role" value="Graduate Trainee"' in result.text
     unfiltered = client.get("/people?view=learners", headers=headers)
     for label in ("All people", "Contacts", "Learners"):
         count = rf'<span>{label}</span> <span class="learning-people-count tabular">([^<]+)</span>'
         assert re.search(count, result.text).group(1) == re.search(count, unfiltered.text).group(1)
     assert 'href="/people?view=learners" aria-current="page"' in result.text
 
-    profile_path = re.search(r'href="(/people/[0-9a-f-]+\?[^"]+role=Line\+Manager)"', result.text)
+    profile_path = re.search(r'href="(/people/[0-9a-f-]+\?[^"]+role=Graduate\+Trainee)"', result.text)
     assert profile_path
     profile = client.get(unescape(profile_path.group(1)), headers=headers)
-    assert 'role=Line+Manager' in profile.text
+    assert 'role=Graduate+Trainee' in profile.text
 
-    exact = client.get("/people", params={"view": "learners", "role": "Manager"}, headers=headers)
+    exact = client.get("/people", params={"view": "learners", "role": "Trainee"}, headers=headers)
     assert "No learners match this role." in exact.text
-    partial = client.get("/people", params={"view": "learners", "q": "Manager"}, headers=headers)
-    assert "Line Manager" in partial.text
+    partial = client.get("/people", params={"view": "learners", "q": "Trainee"}, headers=headers)
+    assert "Graduate Trainee" in partial.text
 
 
 def test_contextual_provider_draft_uses_selected_learner_record(client, callers, urls, monkeypatch):
@@ -1101,10 +1101,10 @@ def test_contextual_provider_draft_uses_selected_learner_record(client, callers,
         body = values["body"][0]
         assert "\r\n" in body and "\n" not in body.replace("\r\n", "")
         if changed_names:
-            assert "Programme: Safety & Security? 50%" in body
+            assert "Programme: Tax & Audit? 50%" in body
             assert "Learner: Jack & Jamie? 50%" in body
         else:
-            assert "Safety Refresher 2026" in body
+            assert "Accounting Fundamentals 2026" in body
             assert "Jack Jennings" in body
         assert "PG-VNMAQR" in body
         assert ("Portal last synced" in body) is has_sync
@@ -1122,7 +1122,7 @@ def test_contextual_provider_draft_uses_selected_learner_record(client, callers,
         assert before != after
         with connect(urls["owner"]) as owner, as_ops(owner):
             owner.execute("UPDATE people SET full_name = %s WHERE person_id = %s", ["Jack & Jamie? 50%", person])
-            owner.execute("UPDATE programmes SET name = %s WHERE programme_id = %s", ["Safety & Security? 50%", programme])
+            owner.execute("UPDATE programmes SET name = %s WHERE programme_id = %s", ["Tax & Audit? 50%", programme])
             owner.execute("UPDATE sync_status SET synced_at = NULL")
         draft(changed_names=True, has_sync=False)
     finally:
