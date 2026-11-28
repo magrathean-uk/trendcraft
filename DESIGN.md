@@ -1,90 +1,85 @@
----
-name: Client Portal
-description: A workspace for training orders, programmes and learners.
-colors:
-  canvas-light: "#FFFFFF"
-  canvas-dark: "#151922"
-  frame-light: "#F2F8FA"
-  frame-dark: "#0E151A"
-  accent-light: "#038008"
-  accent-dark: "#5BD88A"
-  completed-light: "#038008"
-  completed-dark: "#5BD88A"
-  info-light: "#1F6F86"
-  info-dark: "#7CC7DC"
-  course-1-light: "#284CAC"
-  course-1-dark: "#618DF3"
-  course-2-light: "#BA4F1F"
-  course-2-dark: "#B74506"
-  course-3-light: "#B38F18"
-  course-3-dark: "#A88822"
-  course-4-light: "#8C5CBD"
-  course-4-dark: "#8256AF"
-  course-5-light: "#D86692"
-  course-5-dark: "#D55C8C"
-  course-6-light: "#841D6B"
-  course-6-dark: "#E6A2E7"
-  course-other-light: "#7D8898"
-  course-other-dark: "#A4AFBF"
-typography:
-  body:
-    fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif'
-    fontSize: "0.875rem"
-    fontWeight: 400
-  kicker:
-    fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif'
-    fontSize: "0.75rem"
-    fontWeight: 400
-    letterSpacing: "0.04em"
-spacing:
-  unit: "4px"
-  inset: "12px"
-  pad: "24px"
-  gutter: "36px"
-  content: "1128px"
-rounded:
-  flat: "0px"
-  row-hover: "10px"
-components:
-  record-row:
-    typography: "{typography.body}"
-    rounded: "{rounded.flat}"
-  completion-fill-light:
-    backgroundColor: "{colors.completed-light}"
-  completion-fill-dark:
-    backgroundColor: "{colors.completed-dark}"
----
+# TrendCraft design system
 
-# Client Portal
+TrendCraft is a workspace where a training provider's clients find their orders, courses, people and programme results. It is built to read like a ledger: one ruled sheet per page, values in fixed columns, few colours, quiet motion. [`docs/design.md`](docs/design.md) covers how the templates build it and how the checks enforce it.
 
-## Overview
+## Rules
 
-Training buyers use the portal to find orders, courses, people and programme results. See the [implementation guide](docs/design.md) for templates, states and motion.
+1. One skeleton: rail, band (head and four figures), worksheet (main column of 8, side column of 4), drawn as one ruled sheet. No boxes, no pills, no badges.
+2. Raw colours, sizes, durations and curves live only in [`app/static/tokens.css`](app/static/tokens.css); everything else uses their names.
+3. Compact type, nothing below 12px, one font.
+4. Spacing only from the 4px scale; the same controls are the same size; edges line up.
+5. Labels are one to three words in sentence case (only the product name, people's names, job titles and course names keep their capitals); descriptions are one sentence. No exclamation marks, no "Welcome back", no "Oops", no "Please".
+6. Text is never cut: no ellipsis, no clipping, no line clamp, at any width. Words wrap; long values get a layout that fits them.
+7. No fake loading: pages are rendered on the server, so there are no skeleton placeholders.
+8. Every control responds to the first click and has at least a 44px target, except the 36px rail rows on devices with a fine pointer and no touch input.
+9. Text reaches 4.5:1 contrast in both themes.
+10. Empty and error states are designed: one sentence saying why, one action if there is one.
+11. At most one filled button on a page; buttons are as wide as their label.
 
-## Colors
+## Colour
 
-Use the light and dark pairs in [tokens.css](app/static/tokens.css). The accent is the training provider's green, and completed and paid use it too. Confirmed, delivered and running use the info teal-blue. The rail and header band share the pale frame colour. Light is the default theme. The Dark mode setting in My account is stored in a cookie. Average score has its own series colour; learners by role on People use one slate series colour. Each course in a customer's catalogue has one colour in catalogue order (blue, orange, ochre, violet, rose, plum, then a shared slate Other), the same on every page: the month charts on Overview, Orders and Reports stack each bar by course, and Paid spend and Booked units by course draw each meter in its course colour. Course colours are never green, teal or grey, are marked by a square (never the status dot), reach 3:1 in both themes and stay apart for the common colour-vision deficiencies. Keep labels, a legend and exact values visible with the chart marks.
+Every colour token holds its light and dark value together (`light-dark()`), so a page changes theme by changing `color-scheme` alone. Light is the default whatever the device's setting; the Dark mode switch is in My account, under Appearance, and the server reads the choice from a cookie so the first paint is right.
+
+- **Accent** (`--accent`): the training provider's green. Links, the lit navigation item, completed and paid.
+- **Info** (`--info`): a teal-blue for confirmed, delivered and running.
+- **Frame** (`--frame`): the pale colour shared by the rail and the header band, and the browser chrome colour.
+- **Worksheet**: white in light, dark slate in dark. Secondary text is slate in both themes.
+- **Series**: completed uses the accent; in progress, attendance, orders and spend, average score and learners by role each have one series colour.
+- **Courses** (`--course-1` to `--course-6`, then `--course-other`): each course in a customer's catalogue has one colour in catalogue order (blue, orange, ochre, violet, rose, plum, then a shared slate for "Other courses"), the same on every page. Course colours are never green, teal or grey, so a course is not read as a status; a course is marked by an 8px square, never the status dot. Each reaches 3:1 on the worksheet in both themes and every pair stays apart under protan and deutan simulation. A legend or the course's name always accompanies the colour, and exact values stay printed.
+- **Tints**: a hue at 10% over whatever is beneath. Hover is a 6% neutral tint.
+
+## Type
+
+One system font (`system-ui, -apple-system, "Segoe UI", sans-serif`), 400 for regular text and 600 for emphasis, sizes in rem so browser zoom works.
+
+| Role | Size / line height | Weight |
+|---|---|---|
+| Page title | 28 / 34 | 600, -.02em |
+| Figure value | 22 / 28 | 600, tabular digits |
+| Body, navigation, labels and row titles | 14 / 20 | 400 or 600 |
+| Captions, small capitals and identifiers | 12 / 16 | 400 or 600 |
+| Form fields on touch screens | 16 / 20 | 400 |
+
+- **Small capitals**: the system font at 12px, regular, upper case, .04em tracking, for exactly four things: the head's parent line (in the accent), register column labels, register group rows and the month letters under charts.
+- **Numbers** are split from their unit: the value in the figure style, the unit smaller and in the secondary colour. Dates are dd/MM/yy and times HH:mm everywhere, the staff audit log included.
+- **Identifiers** (tenant ID, object ID, record ID) are shown whole at 12/16, with a break allowed after each hyphen.
+- **Prose** in a cell keeps a measure of about 72 characters (`--measure`).
 
 ## Layout
 
-One skeleton for every page, signed in or not, drawn as one ruled sheet: rail and header band form one frame around the worksheet. The band holds a page head with an optional context line, then four figures on a data page; a service page (My account, Point of contact, How it works, Privacy, the signed-out and refusal pages) has the head alone. Pages without the rail centre the same sheet. The worksheet is 12 columns of 72px with 24px gutters (1128px), a main column of 8 and a side column of 4. Two vertical lines, 12px outside the grid, run from the top of the page to its foot; a third divides main from side in the middle of the old gutter and also reaches the foot. Cells share their lines, every horizontal rule runs from line to line, and text sits 24px inside its cell (still 12px inside the grid). Use a 4px grid. Use bottom navigation below 768px, a 176px rail at 768–1023px and a 240px rail from 1024px. Let long titles wrap.
+One skeleton for every signed-in page, drawn as one ruled sheet. The rail and the header band share the frame colour and form an L around the worksheet. The band holds the page head (an optional parent line, the title, a meta line), then four figures on a data page; a service page (Point of contact, My account, the FAQ, Privacy, the signed-out and refusal pages) has the head alone, with the band's edge where the figures would begin. Pages without the rail centre the same sheet. The public sign-in page is the one exception: a standalone, centred dark page.
+
+- **Grid.** 12 columns of 72px with 24px gutters (1128px), a main column of 8 and a side column of 4, a 36px page gutter. Below 1024px the columns stack and the side column is opened by its own rule.
+- **Lattice.** Two vertical lines 12px outside the grid run from the top of the page through the band to the foot; a third divides main from side and also reaches the foot. Cells share their lines, every horizontal rule runs from line to line, and text sits 24px (`--pad`) inside its cell. Below 768px the screen edges are the lines and text sits 16px in.
+- **Navigation.** A bottom tab bar below 768px, a 176px rail at 768 to 1023px and a 240px rail from 1024px. The rail holds the brand, the five sections (and Admin for staff), then the organisation switcher and the account button at its foot. The current item is shown by colour and weight only.
 
 ## Components
 
-- **Sections.** A rule from line to line, a 48px heading line, a hairline, then content, with the white space inside the section under it. Sections stack with no gap; the first in each column is opened by the band's edge. No boxes, no pills. A section with nothing recorded shows the hatch with one plain line on a solid patch. A foot's note is one sentence: its subject in ink, the rest in grey.
-- **Small capitals.** System font, 12px, regular, upper case, slight tracking, for exactly: the head's parent line (accent), register column labels, register group rows and the month letters under charts.
-- **Figures.** Exactly four per page, four equal cells sharing their dividers under one rule and ending on the band's edge (two by two below 768px): label, value with its unit smaller, then a caption or a 6px meter. A figure that opens another page is a link as large as the figure, with a 12px chevron (Overview's Average attendance opens Reports' attendance chart).
-- **Register.** One column per kind of value, fixed widths shared between lists of the same kind, top-aligned rows, group rows on the frame colour, status as a word with a 6px mark, hairlines from line to line, a row hover tint with 10px corners that stops 12px short of the lines. Restore row focus on return. Orders, Products, a course's programmes and orders, the programme roster, a learner's enrolments, People, Reports' roles and finished programmes, and the staff page's access lists and audit log are registers. On the staff page each person with access is one row with a tick box per customer and one Save. The first or last visit stays visible, and Details reveals both account identifiers when needed. Column labels stay on one line.
-- **Actions.** A section's action below its text is a row, with an accent label and a chevron. Links, rows, buttons and disclosures share the rail's rounded hover tint on pointer devices. Entry fields use a neutral focus outline.
-- **Organisation switcher.** Only for a person with two or more customers: in the rail directly above the account button, built like the account button (one rail row, an icon, the organisation's name, the up-down chevron, the same hover tint and focus ring). It opens a short list headed "Organisation", one row per organisation with a square tick box, ticked on the current one; choosing a row switches. A native disclosure, so in the rail (768px and wider) it works without JavaScript; Escape closes it and the arrow keys move along the list. A long name wraps, never cut. On a phone it stands in for the customer fact in the account menu, and that menu opens only with JavaScript, so there the switcher needs JavaScript too. A switch never crossfades: the old customer's page is not drawn over the new one. One customer: no switcher and no gap.
-- **Contractor.** A label for an outside person given access to chosen customers; it grants nothing by itself. Where the portal shows who someone is, the line under their name reads "Contractor" instead of "Customer member" (account menu, My account's head and Access fact); members see what they always saw. On the staff page the plain word "Contractor" stands above that person's identifiers, and each person with access has one Contractor tick box in its own column before the customers' column, saved with them by the same Save (which then sits under the customers). Below 1400px the tick boxes go under the account details. No badge, no colour, no icon.
-- **Icons.** An icon names a kind of thing (a date, a price, a person, an organisation) or an action (open, check again, email, call). It sits beside its word, never replaces it: before the label of every figure (the same icon for the same meaning on every page, from one map in the `figures` macro) and of every row of a fact list (all rows or none), before a point of contact's email and phone, before "Check for updates" (refresh) and a receipt link (document), and after a section's "View ..." or "All ..." link (arrow). Selected section headings use the same icons to identify access, sync, learning progress and order documents. Same Material Symbols Rounded set as the rail, filled in the colour of its text, 14px beside captions and 16px beside body text (`--icon-label`, `--icon-sm`), `aria-hidden`. It adds no height and shifts no column; never on register rows, never in a box.
-- **Tick boxes.** Every choice, one-answer or several, is a square tick box: 16px, a 1.5px line in the secondary text colour, square corners, never a round radio mark. Chosen, the line and a drawn tick turn the accent colour, so the tick, not the colour, says it is chosen. The label around it is the 44px target; focus shows the usual ring. Forced-colors mode draws it in the system's colours.
-- **Prose.** Paragraphs in a cell keep a measure of about 72 characters.
-- **Point of contact.** Overview, Orders and a course end their side column with the same "Point of contact" section: name, role, email and phone.
-- **People.** Directory profile photos sit beside names when available. Name, Role, Programmes and Latest (the most recent enrolment's status word, or its completion date); contacts show a quiet dash. More than twenty learners split into role groups, alphabetical. Below 1280px each row stacks.
-- **Roster.** One register grouped by status or by role: Learner, Role, Completed, Attendance (meter and figure), Score. Its column labels stay in view and are frosted; on phones the group row carries the programme name and stays in view instead.
+- **Sections.** A rule from line to line, a 48px heading line (title and count on the left, one action or meta on the right), a hairline, then content, with the white space inside the section under it. Sections stack with no gap; the first in each column is opened by the band's edge.
+- **Nothing recorded.** An empty section shows the hatch (`--hatch`) with one plain line on a solid patch, so it reads at full contrast. The hatch is used nowhere else.
+- **Notes.** A foot's note is one sentence: its subject in ink, the rest in grey ("Latest recorded completion. Isla Cole, 16/10/26").
+- **Figures.** Exactly four per data page, four equal cells sharing their dividers under one rule and ending on the band's edge (two by two below 768px): label, value with its unit smaller, then a caption or a 6px meter. Values come from the page's data; none is invented. A figure that opens another page is a link as large as the figure, with a 12px chevron.
+- **Register.** One column per kind of value, fixed widths shared between lists of the same kind, top-aligned rows, group rows on the frame colour, hairlines from line to line, column labels on one line. The whole row is the link; its hover tint has 10px corners and stops 12px short of the lines. Focus returns to the row on Back.
+- **Status.** A word with a 6px mark in the same colour, never colour alone.
+- **Charts.** Twelve months always in one row (a narrow chart labels months by initial), each value above its bar, faint graph-paper dots behind, drawn on the server so they are complete without JavaScript. A month chart split by course stacks each bar by course colour.
+- **Actions.** A section's action is a row with an accent label and a chevron. Links, rows, buttons and disclosures share the rail's hover tint on pointer devices. Entry fields show a thin neutral focus outline and take no hover tint.
+- **Tick boxes.** Every choice, one answer or several, is a square tick box: 16px, a 1.5px line in the secondary text colour, square corners. Chosen, the line and a drawn tick turn the accent, so the tick, not the colour, says it is chosen. The label is the 44px target. Forced-colors mode draws it in the system's colours.
+- **Icons.** Material Symbols Rounded, filled in the colour of their text, `aria-hidden`. An icon sits beside its word and never replaces it: before every figure label (the same icon for the same meaning on every page), before every row of a fact list (all rows or none), before a contact's email and phone, before "Check for updates" and receipt links, and after a section's "View" or "All" link. 14px beside captions, 16px beside body text; never on register rows, never in a box.
+- **Organisation switcher.** Only for a person with two or more customers: in the rail directly above the account button, built like it. It opens a short list headed "Organisation", one row per organisation with a tick box on the current one; choosing a row switches. A native disclosure, so in the rail (768px and wider) it works without JavaScript. On a phone it stands in for the customer fact in the account menu, which opens only with JavaScript, so there the switcher needs JavaScript too. A long name wraps. A switch never crossfades, so the old customer's page is never drawn over the new one.
+- **Contractor.** A label for an outside person given access to chosen customers; it grants nothing. The line under their name reads "Contractor" instead of "Customer member". On the staff page each person with access has a Contractor tick box in its own column before the customers. No badge, no colour, no icon.
+- **People.** Name (with the directory portrait when there is one), Role, Programmes and Latest (the most recent enrolment's status word, or its completion date); contacts show a quiet dash. More than twenty learners split into role groups, alphabetical.
+- **Roster.** One register grouped by status or by role: Learner, Role, Completed, Attendance (meter and figure), Score. Its column labels stay in view, frosted; on phones the group row stays in view instead.
+- **Point of contact.** Overview, Orders and a course end their side column with the same section: name, role, email and phone.
 
-## Do's and Don'ts
+## Motion
 
-Put raw CSS values in [tokens.css](app/static/tokens.css). Check them with the [design lint](checks/design_lint.py).
+| Name | Token | Speed | Curve | Used for |
+|---|---|---|---|---|
+| Acknowledge | `--dur-ack` | 200ms | ease-out | press, hover tint, navigation selection, the account menu leaving |
+| Swap | `--dur-swap` | 300ms | ease-out | page crossfades, rows arriving, the account menu arriving, theme change |
+| Value | `--dur-value` | 350ms | snappy | digits rolling to their value, settling content |
+| Showcase | `--dur-show` | 600ms | snappy | a chart drawing in the first time it is seen |
+| Reduced motion | `--dur-reduce` | 120ms | ease-out | replaces every change when the visitor asks for less motion |
+| Activity | `--dur-activity` | 1600ms | ease-out | the activity bar while a staff action runs; it holds still under reduced motion |
+
+Only `transform` and `opacity` animate, apart from the native Support details fold. The server always renders final values; motion is built over them and removed afterwards, so nothing changes size.

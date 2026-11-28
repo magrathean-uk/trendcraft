@@ -1,8 +1,8 @@
 # Explain it
 
-The ten questions a sceptical technical reviewer is most likely to ask about this build. Each has a three-sentence answer and the exact place to open. Each line range names, in backticks, the function or text it lands on, and `./check.sh` fails if the range no longer contains it (`checks/explain_it_pointers.py`).
+The ten questions a sceptical technical reviewer is most likely to ask about TrendCraft. Each has a three-sentence answer and the exact place to open. Each line range names, in backticks, the function or text it lands on, and `./check.sh` fails if the range no longer contains it (`checks/explain_it_pointers.py`).
 
-For the full picture first, read `docs/how-it-works.md`. For the database rules in depth, read `docs/database.md`.
+For the full picture first, read [`how-it-works.md`](how-it-works.md). For the database rules in depth, read [`database.md`](database.md).
 
 ---
 
@@ -17,7 +17,7 @@ Open:
 
 ## 2. How do you know the tests are not vacuous?
 
-Every per-table isolation test first proves, through the owner connection, that customer B really has rows in that table, so "A sees none of B's rows" can never pass on an empty table. The build check has 64 deliberately broken copies of the database (a dropped policy, an open policy through an inherited role, a widened expression, a stray grant and so on), and the suite fails unless the check names each one. The route test reads the app's live list of routes, and any route that is neither on the public list nor covered by an isolation case fails the build.
+Every per-table isolation test first proves, through the owner connection, that customer B really has rows in that table, so "A sees none of B's rows" can never pass on an empty table. The build check's 18 rules face 66 deliberately broken copies of the database (a dropped policy, an open policy through an inherited role, a widened expression, a stray grant and so on), and the suite fails unless the check names each one. The route test reads the app's live list of routes, and any route that is neither on the public list nor covered by an isolation case fails the build.
 
 Open:
 - `tests/test_db_isolation.py` lines 93-102 (`b_has_rows`, run before every per-table test).
@@ -62,9 +62,10 @@ Open:
 
 ## 7. What does the audit log record, and why not names or IP addresses?
 
-Each row holds the time, the event (refused tenant, unassigned visit, detail not found, staff assign, simulate change, sync; refused staff-page visits use the staff event with their own outcome), the outcome, tenant ID, object ID, customer, the route pattern and the ID as typed, cut at 200 characters; the app login can add rows but not read them, and each is written in its own transaction after the request so a failed request cannot erase it. The tenant and object IDs are enough to identify the account in Microsoft's own sign-in logs, which already hold names and addresses, so copying them here would add personal data to protect without adding anything the portal needs. "Detail not found" rows are classified only on the staff page, at display time, as another customer's record, an unknown ID or the person's own record, so probing is visible to staff and invisible to the prober.
+Each row holds the time, one of eight events (listed in `docs/database.md`, "The audit log"), the outcome, tenant ID, object ID, customer, the route pattern and the ID as typed, cut at 200 characters. The app login can add rows but not read them, and a refusal is written in its own transaction after the request, so a failed request cannot erase it. The tenant and object IDs are enough to identify the account in Microsoft's own sign-in logs, which already hold names and addresses, so copying them here would add personal data to protect without adding anything the portal needs. "Detail not found" rows are classified only on the staff page, at display time, as another customer's record, an unknown ID or the person's own record, so probing is visible to staff and invisible to the prober.
 
 Open:
+- `docs/database.md`, section "The audit log".
 - `migrations/0001_tables.sql` lines 137-148 (`CREATE TABLE audit`: no name, email or address column).
 - `app/db.py` lines 207-227 (`write_audit` and `insert_audit`) and lines 239-248 (`classify_not_found`, for staff).
 - `tests/test_audit.py` lines 28-55 (`test_audit_row_survives_a_rolled_back_request_transaction`, then the control case that loses it) and lines 76-80 (`test_audit_keeps_no_names_emails_or_addresses`).
@@ -76,7 +77,7 @@ Locally, `check.sh` generates fresh random database passwords on every run. Each
 Open:
 - `check.sh` line 59 (`new_password`, random passwords per run) and lines 77-78 (`new_password`, used for both logins).
 - `infra/deploy.sh` (usage and `migrate_and_check_database`: `OWNER_DATABASE_URL` is held only by the subshell that waits, migrates and runs the build check).
-- `infra/README.md` lines 33-37 (`Key Vault` reference for owner sign-in).
+- `infra/README.md`, section "Owner access".
 - `app/main.py` lines 2350-2359 (`generic_server_error` logs the error type and page path, then serves a generic error page).
 
 ## 9. What would you change for production?
@@ -86,12 +87,12 @@ First, the app would reach the database with a managed identity instead of a pas
 Open:
 - `README.md`, section "Prototype today, production target".
 - `app/db.py` lines 170-191 (`switch_to_ops_role`: today's shared login and the per-transaction role switch).
-- `docs/database.md` lines 17-23 (`Known limit`: a session-wide switch, and what contains it).
+- `docs/database.md`, section "Known limit: a session-wide switch is possible".
 
-## 10. What did the AI get wrong?
+## 10. What did the AI coding agents get wrong?
 
-The most serious mistakes were in the safety net itself: the first build check passed when a customer table's policy was dropped, ignored policies reaching the app login through another role, and the write-isolation test could not see an over-open update or delete policy. All three were found by an independent review that deliberately broke the database to see whether the checks noticed, and each fix came with a broken copy the check must now catch. The defects found and recorded during the build, with how each was caught, are in `docs/ai-mistakes.md`, including smaller ones such as a wrong permission ID written from memory and a summary of changes that named other customers' records.
+The most serious mistakes were in the safety net itself: the first build check passed when a customer table's policy was dropped, ignored policies reaching the app login through another role, and the write-isolation test could not see an over-open update or delete policy. All three were found by an independent review that deliberately broke the database to see whether the checks noticed, and each fix came with a broken copy the check must now catch. Smaller ones, such as a permission ID written from memory, were caught by checking against the real system before use.
 
 Open:
-- `docs/ai-mistakes.md` lines 15-19 (`The build check passed when`, the isolation mistakes found by review).
-- `docs/ai-mistakes.md` lines 7-8 (`The UUID check`, and the permission ID).
+- `docs/defects-caught.md` lines 9-11 (`The build check passed when`, the isolation mistakes found by review).
+- `docs/defects-caught.md` lines 7-8 (`The UUID check`, and the permission ID).
