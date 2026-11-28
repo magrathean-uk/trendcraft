@@ -9,3 +9,5 @@ artifacts/
 screenshots/
 print/
 .DS_Store
+# Written into the deployment zip by infra/build-zip.sh; never committed.
+build-commit.txt

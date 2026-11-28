@@ -10,7 +10,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
-from app import cli, db, identity
+from app import cli, db, identity, main
 from app.main import create_app
 from tests.conftest import as_ops, connect
 
@@ -380,6 +380,26 @@ def test_healthz_is_ok_with_the_exact_body(client, monkeypatch):
         assert list(body) == ["status", "sync_age_s", "version"]
         assert body["status"] == "ok" and body["version"] == "abc1234" and isinstance(body["sync_age_s"], int)
         assert reply.text.startswith('{"status":"ok",')
+
+
+def test_healthz_reports_the_running_codes_build_file_over_app_version(client, monkeypatch):
+    # On Azure the zip's build-commit.txt names the commit; the APP_VERSION setting must not be able to override it.
+    monkeypatch.setenv("APP_VERSION", "abc1234")
+    monkeypatch.setattr(main, "BUILD_COMMIT", "0123456789abcdef0123456789abcdef01234567")
+    body = client.get("/healthz").json()
+    assert list(body) == ["status", "sync_age_s", "version"] and body["version"] == "0123456"
+
+
+def test_the_build_file_is_read_strictly(tmp_path):
+    sha = "fedcba9876543210fedcba9876543210fedcba98"
+    path = tmp_path / "build-commit.txt"
+    assert main.read_build_commit(path) is None
+    path.write_text(sha + "\n")
+    assert main.read_build_commit(path) == sha
+    # A damaged file reports "unknown", never a fallback to the setting.
+    for damaged in ("", "abc1234\n", sha.upper(), sha + "x", "\xff"):
+        path.write_text(damaged, encoding="latin-1")
+        assert main.read_build_commit(path) == "unknown", damaged
 
 
 def test_healthz_is_503_degraded_when_the_database_does_not_exist(client, monkeypatch):

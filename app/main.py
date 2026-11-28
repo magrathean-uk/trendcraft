@@ -16,6 +16,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import sys
 import threading
 import zoneinfo
@@ -154,9 +155,32 @@ def create_app():
     return web
 
 
+# infra/build-zip.sh writes the full commit SHA of the files it packs here, inside the zip only (git ignores it).
+# It is read once, at start: the version /healthz reports then comes from the code that is actually running,
+# so no app setting can make old code look new.
+BUILD_COMMIT_FILE = APP_DIR.parent / "build-commit.txt"
+
+
+def read_build_commit(path):
+    """The commit SHA in the build file; None when there is no file (local runs, tests); "unknown" when it holds no SHA."""
+    try:
+        text = path.read_text(encoding="ascii").strip()
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeDecodeError):
+        return "unknown"
+    # A damaged file must not fall back to APP_VERSION, which could then hide old code.
+    return text if re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", text) else "unknown"
+
+
+BUILD_COMMIT = read_build_commit(BUILD_COMMIT_FILE)
+
+
 def app_version():
-    """The short commit the app was built from, for /healthz."""
-    return (os.environ.get("APP_VERSION", "") or "unknown")[:12]
+    """The short commit the running code was built from, for /healthz: the build file's, else APP_VERSION (local runs)."""
+    if BUILD_COMMIT is not None:
+        return BUILD_COMMIT[:7]
+    return (os.environ.get("APP_VERSION", "") or "unknown")[:7]
 
 
 # ---------------------------------------------------------------------------
