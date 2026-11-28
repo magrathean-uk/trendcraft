@@ -152,3 +152,88 @@ def test_limiter_refuses_repeated_password_attempts(owner_setup):
     for _ in range(5):
         assert sign_in(client, config, "wrong").status_code == 401
     assert sign_in(client, config, password).status_code == 401
+
+
+def test_azure_rate_limit_uses_client_ip_and_ignores_forwarded_addresses(owner_setup, monkeypatch):
+    _, config, password = owner_setup
+    monkeypatch.setenv("WEBSITE_SITE_NAME", "test-app")
+    for attempt in range(5):
+        client = TestClient(main.create_app(), base_url="https://testserver", client=(f"192.0.2.{attempt + 1}", 4000))
+        reply = client.post(
+            "/owner/sign-in",
+            data={"username": config["username"], "password": "wrong"},
+            headers={"Origin": "https://testserver", "Client-IP": f"203.0.113.42:{41000 + attempt}",
+                     "X-Forwarded-For": f"198.51.100.{attempt + 1}"},
+            follow_redirects=False,
+        )
+        assert reply.status_code == 401
+    client = TestClient(main.create_app(), base_url="https://testserver", client=("192.0.2.20", 4001))
+    reply = client.post(
+        "/owner/sign-in",
+        data={"username": config["username"], "password": password},
+        headers={"Origin": "https://testserver", "Client-IP": "203.0.113.42", "X-Forwarded-For": "198.51.100.20"},
+        follow_redirects=False,
+    )
+    assert reply.status_code == 401
+    assert "__Host-portal-owner" not in reply.cookies
+
+
+def test_azure_ipv6_with_changing_ports_uses_one_bucket(owner_setup, monkeypatch):
+    _, config, password = owner_setup
+    monkeypatch.setenv("WEBSITE_SITE_NAME", "test-app")
+    client = TestClient(main.create_app(), base_url="https://testserver")
+    for port in range(41000, 41005):
+        reply = client.post("/owner/sign-in", data={"username": config["username"], "password": "wrong"},
+                            headers={"Origin": "https://testserver", "Client-IP": f"[2001:db8::123]:{port}"},
+                            follow_redirects=False)
+        assert reply.status_code == 401
+    reply = client.post("/owner/sign-in", data={"username": config["username"], "password": password},
+                        headers={"Origin": "https://testserver", "Client-IP": "2001:0db8::123"},
+                        follow_redirects=False)
+    assert reply.status_code == 401
+
+
+def test_azure_invalid_or_ambiguous_client_ip_uses_one_bucket(owner_setup, monkeypatch):
+    _, config, password = owner_setup
+    monkeypatch.setenv("WEBSITE_SITE_NAME", "test-app")
+    client = TestClient(main.create_app(), base_url="https://testserver")
+    for address in ("garbage", "203.0.113.1:99999", "203.0.113.1, 198.51.100.1",
+                    "[2001:db8::1]:0", "203.0.113.1%scope"):
+        reply = client.post("/owner/sign-in", data={"username": config["username"], "password": "wrong"},
+                            headers={"Origin": "https://testserver", "Client-IP": address}, follow_redirects=False)
+        assert reply.status_code == 401
+    reply = client.post("/owner/sign-in", data={"username": config["username"], "password": password},
+                        headers=[("Origin", "https://testserver"), ("Client-IP", "203.0.113.2"),
+                                 ("Client-IP", "203.0.113.3")], follow_redirects=False)
+    assert reply.status_code == 401
+
+
+def test_rate_limit_evicts_oldest_address_when_full(owner_setup, monkeypatch):
+    _, config, password = owner_setup
+    monkeypatch.setenv("WEBSITE_SITE_NAME", "test-app")
+    monkeypatch.setattr(owner_auth, "MAX_CLIENTS", 2)
+    client = TestClient(main.create_app(), base_url="https://testserver")
+    for address in ("203.0.113.1", "203.0.113.2", "203.0.113.2", "203.0.113.2", "203.0.113.2", "203.0.113.2"):
+        reply = client.post("/owner/sign-in", data={"username": config["username"], "password": "wrong"},
+                            headers={"Origin": "https://testserver", "Client-IP": address}, follow_redirects=False)
+        assert reply.status_code == 401
+    reply = client.post("/owner/sign-in", data={"username": config["username"], "password": password},
+                        headers={"Origin": "https://testserver", "Client-IP": "203.0.113.3"},
+                        follow_redirects=False)
+    assert reply.status_code == 303
+    assert len(owner_auth._attempts) == 2
+    reply = client.post("/owner/sign-in", data={"username": config["username"], "password": password},
+                        headers={"Origin": "https://testserver", "Client-IP": "203.0.113.2"},
+                        follow_redirects=False)
+    assert reply.status_code == 401
+
+
+def test_local_rate_limit_uses_connection_address_not_forwarded_headers(owner_setup, monkeypatch):
+    client, config, password = owner_setup
+    monkeypatch.delenv("WEBSITE_SITE_NAME", raising=False)
+    for attempt in range(5):
+        reply = client.post("/owner/sign-in", data={"username": config["username"], "password": "wrong"},
+                            headers={"Origin": "https://testserver", "X-Forwarded-For": f"192.0.2.{attempt + 1}",
+                                     "Client-IP": f"203.0.113.{attempt + 1}"}, follow_redirects=False)
+        assert reply.status_code == 401
+    assert sign_in(client, config, password).status_code == 401

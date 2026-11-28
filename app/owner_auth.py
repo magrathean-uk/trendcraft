@@ -6,6 +6,7 @@ import binascii
 from collections import deque
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import re
@@ -96,6 +97,35 @@ def session_identity(cookies):
     return identity.Identity(settings["tenant_id"], settings["object_id"], "Owner", "Owner")
 
 
+def client_address(request):
+    """Use the App Service front end's overwritten Client-IP, never forwarded headers."""
+    if not os.environ.get("WEBSITE_SITE_NAME"):
+        return request.client.host if request.client else "unknown"
+    values = request.headers.getlist("Client-IP")
+    if len(values) != 1:
+        return "unknown"
+    value = values[0]
+    if not value or len(value) > 80 or "%" in value:
+        return "unknown"
+    try:
+        if value.startswith("["):
+            match = re.fullmatch(r"\[([^\]]+)\](?::([0-9]{1,5}))?", value)
+            if not match or (match[2] is not None and not 1 <= int(match[2]) <= 65535):
+                return "unknown"
+            address = ipaddress.IPv6Address(match[1])
+        else:
+            try:
+                address = ipaddress.ip_address(value)
+            except ValueError:
+                match = re.fullmatch(r"([0-9.]+):([0-9]{1,5})", value)
+                if not match or not 1 <= int(match[2]) <= 65535:
+                    return "unknown"
+                address = ipaddress.IPv4Address(match[1])
+        return str(address)
+    except ValueError:
+        return "unknown"
+
+
 def allow_attempt(address):
     """Bound attempts and concurrent hashing within the single configured web worker."""
     now = time.monotonic()
@@ -104,7 +134,8 @@ def allow_attempt(address):
             if not _attempts[key] or now - _attempts[key][-1] >= ATTEMPT_WINDOW:
                 del _attempts[key]
         if address not in _attempts and len(_attempts) >= MAX_CLIENTS:
-            return False
+            oldest = min(_attempts, key=lambda key: _attempts[key][-1])
+            del _attempts[oldest]
         attempts = _attempts.setdefault(address, deque())
         while attempts and now - attempts[0] >= ATTEMPT_WINDOW:
             attempts.popleft()

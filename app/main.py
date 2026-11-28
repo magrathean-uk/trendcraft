@@ -1473,7 +1473,7 @@ async def owner_sign_in(request: Request):
         if len(body) + len(chunk) > owner_auth.MAX_BODY:
             return render_page(request, "owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
         body.extend(chunk)
-    address = request.client.host if request.client else "unknown"
+    address = owner_auth.client_address(request)
     try:
         raw = body.decode("utf-8")
         if re.search(r"%(?![0-9a-fA-F]{2})", raw):
