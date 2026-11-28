@@ -85,7 +85,7 @@ PORTAL_PREFIX=<prefix> infra/deploy.sh test
 PORTAL_PREFIX=<prefix> infra/deploy.sh prod
 ```
 
-`infra/deploy.sh` migrates the database and runs the build check on it, checks sign-in is on, uploads the zip, sets the version and smoke tests the site. It pins the commit once and builds everything from that commit's exported files, refuses a dirty checkout or any branch but `main`, and prod refuses unless test passes the full smoke check on the same commit. [`infra/README.md`](infra/README.md) has the detail.
+`infra/deploy.sh` migrates the database and runs the build check on it, checks sign-in is on, uploads the zip into an emptied web root, and smoke tests the site, which must report the commit from a file inside the uploaded code (no setting can supply it). It pins the commit once and builds everything from that commit's exported files, refuses a dirty checkout or any branch but `main`, and prod refuses unless test passes the full smoke check on the same commit. [`infra/README.md`](infra/README.md) has the detail.
 
 ## Monthly running cost
 

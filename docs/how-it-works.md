@@ -174,7 +174,7 @@ flowchart TD
 
 **Database first.** Schema changes live in numbered SQL files in `migrations/`. The **migration** step applies any file not yet applied, in order, forward only, as the `portal_owner` login. The owner's connection string is kept in Key Vault; the deployment script reads it on the owner's Mac at run time, never prints it, and hands it only to the migration and build-check commands; the running app never has it. Azure's database firewall is closed by default, so the script opens one rule for the Mac's address, migrates, runs the build check on the migrated database, and removes the rule again however the script ends, even if a step failed.
 
-**Deploy and smoke test.** Before uploading anything the script checks that the site still sends a visitor who has not signed in to the sign-in page, so new code never runs on a site with sign-in off. It then uploads a zip of the commit's files, taken from git at the start so later commits cannot slip in, with the Python packages built on the Mac (`infra/build-zip.sh`), so Azure installs nothing, then sets the version (the short **commit** ID) returned by the health check. Then a **smoke test**: the health check must answer "ok" with the right version, and the home page must send a visitor who has not signed in to the sign-in page. If either fails, the script stops and says why. One deployment runs at a time.
+**Deploy and smoke test.** Before uploading anything the script checks that the site still sends a visitor who has not signed in to the sign-in page, so new code never runs on a site with sign-in off. It then uploads a zip of the commit's files, taken from git at the start so later commits cannot slip in, with the Python packages built on the Mac (`infra/build-zip.sh`), so Azure installs nothing, and a small file, `build-commit.txt`, naming the commit. The upload first empties the site's folder, so it holds exactly the zip and nothing left from an earlier version, and the script checks that Azure will not build a copy of its own. Then a **smoke test**: the health check must answer "ok" with the right version (the short **commit** ID), which the running code reads from its own `build-commit.txt`, so only the new code can give it, and the home page must send a visitor who has not signed in to the sign-in page. If either fails, the script stops and says why. One deployment runs at a time.
 
 ---
 
@@ -190,7 +190,7 @@ flowchart LR
 ```
 *Microsoft checks the portal from five places every quarter of an hour; a failure shows as a fired alert in Azure.*
 
-- **The health check.** `/healthz` is open without sign-in. It answers "ok" (status 200) with how many seconds ago the last sync ran and the version, but only when the database hands over a connection within 3 seconds and answers its query within a further 3 seconds, and the last sync is less than 2 hours old. Otherwise it answers "degraded" (status 503) and nothing else (`app/main.py`, `healthz`). So it catches both "the database is down" and "the sync has stopped".
+- **The health check.** `/healthz` is open without sign-in. It answers "ok" (status 200) with how many seconds ago the last sync ran and the version (the commit the running code was built from), but only when the database hands over a connection within 3 seconds and answers its query within a further 3 seconds, and the last sync is less than 2 hours old. Otherwise it answers "degraded" (status 503) and nothing else (`app/main.py`, `healthz`). So it catches both "the database is down" and "the sync has stopped".
 - **Availability tests.** Azure Application Insights calls `/healthz` on each app every 15 minutes from five locations (UK South, UK West, North Europe, West Europe, France Central). A test passes only on status 200 with `"status":"ok"` in the body; it does not follow redirects, and it retries before calling a failure.
 - **Alert.** An **alert rule** checks the test results every minute over the last five minutes and fires when a test fails from one or more locations. It fires within about five minutes of an outage, resolves when the health check passes again, and shows in the Azure portal; this was rehearsed twice on test on 26 November 2026. Its **action group** holds one email address, but notification delivery is not set up in this demo: Microsoft does not deliver its service mail to a domain registered in an unlicensed tenant. Production would route the action group to the on-call channel.
 - **Budget.** A monthly budget of £15, in the subscription's billing currency and covering the whole subscription, has thresholds at 50, 80 and 100 percent of actual spending. Its notifications go to the same undelivered address.
@@ -307,8 +307,8 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 | `infra/monitoring.sh` | Sets up the availability tests, the alert rules and their action group, and the £15 budget. |
 | `infra/monitoring.json` | The Azure template `monitoring.sh` deploys for the tests and alerts. |
 | `infra/database-command.sh` | Runs `migrate`, `reset` or `grant-staff` against test or prod from the owner's machine. |
-| `infra/deploy.sh` | Deploys the committed `main` to test or prod from the owner's Mac: migrate and build check, sign-in check, upload, version, smoke test. Prod only after test reports the same commit. |
-| `infra/build-zip.sh` | Builds the zip `deploy.sh` uploads: the committed files plus the Python packages, built for Linux. |
+| `infra/deploy.sh` | Deploys the committed `main` to test or prod from the owner's Mac: migrate and build check, sign-in check, clean upload, smoke test that the running code is this commit. Prod only after test reports the same commit. |
+| `infra/build-zip.sh` | Builds the zip `deploy.sh` uploads: the committed files, the Python packages built for Linux, and `build-commit.txt` naming the commit. |
 | `infra/redact_principal.py` | Turns a real sign-in header into a test fixture: swaps IDs, names, emails and other values for invented ones, keeps claim types, dates and the sign-in method; read its output before committing. |
 | `infra/demo-accounts-cleanup.sh` | Revokes the two demo accounts' sign-in sessions and deletes them; tokens already issued can work for up to an hour. |
 | `infra/teardown.sh` | Deletes the Azure resources the scripts built, the Key Vault name, the custom role and the budget; the sign-in registrations stay until removed by hand. |
@@ -371,7 +371,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
 **CLI.** Command-line interface: commands typed in a terminal, such as `python -m app.cli reset`.
 
-**Commit.** One saved change in git, with an ID. The short commit ID is shown as the portal's version.
+**Commit.** One saved change in git, with an ID. The short commit ID is the portal's version: the health check reports the one the running code was built from.
 
 **Connection pool.** A few database connections kept open and lent to one request after another, which is faster than opening a new one each time.
 
