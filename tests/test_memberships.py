@@ -256,7 +256,7 @@ def test_the_upgrade_keeps_every_membership_and_where_each_user_lands(database_b
                   for r in conn.execute("SELECT user_id, customer_id, assigned_at FROM membership")}
     assert len(before) == 3
 
-    assert cli.migrate(owner_url) == ["0003_several_memberships.sql", "0004_contractor_mark.sql"]
+    assert cli.migrate(owner_url) == ["0003_several_memberships.sql", "0004_contractor_mark.sql", "0005_directory_profiles.sql"]
 
     with connect(owner_url) as conn, as_ops(conn):
         after = {(r["user_id"], r["customer_id"], r["assigned_at"])
@@ -334,7 +334,7 @@ def test_the_upgrade_waits_for_a_running_request_and_neither_is_aborted(database
         thread.join(30)
     assert held == [{"customer_id": customer_id}]
     assert "error" not in outcome, f"the migration failed: {outcome.get('error')!r}"
-    assert outcome["applied"] == ["0003_several_memberships.sql", "0004_contractor_mark.sql"]
+    assert outcome["applied"] == ["0003_several_memberships.sql", "0004_contractor_mark.sql", "0005_directory_profiles.sql"]
 
 
 def test_the_upgrade_gives_up_cleanly_when_a_request_holds_its_lock_too_long(database_before_the_switcher, urls):
@@ -356,4 +356,4 @@ def test_the_upgrade_gives_up_cleanly_when_a_request_holds_its_lock_too_long(dat
         column = conn.execute("""SELECT 1 FROM information_schema.columns
                                  WHERE table_name = 'app_users' AND column_name = 'chosen_customer_id'""").fetchone()
     assert applied == {"0001_tables.sql", "0002_isolation.sql"} and column is None, "a half-applied upgrade"
-    assert cli.migrate(owner_url) == ["0003_several_memberships.sql", "0004_contractor_mark.sql"]
+    assert cli.migrate(owner_url) == ["0003_several_memberships.sql", "0004_contractor_mark.sql", "0005_directory_profiles.sql"]
