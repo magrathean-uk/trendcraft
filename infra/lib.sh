@@ -283,9 +283,9 @@ remove_temporary_firewall_rule() {
       --name "$TEMP_RULE_NAME" --yes --output none >/dev/null 2>&1; then
       continue
     fi
-    printf 'WARNING: removing the temporary firewall rule on the %s database failed (attempt %s of %s); trying again.\n' \
+    printf 'WARNING: removing the temporary firewall rule on the %s database failed (attempt %s of %s).\n' \
       "$env" "$attempt" "$TEMP_RULE_ATTEMPTS" >&2
-    sleep "$TEMP_RULE_PAUSE"
+    [ "$attempt" -lt "$TEMP_RULE_ATTEMPTS" ] && sleep "$TEMP_RULE_PAUSE"
   done
   TEMP_RULE_GAVE_UP=1
   return 1
