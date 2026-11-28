@@ -16,4 +16,5 @@
     <a class="button landing-sign-in-button press" href="/.auth/login/aad?post_login_redirect_uri=%2F">Sign in with Microsoft</a>
   </section>
 </div>
+{% if owner_enabled %}<div class="landing-owner"><a href="/owner/sign-in">Owner sign-in</a></div>{% endif %}
 {% endblock %}
