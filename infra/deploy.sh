@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deploys the commit at HEAD of a clean main to test or prod from this Mac: pins that commit, exports its files, migrates and build-checks the database from them, checks sign-in, uploads the zip (which names its commit) so the web root holds only it, and smoke tests that commit.
-# Run by hand after ./check.sh passes on the commit: test first, then prod, which refuses unless test passes the full smoke check on the same commit. Usage: deploy.sh [--dry-run] [--stop-app] <test|prod>
+# Run by hand after ./check.sh passes on the commit: test first, then prod, which refuses unless test passes the full smoke check on the same commit. Usage: deploy.sh [--dry-run] [--stop-app | --recover-stopped] <test|prod>
 # Without it a deployment would be a dozen hand-typed az commands, and a forgotten firewall rule or a site with sign-in off could go unnoticed.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,13 +15,14 @@ TEMP_RULE_NAME="$DEPLOY_RULE_NAME"
 LOCK_DIR="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/portal-deploy.lock"
 LOCK_HELD=0
 STOP_APP=0
+RECOVER_STOPPED=0
 # With --stop-app: running, stopped (the old schema is still in place, so the old code may run again) or migrated
 # (the database has the new schema; the old code must not run against it).
 APP_STATE=running
 
 usage() {
   cat <<'USAGE'
-Usage: PORTAL_PREFIX=<prefix> deploy.sh [--dry-run] [--stop-app] <test|prod>
+Usage: PORTAL_PREFIX=<prefix> deploy.sh [--dry-run] [--stop-app | --recover-stopped] <test|prod>
 
 Run ./check.sh first and deploy only a commit it passed. This script does not run the suite (it takes about
 seven minutes), but a real run refuses a checkout with uncommitted or untracked changes and any branch other
@@ -48,13 +49,16 @@ With --stop-app, for a release whose schema change the running code cannot live 
 "Deploying a schema change"): sign-in is checked first, while the site still runs; then the web app is stopped
 before the migration, the zip is uploaded without a restart (tried up to three times, 30 seconds apart, as the
 deployment service restarts after a stop), the web app is started, and the same build-off check and smoke test
-follow. If the migration fails, nothing changed and the web app is started again on its old code; if anything
-fails after the migration, the web app is left stopped, because the old code cannot run on the new schema.
+follow. If migration fails, the old code restarts only when before and after ledger reads prove no migration
+committed; otherwise the app stays stopped.
+Use --recover-stopped to retry a stopped app: verify platform configuration and the owner secret reference,
+migrate and upload while stopped, then start and check the new code and sign-in. A failed check stops it again.
 
   PORTAL_PREFIX  the prefix environments.sh was run with (required for a real run)
   PYTHON         the project's Python with requirements.txt installed (default: .venv/bin/python)
   --dry-run      print the steps without contacting Azure or changing anything
-  --stop-app     stop the web app across the migration and the upload (a schema change old code cannot live with)
+  --stop-app     stop a running app across the migration and upload
+  --recover-stopped  retry a stopped app without starting its previous code
 
 Needs az signed in with rights on the resource group (web app, database firewall, Key Vault secret
 '<env>-owner-url'), and curl, jq, git, zip. The owner connection string is read from the Key Vault at run time and
@@ -68,7 +72,8 @@ ENVIRONMENT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
-    --stop-app) STOP_APP=1 ;;
+    --stop-app) [ "$RECOVER_STOPPED" = 0 ] || fail "Use either --stop-app or --recover-stopped, not both."; STOP_APP=1 ;;
+    --recover-stopped) [ "$STOP_APP" = 0 ] || fail "Use either --stop-app or --recover-stopped, not both."; STOP_APP=1; RECOVER_STOPPED=1 ;;
     -h | --help) usage ;;
     -*) fail "Unknown option $1" ;;
     *) [ -z "$ENVIRONMENT" ] || usage; ENVIRONMENT="$1" ;;
@@ -126,20 +131,23 @@ trap 'app_cleanup_on_exit; release_lock; rm -rf "$WORKDIR"; firewall_rule_cleanu
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
-# --stop-app only. A run that stopped the web app and ends early: before the migration committed, the old code still
-# fits the database, so it is started again; after, it does not, so the app stays stopped and the way on is printed.
+# Previous code can restart before migration or after a failed migration only if the ledger is proven unchanged.
+# Otherwise keep or return the app to stopped until a new upload and its checks succeed.
 app_cleanup_on_exit() {
   [ "$DRY_RUN" = 0 ] || return 0
   [ "$APP_STATE" != stopped ] || [ ! -f "$WORKDIR/migrated" ] || APP_STATE=migrated
   case "$APP_STATE" in
     stopped)
       if az webapp start --resource-group "$PORTAL_RG" --name "$APP" --output none 2> >(redact >&2); then
-        note "The migration did not complete, so the database is unchanged: the web app on ${ENVIRONMENT} was started again on its previous code."
+        note "Migration had not started or the migration ledger proved unchanged: the web app on ${ENVIRONMENT} was started again on its previous code."
       else
         note "WARNING: the web app on ${ENVIRONMENT} is stopped and could not be started again. The database is unchanged; start it with: az webapp start --resource-group <resource group> --name <app>"
       fi ;;
     migrated)
-      note "WARNING: the web app on ${ENVIRONMENT} is still stopped. The database has the new schema and the previous code cannot run on it. Fix the problem above and run this again with --stop-app (the applied migration is skipped), or roll back as infra/README.md says under \"Deploying a schema change\"." ;;
+      if [ -f "$WORKDIR/start-attempted" ] && ! az webapp stop --resource-group "$PORTAL_RG" --name "$APP" --output none 2> >(redact >&2); then
+        note "WARNING: could not confirm the web app on ${ENVIRONMENT} is stopped; stop it before recovery."
+      fi
+      note "WARNING: the web app on ${ENVIRONMENT} must remain stopped: the schema or uploaded code may have changed. Fix the problem and retry with --recover-stopped, or roll back as infra/README.md says under \"Deploying a schema change\"." ;;
   esac
 }
 
@@ -147,7 +155,15 @@ stop_app() {
   [ "$STOP_APP" = 1 ] || return 0
   note "   Stop the web app on ${ENVIRONMENT} until the new code is uploaded (--stop-app)"
   local prior_state
-  capture prior_state Running az webapp show --resource-group "$PORTAL_RG" --name "$APP" --query state --output tsv
+  local dry_state=Running
+  [ "$RECOVER_STOPPED" = 0 ] || dry_state=Stopped
+  capture prior_state "$dry_state" az webapp show --resource-group "$PORTAL_RG" --name "$APP" --query state --output tsv
+  if [ "$RECOVER_STOPPED" = 1 ]; then
+    [ "$prior_state" = Stopped ] || fail "--recover-stopped requires a stopped web app."
+    [ "$DRY_RUN" = 1 ] || APP_STATE=migrated
+    return 0
+  fi
+  [ "$prior_state" = Running ] || fail "The web app is not running. Use --recover-stopped for a stopped app."
   # Azure can apply the stop before reporting an error. Arm recovery only for an app that was running.
   if [ "$DRY_RUN" = 0 ] && [ "$prior_state" = Running ]; then APP_STATE=stopped; fi
   run az webapp stop --resource-group "$PORTAL_RG" --name "$APP" --output none
@@ -157,8 +173,9 @@ stop_app() {
 start_app() {
   [ "$STOP_APP" = 1 ] || return 0
   note "   Start the web app on ${ENVIRONMENT} with the new code"
+  [ "$DRY_RUN" = 1 ] || touch "$WORKDIR/start-attempted"
   run az webapp start --resource-group "$PORTAL_RG" --name "$APP" --output none
-  APP_STATE=running
+  # Keep cleanup armed until both the version and sign-in smoke checks pass.
 }
 
 # mkdir either creates the folder or fails, so two runs cannot both get past here.
@@ -242,6 +259,14 @@ check_test_passes_smoke_check() {
   note "   test passes the smoke check on ${COMMIT}."
 }
 
+# Read the complete ledger without printing connection details or database errors. A missing table is unknown.
+read_migration_ledger() {
+  "$PYTHON" -c 'import json, os, psycopg
+with psycopg.connect(os.environ["OWNER_DATABASE_URL"], connect_timeout=5, options="-c statement_timeout=5000") as conn:
+    rows = conn.execute("SELECT filename, applied_at::text FROM public.schema_migrations ORDER BY filename").fetchall()
+    print(json.dumps(rows, ensure_ascii=True, separators=(",", ":")))' >"$1" 2>/dev/null
+}
+
 migrate_and_check_database() {
   note "1. Database: migrate ${ENVIRONMENT} as portal_owner and run the build check on it"
   note "   Open the ${ENVIRONMENT} database firewall for this machine (temporary rule)"
@@ -261,7 +286,22 @@ migrate_and_check_database() {
       cd "$TREE"
       export PYTHONDONTWRITEBYTECODE=1
       note "   Migrate (forward only)"
-      run_redacted "The migration" "$PYTHON" -m app.cli migrate
+      # Recovery cannot assume its stopped code fits, even if this run changes nothing.
+      if [ "$STOP_APP" = 1 ]; then
+        read_migration_ledger "$WORKDIR/ledger-before" || rm -f "$WORKDIR/ledger-before"
+      fi
+      [ "$STOP_APP" = 0 ] || touch "$WORKDIR/migrated"
+      if "$PYTHON" -m app.cli migrate >"$WORKDIR/migration-output" 2>&1; then
+        redact <"$WORKDIR/migration-output"
+      else
+        redact <"$WORKDIR/migration-output" >&2
+        if [ "$STOP_APP" = 1 ] && read_migration_ledger "$WORKDIR/ledger-after" \
+          && [ "$RECOVER_STOPPED" = 0 ] && [ -f "$WORKDIR/ledger-before" ] \
+          && cmp -s "$WORKDIR/ledger-before" "$WORKDIR/ledger-after"; then
+          rm -f "$WORKDIR/migrated"
+        fi
+        fail "The migration failed (its output is above, with names, hosts and addresses hidden)."
+      fi
       touch "$WORKDIR/migrated"
       note "   Build check on the migrated database"
       run_redacted "The build check" "$PYTHON" -m checks.build_check
@@ -309,6 +349,16 @@ check_sign_in_is_on() {
       note "   /orders: redirects to sign-in when unauthenticated." ;;
     *) fail "/orders did not redirect an unauthenticated visitor (status ${code}). Run infra/sign-in.sh first; nothing was uploaded." ;;
   esac
+}
+
+# A stopped app cannot prove its own boundary; only platform-enforced sign-in is independently sufficient.
+platform_sign_in_required() {
+  local auth
+  auth="$(az rest --method get --output tsv \
+    --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/${PORTAL_RG}/providers/Microsoft.Web/sites/${APP}/config/authsettingsV2?api-version=2022-03-01" \
+    --query "[properties.platform.enabled, properties.globalValidation.requireAuthentication, properties.globalValidation.unauthenticatedClientAction]" 2>/dev/null)" || return 1
+  auth="$(printf '%s' "$auth" | tr '\t\n' '  ')"
+  case "$auth" in "True True RedirectToLoginPage" | "true true RedirectToLoginPage") return 0 ;; *) return 1 ;; esac
 }
 
 # The owner-access app returns this header only when it refuses an unauthenticated request.
@@ -418,10 +468,19 @@ take_lock
 export_pinned_tree
 check_test_passes_smoke_check
 if [ "$STOP_APP" = 1 ]; then
-  # Sign-in is checked while the site still answers; a stopped site answers neither sign-in nor the app.
-  check_sign_in_is_on
-  stop_app
+  if [ "$RECOVER_STOPPED" = 1 ]; then
+    stop_app
+    if [ "$DRY_RUN" = 1 ]; then
+      note "   Verify stopped app platform sign-in or owner-mode configuration and resolved secret reference"
+    elif ! owner_auth_platform_ready "$APP" && ! platform_sign_in_required; then
+      fail "Stopped app sign-in configuration is not ready. Nothing was uploaded."
+    fi
+  else
+    check_sign_in_is_on
+    stop_app
+  fi
   migrate_and_check_database
+  check_no_server_build
   upload
   start_app
 else
@@ -431,6 +490,7 @@ else
 fi
 check_no_server_build
 smoke_test
+APP_STATE=running
 
 note ""
 if [ "$DRY_RUN" = 1 ]; then

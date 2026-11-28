@@ -68,7 +68,7 @@ case "$*" in
   "webapp config appsettings list"*)
     if [[ "$*" == *PORTAL_OWNER_AUTH* ]]; then
       env="$(value_of --name "$@")"; env="${env#demo-}"
-      echo "@Microsoft.KeyVault(VaultName=demo-kv;SecretName=${env}-owner-auth)"
+      if [ -n "${STUB_BAD_REFERENCE:-}" ]; then echo wrong; else echo "@Microsoft.KeyVault(VaultName=demo-kv;SecretName=${env}-owner-auth)"; fi
       exit 0
     fi
     if [ -n "${STUB_BUILD_ON:-}" ]; then printf 'true\nfalse\n'; else printf 'false\nfalse\n'; fi
@@ -76,8 +76,9 @@ case "$*" in
   "webapp config appsettings set"*)
     v="$(value_of --settings "$@")"; echo "${v#APP_VERSION=}" >"$state/version-$(value_of --name "$@")"; exit 0 ;;
   "rest"*)
-    if [[ "$*" == *configreferences/appsettings/PORTAL_OWNER_AUTH* ]]; then printf 'Resolved\n'
-    elif [[ "${STUB_OWNER_RESPONSE:-}" == owner* ]] && [ -z "${STUB_OWNER_BAD_CONFIG:-}" ]; then printf 'True\tFalse\tAllowAnonymous\tTrue\n'
+    if [[ "$*" == *configreferences/appsettings/PORTAL_OWNER_AUTH* ]]; then printf '%s\n' "${STUB_REFERENCE_STATUS:-Resolved}"
+    elif [ -n "${STUB_OWNER_BAD_CONFIG:-}" ]; then printf 'False\tFalse\tAllowAnonymous\tFalse\n'
+    elif [[ "${STUB_OWNER_RESPONSE:-}" == owner* ]]; then printf 'True\tFalse\tAllowAnonymous\tTrue\n'
     else printf 'True\tTrue\tRedirectToLoginPage\n'; fi
     exit 0 ;;
 esac
@@ -121,10 +122,17 @@ exit 0
 PYTHON = r"""#!/bin/bash
 state="$STUB_STATE"
 echo "python $* (in $PWD)" >>"$state/calls.log"
+if [ "$1" = -c ] && [[ "$2" == *"public.schema_migrations"* ]]; then
+  if [ -f "$state/ledger-read" ]; then phase=after; else phase=before; touch "$state/ledger-read"; fi
+  [ "${STUB_LEDGER_FAIL:-}" != "$phase" ] || exit 1
+  if [ -f "$state/earlier-migration-committed" ]; then echo '["old", "new"]'; else echo '["old"]'; fi
+  exit 0
+fi
 [ "$1" = -c ] && exit 0
 if [ "$1 $2" = "-m app.cli" ]; then
   cp marker.txt "$state/migrated-marker.txt"
   if [ -n "${STUB_MIGRATE_FAILS:-}" ]; then
+    [ -z "${STUB_PARTIAL_MIGRATION:-}" ] || touch "$state/earlier-migration-committed"
     echo 'psycopg.OperationalError: connection to server at "demo-test-pg.postgres.database.azure.com" (203.0.113.9), port 5432 failed (postgresql://portal_owner:s3cret-pass@demo-test-pg.postgres.database.azure.com/portal)' >&2
     exit 1
   fi
@@ -186,6 +194,8 @@ def deploy(clone, tmp_path, environment, *options, **stub):
         (bin_dir / name).write_text(body)
         (bin_dir / name).chmod(0o755)
     (state / "calls.log").write_text("")
+    if stub.get("pre_stop_state") == "Stopped":
+        (state / "app-stopped").touch()
     env = {
         **git_env(),
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
@@ -431,19 +441,21 @@ def test_stop_app_dry_run_shows_the_stop_and_the_start(clone, tmp_path):
 def test_stop_app_recovers_a_running_app_when_stop_returns_an_error(clone, tmp_path, prior_state, restart_expected):
     code, out, calls = deploy(clone, tmp_path, "test", "--stop-app",
                               pre_stop_state=prior_state, stop_ack_lost=1)
-    assert code == 27, out
+    assert code == (27 if restart_expected else 1), out
     assert not calls_of(calls, "-m app.cli migrate")
     assert not calls_of(calls, "webapp deploy")
     assert bool(calls_of(calls, "webapp start")) is restart_expected
     assert (tmp_path / "state" / "app-stopped").exists() is not restart_expected
 
 
-def test_stop_app_starts_the_old_code_again_when_the_migration_fails(clone, tmp_path):
-    code, out, calls = deploy(clone, tmp_path, "test", "--stop-app", migrate_fails=1)
+def test_stop_app_keeps_old_code_stopped_when_the_migration_fails(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test", "--stop-app", migrate_fails=1, partial_migration=1)
     assert code != 0
-    assert position(calls, "webapp stop") < position(calls, "webapp start")
+    assert (tmp_path / "state" / "earlier-migration-committed").exists()
+    assert not calls_of(calls, "webapp start")
+    assert (tmp_path / "state" / "app-stopped").exists()
     assert not calls_of(calls, "webapp deploy")
-    assert "started again" in out
+    assert "must remain stopped" in out
     for word in FORBIDDEN:
         assert word not in out, word
 
@@ -452,4 +464,94 @@ def test_stop_app_leaves_the_app_stopped_when_the_upload_fails_after_the_migrati
     code, out, calls = deploy(clone, tmp_path, "test", "--stop-app", deploy_fails=1)
     assert code != 0
     assert not calls_of(calls, "webapp start"), "the old code must not run against the new schema"
-    assert "still stopped" in out
+    assert "must remain stopped" in out
+
+
+def test_recover_stopped_owner_checks_configuration_then_uploads_before_start(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test", "--recover-stopped",
+                              pre_stop_state="Stopped", owner_response="owner")
+    assert code == 0, out
+    assert position(calls, "configreferences/appsettings/PORTAL_OWNER_AUTH") < position(calls, "webapp deploy")
+    assert position(calls, "-m app.cli migrate") < position(calls, "webapp deploy") < position(calls, "webapp start")
+    assert position(calls, "webapp start") < position(calls, "curl -s -o /dev/null")
+    for word in FORBIDDEN:
+        assert word not in out
+
+
+def test_recover_stopped_refuses_bad_owner_configuration(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test", "--recover-stopped",
+                              pre_stop_state="Stopped", owner_response="owner", owner_bad_config=1)
+    assert code != 0, out
+    assert not calls_of(calls, "webapp deploy") and not calls_of(calls, "webapp start")
+
+
+def test_recover_stopped_stops_again_after_bad_running_code(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test", "--recover-stopped",
+                              pre_stop_state="Stopped", owner_response="owner", served_build="0123456")
+    assert code != 0, out
+    assert position(calls, "webapp start") < position(calls, "webapp stop")
+    assert (tmp_path / "state" / "app-stopped").exists()
+
+
+def test_recover_stopped_stops_again_after_bad_sign_in(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test", "--recover-stopped",
+                              pre_stop_state="Stopped", owner_response="generic-401")
+    assert code != 0, out
+    assert position(calls, "webapp start") < position(calls, "webapp stop")
+    assert (tmp_path / "state" / "app-stopped").exists()
+
+
+@pytest.mark.parametrize("bad_setting", [{"bad_reference": 1}, {"reference_status": "Failed"}])
+def test_recover_stopped_refuses_unresolved_or_wrong_owner_secret(clone, tmp_path, bad_setting):
+    code, out, calls = deploy(clone, tmp_path, "test", "--recover-stopped",
+                              pre_stop_state="Stopped", owner_response="owner", **bad_setting)
+    assert code != 0, out
+    assert not calls_of(calls, "webapp deploy") and not calls_of(calls, "webapp start")
+
+
+def test_recover_stopped_dry_run_succeeds(clone, tmp_path):
+    code, out, _ = deploy(clone, tmp_path, "test", "--dry-run", "--recover-stopped")
+    assert code == 0, out
+
+
+def test_failed_migration_with_unchanged_ledger_restarts_running_code(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test", "--stop-app", migrate_fails=1)
+    assert code != 0 and "The migration failed" in out
+    assert calls_of(calls, "webapp start") and "ledger proved unchanged" in out
+    assert not calls_of(calls, "webapp deploy")
+    assert not (tmp_path / "state" / "app-stopped").exists()
+    for word in FORBIDDEN:
+        assert word not in out
+
+
+@pytest.mark.parametrize("phase", ["before", "after"])
+def test_failed_migration_with_unreadable_ledger_stays_stopped(clone, tmp_path, phase):
+    code, out, calls = deploy(clone, tmp_path, "test", "--stop-app", migrate_fails=1, ledger_fail=phase)
+    assert code != 0 and "The migration failed" in out
+    assert not calls_of(calls, "webapp start")
+    assert (tmp_path / "state" / "app-stopped").exists()
+    for word in FORBIDDEN:
+        assert word not in out
+
+
+def test_failed_recovery_never_restarts_previously_stopped_code(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test", "--recover-stopped", pre_stop_state="Stopped",
+                              owner_response="owner", migrate_fails=1)
+    assert code != 0 and "The migration failed" in out
+    assert not calls_of(calls, "webapp start")
+    assert (tmp_path / "state" / "app-stopped").exists()
+
+
+@pytest.mark.parametrize("options", [("--stop-app", "--recover-stopped"), ("--recover-stopped", "--stop-app")])
+def test_stop_and_recovery_options_are_mutually_exclusive(clone, tmp_path, options):
+    code, out, calls = deploy(clone, tmp_path, "test", *options)
+    assert code != 0 and "Use either --stop-app or --recover-stopped" in out
+    assert not calls_of(calls, "webapp")
+
+
+def test_failed_recovery_before_start_does_not_stop_again(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test", "--recover-stopped", pre_stop_state="Stopped",
+                              owner_response="owner", migrate_fails=1)
+    assert code != 0, out
+    assert not calls_of(calls, "webapp start") and not calls_of(calls, "webapp stop")
+    assert (tmp_path / "state" / "app-stopped").exists()

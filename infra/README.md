@@ -36,7 +36,7 @@ The ordinary `sign-in.sh` run requires platform authentication on protected path
 
 With `--owner-access`, the script refuses to change any selected app until the exact expected owner reference reads `Resolved`. It keeps App Service authentication and the Microsoft provider enabled, and sets the platform to let anonymous requests reach the app. The app refuses access to its protected routes unless a valid owner session or Microsoft identity is present. Running without `--owner-access` returns the platform to its default required-authentication mode.
 
-Deployment checks require an unauthenticated request to `/orders` to receive either the platform's Microsoft redirect or the app's 401 with `X-Portal-Authentication: sign-in-required`. For the latter they also verify App Service authentication is enabled, the Microsoft provider is enabled, and the expected owner secret reference resolves. If an owner-mode app is stopped and cannot answer, the deploy script requires platform authentication to be restored before recovery.
+Deployment checks require an unauthenticated request to `/orders` to receive either the platform's Microsoft redirect or the app's 401 with `X-Portal-Authentication: sign-in-required`. For the latter they also verify App Service authentication is enabled, the Microsoft provider is enabled, and the expected owner secret reference resolves. For an already stopped app, use the recovery procedure under [Deploying a schema change](#deploying-a-schema-change).
 
 ## The sign-in trial (history)
 
@@ -176,16 +176,18 @@ PORTAL_PREFIX=<prefix> infra/deploy.sh --stop-app test
 PORTAL_PREFIX=<prefix> infra/deploy.sh --stop-app prod
 ```
 
-Use `--stop-app` when the release changes a key, a constraint or a column the running code writes or reads by name; the first release of `0003_several_memberships.sql` is one (the old Admin grant writes `ON CONFLICT (user_id)`, a key `0003` removes). With it the script checks sign-in while the site still answers, runs `az webapp stop`, migrates and build-checks, uploads the zip without a restart (up to three tries 30 seconds apart, because the deployment service restarts after a stop), runs `az webapp start`, then the same build-off check and smoke test. The upload uses `--track-status false` so Azure waits for zip deployment without waiting for the stopped application to start. The site answers "stopped" for those few minutes. If the migration fails nothing changed (every migration is one transaction), so the script starts the old code again; if anything fails after the migration, it leaves the app stopped and says so, because the old code cannot run on the new schema: fix the cause and run the same command again (the applied migration is skipped).
+Use `--stop-app` for an incompatible change on a running app. It checks sign-in, stops the app, migrates and build-checks, verifies server builds are off, uploads without restart, starts and smoke tests. The upload uses `--track-status false` and retries up to three times. If stopping fails before migration starts, the script attempts to restart the previously running app. If migration fails, the script restarts the previously running app only when successful ledger reads before and after the attempt match. If a read fails or the ledger changed, it leaves the app stopped: each migration is transactional, but earlier migrations may already have committed. Failures after a successful migration also leave it stopped. A failed start or smoke test triggers another stop; if that cannot be confirmed, stop the app manually.
 
-Every migration from `0003` on takes its locks first, in the order a live request takes them (`app_users`, then `membership`, then `audit`), with a five-second `lock_timeout`, so even on the default path it cannot deadlock with a request; it fails with "lock timeout", having changed nothing, and can simply be run again.
+To recover, fix the reported problem, keep the app stopped and run `PORTAL_PREFIX=<prefix> infra/deploy.sh --recover-stopped <env>` on the checked release. The script verifies the stopped state and either platform-enforced sign-in or owner-mode platform configuration and the resolved Key Vault secret reference before migrating and uploading. It does not trust an authentication marker from the stopped app. It then starts only after a successful clean upload and checks the running commit and protected page; a failure stops it again. Applied migrations are skipped. Test must pass on the same commit before prod recovery. If the schema itself cannot be repaired forward, use the rollback procedure below.
+
+Every migration from `0003` on takes its locks first, in the order a live request takes them (`app_users`, then `membership`, then `audit`), with a five-second `lock_timeout`, so even on the default path it cannot deadlock with a request; the failing migration rolls back on "lock timeout"; earlier migrations in the same run may already have committed.
 
 **Rolling back a schema change** runs in the matching order, with the app stopped across it: the rollback first, then the older code.
 
-1. Commit the revert on `main` (`git revert` of the release's commits) and run `./check.sh`.
+1. Revert the application's schema and code changes on `main`, keeping the deployment tooling that provides `--recover-stopped`. Run `./check.sh`.
 2. `az webapp stop --resource-group <resource group> --name <app>`.
 3. Run the rollback SQL kept with that release's records as `portal_owner` (`psql -v ON_ERROR_STOP=1 -f`, through a temporary firewall rule for this Mac, as `database-command.sh` opens one), one transaction per migration, newest first. It takes the same locks with the same five-second bound.
-4. `PORTAL_PREFIX=<prefix> infra/deploy.sh --stop-app <env>`: it finds nothing to migrate, uploads the older code and starts the app.
+4. `PORTAL_PREFIX=<prefix> infra/deploy.sh --recover-stopped <env>`: it finds nothing to migrate, uploads the older code and starts the app.
 
 Test first, then prod, as for any deployment.
 
