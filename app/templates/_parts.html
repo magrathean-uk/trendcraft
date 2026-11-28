@@ -95,6 +95,24 @@
 <li><a class="sheet-list-link sheet-action press{% if extra_class %} {{ extra_class }}{% endif %}"{% if id %} id="{{ id }}"{% endif %} href="{{ href }}"><span>{{ label }}</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></li>
 {%- endmacro %}
 
+{#- Point of contact: the side section that names the provider's contact the same way on every page (Overview,
+    Orders, a course): name (opening Point of contact), role, then email and phone as the foot. contact is the dict
+    contact_values in app/main.py makes; id names the heading; link_id makes the name a return target. -#}
+{% macro point_of_contact(contact, id, link_id=none, extra_class="") -%}
+{% call sheet_section("Point of contact", id, extra_class="overview-contact" ~ (" " ~ extra_class if extra_class else "")) %}
+    <a{% if link_id %} id="{{ link_id }}"{% endif %} class="sheet-list-link sheet-contact press{% if link_id %} record-return-target{% endif %}" href="{{ contact.href }}">
+      <span class="sheet-row-title">{{ contact.name }}</span>
+      {%- if contact.role %}<span class="sheet-row-sub">{{ contact.role }}</span>{% endif %}
+    </a>
+    {%- if contact.email or contact.phone %}
+    <p class="sheet-foot sheet-contact-actions">
+      {%- if contact.email %}<a class="text-link press" href="mailto:{{ contact.email }}">{{ contact.email.split("@")[0] }}<wbr>{% if "@" in contact.email %}@{{ contact.email.split("@", 1)[1] }}{% endif %}</a>{% endif %}
+      {%- if contact.phone %}<a class="text-link press tabular" href="{{ contact.phone_href }}">{{ contact.phone }}</a>{% endif %}
+    </p>
+    {%- endif %}
+{% endcall %}
+{%- endmacro %}
+
 {#- One row of the audit register (Admin's audit log, and the example on Privacy): when, what happened with its
     outcome and classification, then the labelled details, every identifier whole. app.js fills the same markup, from
     the template at the foot of the Admin page, for rows that arrive while the page is open. -#}

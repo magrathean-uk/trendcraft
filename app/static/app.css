@@ -948,7 +948,7 @@ a.row:focus-visible::after,
 .course-evidence-quote { border-top: var(--hairline-w) solid var(--hairline); }
 /* The decision: two choices as rows with a radio, the chosen one's result under them (shown in full without :has). */
 .course-decision { min-width: 0; margin: 0; padding: 0; border: 0; border-top: var(--hairline-w) solid var(--hairline); }
-.course-decision > legend { float: left; width: 100%; padding-bottom: 0; font-weight: var(--fw-semibold); }
+.course-decision > legend { float: left; width: 100%; padding: var(--s3) var(--pad); font-weight: var(--fw-semibold); } /* a row of the sheet, padded like the choices under it */
 .course-decision-choice {
   position: relative;
   isolation: isolate;

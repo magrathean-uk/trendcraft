@@ -3,7 +3,7 @@
     Rendered by product_page in app/main.py inside the customer's own transaction.
     Without it a course in Products or on an order would lead nowhere. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, sheet_action, status, id_text, pounds, learning_sync_status %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, sheet_action, status, id_text, pounds, learning_sync_status, point_of_contact %}
 
 {% block sheet_class %}{% endblock %}
 
@@ -159,12 +159,7 @@
     </dl>
   {% endcall %}
   {%- if course_contact %}
-  {% call sheet_section("A question about this course?", "course-contact-title") %}
-    <a class="sheet-list-link press" href="{{ course_contact.href }}">
-      <span class="sheet-row-title">{{ course_contact.name }}</span>
-      <span class="sheet-row-sub">Your point of contact{% if course_contact.role %} · {{ course_contact.role }}{% endif %}</span>
-    </a>
-  {% endcall %}
+  {{ point_of_contact(course_contact, "course-contact-title") }}
   {%- endif %}
 </aside>
 </div>
