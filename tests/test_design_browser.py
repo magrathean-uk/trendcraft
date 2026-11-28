@@ -29,7 +29,11 @@ Then, one at a time:
 - test_staff_see_admin_and_members_do_not.
 - test_how_it_works_steps and test_how_it_works_without_javascript: Next lights a node and draws its connector at the
   600ms showcase speed, Back reverses it, and with JavaScript off every step is on the page.
-- test_charts_draw_once_and_follow_the_pointer: bars grow at 600ms once seen; the readout rule follows the pointer.
+- test_charts_draw_once: stacked bars and meters grow at 600ms once seen.
+- test_course_colours_reach_three_to_one: every course colour reaches 3:1 on the worksheet in both themes.
+- test_a_year_of_records_holds_its_shape (its own app on a database reset with PORTAL_DEMO_HISTORY=1, Chromium at
+  1440 and 390px): no sideways scroll, twelve-month charts in one row, money never wraps, side and main heading
+  lines level, each stacked bar's parts add up to its printed total, one colour per course on every page.
 - test_admin_live_updates (last, because it changes data and resets it): assigning moves a row from "Waiting for
   access" to "With access", "Simulate upstream change" and "Sync now" swap to the activity bar and bring the page up
   to date in place, a new audit row slides in at the top on its own while the page is open, and the page after a
@@ -1335,31 +1339,20 @@ def test_how_it_works_without_javascript(portal, browsers, engine):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_charts_draw_once_and_follow_the_pointer(portal, browsers, engine):
+def test_charts_draw_once(portal, browsers, engine):
+    """The course-stacked completions chart grows from its baseline and the finished programmes' attendance meters
+    from the left, once each, at the 600ms showcase speed, when first seen."""
     context, base = new_context(browsers(engine), portal, "a", 1440)
     page = context.new_page()
     page.goto(base + "/reports")
-    page.get_by_role("link", name="Compare results").click()
+    page.get_by_role("link", name=re.compile(r"^(View|Compare) results$")).click()
     expect(page.locator("[data-chart].is-seen")).to_have_count(2)
     settle(page)
     grown = [a for a in page.evaluate("window.__animations") if a["name"] in ("grow-up", "grow-right")]
-    assert grown and all(a["duration"] == 600 for a in grown), "bars did not grow at 600ms"
-    values = page.get_by_role("table", name="Attendance and average score per programme")
-    assert values.is_visible() and values.evaluate("table => !table.closest('.visually-hidden')")
-    attendance, score = values.locator("tbody tr").first.get_by_role("cell").all_text_contents()
-    plot = page.locator("[data-chart-plot]").first.bounding_box()
-    page.mouse.move(plot["x"] + plot["width"] * 0.25, plot["y"] + plot["height"] / 2)
-    page.wait_for_timeout(50)
-    first = page.locator("[data-chart-readout]").inner_text()
-    assert f"attendance {attendance.casefold()}" in first.casefold()
-    assert f"average score {score.casefold()}" in first.casefold()
-    page.mouse.move(plot["x"] + plot["width"] * 0.75, plot["y"] + plot["height"] / 2)
-    page.wait_for_timeout(50)
-    second = page.locator("[data-chart-readout]").inner_text()
-    assert first != second and "Attendance" in first and "%" in second
-    rule = page.locator("[data-chart-rule]")
-    assert rule.evaluate("e => getComputedStyle(e).opacity") == "1"
-    assert rule.evaluate("e => e.getAnimations().length") == 0, "the rule must follow the pointer without animating"
+    assert {a["name"] for a in grown} == {"grow-up", "grow-right"}, grown
+    assert all(a["duration"] == 600 for a in grown), "bars did not grow at 600ms"
+    finished = page.get_by_role("list", name=re.compile(r"^Finished programmes"))
+    assert finished.locator("a.register-row").count() >= 1
     context.close()
 
 
@@ -2286,5 +2279,161 @@ def test_paid_order_price_toggle_when_storage_is_unavailable(portal, browsers):
         assert all(price.is_visible() for price in prices.all())
         page.keyboard.press("Space")
         assert all(not price.is_visible() for price in prices.all())
+    finally:
+        context.close()
+
+
+COURSE_TOKENS = [f"--course-{n}" for n in range(1, 7)] + ["--course-other"]
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_course_colours_reach_three_to_one(portal, browsers, theme):
+    """Each course colour (a chart mark, never text) reaches 3:1 against the worksheet in both themes."""
+    context, base = new_context(browsers("chromium"), portal, "a", 1440, theme, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        page.goto(base + "/")
+        ratios = page.evaluate("""tokens => {
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 1;
+          const context = canvas.getContext('2d', { willReadFrequently: true });
+          const rgb = colour => { context.clearRect(0, 0, 1, 1); context.fillStyle = colour; context.fillRect(0, 0, 1, 1);
+                                  return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+          const luminance = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+                                   return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          const probe = document.createElement('span');
+          document.body.append(probe);
+          const read = name => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; };
+          const sheet = luminance(rgb(read('--worksheet')));
+          return Object.fromEntries(tokens.map(name => {
+            const [hi, lo] = [luminance(rgb(read(name))), sheet].sort((a, b) => b - a);
+            return [name, (hi + 0.05) / (lo + 0.05)];
+          }));
+        }""", COURSE_TOKENS)
+        assert len(set(page.evaluate("tokens => tokens.map(n => getComputedStyle(document.documentElement).getPropertyValue(n))",
+                                     COURSE_TOKENS))) == len(COURSE_TOKENS), "course colours must differ"
+        assert all(ratio >= 3 for ratio in ratios.values()), (theme, ratios)
+    finally:
+        context.close()
+
+
+@pytest.fixture(scope="module")
+def history_portal(urls, customers):
+    """A second app on its own database, reset with PORTAL_DEMO_HISTORY=1 (a year of programmes, learners and
+    orders on top of snapshot 1), with Maren as a member of customer A. Dropped afterwards."""
+    from psycopg import sql
+    from psycopg.conninfo import conninfo_to_dict, make_conninfo
+    name = conninfo_to_dict(urls["app"])["dbname"] + "_year"
+    app_url = make_conninfo(urls["app"], dbname=name)
+    owner_url = make_conninfo(urls["owner"], dbname=name)
+
+    def drop():
+        with connect(urls["admin"]) as conn:
+            conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))
+
+    drop()
+    cli.bootstrap(urls["admin"], app_url, owner_url)
+    cli.migrate(owner_url)
+    before = os.environ.get("PORTAL_DEMO_HISTORY")
+    os.environ["PORTAL_DEMO_HISTORY"] = "1"
+    try:
+        cli.reset(owner_url)
+    finally:
+        if before is None:
+            os.environ.pop("PORTAL_DEMO_HISTORY")
+        else:
+            os.environ["PORTAL_DEMO_HISTORY"] = before
+    object_id = str(uuid.uuid4())
+    logs = pathlib.Path(tempfile.mkdtemp(prefix="design-year-"))
+    server, url = start_app({"PORTAL_LOCAL_IDENTITY": f"a={ALLOWED_TENANT}:{object_id}:Maren",
+                             "DATABASE_URL": app_url, "OWNER_DATABASE_URL": owner_url,
+                             "PORTAL_DEMO_HISTORY": "1"}, logs / "portal.log")  # its own sync keeps the year
+    try:
+        request = urllib.request.Request(url + "/me", headers={"Cookie": f"{identity.LOCAL_COOKIE}=a"})
+        try:
+            urllib.request.urlopen(request, timeout=10)
+        except urllib.error.HTTPError:
+            pass  # not assigned yet: the visit has recorded the user, which is all it is for
+        with connect(owner_url) as conn, as_ops(conn):
+            customer = conn.execute("SELECT customer_id FROM customers WHERE name = %s",
+                                    ["Larkspur & Vane Logistics"]).fetchone()["customer_id"]
+            user_id = conn.execute("SELECT user_id FROM app_users WHERE object_id = %s", [object_id]).fetchone()["user_id"]
+            db.assign_user_to_customer(conn, user_id, customer)
+        yield {"url": url, "header": principal_header(ALLOWED_TENANT, str(uuid.uuid4()), "Robin")}
+    finally:
+        server.terminate()
+        server.wait(timeout=10)
+        drop()
+
+
+YEAR_SHAPE = """
+() => {
+  const box = node => node.getBoundingClientRect();
+  // The lines a value's visible text takes (text for assistive technology only is left out).
+  const lines = node => {
+    const tops = new Set();
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      if (!text.textContent.trim() || text.parentElement.closest('.visually-hidden')) continue;
+      const range = document.createRange(); range.selectNodeContents(text);
+      for (const rect of range.getClientRects()) if (rect.width) tops.add(Math.round(rect.top + rect.height / 2));
+    }
+    return tops.size;
+  };
+  const money = [...document.querySelectorAll('.sheet-split > strong, .figure-value, .catalogue-order-amount, .product-price, .sheet-meta')]
+    .filter(node => node.textContent.includes('£') && box(node).width)
+    .map(node => ({ text: node.textContent.trim(), lines: lines(node) }));
+  const charts = [...document.querySelectorAll('.activity-months')].map(chart => {
+    const months = [...chart.querySelectorAll(':scope > .activity-month')];
+    return { months: months.length, rows: new Set(months.map(m => Math.round(box(m).top))).size };
+  });
+  const stacks = [...document.querySelectorAll('.course-bars .activity-month')].filter(m => m.querySelector('.activity-value')).map(m => ({
+    printed: Number(m.querySelector('.activity-value').textContent.replace(/,/g, '')),
+    parts: [...m.querySelectorAll('.course-part')].reduce((sum, part) => sum + Number(part.dataset.value), 0),
+  }));
+  const firstHead = column => { const head = document.querySelector(`${column} > .sheet-section:first-child .sheet-head`); return head ? box(head).bottom : null; };
+  const heads = [...document.querySelectorAll('.sheet-head')].filter(h => box(h).width).map(h => Math.round(box(h).height));
+  const courses = {};
+  for (const node of document.querySelectorAll('.course-legend li[data-course], [data-course-name][data-course]')) {
+    const name = node.dataset.courseName || node.textContent.trim();
+    (courses[name] ||= new Set()).add(node.dataset.course);
+  }
+  return { scroll: document.documentElement.scrollWidth - innerWidth, money, charts, stacks, heads,
+           main: firstHead('.sheet-main'), aside: firstHead('.sheet-aside'),
+           courses: Object.fromEntries(Object.entries(courses).map(([k, v]) => [k, [...v]])) };
+}
+"""
+
+
+@pytest.mark.parametrize("width", (1440, 390))
+def test_a_year_of_records_holds_its_shape(history_portal, browsers, width):
+    """With a year of records the pages keep their shape: no sideways scroll, every twelve-month chart is one row,
+    no amount of money wraps, the side and main heading lines are level (desktop) and every heading is one line,
+    each stacked bar's parts add up to the total printed over it, and a course has one colour on every page."""
+    context, base = new_context(browsers("chromium"), history_portal, "a", width, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        colours = {}
+        for path in ("/", "/orders", "/products", "/reports"):
+            page.goto(base + path)
+            shape = page.evaluate(YEAR_SHAPE)
+            assert shape["scroll"] <= 0, (path, width, shape["scroll"])
+            assert shape["charts"] and all(c["months"] == 12 and c["rows"] == 1 for c in shape["charts"]) \
+                or path == "/products", (path, shape["charts"])
+            assert all(m["lines"] == 1 for m in shape["money"]), (path, width, shape["money"])
+            assert all(s["printed"] == s["parts"] for s in shape["stacks"]), (path, shape["stacks"])
+            if path != "/products":
+                assert len(shape["stacks"]) >= 6, (path, "the year should fill the chart", shape["stacks"])
+            if width >= 1024:
+                assert shape["main"] is not None and shape["aside"] is not None, path
+                assert abs(shape["main"] - shape["aside"]) < 1, (path, shape["main"], shape["aside"])
+                assert all(height == 48 for height in shape["heads"]), (path, shape["heads"])
+            for name, tokens in shape["courses"].items():
+                colours.setdefault(name, {})[path] = tokens
+        assert colours, "no course colours found"
+        for name, by_page in colours.items():
+            assert len({token for tokens in by_page.values() for token in tokens}) == 1, (name, by_page)
+        shared = [name for name, by_page in colours.items() if len(by_page) == 4]
+        assert len(shared) >= 3, colours
     finally:
         context.close()
