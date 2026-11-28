@@ -146,9 +146,10 @@ BROWSER='Mozilla/5.0 (smoke test)'
 release_lock() {
   if [ "$LOCK_HELD" = 1 ]; then rm -rf "$LOCK_DIR"; LOCK_HELD=0; fi
 }
-# The rule is closed however the script ends: a failed step, an error, or Ctrl-C. Its cleanup runs last, so a
-# warning that it may still be open is the last line printed.
-trap 'app_cleanup_on_exit; release_lock; rm -rf "$WORKDIR"; firewall_rule_cleanup_on_exit' EXIT
+# The rule is closed however the script ends: a failed step, an error, or Ctrl-C. Its cleanup runs last of the
+# noisy steps, so a warning that it may still be open is the last line printed. The lock is held until that cleanup
+# has finished (release_lock is quiet), so a retry cannot start and open a rule this run is still about to delete.
+trap 'app_cleanup_on_exit; rm -rf "$WORKDIR"; firewall_rule_cleanup_on_exit; release_lock' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 

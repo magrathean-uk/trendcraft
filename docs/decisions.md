@@ -269,3 +269,4 @@ One line per decision, newest last. Date, decision, reason.
 - 28 November 2026. Give the public homepage a standalone centred sign-in screen with Microsoft as its only visible sign-in action. Keep the independent owner form at its direct address.
 
 - 28 November 2026. Allow a production-only deployment with `deploy.sh --checked-commit <full SHA> prod`, where the operator asserts the full `./check.sh` passed on that exact pinned commit. It replaces only the test-site gate, which stays the default; all other prod protections are unchanged.
+- 28 November 2026. The deployment lock is released after the temporary firewall rule's exit cleanup, not before, so a retry cannot open a rule an exiting run is about to delete. The production-only runbook (schema stop, recovery, rollback) carries `--checked-commit <full SHA>` on each release or revert.

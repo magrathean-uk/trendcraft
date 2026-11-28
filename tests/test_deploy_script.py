@@ -48,6 +48,10 @@ case "$*" in
     [ -f "$state/rule" ] && echo deploy-from-this-machine
     exit 0 ;;
   "postgres flexible-server firewall-rule delete"*)
+    # STUB_LOCK_DIR: record whether the deployment lock is still held at the moment the rule is deleted.
+    if [ -n "${STUB_LOCK_DIR:-}" ]; then
+      if [ -d "$STUB_LOCK_DIR" ]; then echo "lock-held-at-rule-delete" >>"$state/calls.log"; else echo "lock-free-at-rule-delete" >>"$state/calls.log"; fi
+    fi
     if [ -n "${STUB_DELETE_FAILS:-}" ]; then
       echo "ERROR: (ServerBusy) demo-test-pg in resource group demo-rg (demo-test-pg.postgres.database.azure.com, 203.0.113.7) is busy" >&2
       exit 1
@@ -208,7 +212,7 @@ def deploy(clone, tmp_path, environment, *options, **stub):
         **{f"STUB_{key.upper()}": str(value) for key, value in stub.items()},
     }
     done = subprocess.run(
-        ["bash", str(clone / "infra" / "deploy.sh"), *options, environment],
+        ["bash", str(clone / "infra" / "deploy.sh"), *options, *([environment] if environment else [])],
         cwd=clone, env=env, capture_output=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120,
     )
     return done.returncode, done.stdout, (state / "calls.log").read_text().splitlines()
@@ -295,6 +299,28 @@ def test_production_only_mode_deploys_prod_without_touching_test(clone, tmp_path
     assert code == 0, out
 
 
+def test_production_only_mode_runs_every_prod_check_in_order(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "prod", "--checked-commit", head(clone), test_down=1)
+    assert code == 0, out
+    first = lambda words: position(calls, words)
+    last = lambda words: max(i for i, line in enumerate(calls) if words in line)
+    assert first("app.cli") < first("build_check") < first("/orders") < first("webapp deploy") < last("appsettings list") < first("/healthz")
+    assert last("/orders") > first("/healthz"), "the protected page is checked again after the version"
+    assert first("firewall-rule delete") < first("webapp deploy"), "the rule is closed before the upload"
+
+
+def test_production_only_post_start_smoke_failure_stops_the_app_again_with_staging_down(clone, tmp_path):
+    sha = head(clone)
+    code, out, calls = deploy(clone, tmp_path, "prod", "--stop-app", "--checked-commit", sha, test_down=1,
+                              served_build="0123456789abcdef0123456789abcdef01234567")
+    assert code != 0 and f"/healthz never reported version {sha[:7]}" in out
+    stops = [i for i, line in enumerate(calls) if "webapp stop" in line]
+    assert len(stops) == 2 and position(calls, "webapp deploy") < position(calls, "webapp start") < stops[1], "stopped, uploaded, started, stopped again"
+    assert (tmp_path / "state" / "app-stopped").exists() and "must remain stopped" in out
+    assert not [line for line in calls if TEST_APP in line], "staging is never queried"
+    assert not (tmp_path / "state" / "rule").exists()
+
+
 def test_production_only_mode_keeps_the_prod_sign_in_and_smoke_checks(clone, tmp_path):
     sha = head(clone)
     code, out, calls = deploy(clone, tmp_path, "prod", "--checked-commit", sha, no_redirect_app=f"{PREFIX}-prod")
@@ -316,6 +342,23 @@ def test_a_checked_commit_that_is_not_the_full_pinned_sha_is_refused_before_azur
     code, out, calls = deploy(clone, tmp_path, "prod", "--checked-commit", value)
     assert code != 0 and "--checked-commit" in out
     assert calls == [], "not one az, curl or python call before the commit matched"
+
+
+def test_a_checked_commit_flag_that_is_missing_or_given_twice_is_refused_before_azure(clone, tmp_path):
+    sha = head(clone)
+    # Nothing follows the flag at all.
+    code, out, calls = deploy(clone, tmp_path, None, "prod", "--checked-commit")
+    assert code != 0 and "--checked-commit needs the full commit SHA" in out and calls == []
+    # The environment is swallowed as the value, so no environment is left.
+    code, out, calls = deploy(clone, tmp_path, None, "--checked-commit", "prod")
+    assert code != 0 and calls == []
+    for options in (["--checked-commit", sha, "--checked-commit", sha],
+                    ["--checked-commit", sha, f"--checked-commit={sha}"],
+                    [f"--checked-commit={sha}", "--checked-commit", sha],
+                    [f"--checked-commit={sha}", f"--checked-commit={sha}"]):
+        code, out, calls = deploy(clone, tmp_path, "prod", *options)
+        assert code != 0 and "Give --checked-commit once." in out, options
+        assert calls == []
 
 
 def test_a_checked_commit_is_for_prod_only(clone, tmp_path):
@@ -371,6 +414,18 @@ def test_a_failed_migration_still_closes_the_rule_and_hides_hosts_and_addresses(
     assert out.rstrip().splitlines()[-1].startswith("!!! A FIREWALL RULE MAY STILL BE OPEN on the test database")
     for word in FORBIDDEN:
         assert word not in out, word
+
+
+def test_the_lock_is_held_while_the_firewall_cleanup_runs_after_a_failure(clone, tmp_path):
+    lock = clone / ".git" / "portal-deploy.lock"
+    for stub in ({"migrate_fails": 1}, {"migrate_fails": 1, "delete_fails": 1}):
+        code, out, calls = deploy(clone, tmp_path, "test", lock_dir=lock, **stub)
+        assert code != 0
+        deletes = [line for line in calls if line.endswith("-at-rule-delete")]
+        assert deletes and set(deletes) == {"lock-held-at-rule-delete"}, deletes
+        assert not lock.exists(), "released once the cleanup is over"
+    # Still the loud last line when the removal fails: releasing the lock prints nothing.
+    assert out.rstrip().splitlines()[-1].startswith("!!! A FIREWALL RULE MAY STILL BE OPEN")
 
 
 def test_an_interrupted_create_is_found_and_removed(clone, tmp_path):
