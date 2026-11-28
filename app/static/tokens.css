@@ -53,6 +53,11 @@
   --tint-on-accent: color-mix(in srgb, var(--on-accent) 10%, transparent); /* hover on a filled button */
   --tint-flash: color-mix(in srgb, var(--accent) 10%, transparent); /* a changed row flashes this, then fades */
   --focus-ring: var(--accent);
+  --tick-line: var(--text-2); /* an unticked box's line; a ticked box's line and tick are --accent */
+  /* Forced-colors mode: the tick box in the system's own colours */
+  --forced-tick-ground: Canvas;
+  --forced-tick-line: ButtonText;
+  --forced-tick-on: Highlight;
 
   /* Charts: series bind to a role, never a hue. Grid is the secondary label at 18%. */
   --series-attendance: light-dark(#0086CC, #5DB9F0);
@@ -161,6 +166,9 @@
   --icon: 20px;
   --icon-sm: 16px;
   --icon-xs: 12px;
+  --tick-box: 16px;     /* every radio and checkbox: a square tick box */
+  --tick-line-w: 1.5px;
+  --tick-mark: 10px;    /* the tick drawn inside a ticked box */
   --icon-lg: 24px;
   --icon-stroke: 1.75;
   --chart-bar-w: 24px;

@@ -72,6 +72,11 @@ Every signed-in page is the same four zones, filled differently:
   the last sync (the last three are replaced in place as the staff page brings itself up to date). A figure can be a link to the page behind it:
   the whole figure is the target, takes the hover tint (12px short of the lines) and shows a focus ring, and a 12px chevron sits beside its
   label. Overview's Average attendance opens `/reports#attendance`.
+- **Tick boxes.** Every `input type="radio"` and `input type="checkbox"` has one style (`app.css`, "Choice controls"):
+  the native input drawn as a 16px square (`--tick-box`) with a 1.5px line (`--tick-line-w`, `--tick-line`) and
+  square corners; when chosen its line and a 10px drawn tick (`--tick-mark`) take `--accent`. Radios keep their group
+  and arrow keys; the course exercise's result still follows `:has(input:checked)`. The label is the 44px target and
+  focus shows the usual ring. No motion. In forced-colors mode it uses the system's Canvas, ButtonText and Highlight.
 - **Worksheet.** White (dark: `--bg`). One centred sheet shared with the band (`--sheet-max`, 1152px): the 1128px grid
   (12 columns of 72px with 24px gutters) plus 12px each side to the outer lines, with a 36px page gutter from the
   grid. From 1024px the main cell is two thirds and the side cell one third, divided in the middle of the old 24px
@@ -173,7 +178,7 @@ transition and returns to the row. The side column has Booked units by course (m
 format). The course page's band has the back link, the course as `h1`, format and reference as meta, and
 four figures. Its main column is Your booking (only when opened from an order line: quantity, unit price, amount,
 and View programme when one programme uses the course), Example exercise (the scenario or evidence, the task, then
-the decision, the worked response or Check your approach), Programmes and Orders as registers. The side column is
+the decision as one-answer tick boxes, the worked response or Check your approach), Programmes and Orders as registers. The side column is
 Course details and Point of contact. No pictures, no breadcrumbs. The exercise's question line is a row of the sheet,
 padded like the choices under it.
 

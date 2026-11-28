@@ -29,6 +29,8 @@ Then, one at a time:
 - test_staff_see_admin_and_members_do_not.
 - test_how_it_works_steps and test_how_it_works_without_javascript: Next lights a node and draws its connector at the
   600ms showcase speed, Back reverses it, and with JavaScript off every step is on the page.
+- test_every_choice_is_a_square_tick_box: every radio and checkbox is a 16px square with square corners inside a 44px
+  label, shows its tick only when chosen, and the exercise's radios still move with the arrow keys (three engines).
 - test_charts_draw_once: stacked bars and meters grow at 600ms once seen.
 - test_course_colours_reach_three_to_one: every course colour reaches 3:1 on the worksheet in both themes.
 - test_a_year_of_records_holds_its_shape (its own app on a database reset with PORTAL_DEMO_HISTORY=1, Chromium at
@@ -1010,6 +1012,54 @@ def test_page_transitions_run_both_ways(portal, browsers, engine):
     settle(page)
     assert fade_signature() == standard_fade
     context.close()
+
+
+# Every radio and checkbox on a page as drawn: corners, box size, whether it is native-drawn and whether its tick shows.
+TICK_BOXES = """() => [...document.querySelectorAll('input[type=radio], input[type=checkbox]')].map(input => {
+  const style = getComputedStyle(input), box = input.getBoundingClientRect(), label = input.closest('label');
+  return {type: input.type, checked: input.checked, appearance: style.appearance,
+          corners: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius,
+                    style.borderBottomLeftRadius],
+          width: box.width, height: box.height, tick: getComputedStyle(input, '::before').visibility,
+          target: label ? label.getBoundingClientRect().height : 0};
+})"""
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_every_choice_is_a_square_tick_box(portal, browsers, engine):
+    """Every radio and checkbox (the course page's one-answer exercise, Orders' unit-price toggle) is a 16px square
+    with square corners and no native drawing, inside a 44px label; choosing one shows its tick and no other, and the
+    radios keep their one-answer arrow-key behaviour."""
+    sample = next(item for item in json.loads((REPO / "app" / "course-sample-exercises.json").read_text())["samples"]
+                  if (item.get("worked") or {}).get("choices"))
+    context, base = new_context(browsers(engine), portal, "a", 1440, reduced_motion="reduce")
+
+    def boxes(page, path):
+        drawn = page.evaluate(TICK_BOXES)
+        for box in drawn:
+            assert box["appearance"] == "none" and box["corners"] == ["0px"] * 4, (path, box)
+            assert box["width"] == box["height"] == 16 and box["target"] >= 44, (path, box)
+            assert box["tick"] == ("visible" if box["checked"] else "hidden"), (path, box)
+        return drawn
+
+    try:
+        page = context.new_page()
+        page.goto(base + f"/products/{sample['product_id']}")
+        assert [box["type"] for box in boxes(page, "course")] == ["radio", "radio"]
+        page.locator(".course-decision-choice").first.click()
+        assert [box["checked"] for box in boxes(page, "course")] == [True, False]
+        expect(page.locator("#handoff-result-1")).to_be_visible()
+        expect(page.locator("#handoff-result-2")).to_be_hidden()
+        page.locator("input[name=handoff-decision]").first.focus()
+        page.keyboard.press("ArrowDown")
+        assert [box["checked"] for box in boxes(page, "course")] == [False, True]
+        expect(page.locator("#handoff-result-2")).to_be_visible()
+        page.goto(base + "/orders")
+        assert [box["type"] for box in boxes(page, "orders")] == ["checkbox"]
+        page.locator(".catalogue-price-control").click()
+        assert [box["checked"] for box in boxes(page, "orders")] == [True]
+    finally:
+        context.close()
 
 
 @pytest.mark.parametrize("engine", ("chromium", "webkit"))
