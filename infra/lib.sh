@@ -1,5 +1,5 @@
 # Shared helpers for the infra scripts: dry-run mode, quiet az calls, and hiding of IDs in any error text.
-# Sourced by every script in this folder (app-registration, environments, sign-in, monitoring, database-command, deploy, teardown, demo-accounts-cleanup); it is not run on its own.
+# Sourced by every script in this folder (app-registration, environments, sign-in, budget, database-command, deploy, teardown, demo-accounts-cleanup); it is not run on its own.
 # Without it each script would repeat this code, and one of them could forget to hide account or tenant IDs.
 
 # shellcheck shell=bash
@@ -125,10 +125,10 @@ dry_run_footer() {
 }
 
 # ---------------------------------------------------------------------------
-# The two real environments (test and prod).
+# The one environment: production.
 # ---------------------------------------------------------------------------
 
-# UK West: on 25 November 2026 this subscription was refused any App Service plan in UK South (quota 0); UK West allowed B1.
+# UK West: this subscription has no App Service quota in UK South, and UK West allows the B1 plan.
 LOCATION="${PORTAL_LOCATION:-ukwest}"
 DATABASE_NAME="portal"
 ADMIN_LOGIN="portaladmin"
@@ -141,30 +141,27 @@ APP_SETTINGS_FOR_SHIPPED_PACKAGES="SCM_DO_BUILD_DURING_DEPLOYMENT=false ENABLE_O
 # "python -m gunicorn" runs the copy found through PYTHONPATH, not the gunicorn program the image puts on its own path.
 STARTUP_COMMAND="python -m gunicorn --worker-class uvicorn_worker.UvicornWorker --workers 1 --bind 0.0.0.0:8000 --forwarded-allow-ips='*' --timeout 120 app.main:app"
 
-# Resource names for the real environments, all built from the short prefix.
+# The environment name appears in the resource names and Key Vault secret names that already exist, so it stays "prod".
+ENVIRONMENT="prod"
+
+# Resource names, all built from the short prefix.
 # shellcheck disable=SC2034
 set_environment_names() {
   PREFIX="$1"
   PORTAL_RG="$1-rg"
   PORTAL_PLAN="$1-plan"
   PORTAL_VAULT="$1-kv"
-  PORTAL_INSIGHTS="$1-ai"
-  PORTAL_WORKSPACE="$1-law"
-  PORTAL_ACTION_GROUP="$1-alerts"
   PORTAL_BUDGET="$1-portal-budget"
   PORTAL_FIREWALL_ROLE="$1 portal database firewall"
 }
 
+# Production is the only environment; the name is still typed on the commands that change its data, as a deliberate word.
 check_environment_name() {
-  case "$1" in
-    test | prod) ;;
-    *) fail "The environment must be 'test' or 'prod'." ;;
-  esac
+  [ "$1" = "$ENVIRONMENT" ] || fail "The only environment is '${ENVIRONMENT}' (production)."
 }
 
 app_name_for() { printf '%s-%s' "$PREFIX" "$1"; }
 server_name_for() { printf '%s-%s-pg' "$PREFIX" "$1"; }
-identity_name_for() { printf '%s-%s-deploy' "$PREFIX" "$1"; }
 
 # A random password with upper case, lower case and digits (Azure's complexity rule) and nothing that needs escaping in a URL.
 new_password() {
@@ -227,15 +224,8 @@ TEMP_RULE_PAUSE=15
 # After an interrupted create, the rule must be absent from this many listings in a row, one pause apart.
 TEMP_RULE_EMPTY_LISTINGS=3
 
-# test or prod, from a server name made by server_name_for. Used in messages instead of the server's name.
-environment_of_server() {
-  local env="${1#"${PREFIX:-}"-}"
-  printf '%s' "${env%-pg}"
-}
-
 open_database_for_this_machine() {
-  local server="$1" my_address env
-  env="$(environment_of_server "$server")"
+  local server="$1" my_address
   capture_my_address my_address
   if [ "$DRY_RUN" = 1 ]; then
     run az postgres flexible-server firewall-rule create --resource-group "$PORTAL_RG" --server-name "$server" \
@@ -248,7 +238,7 @@ open_database_for_this_machine() {
   # Its error text would name the server and this machine's address, so only a fixed message is shown.
   az postgres flexible-server firewall-rule create --resource-group "$PORTAL_RG" --server-name "$server" \
     --name "$TEMP_RULE_NAME" --start-ip-address "$my_address" --end-ip-address "$my_address" --output none >/dev/null 2>&1 \
-    || fail "Could not open the temporary firewall rule on the ${env} database."
+    || fail "Could not open the temporary firewall rule on the ${ENVIRONMENT} database."
   TEMP_RULE_CREATED=1
 }
 
@@ -258,8 +248,7 @@ remove_temporary_firewall_rule() {
   if [ "$DRY_RUN" = 1 ] || [ -z "$TEMP_RULE_SERVER" ]; then
     return 0
   fi
-  local server="$TEMP_RULE_SERVER" env found attempt empty=0 needed=1
-  env="$(environment_of_server "$server")"
+  local server="$TEMP_RULE_SERVER" found attempt empty=0 needed=1
   # A create that never returned may still be on its way into Azure: wait for several empty listings, not one.
   [ "$TEMP_RULE_CREATED" = 1 ] || needed="$TEMP_RULE_EMPTY_LISTINGS"
   for attempt in $(seq 1 "$TEMP_RULE_ATTEMPTS"); do
@@ -272,7 +261,7 @@ remove_temporary_firewall_rule() {
           TEMP_RULE_CREATED=0
           return 0
         fi
-        note "   Checking the ${env} database firewall rule stays gone (${empty} of ${needed})"
+        note "   Checking the ${ENVIRONMENT} database firewall rule stays gone (${empty} of ${needed})"
         sleep "$TEMP_RULE_PAUSE"
         continue
       fi
@@ -284,7 +273,7 @@ remove_temporary_firewall_rule() {
       continue
     fi
     printf 'WARNING: removing the temporary firewall rule on the %s database failed (attempt %s of %s).\n' \
-      "$env" "$attempt" "$TEMP_RULE_ATTEMPTS" >&2
+      "$ENVIRONMENT" "$attempt" "$TEMP_RULE_ATTEMPTS" >&2
     [ "$attempt" -lt "$TEMP_RULE_ATTEMPTS" ] && sleep "$TEMP_RULE_PAUSE"
   done
   TEMP_RULE_GAVE_UP=1
@@ -298,7 +287,7 @@ close_database_for_this_machine() {
     run az postgres flexible-server firewall-rule delete --resource-group "$PORTAL_RG" --server-name "$server" --name "$TEMP_RULE_NAME" --yes
   else
     remove_temporary_firewall_rule \
-      || fail "The temporary firewall rule on the $(environment_of_server "$server") database could not be confirmed removed."
+      || fail "The temporary firewall rule on the ${ENVIRONMENT} database could not be confirmed removed."
   fi
 }
 
@@ -311,10 +300,8 @@ firewall_rule_cleanup_on_exit() {
   if [ "$TEMP_RULE_GAVE_UP" = 0 ] && remove_temporary_firewall_rule; then
     return 0
   fi
-  local env
-  env="$(environment_of_server "$TEMP_RULE_SERVER")"
   printf '!!! A FIREWALL RULE MAY STILL BE OPEN on the %s database: rule %s could not be confirmed removed. Close it now: az postgres flexible-server firewall-rule delete --resource-group <prefix>-rg --server-name <prefix>-%s-pg --name %s --yes (then the same with "list" to confirm it is gone) !!!\n' \
-    "$env" "$TEMP_RULE_NAME" "$env" "$TEMP_RULE_NAME" >&2
+    "$ENVIRONMENT" "$TEMP_RULE_NAME" "$ENVIRONMENT" "$TEMP_RULE_NAME" >&2
 }
 
 # A new firewall rule can take up to a minute to start working. Usage: wait_for_database CONNECTION_URL

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Deploys the commit at HEAD of a clean main to test or prod from this Mac: pins that commit, exports its files, migrates and build-checks the database from them, checks sign-in, uploads the zip (which names its commit) so the web root holds only it, and smoke tests that commit.
-# Run by hand after ./check.sh passes on the commit: test first, then prod, which refuses unless test passes the full smoke check on the same commit. An installation with no test site deploys prod alone with --checked-commit. Usage: deploy.sh [--dry-run] [--stop-app | --recover-stopped] [--checked-commit FULL_SHA] <test|prod>
+# Deploys the commit at HEAD of a clean main to production from this Mac: pins that commit, exports its files, migrates and build-checks the database from them, checks sign-in, uploads the zip (which names its commit) so the web root holds only it, and smoke tests that commit.
+# Run by hand after ./check.sh passes on the commit, naming that commit with --checked-commit. Usage: deploy.sh [--dry-run] [--stop-app | --recover-stopped] --checked-commit FULL_SHA prod
 # Without it a deployment would be a dozen hand-typed az commands, and a forgotten firewall rule or a site with sign-in off could go unnoticed.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,15 +24,19 @@ APP_STATE=running
 
 usage() {
   cat <<'USAGE'
-Usage: PORTAL_PREFIX=<prefix> deploy.sh [--dry-run] [--stop-app | --recover-stopped] [--checked-commit FULL_SHA] <test|prod>
+Usage: PORTAL_PREFIX=<prefix> deploy.sh [--dry-run] [--stop-app | --recover-stopped] --checked-commit FULL_SHA prod
 
 Run ./check.sh first and deploy only a commit it passed. This script does not run the suite (it takes about
 seven minutes), but a real run refuses a checkout with uncommitted or untracked changes and any branch other
 than main. A dry run works in any checkout and says what a real run would refuse.
 
+--checked-commit FULL_SHA states that you ran and passed the whole ./check.sh on exactly this commit. A real run
+needs it. It must be the full 40-character SHA of the commit pinned at the start, and is compared before any Azure
+call. A dry run may leave it out.
+
 The full commit is pinned once at the start and its files are exported with git archive into a temporary
 folder; the migration, the build check and the zip all come from that folder, so a main that moves while this
-runs cannot change what is shipped. For the environment named, in this order:
+runs cannot change what is shipped. On production, in this order:
   1. open a temporary database firewall rule for this machine, wait for it, migrate forward as portal_owner,
      run python -m checks.build_check on the migrated database, and close the rule (always, also on failure;
      if it cannot be confirmed closed, the last line printed says so and how to close it)
@@ -45,12 +49,6 @@ runs cannot change what is shipped. For the environment named, in this order:
   5. smoke test: wait until /healthz reports this commit, which the running code reads from its own
      build-commit.txt (no setting can supply it), then check status ok, a numeric sync_age_s, the version,
      and that /orders requires sign-in
-prod refuses to start unless the test site passes that same smoke check on the same commit.
-
---checked-commit FULL_SHA (prod only) is for an installation that no longer keeps a test site. It states that you ran
-and passed the whole ./check.sh on exactly this commit, and replaces the test-site gate; the test site is not queried.
-It must be the full 40-character SHA of the commit pinned at the start, and is compared before any Azure call. Every
-other step and protection above is unchanged.
 
 With --stop-app, for a release whose schema change the running code cannot live with (see infra/README.md,
 "Deploying a schema change"): sign-in is checked first, while the site still runs; then the web app is stopped
@@ -66,17 +64,17 @@ migrate and upload while stopped, then start and check the new code and sign-in.
   --dry-run      print the steps without contacting Azure or changing anything
   --stop-app     stop a running app across the migration and upload
   --recover-stopped  retry a stopped app without starting its previous code
-  --checked-commit FULL_SHA  prod only: ./check.sh passed on this exact commit; skip the test-site gate
+  --checked-commit FULL_SHA  ./check.sh passed on this exact commit (required for a real run)
 
 Needs az signed in with rights on the resource group (web app, database firewall, Key Vault secret
-'<env>-owner-url'), and curl, jq, git, zip. The owner connection string is read from the Key Vault at run time and
+'prod-owner-url'), and curl, jq, git, zip. The owner connection string is read from the Key Vault at run time and
 is never printed or given to the app. No step prints an account, tenant, subscription, address or connection string.
 PORTAL_ALLOWED_TENANTS is never set here. One deployment at a time: a lock in the clone's .git folder stops a second run.
 USAGE
   exit 2
 }
 
-ENVIRONMENT=""
+GIVEN_ENVIRONMENT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
@@ -91,21 +89,21 @@ while [ $# -gt 0 ]; do
       CHECKED_COMMIT_GIVEN=1; CHECKED_COMMIT="${1#--checked-commit=}" ;;
     -h | --help) usage ;;
     -*) fail "Unknown option $1" ;;
-    *) [ -z "$ENVIRONMENT" ] || usage; ENVIRONMENT="$1" ;;
+    *) [ -z "$GIVEN_ENVIRONMENT" ] || usage; GIVEN_ENVIRONMENT="$1" ;;
   esac
   shift
 done
-[ -n "$ENVIRONMENT" ] || usage
-check_environment_name "$ENVIRONMENT"
+[ -n "$GIVEN_ENVIRONMENT" ] || usage
+check_environment_name "$GIVEN_ENVIRONMENT"
 note "Deploy to ${ENVIRONMENT}: ./check.sh must have passed on this commit. This script does not run it."
 
 # The commit is pinned here, once; everything later (files, migration, zip, build-commit.txt, smoke test) uses it.
 need_tool git
 SHA="$(git -C "$ROOT" rev-parse --verify 'HEAD^{commit}')"
 COMMIT="${SHA:0:7}"
-# Production-only deployments name the commit the operator checked. Decided here, before any Azure call.
+# The operator names the commit ./check.sh passed. Decided here, before any Azure call.
+[ "$DRY_RUN" = 1 ] || [ "$CHECKED_COMMIT_GIVEN" = 1 ] || fail "A real run needs --checked-commit FULL_SHA: the full commit ./check.sh passed (git rev-parse HEAD)."
 if [ "$CHECKED_COMMIT_GIVEN" = 1 ]; then
-  [ "$ENVIRONMENT" = prod ] || fail "--checked-commit applies to prod only; test keeps no such gate."
   [[ "$CHECKED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || fail "--checked-commit needs the full 40-character lower-case commit SHA."
   [ "$CHECKED_COMMIT" = "$SHA" ] || fail "--checked-commit is not the commit being deployed (${COMMIT}). Run ./check.sh on the commit at HEAD and pass its full SHA."
 fi
@@ -120,7 +118,7 @@ if [ -n "$problem" ]; then
 fi
 TREE="$WORKDIR/tree"
 
-# A dry run may use a stand-in prefix; a real run must be told which environments to touch.
+# A dry run may use a stand-in prefix; a real run must be told which prefix to touch.
 if [ -z "${PORTAL_PREFIX:-}" ]; then
   [ "$DRY_RUN" = 1 ] || fail "Set PORTAL_PREFIX to the prefix environments.sh was run with."
   PORTAL_PREFIX="example"
@@ -140,7 +138,6 @@ fi
 APP="$(app_name_for "$ENVIRONMENT")"
 SERVER="$(server_name_for "$ENVIRONMENT")"
 HOST="${APP}.azurewebsites.net"
-TEST_HOST="$(app_name_for test).azurewebsites.net"
 BROWSER='Mozilla/5.0 (smoke test)'
 
 release_lock() {
@@ -234,13 +231,13 @@ export_pinned_tree() {
   git -C "$ROOT" archive --format=tar "$SHA" | tar -x -C "$TREE" || fail "Could not export commit ${COMMIT}."
 }
 
-# The smoke check both environments share. /healthz must answer 200 with status ok, a numeric sync_age_s and this
+# The smoke check. /healthz must answer 200 with status ok, a numeric sync_age_s and this
 # commit's version, and /orders must require sign-in for an unauthenticated browser. On failure SMOKE_FAILURE says why
-# (never the host) and it returns 1.   site_passes_smoke_check HOST
+# (never the host) and it returns 1.
 SMOKE_FAILURE=""
 site_passes_smoke_check() {
-  local host="$1" health="$WORKDIR/smoke-health.json" code location=""
-  code="$(fetch_health "$host" "$health")"
+  local health="$WORKDIR/smoke-health.json" code location=""
+  code="$(fetch_health "$HOST" "$health")"
   if [ "$code" != 200 ]; then
     SMOKE_FAILURE="/healthz answered status ${code}"
     return 1
@@ -249,10 +246,10 @@ site_passes_smoke_check() {
     SMOKE_FAILURE="/healthz did not report status ok, a numeric sync_age_s and version ${COMMIT} (it reported version $(jq -r '.version // "none"' "$health" 2>/dev/null | tr -cd 'A-Za-z0-9._-' | cut -c1-40))"
     return 1
   fi
-  read -r code location < <(curl -s -o /dev/null -D "$WORKDIR/order-headers" -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent "$BROWSER" "https://${host}/orders" || true) || true
+  read -r code location < <(curl -s -o /dev/null -D "$WORKDIR/order-headers" -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent "$BROWSER" "https://${HOST}/orders" || true) || true
   case "$code" in
     401)
-      if has_owner_auth_marker "$WORKDIR/order-headers" && owner_auth_platform_ready "${host%%.*}"; then return 0; fi
+      if has_owner_auth_marker "$WORKDIR/order-headers" && owner_auth_platform_ready "$APP"; then return 0; fi
       SMOKE_FAILURE="/orders returned 401 without a verified portal sign-in boundary"
       return 1
       ;;
@@ -262,27 +259,19 @@ site_passes_smoke_check() {
       return 1
       ;;
   esac
-  if ! redirects_to_sign_in "$host" "$location"; then
+  if ! redirects_to_sign_in "$HOST" "$location"; then
     SMOKE_FAILURE="/orders redirected, but not to the sign-in page"
     return 1
   fi
 }
 
-# Prod gets only what test already runs and passes: the same smoke check, on the same commit.
-check_test_passes_smoke_check() {
-  [ "$ENVIRONMENT" = prod ] || return 0
+# The operator's statement that ./check.sh passed on this commit; it is the only gate before production.
+note_checked_commit() {
   if [ "$CHECKED_COMMIT_GIVEN" = 1 ]; then
-    note "Check: production-only deployment; ./check.sh was run and passed on commit ${COMMIT} (--checked-commit). The test site is not queried."
-    return 0
+    note "Check: ./check.sh was run and passed on commit ${COMMIT} (--checked-commit)."
+  else
+    note "Check: no --checked-commit given; a real run needs one."
   fi
-  note "Check: the test site passes the smoke check on commit ${COMMIT}"
-  if [ "$DRY_RUN" = 1 ]; then
-    printf 'DRY-RUN  %s\n' "(smoke check the test site: /healthz 200 with status ok, numeric sync_age_s and version ${COMMIT}, and /orders requires sign-in; stop otherwise)"
-    return 0
-  fi
-  site_passes_smoke_check "$TEST_HOST" \
-    || fail "test does not pass the smoke check on commit ${COMMIT}: ${SMOKE_FAILURE}. Run infra/deploy.sh test first; nothing was changed on prod."
-  note "   test passes the smoke check on ${COMMIT}."
 }
 
 # Read the complete ledger without printing connection details or database errors. A missing table is unknown.
@@ -395,10 +384,8 @@ has_owner_auth_marker() {
 # In owner mode the platform must still validate and inject Microsoft identity, and the app must have
 # its own resolved secret. A 401 marker alone cannot establish that the authentication platform is on.
 owner_auth_platform_ready() {
-  local app="$1" env config reference expected resolved
-  if [ "$app" = "$(app_name_for test)" ]; then env="test"
-  elif [ "$app" = "$(app_name_for prod)" ]; then env="prod"
-  else return 1; fi
+  local app="$1" config reference expected resolved
+  [ "$app" = "$(app_name_for "$ENVIRONMENT")" ] || return 1
   config="$(az rest --method get --output tsv \
     --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/${PORTAL_RG}/providers/Microsoft.Web/sites/${app}/config/authsettingsV2?api-version=2022-03-01" \
     --query '[properties.platform.enabled, properties.globalValidation.requireAuthentication, properties.globalValidation.unauthenticatedClientAction, properties.identityProviders.azureActiveDirectory.enabled]' 2>/dev/null)" || return 1
@@ -407,7 +394,7 @@ owner_auth_platform_ready() {
     "True False AllowAnonymous True" | "true false AllowAnonymous true") ;;
     *) return 1 ;;
   esac
-  expected="@Microsoft.KeyVault(VaultName=${PORTAL_VAULT};SecretName=${env}-owner-auth)"
+  expected="@Microsoft.KeyVault(VaultName=${PORTAL_VAULT};SecretName=${ENVIRONMENT}-owner-auth)"
   reference="$(az webapp config appsettings list --resource-group "$PORTAL_RG" --name "$app" \
     --query "[?name=='PORTAL_OWNER_AUTH'].value | [0]" --output tsv 2>/dev/null)" || return 1
   [ "$reference" = "$expected" ] || return 1
@@ -460,7 +447,7 @@ check_no_server_build() {
     --query "[?name=='SCM_DO_BUILD_DURING_DEPLOYMENT' || name=='ENABLE_ORYX_BUILD'].value" --output tsv
   read -r -a values <<<"$(printf '%s' "$settings" | tr '[:upper:]\t\n' '[:lower:]  ')"
   if [ "${#values[@]}" != 2 ] || [ "${values[0]}" != false ] || [ "${values[1]}" != false ]; then
-    fail "SCM_DO_BUILD_DURING_DEPLOYMENT and ENABLE_ORYX_BUILD must both be false on ${ENVIRONMENT}. With a server-side build on, App Service writes oryx-manifest.toml into the web root, and while that file is there it ignores the uploaded files and runs its own build. Run infra/environments.sh --only ${ENVIRONMENT} <prefix> to switch it off, then run this again (the clean upload removes the file)."
+    fail "SCM_DO_BUILD_DURING_DEPLOYMENT and ENABLE_ORYX_BUILD must both be false on ${ENVIRONMENT}. With a server-side build on, App Service writes oryx-manifest.toml into the web root, and while that file is there it ignores the uploaded files and runs its own build. Run infra/environments.sh <prefix> to switch it off, then run this again (the clean upload removes the file)."
   fi
   note "   Server-side build is off."
 }
@@ -485,14 +472,14 @@ smoke_test() {
   # The version is read by the running code from its own build-commit.txt, so anything else means other code runs.
   [ "$code" = 200 ] && [ "$seen" = "$COMMIT" ] \
     || fail "/healthz never reported version ${COMMIT} (last status ${code}, last version ${seen:-none}). The version comes from build-commit.txt in the code that is running, so the site is not running the uploaded files. Most likely cause: oryx-manifest.toml in the web root (/home/site/wwwroot) makes App Service ignore the uploaded files and run an older server-built copy (output.tar.zst). Remove both files there (Kudu or SSH), restart the app and run this again."
-  site_passes_smoke_check "$HOST" || fail "Smoke test on ${ENVIRONMENT}: ${SMOKE_FAILURE}."
+  site_passes_smoke_check || fail "Smoke test on ${ENVIRONMENT}: ${SMOKE_FAILURE}."
   note "   /healthz: 200 from the code of ${COMMIT} with status ok and a numeric sync_age_s; /orders requires sign-in."
 }
 
 note "=== Deploy commit ${COMMIT} to ${ENVIRONMENT} ==="
 take_lock
 export_pinned_tree
-check_test_passes_smoke_check
+note_checked_commit
 if [ "$STOP_APP" = 1 ]; then
   if [ "$RECOVER_STOPPED" = 1 ]; then
     stop_app

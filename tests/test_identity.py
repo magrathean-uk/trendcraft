@@ -3,7 +3,6 @@
 # Without it a mistake in who-is-this-person logic could ship unnoticed, and that logic protects every customer's data.
 import base64
 import copy
-import importlib.util
 import json
 import pathlib
 import sys
@@ -458,59 +457,6 @@ def test_app_is_built_with_debug_off_and_no_api_docs():
     client = TestClient(web)
     assert client.get("/docs").status_code == 404
     assert client.get("/openapi.json").status_code == 404
-
-
-# ---------- the redaction helper ----------
-
-
-def load_redactor():
-    spec = importlib.util.spec_from_file_location("redact_principal", ROOT / "infra" / "redact_principal.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def test_redaction_removes_names_emails_ids_and_opaque_values_but_keeps_structure():
-    real_looking = {
-        "auth_typ": "aad",
-        "name_typ": "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name",
-        "role_typ": "roles",
-        "claims": [
-            {"typ": "iss", "val": "https://login.microsoftonline.com/" + TENANT_B + "/v2.0"},
-            {"typ": "aud", "val": OBJECT_B},
-            {"typ": "name", "val": "Pat Realname"},
-            {"typ": "preferred_username", "val": "pat.realname@contoso.example"},
-            {"typ": "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname", "val": "Pat"},
-            {"typ": "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier", "val": "OpaqueSubject123"},
-            {"typ": "ipaddr", "val": "203.0.113.9"},
-            {"typ": TENANT_LONG, "val": TENANT_B},
-            {"typ": OBJECT_LONG, "val": OBJECT_B},
-            {"typ": "ver", "val": "2.0"},
-        ],
-    }
-    redactor = load_redactor()
-    result, _ = redactor.redact_principal(real_looking)
-    text = json.dumps(result)
-    for leaked in (TENANT_B, OBJECT_B, "Realname", "Pat", "contoso", "OpaqueSubject123", "203.0.113.9"):
-        assert leaked not in text
-    assert [claim["typ"] for claim in result["claims"]] == [claim["typ"] for claim in real_looking["claims"]]
-    who = identity.read_identity_from_header(encode(result))
-    assert who.tenant_id != TENANT_B and who.object_id != OBJECT_B
-    assert who.first_name == "Sam"
-
-
-def test_redaction_maps_the_same_real_id_to_the_same_invented_id():
-    redactor = load_redactor()
-    claims = [{"typ": "a", "val": TENANT_B}, {"typ": "b", "val": "x/" + TENANT_B + "/y"}]
-    result, _ = redactor.redact_principal({"claims": claims})
-    first = result["claims"][0]["val"]
-    assert first != TENANT_B
-    assert result["claims"][1]["val"] == "x/" + first + "/y"
-
-
-def test_redaction_accepts_the_base64_header_too():
-    redactor = load_redactor()
-    assert redactor.load_principal(encode(synthetic()))["auth_typ"] == "aad"
 
 
 @pytest.mark.parametrize("depth", [24, 10000])

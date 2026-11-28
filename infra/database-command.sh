@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Runs one of the portal's database commands (migrate, reset or grant-staff) against the test or prod database from this machine, as portal_owner.
-# Run by hand: the first seed after the environments are built, "reset" after a demo, "grant-staff" to name the staff user. infra/deploy.sh does every later migration;
-# on prod, "migrate" here is only the agreed first-seed bootstrap and refuses once the schema exists, so prod schema changes always go through deploy.sh prod after test.
+# Runs one of the portal's database commands (migrate, reset or grant-staff) against the production database from this machine, as portal_owner.
+# Run by hand: the first seed after the environment is built, "reset" to put the demo data back, "grant-staff" to name the staff user. infra/deploy.sh does every later migration;
+# "migrate" here is only the first-seed bootstrap and refuses once the schema exists, so schema changes always go through deploy.sh.
 # Without it every one of those would need a hand-made firewall rule and a hand-copied password.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,11 +13,10 @@ PYTHON="${PYTHON:-python3}"
 
 usage() {
   cat <<'USAGE'
-Usage: database-command.sh [--dry-run] <prefix> <test|prod> <migrate|reset|grant-staff>
+Usage: database-command.sh [--dry-run] <prefix> prod <migrate|reset|grant-staff>
 
-  migrate       apply any migrations not yet applied (infra/deploy.sh does this on every deployment). On prod only
-                the first seed: it refuses once prod has a schema, because later prod migrations go through
-                infra/deploy.sh prod, which runs only after test is healthy on the same commit
+  migrate       the first seed only: it refuses once the database has a schema, because later migrations
+                go through infra/deploy.sh, which runs them on every deployment
   reset         put the customer data back to snapshot 1; users, memberships and the audit log stay
   grant-staff   make one person staff; reads PORTAL_STAFF_TENANT_ID and PORTAL_STAFF_OBJECT_ID from your environment
   --dry-run     print the commands without running anything
@@ -28,7 +27,7 @@ USAGE
   exit 2
 }
 
-PREFIX="" ENVIRONMENT="" COMMAND=""
+PREFIX="" GIVEN_ENVIRONMENT="" COMMAND=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
@@ -36,16 +35,16 @@ while [ $# -gt 0 ]; do
     -*) fail "Unknown option $1" ;;
     *)
       if [ -z "$PREFIX" ]; then PREFIX="$1"
-      elif [ -z "$ENVIRONMENT" ]; then ENVIRONMENT="$1"
+      elif [ -z "$GIVEN_ENVIRONMENT" ]; then GIVEN_ENVIRONMENT="$1"
       elif [ -z "$COMMAND" ]; then COMMAND="$1"
       else usage; fi
       ;;
   esac
   shift
 done
-if [ -z "$PREFIX" ] || [ -z "$ENVIRONMENT" ] || [ -z "$COMMAND" ]; then usage; fi
+if [ -z "$PREFIX" ] || [ -z "$GIVEN_ENVIRONMENT" ] || [ -z "$COMMAND" ]; then usage; fi
 check_prefix "$PREFIX"
-check_environment_name "$ENVIRONMENT"
+check_environment_name "$GIVEN_ENVIRONMENT"
 case "$COMMAND" in
   migrate | reset | grant-staff) ;;
   *) fail "The command must be migrate, reset or grant-staff." ;;
@@ -75,13 +74,13 @@ open_database_for_this_machine "$SERVER"
 note "2. Read the portal_owner connection string for ${ENVIRONMENT} from the vault (not shown)"
 capture OWNER_URL "postgresql://portal_owner:password@host:5432/portal" az keyvault secret show --vault-name "$PORTAL_VAULT" --name "${ENVIRONMENT}-owner-url" --query value --output tsv
 
-# Prod's schema changes belong to infra/deploy.sh prod. By hand, prod may only be migrated once: the first seed.
-refuse_prod_migration_once_schema_exists() {
-  if [ "$ENVIRONMENT" != prod ] || [ "$COMMAND" != migrate ]; then
+# Schema changes belong to infra/deploy.sh. By hand, the database may only be migrated once: the first seed.
+refuse_migration_once_schema_exists() {
+  if [ "$COMMAND" != migrate ]; then
     return 0
   fi
   if [ "$DRY_RUN" = 1 ]; then
-    printf 'DRY-RUN  %s\n' "(stop here if prod already has a schema_migrations table with any row: later prod migrations go through infra/deploy.sh prod)"
+    printf 'DRY-RUN  %s\n' "(stop here if the database already has a schema_migrations table with any row: later migrations go through infra/deploy.sh)"
     return 0
   fi
   local applied
@@ -90,18 +89,18 @@ with psycopg.connect(os.environ["OWNER_DATABASE_URL"], connect_timeout=8) as con
     if conn.execute("SELECT to_regclass(%s)", ["public.schema_migrations"]).fetchone()[0] is None:
         print(0)
     else:
-        print(conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0])')" || fail "Could not read prod's migration history."
+        print(conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0])')" || fail "Could not read the migration history."
   if [ "$applied" != 0 ]; then
-    fail "prod already has its schema (${applied} migrations applied). By hand, prod is migrated only once, as the first seed. Later prod migrations go through infra/deploy.sh prod, after infra/deploy.sh test on the same commit."
+    fail "The database already has its schema (${applied} migrations applied). By hand it is migrated only once, as the first seed. Later migrations go through infra/deploy.sh."
   fi
-  note "   prod has no schema yet: this is the first seed, the one hand migration of prod (infra/README.md, step 6)."
+  note "   The database has no schema yet: this is the first seed, the one hand migration (infra/README.md, First build)."
 }
 
 note "3. Run: python -m app.cli ${COMMAND}"
 (
   export OWNER_DATABASE_URL="$OWNER_URL"
   wait_for_database "$OWNER_URL"
-  refuse_prod_migration_once_schema_exists
+  refuse_migration_once_schema_exists
   cd "$ROOT"
   if [ "$DRY_RUN" = 1 ]; then
     printf 'DRY-RUN  %s\n' "$(show_command "$PYTHON" -m app.cli "$COMMAND")"
