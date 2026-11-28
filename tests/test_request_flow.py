@@ -301,7 +301,8 @@ def test_staff_posts_require_a_matching_origin(client, new_caller, owner_conn, o
 def test_staff_origin_normalises_the_default_port(client, new_caller, owner_conn):
     staff, staff_object = new_caller()
     make_staff(owner_conn, staff_object)
-    reply = client.post("/admin/remove", data={"user_id": str(uuid.uuid4())},
+    # A real person with nothing to remove: an unknown one now gets the not-found page, which is not the point here.
+    reply = client.post("/admin/remove", data={"user_id": str(user_id_of(owner_conn, staff_object))},
                         headers={**staff, "Origin": "http://TESTSERVER:80"}, follow_redirects=False)
     assert reply.status_code == 303
 

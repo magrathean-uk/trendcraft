@@ -153,17 +153,20 @@ def store_chosen_customer(conn, user, customer_id):
 
 def read_organisation_names(tenant_id, object_id, customer_ids):
     """The names of the caller's customers, for the organisation switcher, as [(customer_id, name)].
-    Each name is read in its own short transaction with that one customer set, after its membership is
-    confirmed in the same transaction, so no transaction ever sees two customers' rows."""
+    Each name is read in its own short transaction with that one customer set, so no transaction ever sees two
+    customers' rows. The membership check and the name are one statement, so they share one snapshot: a name is
+    never read after staff removed that membership."""
     names = []
     with get_pool().connection() as conn:
         for customer_id in customer_ids:
             with conn.transaction():
                 conn.execute("SELECT set_config('app.user_key', %s, true)", [user_key_for(tenant_id, object_id)])
-                if conn.execute("SELECT 1 FROM membership WHERE customer_id = %s", [customer_id]).fetchone() is None:
-                    continue
                 conn.execute("SELECT set_config('app.customer_id', %s, true)", [str(customer_id)])
-                row = conn.execute("SELECT customer_id, name FROM customers").fetchone()
+                row = conn.execute(
+                    """SELECT c.customer_id, c.name FROM customers c
+                       WHERE c.customer_id = %s
+                         AND EXISTS (SELECT 1 FROM membership m WHERE m.customer_id = c.customer_id)""",
+                    [customer_id]).fetchone()
             if row is not None and row["customer_id"] == customer_id:
                 names.append((row["customer_id"], row["name"]))
     return names
@@ -203,19 +206,25 @@ def ops_transaction():
 
 def write_audit(event, outcome, route, tenant_id=None, object_id=None, customer_id=None, target_id=None):
     """Write one audit row in its own short transaction on its own connection.
-    Call it after the request transaction has finished, so a rolled-back
+    Call it for refusals, after the request transaction has finished, so a rolled-back
     request or a 404 never takes the audit row with it."""
+    with get_pool().connection() as conn:
+        insert_audit(conn, event, outcome, route, tenant_id, object_id, customer_id, target_id)
+
+
+def insert_audit(conn, event, outcome, route, tenant_id=None, object_id=None, customer_id=None, target_id=None):
+    """Add one audit row on the caller's connection. Inside a staff transaction this is how a change and its audit
+    row commit together, or neither does."""
     if event not in AUDIT_EVENTS:
         raise ValueError(f"unknown audit event: {event}")
     if target_id is not None:
         target_id = str(target_id)
         target_id = None if data.has_control_characters(target_id) else target_id[:LONGEST_TARGET_ID_KEPT]
-    with get_pool().connection() as conn:
-        conn.execute(
-            """INSERT INTO audit (event, outcome, route, tenant_id, object_id, customer_id, target_id)
-               VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-            [event, outcome, route, tenant_id, object_id, customer_id, target_id],
-        )
+    conn.execute(
+        """INSERT INTO audit (event, outcome, route, tenant_id, object_id, customer_id, target_id)
+           VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+        [event, outcome, route, tenant_id, object_id, customer_id, target_id],
+    )
 
 
 def find_order_owner(conn, target_id):
@@ -252,9 +261,19 @@ def read_audit_for_staff(conn, limit=200):
 # Staff actions on memberships
 # ---------------------------------------------------------------------------
 
+def lock_user(conn, user_id):
+    """As portal_ops, inside the staff transaction: lock the person's own user row until it ends. Their page
+    requests lock the same row first thing (identify_user_in_transaction's upsert), so a change to their
+    memberships waits for a request already running and a request that starts meanwhile waits for the change.
+    Taken before reading their current memberships, so two staff saves for one person run one after the other.
+    True when the user exists."""
+    return conn.execute("SELECT 1 FROM app_users WHERE user_id = %s FOR UPDATE", [user_id]).fetchone() is not None
+
+
 def assign_user_to_customer(conn, user_id, customer_id):
     """As portal_ops: give a user access to one more customer. Their other memberships stay.
     True when the membership is new, False when they already held it."""
+    lock_user(conn, user_id)
     row = conn.execute(
         """INSERT INTO membership (user_id, customer_id) VALUES (%s, %s)
            ON CONFLICT (user_id, customer_id) DO NOTHING RETURNING customer_id""",
@@ -267,6 +286,7 @@ def remove_membership(conn, user_id, customer_id=None):
     """As portal_ops: take away access to one customer, or to every customer when customer_id is None.
     Returns the customers that lost the membership, earliest granted first. A stored choice pointing at a
     removed customer is cleared by the database (the foreign key's ON DELETE SET NULL)."""
+    lock_user(conn, user_id)
     if customer_id is None:
         removed = conn.execute("DELETE FROM membership WHERE user_id = %s RETURNING customer_id, assigned_at",
                                [user_id]).fetchall()
@@ -277,7 +297,9 @@ def remove_membership(conn, user_id, customer_id=None):
 
 
 def set_user_access(conn, user_id, customer_ids):
-    """As portal_ops: make the user's memberships exactly customer_ids. Returns (granted, removed)."""
+    """As portal_ops: make the user's memberships exactly customer_ids. Returns (granted, removed). The user is
+    locked before their current memberships are read and stays locked until the transaction ends."""
+    lock_user(conn, user_id)
     held = [r["customer_id"] for r in conn.execute(
         "SELECT customer_id FROM membership WHERE user_id = %s ORDER BY assigned_at, customer_id", [user_id])]
     wanted = list(dict.fromkeys(uuid.UUID(str(c)) for c in customer_ids))
@@ -294,6 +316,7 @@ def set_user_kind(conn, user_id, kind):
     read so. The database refuses any value but the two; this only labels the person and grants nothing."""
     if kind not in USER_KINDS:
         raise ValueError(f"unknown user kind: {kind}")
+    lock_user(conn, user_id)
     row = conn.execute("UPDATE app_users SET kind = %s WHERE user_id = %s AND kind <> %s RETURNING user_id",
                        [kind, user_id, kind]).fetchone()
     return row is not None

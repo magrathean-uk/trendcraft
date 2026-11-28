@@ -339,7 +339,11 @@ def organisation_choices(caller, user):
     names = db.read_organisation_names(caller.tenant_id, caller.object_id, user.customer_ids)
     choices = [{"id": str(customer_id), "name": name, "current": customer_id == user.customer_id}
                for customer_id, name in sorted(names, key=lambda pair: (pair[1].casefold(), str(pair[0])))]
-    return choices if len(choices) > 1 else []
+    # Staff can remove the current customer between the page's read and this one; with no current entry there is
+    # nothing to mark, so no switcher is drawn and the next page starts from the memberships as they are then.
+    if len(choices) < 2 or not any(choice["current"] for choice in choices):
+        return []
+    return choices
 
 
 def role_of(user):
@@ -2044,7 +2048,8 @@ def audit_rows(request: Request):
 
 
 def assign_user(request: Request, user_id: str = Form(""), customer_id: str = Form("")):
-    """Staff: give a person access to one more customer (from the waiting list, the first one)."""
+    """Staff: give a person access to one more customer (from the waiting list, the first one). The grant and its
+    audit row commit together."""
     reject_control_ids(user_id, customer_id)
     caller, staff = staff_form_caller(request)
     user_id, customer_id = data.uuid_text_or_none(user_id), data.uuid_text_or_none(customer_id)
@@ -2053,14 +2058,15 @@ def assign_user(request: Request, user_id: str = Form(""), customer_id: str = Fo
                 and data.customer_exists_for_staff(conn, customer_id)):
             raise NotFound()
         granted = db.assign_user_to_customer(conn, user_id, customer_id)
-    db.write_audit("staff assign", "membership assigned" if granted else "membership already held", route_of(request),
-                   caller.tenant_id, caller.object_id, customer_id, user_id)
+        db.insert_audit(conn, "staff assign", "membership assigned" if granted else "membership already held",
+                        route_of(request), caller.tenant_id, caller.object_id, customer_id, user_id)
     return RedirectResponse("/admin", status_code=303, headers=NO_STORE)
 
 
 def remove_user(request: Request, user_id: str = Form(""), customer_id: str = Form("")):
     """Staff: take away a person's access to one customer, or to every customer when none is named. With none
-    left they return to "not yet assigned". One audit row per membership removed."""
+    left they return to "not yet assigned". One audit row per membership removed, committed with the removal. An
+    unknown person or customer changes nothing and gets the not-found page."""
     reject_control_ids(user_id, customer_id)
     caller, staff = staff_form_caller(request)
     user_id = data.uuid_text_or_none(user_id)
@@ -2068,21 +2074,25 @@ def remove_user(request: Request, user_id: str = Form(""), customer_id: str = Fo
     if user_id is None or (customer_id and one_customer is None):
         raise NotFound()
     with db.staff_transaction(staff) as conn:
+        if not (data.user_exists_for_staff(conn, user_id)
+                and (one_customer is None or data.customer_exists_for_staff(conn, one_customer))):
+            raise NotFound()
         removed = db.remove_membership(conn, user_id, one_customer)
-    for lost in removed:
-        db.write_audit("staff assign", "membership removed", route_of(request),
-                       caller.tenant_id, caller.object_id, lost, user_id)
-    if not removed:
-        db.write_audit("staff assign", "no membership to remove", route_of(request),
-                       caller.tenant_id, caller.object_id, None, user_id)
+        for lost in removed:
+            db.insert_audit(conn, "staff assign", "membership removed", route_of(request),
+                            caller.tenant_id, caller.object_id, lost, user_id)
+        if not removed:
+            db.insert_audit(conn, "staff assign", "no membership to remove", route_of(request),
+                            caller.tenant_id, caller.object_id, None, user_id)
     return RedirectResponse("/admin", status_code=303, headers=NO_STORE)
 
 
 def set_access(request: Request, user_id: str = Form(""), customer_id: list[str] = Form([]), kind: str = Form("member")):
     """Staff: make a person's memberships exactly the ticked customers, and mark them a contractor when the
     Contractor box is ticked (an unticked box sends nothing, which reads as a member). Each grant, each removal
-    and a change of the mark is its own audit row; an unknown person, customer or kind changes nothing and gets
-    the not-found page. The mark grants nothing: the ticked customers alone decide what the person sees."""
+    and a change of the mark is its own audit row, committed in the same transaction as the change; an unknown
+    person, customer or kind changes nothing and gets the not-found page. The person's user row is locked for the
+    whole save (db.lock_user). The mark grants nothing: the ticked customers alone decide what the person sees."""
     reject_control_ids(user_id, kind, *customer_id)
     caller, staff = staff_form_caller(request)
     user_id = data.uuid_text_or_none(user_id)
@@ -2093,15 +2103,15 @@ def set_access(request: Request, user_id: str = Form(""), customer_id: list[str]
             raise NotFound()
         granted, removed = db.set_user_access(conn, user_id, wanted)
         marked = db.set_user_kind(conn, user_id, kind)
-    for gained in granted:
-        db.write_audit("staff assign", "membership assigned", route_of(request),
-                       caller.tenant_id, caller.object_id, gained, user_id)
-    for lost in removed:
-        db.write_audit("staff assign", "membership removed", route_of(request),
-                       caller.tenant_id, caller.object_id, lost, user_id)
-    if marked:
-        db.write_audit("contractor mark", db.CONTRACTOR_OUTCOMES[kind == "contractor"], route_of(request),
-                       caller.tenant_id, caller.object_id, None, user_id)
+        for gained in granted:
+            db.insert_audit(conn, "staff assign", "membership assigned", route_of(request),
+                            caller.tenant_id, caller.object_id, gained, user_id)
+        for lost in removed:
+            db.insert_audit(conn, "staff assign", "membership removed", route_of(request),
+                            caller.tenant_id, caller.object_id, lost, user_id)
+        if marked:
+            db.insert_audit(conn, "contractor mark", db.CONTRACTOR_OUTCOMES[kind == "contractor"], route_of(request),
+                            caller.tenant_id, caller.object_id, None, user_id)
     return RedirectResponse("/admin", status_code=303, headers=NO_STORE)
 
 

@@ -66,7 +66,7 @@ Each row holds the time, the event (refused tenant, unassigned visit, detail not
 
 Open:
 - `migrations/0001_tables.sql` lines 137-148 (`CREATE TABLE audit`: no name, email or address column).
-- `app/db.py` lines 198-212 (`write_audit`) and lines 215-233 (`classify_not_found`, for staff).
+- `app/db.py` lines 207-227 (`write_audit` and `insert_audit`) and lines 239-248 (`classify_not_found`, for staff).
 - `tests/test_audit.py` lines 28-55 (`test_audit_row_survives_a_rolled_back_request_transaction`, then the control case that loses it) and lines 76-80 (`test_audit_keeps_no_names_emails_or_addresses`).
 
 ## 8. How are secrets handled?
@@ -77,7 +77,7 @@ Open:
 - `check.sh` line 59 (`new_password`, random passwords per run) and lines 77-78 (`new_password`, used for both logins).
 - `infra/deploy.sh` lines 47-49 (`never printed`) and lines 192-218 (`OWNER_DATABASE_URL`, held only by the subshell that waits, migrates and runs the build check).
 - `infra/README.md` lines 99-100 (`Key Vault`: what it holds and the app's two readable secrets).
-- `app/main.py` lines 2156-2165 (`generic_server_error` logs the error type and page path, then serves a generic error page).
+- `app/main.py` lines 2166-2175 (`generic_server_error` logs the error type and page path, then serves a generic error page).
 
 ## 9. What would you change for production?
 
