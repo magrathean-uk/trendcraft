@@ -2182,7 +2182,8 @@ KICKER_CONTRAST = """
       .sort((a, b) => b - a);
     const style = getComputedStyle(node);
     return { text: node.textContent.trim().slice(0, 20), ratio: (light + 0.05) / (dark + 0.05),
-             caps: style.textTransform, size: parseFloat(style.fontSize), mono: /mono/i.test(style.fontFamily) };
+             caps: style.textTransform, size: parseFloat(style.fontSize),
+             family: style.fontFamily, bodyFamily: getComputedStyle(document.body).fontFamily };
   });
 })
 """
@@ -2363,8 +2364,7 @@ def test_every_page_fits_a_phone(portal, browsers, width):
 
 @pytest.mark.parametrize("theme", THEMES)
 def test_small_capitals_are_readable(portal, browsers, theme):
-    """The small capitals (parent line, register column labels, group rows, month letters) are the system monospace
-    at 12px, upper case, and reach 4.5:1 on their background in both themes."""
+    """Small capitals use the body font at 12px, upper case, and reach 4.5:1 in both themes."""
     context, base = new_context(browsers("chromium"), portal, "a", 1440, theme, reduced_motion="reduce")
     try:
         page = context.new_page()
@@ -2372,10 +2372,39 @@ def test_small_capitals_are_readable(portal, browsers, theme):
         seen = set()
         for path in ("/", "/orders", "/people", portal["order"], portal["programme"]):
             page.goto(base + path)
+            styles = page.evaluate("""() => {
+              const family = getComputedStyle(document.body).fontFamily;
+              const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+              const mismatches = [];
+              const combinations = new Set();
+              for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                if (!node.textContent.trim()) continue;
+                const element = node.parentElement;
+                if (!element || element.closest('script, style, svg, [hidden], [inert], .visually-hidden, .skip-link')) continue;
+                if (!element.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) continue;
+                const range = document.createRange();
+                range.selectNode(node);
+                if (![...range.getClientRects()].some(rect => rect.width > 0 && rect.height > 0)) continue;
+                const style = getComputedStyle(element);
+                const size = parseFloat(style.fontSize);
+                const weight = Number(style.fontWeight);
+                combinations.add(`${size}/${weight}`);
+                if (style.fontFamily !== family || ![400, 600].includes(weight)
+                    || ![12, 14, 22, 28].includes(size)) {
+                  mismatches.push({text: node.textContent.trim().slice(0, 40),
+                    family: style.fontFamily, size: style.fontSize, weight: style.fontWeight});
+                }
+              }
+              return {mismatches, combinations: [...combinations]};
+            }""")
+            assert not styles["mismatches"], (path, styles["mismatches"])
+            if path == "/":
+                assert set(styles["combinations"]) == {"12/400", "14/400", "14/600", "22/600", "28/600"}
             for kicker in page.evaluate(KICKER_CONTRAST + f"({json.dumps(selector)})"):
                 if not kicker["text"]:
                     continue
-                assert kicker["caps"] == "uppercase" and kicker["size"] == 12 and kicker["mono"], (path, kicker)
+                assert kicker["caps"] == "uppercase" and kicker["size"] == 12, (path, kicker)
+                assert kicker["family"] == kicker["bodyFamily"], (path, kicker)
                 assert kicker["ratio"] >= 4.5, (path, theme, kicker)
                 seen.add(kicker["text"][:6])
         assert len(seen) >= 6, seen
@@ -2383,7 +2412,7 @@ def test_small_capitals_are_readable(portal, browsers, theme):
         context.close()
 
 
-@pytest.mark.parametrize("width", (390, 820))
+@pytest.mark.parametrize("width", (390, 768, 820))
 def test_narrow_skeleton_stacks_the_same_zones(portal, browsers, width):
     """Below 1024px one column, the side column opened by its own rule; below 768px the figures go two by two, there
     are no outer lines (the screen edges are the lines) and text sits 16px in."""
@@ -2397,6 +2426,9 @@ def test_narrow_skeleton_stacks_the_same_zones(portal, browsers, width):
                 "nodes => nodes.map(node => [node.getBoundingClientRect().left, node.getBoundingClientRect().top])")
             rows = {round(top) for _left, top in figures}
             assert len(rows) == (2 if width < 768 else 1), (path, figures)
+            assert page.locator(".figure-label").evaluate_all(
+                "labels => labels.every(label => label.scrollWidth <= label.clientWidth + 1)"
+            ), path
             main = page.locator(".sheet-main").bounding_box()
             aside = page.locator(".sheet-aside").bounding_box()
             assert abs(main["x"] - aside["x"]) < 1 and aside["y"] > main["y"], path

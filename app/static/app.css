@@ -14,7 +14,7 @@ body {
   font-family: var(--font);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -30,11 +30,13 @@ body::before {
   z-index: -1;
   background: var(--bg-fill);
 }
-h1, h2, h3, p, dl, dt, dd, ul, ol { margin: 0; }
-h1, h2, h3 { font-size: inherit; line-height: inherit; font-weight: inherit; }
+h1, h2, h3, h4, p, dl, dt, dd, ul, ol { margin: 0; }
+h1, h2, h3, h4 { font-size: inherit; line-height: inherit; font-weight: inherit; }
+strong, b { font-weight: var(--fw-semibold); }
 ul, ol { padding: 0; list-style: none; }
 a { color: inherit; text-decoration: none; }
-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
+button, input, select, textarea { font: inherit; }
+button { color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
 :focus-visible {
   outline: var(--focus-w) solid var(--focus-ring);
   outline-offset: var(--focus-w);
@@ -44,8 +46,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
    at all rather than overflow its box. */
 .id {
   font-family: var(--font);
-  font-size: var(--fs-mono);
-  line-height: var(--lh-mono);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
   overflow-wrap: anywhere;
 }
 .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
@@ -232,7 +234,7 @@ a.row:focus-visible::after,
   border-radius: var(--radius-hover);
   font-size: var(--fs-nav);
   line-height: var(--lh-nav);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 @media (hover: hover) and (pointer: fine) {
   .nav-item { min-height: var(--rail-row-h); }
@@ -463,15 +465,15 @@ a.row:focus-visible::after,
 .tab {
   position: relative;
   display: flex;
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: var(--s1);
   color: var(--text-2);
-  font-size: var(--fs-caption);
-  line-height: var(--lh-caption);
+  font-size: var(--fs-nav);
+  line-height: var(--lh-nav);
 }
 .tab::before {
   content: "";
@@ -509,7 +511,7 @@ a.row:focus-visible::after,
 .page-title {
   font-size: var(--fs-title);
   line-height: var(--lh-title);
-  font-weight: var(--fw-bold);
+  font-weight: var(--fw-semibold);
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
@@ -544,17 +546,17 @@ a.row:focus-visible::after,
   display: flex;
   align-items: center;
   min-height: var(--lh-label);
-  font-family: var(--font-kicker);
+  font-family: var(--font);
   font-size: var(--fs-caption);
   line-height: var(--lh-label);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   letter-spacing: var(--track-kicker);
   text-transform: uppercase;
   color: var(--accent);
   overflow-wrap: anywhere;
 }
 /* The back link keeps a 44px target inside the 18px line, its chevron's stroke on the text edge. */
-.head-parent .back-link { margin: calc((var(--lh-label) - var(--hit)) / 2) 0 calc((var(--lh-label) - var(--hit)) / 2) calc(var(--s1) * -1); font-family: var(--font); font-size: var(--fs-label); font-weight: var(--fw-medium); letter-spacing: normal; text-transform: none; }
+.head-parent .back-link { margin: calc((var(--lh-label) - var(--hit)) / 2) 0 calc((var(--lh-label) - var(--hit)) / 2) calc(var(--s1) * -1); font-family: var(--font); font-size: var(--fs-label); font-weight: var(--fw-regular); letter-spacing: normal; text-transform: none; }
 .head-title {
   margin: var(--s1) 0;
   font-size: var(--fs-title);
@@ -585,7 +587,7 @@ a.row:focus-visible::after,
   padding: var(--s3) var(--pad) var(--s4);
 }
 .figure:not(:last-child) { border-right: var(--rule-w) solid var(--lattice); }
-.figure-label { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
+.figure-label { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text-2); }
 .figure-value {
   display: flex;
   flex-wrap: wrap;
@@ -601,7 +603,7 @@ a.row:focus-visible::after,
   margin-left: var(--s1);
   font-size: var(--fs-label);
   line-height: var(--lh-label);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   letter-spacing: 0;
   color: var(--text-2);
 }
@@ -611,6 +613,7 @@ a.row:focus-visible::after,
    takes the click). Its tint has 10px corners and stops short of the lines like a row's; a 12px chevron beside the
    label says it goes somewhere. */
 .figure-linked { position: relative; isolation: isolate; }
+.figure-linked .figure-label { padding-inline-end: calc(var(--icon-xs) + var(--s1)); }
 .figure-go { display: contents; }
 .figure-link {
   position: absolute;
@@ -619,7 +622,7 @@ a.row:focus-visible::after,
   display: flex;
   justify-content: flex-end;
   align-items: flex-start;
-  padding: calc(var(--s3) + (var(--lh-label) - var(--icon-xs)) / 2) var(--pad) 0 0;
+  padding: calc(var(--s3) + (var(--lh-caption) - var(--icon-xs)) / 2) var(--pad) 0 0;
   color: var(--text-3);
 }
 .figure-link::before {
@@ -635,6 +638,9 @@ a.row:focus-visible::after,
 .figure-link:focus-visible { outline-offset: calc(var(--focus-w) * -1); }
 @media (hover: hover) and (pointer: fine) {
   .figure-link:hover::before { opacity: 1; }
+}
+@media (768px <= width < 1024px) {
+  .figure, .figure-link { padding-inline-end: var(--s3); }
 }
 @media (max-width: 767px) {
   .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: var(--s4); }
@@ -693,7 +699,7 @@ a.row:focus-visible::after,
   .sheet-head { padding-block: var(--s1); }
 }
 .sheet-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-width: 0; }
-.sheet-count { color: var(--text-2); font-weight: var(--fw-medium); }
+.sheet-count { color: var(--text-2); font-weight: var(--fw-regular); }
 .sheet-meta { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
 .sheet-link { display: inline-flex; align-items: center; flex: none; min-height: var(--hit); }
 .sheet-control {
@@ -830,6 +836,9 @@ input[type="checkbox"]:checked::before { visibility: visible; }
 .landing-owner { margin-top: auto; padding: var(--s8) var(--pad); color: var(--text-2); }
 .owner-sign-in-form { display: grid; gap: var(--s2); margin-top: var(--s6); }
 .owner-sign-in-form input { width: 100%; min-height: var(--hit); padding: var(--s2); border: var(--rule-w) solid var(--rule); background: var(--bg); color: var(--text); }
+@media (any-pointer: coarse) {
+  .owner-sign-in-form input { font-size: var(--fs-input); }
+}
 .owner-sign-in-form label:not(:first-child) { margin-top: var(--s3); }
 .owner-sign-in-form .button { justify-self: start; }
 /* A list of statements (a title, then one sentence): the sentence keeps the prose measure. */
@@ -897,7 +906,7 @@ input[type="checkbox"]:checked::before { visibility: visible; }
 }
 /* Point of contact */
 .contact-method .sheet-row-title { color: var(--accent); }
-.contact-method .sheet-row-sub { font-weight: var(--fw-medium); }
+.contact-method .sheet-row-sub { font-weight: var(--fw-regular); }
 .contact-reach { padding-bottom: 0; }
 .contact-draft-preview { white-space: pre-line; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
 .register-guide { --register-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr) var(--col-go); }
@@ -1023,10 +1032,10 @@ input[type="checkbox"]:checked::before { visibility: visible; }
 .register-head > span,
 .register-table thead th,
 .register-group {
-  font-family: var(--font-kicker);
+  font-family: var(--font);
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   letter-spacing: var(--track-kicker);
   text-transform: uppercase;
   color: var(--text-2);
@@ -1060,7 +1069,7 @@ input[type="checkbox"]:checked::before { visibility: visible; }
 .sheet-section:has(.catalogue-price-toggle:checked) .catalogue-purchase-lines:has(.catalogue-purchase-unit-price) .catalogue-purchase-more { display: none; }
 .sheet-section:has(.catalogue-price-toggle:checked) .catalogue-purchase-lines:has(.catalogue-purchase-unit-price) .catalogue-purchase-format { display: inline; }
 .catalogue-purchase-name { display: block; font-weight: var(--fw-semibold); }
-.catalogue-purchase-details, .catalogue-order-po { display: block; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); font-weight: var(--fw-medium); }
+.catalogue-purchase-details, .catalogue-order-po { display: block; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); font-weight: var(--fw-regular); }
 .catalogue-order-amount { text-align: right; font-weight: var(--fw-semibold); }
 .catalogue-order-reference, .catalogue-order-date { color: var(--text); }
 .catalogue-order-reference > .vt-title, .catalogue-order-date { white-space: nowrap; }
@@ -1104,7 +1113,7 @@ input[type="checkbox"]:checked::before { visibility: visible; }
 .course-evidence { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); border-top: var(--hairline-w) solid var(--hairline); }
 .course-evidence > div { min-width: 0; padding: var(--s3) var(--pad); }
 .course-evidence > div:not(:last-child) { border-right: var(--hairline-w) solid var(--hairline); }
-.course-evidence dt { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
+.course-evidence dt { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text-2); }
 .course-evidence dd { font-size: var(--fs-metric); line-height: var(--lh-metric); font-weight: var(--fw-semibold); letter-spacing: var(--track-title); }
 .course-evidence-quote { border-top: var(--hairline-w) solid var(--hairline); }
 /* The decision shows one answer at a time, with a disclosure fallback when JavaScript is unavailable. */
@@ -1494,7 +1503,7 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
   font-size: var(--fs-body);
 }
 /* Touch screens: 16px, because iPhone Safari zooms the whole page when a smaller field takes focus. */
-@media (pointer: coarse) {
+@media (any-pointer: coarse) {
   .select { font-size: var(--fs-input); }
 }
 /* ---------- Account menu ----------
@@ -1688,9 +1697,9 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
 .month-bars-short .course-legend { flex-direction: column; }
 .course-mark { flex: none; width: var(--course-mark); height: var(--course-mark); background: var(--course-ink); }
 .month-bars .activity-month-label {
-  font-family: var(--font-kicker);
+  font-family: var(--font);
   font-size: var(--fs-caption);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   letter-spacing: var(--track-kicker);
   text-transform: uppercase;
 }

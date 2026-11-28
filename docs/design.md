@@ -35,7 +35,7 @@ arrive already formatted (dates as dd/MM/yy, pounds, labels in sentence case), s
 
 No text is shortened, clipped or ended with an ellipsis, anywhere, at any width. Words wrap; long values get a layout
 that fits them. Identifiers (tenant ID, object ID, record ID) are shown whole in the identifier style: the system
-monospace font at 13/18, with a break allowed after each hyphen, so in a narrow place an ID takes a second line
+font at 12/16, with a break allowed after each hyphen, so in a narrow place an ID takes a second line
 instead of being cut. Email addresses may break before the `@`. The one exception is outside the page's control: a
 native `<select>` draws its own closed label, so the customer picker on the staff page is given room for names of
 about 30 characters.
@@ -60,7 +60,7 @@ Every signed-in page is the same four zones, filled differently:
   lines and every page has exactly four figures, the band is one height everywhere and both worksheet columns start
   at the same y on every page.
 - **Figures.** Four equal cells in one row that share their dividers, under one rule from line to line, ending on the
-  band's edge (two by two with a cross below 768px): a 13px label, a 22px semibold value with its unit split off
+  band's edge (two by two with a cross below 768px): a 12px label, a 22px semibold value with its unit split off
   smaller, then one caption line or a 6px meter. Values come from the views; none is invented.
   Overview: In progress, Completed (n of n), Average attendance, Days left. Orders: Orders, Open, Total value, Paid.
   An order: Order total, Ordered, Order items, Booked units. Reports: Programmes, Enrolments, Completion, Learners.
@@ -156,7 +156,7 @@ series colour.
 
 **The training pages.** Reports is one section per programme (the running one first) with its learner segments,
 dates meter, average attendance and score and latest recorded completion; then In progress by role, then Finished
-programmes as one register, newest first (Programme with its dates as the 13px second line, Completed n of n,
+programmes as one register, newest first (Programme with its dates as the 14px second line, Completed n of n,
 Attendance with its meter, Score, chevron; the whole row opens the programme and Back returns to it). The side column
 has the two twelve-month charts. "Compare results" (or "View results" for one) in the head's meta line opens the
 register and is left out when nothing has finished. The report check ("Check for
@@ -172,7 +172,7 @@ works, Privacy and the signed-out, refused, not-assigned, not-found, error, cros
 have the head alone: same three lines, same head height, and the band's edge 20px under it, where a data page's
 figures begin. `page_head(..., alone=true)` draws it; no page invents figures to fill a band.
 
-**Products and the course page.** Products is one register, "Course catalogue": Course (with the format as its 13px
+**Products and the course page.** Products is one register, "Course catalogue": Course (with the format as its 14px
 second line), Reference, List price, Booked units, chevron; the whole row opens the course with the row-title
 transition and returns to the row. The side column has Booked units by course (meters) and Formats (courses per
 format). The course page's band has the back link, the course as `h1`, format and reference as meta, and
@@ -241,34 +241,28 @@ hit target except the 36px rail rows (nav, Light / Dark, account) on devices wit
 skeleton adds a 36px page gutter, 24px grid gutters, the 12px tint inset, a 48px section heading line and a 96px
 minimum figure height, and `--pad` (24px, 16px on phones) for text inside a cell.
 
-**Type.** One system font (`system-ui, -apple-system, "Segoe UI", sans-serif`), weights 400 for sidebar labels and 500, 600 and 700 elsewhere, sizes
-in rem so browser zoom works. The compact scale:
+**Type.** One system font (`system-ui, -apple-system, "Segoe UI", sans-serif`). On Apple devices this is San Francisco.
+Use 400 for regular text and 600 for emphasis, with sizes in rem so browser zoom works.
 
 | Role | Size / line height | Weight |
 |---|---|---|
 | Page title | 28 / 34 | 600, -.02em |
-| Section | 20 / 25 | 700 |
-| Section heading, card and row title | 15 / 20 | 600 |
-| Body | 15 / 20 | 500 |
-| Label | 13 / 18 | 500 |
-| Caption (smallest anywhere) | 12 / 16 | 500 |
-| Identifier | 13 / 18 | 500, system monospace |
-| Metric value | 22 / 28 | 600, -.02em, tabular digits |
-| Small capitals | 12 / 16 (18 on the parent line) | 500, monospace, upper case, .04em |
-| Hero metric | 28 / 34 | 700, tabular digits |
+| Metric value | 22 / 28 | 600, tabular digits |
+| Body, navigation, labels and row titles | 14 / 20 | 400 or 600 |
+| Captions, small capitals and identifiers | 12 / 16, parent line 12 / 20 | 400 or 600 |
+| Form fields on touch screens | 16 / 20 | 400 |
 
 Numbers are split from their unit: the value in the metric style, the unit smaller and in the secondary colour; a
 pound sign is the size of its figure and in the secondary colour. Dates are dd/MM/yy and times HH:mm, on every page
 including the staff audit log. A section heading is in the primary colour and lines up with the card under it; its
 count follows in the secondary colour, "Open 4", and is left out when it would be zero.
 
-One system font for all words and numbers. The system monospace stack (`--font-kicker`, no web font) is used for the
-small capitals only: 12px, medium, upper case, `--track-kicker` (.04em), for exactly the head's parent line, register
-column labels, register group rows and the month letters under charts. Page titles and figure values are semibold
-with `--track-title` (-.02em); section titles take `--track-section` (-.01em).
+Small capitals use the same system font, upper case and slight tracking for the head's parent line, register column
+labels, register group rows and month letters under charts. Page titles and figure values use `--track-title` (-.02em);
+section titles use `--track-section` (-.01em).
 
-Form fields (the staff page's customer picker) use the 15px body size, except on touch screens (`pointer: coarse`),
-where they are 16px: below 16px iPhone Safari zooms the whole page when the field takes focus.
+Form fields use the 14px body size, except on touch screens (`any-pointer: coarse`), where they are 16px to avoid
+iPhone Safari zooming the page when a field takes focus.
 
 **Icons.** One open-licensed line set, [Lucide](https://lucide.dev) v0.460.0 (ISC licence, notice in
 `app/static/icons-licence.txt`), inlined as an SVG sprite and drawn with stroke 1.75 on a 24 grid. One size per

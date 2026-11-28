@@ -184,26 +184,22 @@
 
   /* Type: one system font, the compact scale */
   --font: system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-kicker: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; /* small capitals: parent line, column labels, group rows, month letters */
   --track-kicker: .04em;   /* the small capitals' tracking */
   --track-title: -.02em;   /* page titles and figure values */
   --track-section: -.01em; /* section titles */
-  --fs-title: 1.75rem;    --lh-title: 2.125rem;    /* 28/34 */
-  --fs-section: 1.25rem;  --lh-section: 1.5625rem; /* 20/25 */
-  --fs-row: .9375rem;     --lh-row: 1.25rem;       /* 15/20 card and row title */
-  --fs-body: .9375rem;    --lh-body: 1.25rem;      /* 15/20 */
-  --fs-nav: .875rem;      --lh-nav: 1.25rem;       /* 14/20 */
-  --fs-label: .8125rem;   --lh-label: 1.125rem;    /* 13/18 */
-  --fs-chart-figure: .875rem; /* 14px exact figures next to charts */
-  --fs-caption: .75rem;   --lh-caption: 1rem;      /* 12/16, the smallest size used */
-  --fs-metric: 1.375rem;  --lh-metric: 1.75rem;    /* 22/28 */
-  --fs-hero: 1.75rem;     --lh-hero: 2.125rem;     /* 28/34 */
-  --fs-mono: .8125rem;    --lh-mono: 1.125rem;     /* 13/18 identifiers */
-  --fs-input: 1rem; /* form fields on touch screens only: below 16px iPhone Safari zooms the page on focus */
+  --fs-title: 1.75rem;    --lh-title: 2.125rem; /* 28/34 */
+  --fs-body: .875rem;     --lh-body: 1.25rem;    /* 14/20 */
+  --fs-caption: .75rem;   --lh-caption: 1rem;    /* 12/16 */
+  --fs-metric: 1.375rem;  --lh-metric: 1.75rem;  /* 22/28 */
+  --fs-section: var(--fs-body); --lh-section: var(--lh-body);
+  --fs-row: var(--fs-body); --lh-row: var(--lh-body);
+  --fs-nav: var(--fs-body); --lh-nav: var(--lh-body);
+  --fs-label: var(--fs-body); --lh-label: var(--lh-body);
+  --fs-chart-figure: var(--fs-body);
+  --fs-hero: var(--fs-title); --lh-hero: var(--lh-title);
+  --fs-input: 1rem; /* touch input prevents Safari from zooming the page on focus */
   --fw-regular: 400;
-  --fw-medium: 500;
   --fw-semibold: 600;
-  --fw-bold: 700;
 
   /* Motion: the ladder (200 acknowledge, 300 swap, 350 value), 600 showcase, 120 reduced-motion fade */
   --dur-ack: 200ms;
