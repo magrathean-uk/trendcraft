@@ -85,7 +85,7 @@ Dry-run each script first and read it; every one prints the exact commands.
 6. **Name the staff user** (your own account):
    `PORTAL_STAFF_TENANT_ID=<tenant id> PORTAL_STAFF_OBJECT_ID=<object id> PYTHON=<venv python> infra/database-command.sh <prefix> prod grant-staff` (and `test` if you want staff there too).
 7. **First deployment:** on a clean `main`, `./check.sh`, then `PORTAL_PREFIX=<prefix> infra/deploy.sh test`, then `PORTAL_PREFIX=<prefix> infra/deploy.sh prod`.
-8. **Check** both apps: the requested scope at `/.auth/login/aad` is exactly `openid profile email https://graph.microsoft.com/User.Read`; `/healthz` and `/healthz/` answer 200 without sign-in; `/` with a browser user agent (`curl -A 'Mozilla/5.0'`) answers 302 to sign-in. Application Insights shows the availability tests reporting after the first deploy.
+8. **Check** both apps: the requested scope at `/.auth/login/aad` is exactly `openid profile email https://graph.microsoft.com/User.Read`; `/healthz` and `/healthz/` answer 200 without sign-in, and `/` shows the public landing page. With a browser user agent (`curl -A 'Mozilla/5.0'`), `/orders` redirects to Microsoft in platform-enforced mode or returns the verified sign-in-required 401 in owner-access mode. Application Insights shows the availability tests reporting after the first deploy.
 
 Running any script a second time is safe. If a step stops half way, fix the cause and run the same command again. That includes `demo-accounts-cleanup.sh`: an account an earlier run already deleted counts as done.
 

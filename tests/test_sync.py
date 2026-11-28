@@ -79,6 +79,29 @@ def test_simulate_then_sync_applies_exactly_the_three_upstream_changes(staff_use
     assert enrolment["record"].startswith("Enrolment of ") and len(enrolment["fields"]) > 1
 
 
+def test_sync_reconciles_a_snapshot_with_no_enrolments(
+        staff_user, owner_conn, back_to_snapshot_1, monkeypatch):
+    before = read_state(owner_conn)
+    assert before["enrolments"]
+    crm, learning = sync.load_snapshot(2)
+    sync.simulate_upstream_change(staff_user)
+    with monkeypatch.context() as fixture:
+        fixture.setattr(sync, "load_snapshot", lambda _number: (crm, {**learning, "enrolments": []}))
+        result = sync.sync_now(staff_user)
+    after = read_state(owner_conn)
+
+    assert result["status"] == "done"
+    assert after["enrolments"] == {}
+    assert after["sync"]["applied_snapshot"] == 2
+    assert after["sync"]["counts"]["enrolments"] == {
+        "inserted": 0, "updated": 0, "deleted": len(before["enrolments"]), "total": 0,
+    }
+    assert any(
+        entry["kind"] == "removed" and entry["record"].startswith("Enrolment of ")
+        for entry in after["sync"]["diff"]
+    )
+
+
 def test_reset_restores_snapshot_1_quickly_and_keeps_users_memberships_and_audit(
         staff_user, member_of, customers, owner_conn, urls, back_to_snapshot_1):
     member_of(customers["B"])

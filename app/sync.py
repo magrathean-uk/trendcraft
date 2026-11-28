@@ -199,7 +199,8 @@ def apply_snapshot(conn, snapshot):
     names = names_by_id(wanted)
     counts, diff, existing_by_table = {}, [], {}
     for table in TABLE_ORDER:
-        columns = list(wanted[table][0])
+        # Empty tables still need the old rows to name deletions in the change report.
+        columns = list(wanted[table][0]) if wanted[table] else ["*"]
         existing = read_existing_rows(conn, table, columns)
         existing_by_table[table] = existing
         counts[table] = {"inserted": 0, "updated": 0, "deleted": 0, "total": len(wanted[table])}
