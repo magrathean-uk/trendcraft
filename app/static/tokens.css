@@ -97,7 +97,6 @@
   /* Layout sizes */
   --hit: 44px;
   --button-h: 48px;
-  --tile-min-h: 78px;
   --row-min-h: 52px;
   --sidebar-w: 176px;
   --nav-row-h: 30px; /* compact rail for fine pointers; touch retains --hit */
@@ -139,23 +138,17 @@
   --order-date-w: 5rem;
   --order-compact-date-w: 4rem;
   --order-total-w: 5rem;
-  --public-max: 680px;      /* the column of a page with no navigation */
-  --public-wide-max: 880px; /* How it works */
-  --aside-w: 360px;         /* the narrow column beside a main one; fits a contact email on one line */
   --def-label-w: 7.5rem;    /* the label column of a card of facts */
   --def-label-phone-w: 5.5rem; /* the same on a phone, so an email address keeps its domain on one line */
   --def-compact-label-w: 5rem; /* the label column of the small facts in a staff row, the same on every row */
-  --button-min-w: 112px;    /* Back and Next keep one width while their labels change */
   --tabbar-h: 60px;
   --popover-w: 320px; /* phones; beside the sidebar it is exactly as wide as the sidebar's contents */
   --avatar: 32px;
-  --avatar-lg: 40px;
   --icon: 20px;
   --icon-sm: 16px;
   --icon-xs: 12px;
   --icon-lg: 24px;
   --icon-stroke: 1.75;
-  --tile-icon: 32px;
   --chart-plot-h: 160px;
   --chart-inset: 44px;
   --chart-bar-w: 24px;
@@ -166,13 +159,10 @@
   --stack-h: 12px;
   --stack-gap: 2px;
   --progress-track-h: 6px;
-  --journey-node: 40px;
-  --journey-line-w: 2px;
   --activity-h: 4px;
   --activity-w: 30%;
   --activity-still-w: 48%; /* reduced motion: the activity bar holds still at this width */
   --readout-w: 200px;
-  --pair-min: 560px;
 
   /* Type: one system font, the compact scale */
   --font: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -180,14 +170,6 @@
   --track-kicker: .04em;   /* the small capitals' tracking */
   --track-title: -.02em;   /* page titles and figure values */
   --track-section: -.01em; /* section titles */
-  --fs-masthead: clamp(2rem, 4.5vw, 4.5rem);
-  --fs-overview-date-max: 4.125rem;
-  --fs-report-programme-max: 4.125rem;
-  --lh-masthead: 1.05;
-  --fs-masthead-tablet: 2.25rem;
-  --fs-masthead-phone: 2rem;
-  --fs-record-title-compact: 1.5rem;
-  --lh-record-title-compact: 1.875rem;
   --fs-title: 1.75rem;    --lh-title: 2.125rem;    /* 28/34 */
   --fs-section: 1.25rem;  --lh-section: 1.5625rem; /* 20/25 */
   --fs-row: .9375rem;     --lh-row: 1.25rem;       /* 15/20 card and row title */

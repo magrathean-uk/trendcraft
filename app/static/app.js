@@ -70,14 +70,14 @@
     });
   }
 
-  /* Keep restored role, learner and receipt links above the phone navigation. */
-  if (document.querySelector(".overview-role-register, .report-roles, .catalogue-paid-spend")) {
+  /* Keep restored learner and receipt links above the phone navigation. */
+  if (document.querySelector(".report-roles, .catalogue-paid-spend")) {
     window.addEventListener("pageshow", function () {
       requestAnimationFrame(function () {
         var row = document.activeElement;
         var tabbar = document.querySelector(".tabbar");
         if (!(row instanceof HTMLElement) ||
-            !row.matches(".overview-role-register .record-return-target, .report-worklist-person, .catalogue-paid-spend-source") ||
+            !row.matches(".report-worklist-person, .catalogue-paid-spend-source") ||
             !(tabbar instanceof HTMLElement) || getComputedStyle(tabbar).display === "none") return;
         var styles = getComputedStyle(root);
         var clearance = parseFloat(styles.getPropertyValue("--focus-w")) * 2 +
@@ -406,7 +406,7 @@
       }
     } catch (_) { /* Storage may be unavailable or contain an invalid marker. */ }
     if (!(notice instanceof HTMLElement) || notice.dataset.completionRecorded !== "no") return;
-    var link = notice.closest(".learning-completion-record, .person-record")?.querySelector(".learning-status-recheck");
+    var link = notice.closest(".person-record")?.querySelector(".learning-status-recheck");
     if (!(link instanceof HTMLAnchorElement)) return;
     const recheckLink = link;
     recheckLink.addEventListener("click", function (event) {

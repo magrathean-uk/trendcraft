@@ -1,23 +1,20 @@
 /* Every animation and transition in the portal, on the motion ladder in tokens.css (200 acknowledge, 300 swap, 350 value).
    Used by every page through base.html, together with transitions.js (page navigation) and app.js (digit roll and account menu).
    Without it the portal still works, but pages change with no motion at all. */
-
 /* Page-to-page transitions: both pages opt in. Browsers without support (Firefox today) navigate normally. */
-@view-transition { navigation: auto; }
-
+@view-transition {
+  navigation: auto;
+}
 /* Fade the viewport snapshot so a scrolled document stays in place as it fades out. */
 ::view-transition-group(root) { animation-name: none; }
-
 /* Keep navigation and the account menu above the viewport snapshot. */
 .sidebar { view-transition-name: sidebar; }
 .tabbar { view-transition-name: tabbar; }
 .popover.is-open { view-transition-name: popover; }
-
 ::view-transition-group(sidebar),
 ::view-transition-group(tabbar) { z-index: 2; }
 ::view-transition-group(popover) { z-index: 5; }
 ::view-transition-group(theme-thumb) { z-index: 6; }
-
 /* Keyframes use transform and opacity. */
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
@@ -27,7 +24,6 @@
 @keyframes disclosure-in { from { opacity: 0; transform: translateY(calc(var(--s1) * -1)); } }
 @keyframes progress-fill { from { transform: scaleX(0); } }
 @keyframes register-mark-in { from { transform: scaleY(0); } }
-
 @media (prefers-reduced-motion: no-preference) {
   /* Every document and theme change uses the same swap-speed crossfade. */
   ::view-transition-group(*) {
@@ -36,165 +32,68 @@
   }
   ::view-transition-old(*) { animation: var(--dur-swap) var(--ease-out) both fade-out; }
   ::view-transition-new(*) { animation: var(--dur-swap) var(--ease-out) both fade-in; }
-
   /* The sidebar and tab bar only acknowledge the new selection. */
   ::view-transition-old(sidebar), ::view-transition-old(tabbar) { animation: var(--dur-ack) var(--ease-out) both fade-out; }
   ::view-transition-new(sidebar), ::view-transition-new(tabbar) { animation: var(--dur-ack) var(--ease-out) both fade-in; }
-
   /* The theme control's highlight slides at value speed while the page crossfades. */
   ::view-transition-group(theme-thumb) {
     animation-duration: var(--dur-value);
     animation-timing-function: var(--ease-snappy);
   }
-
   /* Arrival: tiles, rows and blocks rise 8px and fade in, 30ms apart; the ninth onwards arrive with the eighth. */
   .rise {
     animation: rise var(--dur-swap) var(--ease-out) backwards;
     animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
   }
-  .catalogue-product-sample,
-  .catalogue-product-illustration {
-    animation: settle-course-preview var(--dur-value) var(--ease-out) backwards;
-    animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
-  }
   /* Let a few related pieces settle together, without moving the link or delaying its contents. */
-  .catalogue-order-list > li:nth-child(2):has(.catalogue-order-row),
-  .catalogue-product-grid > li:first-child:has(.catalogue-product-row),
-  .catalogue-receipt-lines > li.rise,
-  .catalogue-receipt-facts,
-  .learning-profile .list:has(.learning-selected-enrolment) { animation: none; }
-  .catalogue-order-list > li:nth-child(2) :is(.catalogue-order-covers, .catalogue-order-course),
-  .catalogue-product-grid > li:first-child :is(.catalogue-product-sample, .catalogue-product-title),
+  .catalogue-receipt-lines > li.rise { animation: none; }
   .catalogue-order-row :is(.catalogue-order-date, .catalogue-order-amount),
-  .catalogue-product-row :is(.catalogue-product-sample, .catalogue-product-format, .catalogue-product-facts),
-  .catalogue-receipt-facts dd,
   .catalogue-receipt-line :is(.catalogue-line-cover, .catalogue-line-amount, .catalogue-line-title > [data-vt-title]),
-  .catalogue-receipt-line .catalogue-line-facts > :last-child,
-  .learning-role-option :is(.learning-role-image, .learning-role-label),
-  .learning-people-list > li:nth-child(-n+5) .learning-person-meta,
-  .learning-profile--from-roster .workplace-examples .programme-gallery-image,
-  .learning-profile--from-roster > .def dd,
-  .learning-selected-enrolment :is(.record-name, .record-status, .record-subtitle),
-  .learning-selected-enrolment .record-metrics > :nth-child(2) dd,
-  .learning-selected-enrolment .record-attendance-value > * {
-    animation: settle-detail var(--dur-value) var(--ease-out);
-  }
-  /* Course evidence settles as individual facts and linked records, while headings stay still. */
-  .catalogue-course-detail .catalogue-course-sample,
-  .catalogue-course-detail :is(.catalogue-booking-facts, .catalogue-course-info > .def) > div,
-  .catalogue-course-detail :is(.course-order-row, #course-programme-list .record-row) :is(.record-name, .record-subtitle, .course-order-meta > span, .record-status, .record-chevron) {
-    animation: settle-detail var(--dur-value) var(--ease-out);
-  }
-  .catalogue-course-detail :is(.catalogue-booking-facts, .catalogue-course-info > .def) > div:nth-child(2),
-  .catalogue-course-detail :is(.course-order-row, #course-programme-list .record-row) .record-status { animation-delay: var(--stagger); }
-  .catalogue-course-detail :is(.catalogue-booking-facts, .catalogue-course-info > .def) > div:nth-child(3),
-  .catalogue-course-detail :is(.course-order-row, #course-programme-list .record-row) .record-chevron { animation-delay: calc(2 * var(--stagger)); }
-  :root.skip-entrance .catalogue-course-detail .catalogue-course-sample,
-  :root.skip-entrance .catalogue-course-detail :is(.catalogue-booking-facts, .catalogue-course-info > .def) > div,
-  :root.skip-entrance .catalogue-course-detail :is(.course-order-row, #course-programme-list .record-row) :is(.record-name, .record-subtitle, .course-order-meta > span, .record-status, .record-chevron) { animation: none; }
-
-  /* The masthead's actual title, context and images arrive separately. */
-  :is(.annual-masthead, .overview-hero) .page-head.rise { animation: none; }
-  :is(.annual-masthead, .overview-hero) .page-head > *,
-  .annual-masthead-copy > .def > div,
-  .learning-roster-group .list > li {
-    animation: rise var(--dur-swap) var(--ease-out) backwards;
-    animation-delay: var(--stagger);
-  }
-  :is(.annual-masthead, .overview-hero) .page-head > :first-child { animation-delay: 0; }
+  .learning-selected-enrolment :is(.record-name, .record-status, .record-subtitle) { animation: settle-detail var(--dur-value) var(--ease-out); }
   /* Portal links use only the document transition, or an immediate native load. */
-  :root.skip-entrance :is(.annual-masthead, .overview-hero) .page-head > *,
-  :root.skip-entrance .annual-masthead-copy > .def > div,
-  :root.skip-entrance .learning-roster-group .list > li,
   :root.skip-entrance :is(.catalogue-product-sample, .catalogue-product-illustration),
-  :root.skip-entrance .rise,
-  :root.skip-entrance .programme-register-mark,
-  :root.skip-entrance .programme-progress-fill { animation: none; }
-  :root.skip-entrance .catalogue-order-list > li:nth-child(2) :is(.catalogue-order-covers, .catalogue-order-course),
-  :root.skip-entrance .catalogue-product-grid > li:first-child :is(.catalogue-product-sample, .catalogue-product-title),
+  :root.skip-entrance .rise { animation: none; }
   :root.skip-entrance .catalogue-order-row :is(.catalogue-order-date, .catalogue-order-amount),
-  :root.skip-entrance .catalogue-product-row :is(.catalogue-product-sample, .catalogue-product-format, .catalogue-product-facts),
-  :root.skip-entrance .catalogue-receipt-facts dd,
   :root.skip-entrance .catalogue-receipt-line :is(.catalogue-line-cover, .catalogue-line-amount, .catalogue-line-title > [data-vt-title]),
-  :root.skip-entrance .catalogue-receipt-line .catalogue-line-facts > :last-child,
-  :root.skip-entrance .learning-role-option :is(.learning-role-image, .learning-role-label),
-  :root.skip-entrance .learning-people-list > li:nth-child(-n+5) .learning-person-meta,
-  :root.skip-entrance .learning-profile--from-roster .workplace-examples .programme-gallery-image,
-  :root.skip-entrance .learning-profile--from-roster > .def dd,
-  :root.skip-entrance .learning-selected-enrolment :is(.record-name, .record-status, .record-subtitle),
-  :root.skip-entrance .learning-selected-enrolment .record-metrics > :nth-child(2) dd,
-  :root.skip-entrance .learning-selected-enrolment .record-attendance-value > * { animation: none; }
-
-  .programme-progress-fill {
-    animation: progress-fill var(--dur-value) var(--ease-snappy) backwards;
-    animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
-  }
-  .programme-register-mark {
-    transform-origin: center bottom;
-    animation: register-mark-in var(--dur-value) var(--ease-out) backwards;
-  }
-  .programme-register-mark--progress { animation-delay: var(--stagger); }
-  .programme-register-mark--withdrawn { animation-delay: calc(2 * var(--stagger)); }
-
+  :root.skip-entrance .learning-selected-enrolment :is(.record-name, .record-status, .record-subtitle) { animation: none; }
   /* Acknowledge: press dims, pointer hover tints. */
   .press,
   .card.press::after,
   a.row::after,
-  .service-contact-method::after,
   .overview-order::after,
   .nav-item::after,
   .menu-head::after,
   .menu-action::after,
   .account-button-wide::after,
-  .button::after,
-  .segment { transition: opacity var(--dur-ack) var(--ease-out); }
-
+  .button::after { transition: opacity var(--dur-ack) var(--ease-out); }
   /* Move the glyph within its fixed track so the row and its right edge stay aligned. */
   a.row > .record-chevron > use,
-  .service-account-identifiers summary .record-chevron {
-    transition: transform var(--dur-ack) var(--ease-out);
-  }
+  .service-account-identifiers summary .record-chevron { transition: transform var(--dur-ack) var(--ease-out); }
   @media (hover: hover) and (pointer: fine) {
     a.row:hover > .record-chevron > use { transform: translateX(calc(var(--s1) / 2)); }
   }
   a.row:focus-visible > .record-chevron > use { transform: translateX(calc(var(--s1) / 2)); }
-
   /* Native details remains usable without scripts and the support information eases into view. */
-  .service-account-identifiers[open] > :not(summary) {
-    animation: disclosure-in var(--dur-swap) var(--ease-out) both;
-  }
-
-  /* The visible role labels arrive together; the chosen learner rows unfold beneath them. */
-  .learning-role-summary > :is(.learning-role-title, .learning-role-counts) {
-    animation: rise var(--dur-swap) var(--ease-out) backwards;
-    animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
-  }
+  .service-account-identifiers[open] > :not(summary) { animation: disclosure-in var(--dur-swap) var(--ease-out) both; }
   .learning-role[open] .list > li {
     animation: disclosure-in var(--dur-swap) var(--ease-out) backwards;
     animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
   }
-  :root.skip-entrance .learning-role-summary > :is(.learning-role-title, .learning-role-counts) { animation: none; }
-
   @supports selector(details::details-content) and (interpolate-size: allow-keywords) {
     /* Keep the native summary and fold only its short, read-only contents. */
-    .service-account-identifiers::details-content,
-    .catalogue-course-sample-check::details-content {
+    .service-account-identifiers::details-content {
       interpolate-size: allow-keywords;
       block-size: 0;
       overflow: clip;
       transition:
-        block-size var(--dur-swap) var(--ease-out),
-        content-visibility var(--dur-swap) allow-discrete;
+      block-size var(--dur-swap) var(--ease-out),
+      content-visibility var(--dur-swap) allow-discrete;
     }
-    .service-account-identifiers[open]::details-content,
-    .catalogue-course-sample-check[open]::details-content { block-size: auto; }
-    .service-account-identifiers[open] > :not(summary),
-    .catalogue-course-sample-check[open] > :not(summary) { animation: none; }
+    .service-account-identifiers[open]::details-content { block-size: auto; }
+    .service-account-identifiers[open] > :not(summary) { animation: none; }
   }
-
   /* Digit roll: each digit's strip slides to its final digit. */
   .roll-strip { transition: transform var(--dur-value) var(--ease-snappy); }
-
   /* Account menu: rises 18px and scales up from 98.5% while fading in; leaves faster. */
   .popover {
     opacity: 0;
@@ -207,41 +106,27 @@
     transition-property: opacity, transform;
     transition-duration: var(--dur-swap);
   }
-
-  /* Segmented control: the highlight slides to the chosen segment. */
-  .segmented-thumb { transition: transform var(--dur-value) var(--ease-snappy); }
-  .segmented.is-instant .segmented-thumb { transition: none; }
 }
-
 /* Reduced motion: every change is a 120ms opacity fade. Nothing moves, nothing loops, nothing snaps. */
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*) { animation: none; }
   ::view-transition-old(*) { animation: var(--dur-reduce) var(--ease-out) both fade-out; }
   ::view-transition-new(*) { animation: var(--dur-reduce) var(--ease-out) both fade-in; }
-
   .rise { animation: fade-in var(--dur-reduce) var(--ease-out) backwards; }
-  .programme-progress-fill { animation: fade-in var(--dur-reduce) var(--ease-out) backwards; }
   :root.skip-entrance :is(.rise, .programme-progress-fill) { animation: none; }
-
   .press,
   .card.press::after,
   a.row::after,
-  .service-contact-method::after,
   .overview-order::after,
   .nav-item::after,
   .menu-head::after,
   .menu-action::after,
   .account-button-wide::after,
-  .button::after,
-  .segment { transition: opacity var(--dur-reduce) var(--ease-out); }
-
+  .button::after { transition: opacity var(--dur-reduce) var(--ease-out); }
   .popover { transition: opacity var(--dur-reduce) var(--ease-out), visibility var(--dur-reduce); }
-  .popover {
-    opacity: 0;
-  }
+  .popover { opacity: 0; }
   .popover.is-open { opacity: 1; transition-property: opacity; }
 }
-
 /* ---------- Charts, the How It Works journey, and the live staff page ---------- */
 @keyframes grow-up { from { transform: scaleY(0); } }
 @keyframes grow-right { from { transform: scaleX(0); } }
@@ -249,12 +134,10 @@
 @keyframes flash { 0%, 40% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes activity-sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 @keyframes activity-sweep-again { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
-
 /* A chart waits, already in its first frame, until it is first seen; app.js then adds .is-seen.
    Without JavaScript there is no .js class, so the chart simply draws in on load. */
 .js [data-chart]:not(.is-seen) .chart-bar,
 .js [data-chart]:not(.is-seen) .stack { animation-play-state: paused; }
-
 @media (prefers-reduced-motion: no-preference) {
   /* Bars grow from the baseline once, at the 600ms showcase speed, staggered. */
   .chart-bar {
@@ -265,23 +148,19 @@
     animation: grow-right var(--dur-show) var(--ease-snappy) backwards;
     animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
   }
-
   /* Meters grow from the left once, when first seen; arriving by a page transition or Back they are in place. */
   .js [data-chart].is-seen .meter-fill { animation: grow-right var(--dur-show) var(--ease-snappy) backwards; }
   :root.skip-entrance [data-chart].is-seen .meter-fill { animation: none; }
-
   /* Journey: Next lights the node and draws the connector into it at the showcase speed; the card swaps. */
   .journey-node-fill { transition: opacity var(--dur-show) var(--ease-out); }
   .journey-line-fill { transition: transform var(--dur-show) var(--ease-snappy); }
   .js .journey-step { transition: opacity var(--dur-swap) var(--ease-out), transform var(--dur-swap) var(--ease-out); }
   .js .journey-step:not(.is-current) { transform: translateY(var(--rise)); }
-
   /* Live staff page: neighbours travel to their new places, new rows slide in, changed rows flash. */
   .live-moving { z-index: 1; transition: transform var(--dur-value) var(--ease-snappy); }
   .live-arrive { animation: live-arrive var(--dur-value) var(--ease-snappy) backwards; }
   .live-flash::before { animation: flash var(--dur-value) var(--ease-out) both; }
   .swap-in { animation: fade-in var(--dur-reduce) var(--ease-out) backwards; }
-
   /* A busy button swaps its label for the activity bar; Remove swaps to Confirm. */
   .button-busy > .button-label,
   .button-busy > .activity,
@@ -290,18 +169,14 @@
   .is-busy .activity-fill { animation: activity-sweep var(--dur-activity) var(--ease-out); }
   .is-busy .activity-fill.is-again { animation-name: activity-sweep-again; }
 }
-
 @media (prefers-reduced-motion: reduce) {
   .chart-bar, .stack { animation: fade-in var(--dur-reduce) var(--ease-out) backwards; }
-
   .journey-node-fill,
   .journey-line-fill,
   .js .journey-step { transition: opacity var(--dur-reduce) var(--ease-out); }
   .js .journey-stop:not(.is-lit) .journey-line-fill { transform: none; opacity: 0; }
-
   .live-arrive, .swap-in { animation: fade-in var(--dur-reduce) var(--ease-out) backwards; }
   .live-flash::before { animation: flash var(--dur-reduce) var(--ease-out) both; }
-
   .button-busy > .button-label,
   .button-busy > .activity,
   .confirm-idle,
