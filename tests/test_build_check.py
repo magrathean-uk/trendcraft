@@ -69,6 +69,20 @@ DEFECTS = [
      "table public.sync_status: portal_app can read singleton, counts, diff"),
     ("portal_app may set the staff flag", "GRANT UPDATE (is_staff) ON app_users TO portal_app",
      "table public.app_users: portal_app holds UPDATE on is_staff"),
+    ("portal_app may change its own user ID", "GRANT UPDATE (user_id) ON app_users TO portal_app",
+     "table public.app_users: portal_app holds UPDATE on user_id"),
+    ("chosen customer no longer tied to a membership",
+     "ALTER TABLE app_users DROP CONSTRAINT app_users_chosen_customer_is_a_membership",
+     "table public.app_users: missing foreign key (user_id, chosen_customer_id) -> public.membership"),
+    ("chosen customer tied to any customer instead of the user's membership",
+     "ALTER TABLE app_users DROP CONSTRAINT app_users_chosen_customer_is_a_membership; "
+     "ALTER TABLE app_users ADD FOREIGN KEY (chosen_customer_id) REFERENCES customers (customer_id)",
+     "table public.app_users: missing foreign key (user_id, chosen_customer_id) -> public.membership"),
+    ("chosen customer left dangling when its membership is removed",
+     "ALTER TABLE app_users DROP CONSTRAINT app_users_chosen_customer_is_a_membership; "
+     "ALTER TABLE app_users ADD FOREIGN KEY (user_id, chosen_customer_id) REFERENCES membership (user_id, customer_id) "
+     "ON DELETE NO ACTION",
+     "table public.app_users: missing foreign key (user_id, chosen_customer_id) -> public.membership"),
     ("app_users look-alike in another schema",
      "CREATE SCHEMA side; CREATE TABLE side.app_users (tenant_id uuid, object_id uuid); "
      "GRANT INSERT (tenant_id, object_id) ON side.app_users TO portal_app",

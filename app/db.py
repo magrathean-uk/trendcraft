@@ -13,7 +13,8 @@ from psycopg_pool import ConnectionPool
 
 from app import data
 
-AUDIT_EVENTS = ("refused tenant", "unassigned visit", "detail not found", "staff assign", "simulate change", "sync")
+AUDIT_EVENTS = ("refused tenant", "unassigned visit", "detail not found", "staff assign", "simulate change", "sync",
+                "switch customer")
 LONGEST_TARGET_ID_KEPT = 200
 
 _pool = None
@@ -27,6 +28,8 @@ class PortalUser:
     object_id: uuid.UUID
     is_staff: bool
     customer_id: uuid.UUID | None
+    # Every customer the person holds a membership of, earliest granted first. customer_id is one of these, or None.
+    customer_ids: tuple = ()
 
 
 # ---------------------------------------------------------------------------
@@ -90,22 +93,32 @@ def user_key_for(tenant_id, object_id):
 
 def identify_user_in_transaction(conn, tenant_id, object_id):
     """Inside an open transaction: say who is asking, record the visit, read
-    their own membership and, if they have one, set the customer for this
-    transaction only. Returns a PortalUser."""
+    their own memberships and, if they have any, set the customer for this
+    transaction only: the one stored as their choice, checked against the
+    memberships read here, or else the earliest granted. Returns a PortalUser."""
     tenant_id = uuid.UUID(str(tenant_id))
     object_id = uuid.UUID(str(object_id))
     conn.execute("SELECT set_config('app.user_key', %s, true)", [user_key_for(tenant_id, object_id)])
     row = conn.execute(
         """INSERT INTO app_users (tenant_id, object_id) VALUES (%s, %s)
            ON CONFLICT (tenant_id, object_id) DO UPDATE SET last_seen = now()
-           RETURNING user_id, is_staff""",
+           RETURNING user_id, is_staff, chosen_customer_id""",
         [tenant_id, object_id],
     ).fetchone()
-    membership = conn.execute("SELECT customer_id FROM membership WHERE user_id = %s", [row["user_id"]]).fetchone()
-    customer_id = membership["customer_id"] if membership else None
+    memberships = [r["customer_id"] for r in conn.execute(
+        "SELECT customer_id FROM membership WHERE user_id = %s ORDER BY assigned_at, customer_id",
+        [row["user_id"]])]
+    customer_id = choose_customer(row["chosen_customer_id"], memberships)
     if customer_id is not None:
         conn.execute("SELECT set_config('app.customer_id', %s, true)", [str(customer_id)])
-    return PortalUser(row["user_id"], tenant_id, object_id, row["is_staff"], customer_id)
+    return PortalUser(row["user_id"], tenant_id, object_id, row["is_staff"], customer_id, tuple(memberships))
+
+
+def choose_customer(chosen, memberships):
+    """The stored choice if it is one of the memberships, else the earliest granted, else None."""
+    if chosen is not None and chosen in memberships:
+        return chosen
+    return memberships[0] if memberships else None
 
 
 @contextmanager
@@ -118,6 +131,36 @@ def customer_request(tenant_id, object_id):
         with conn.transaction():
             user = identify_user_in_transaction(conn, tenant_id, object_id)
             yield conn, user
+
+
+def store_chosen_customer(conn, user, customer_id):
+    """Inside the caller's request transaction: make customer_id the customer they work in from the next
+    request on. True when stored; False when it is not one of their memberships. The membership check here
+    gives a clean refusal; the foreign key on app_users is what guarantees it, whatever the code does."""
+    held = conn.execute("SELECT 1 FROM membership WHERE user_id = %s AND customer_id = %s",
+                        [user.user_id, customer_id]).fetchone()
+    if held is None:
+        return False
+    conn.execute("UPDATE app_users SET chosen_customer_id = %s WHERE user_id = %s", [customer_id, user.user_id])
+    return True
+
+
+def read_organisation_names(tenant_id, object_id, customer_ids):
+    """The names of the caller's customers, for the organisation switcher, as [(customer_id, name)].
+    Each name is read in its own short transaction with that one customer set, after its membership is
+    confirmed in the same transaction, so no transaction ever sees two customers' rows."""
+    names = []
+    with get_pool().connection() as conn:
+        for customer_id in customer_ids:
+            with conn.transaction():
+                conn.execute("SELECT set_config('app.user_key', %s, true)", [user_key_for(tenant_id, object_id)])
+                if conn.execute("SELECT 1 FROM membership WHERE customer_id = %s", [customer_id]).fetchone() is None:
+                    continue
+                conn.execute("SELECT set_config('app.customer_id', %s, true)", [str(customer_id)])
+                row = conn.execute("SELECT customer_id, name FROM customers").fetchone()
+            if row is not None and row["customer_id"] == customer_id:
+                names.append((row["customer_id"], row["name"]))
+    return names
 
 
 # ---------------------------------------------------------------------------
@@ -204,18 +247,40 @@ def read_audit_for_staff(conn, limit=200):
 # ---------------------------------------------------------------------------
 
 def assign_user_to_customer(conn, user_id, customer_id):
-    """As portal_ops: give a user access to one customer (replacing any other)."""
-    conn.execute(
+    """As portal_ops: give a user access to one more customer. Their other memberships stay.
+    True when the membership is new, False when they already held it."""
+    row = conn.execute(
         """INSERT INTO membership (user_id, customer_id) VALUES (%s, %s)
-           ON CONFLICT (user_id) DO UPDATE SET customer_id = excluded.customer_id, assigned_at = now()""",
+           ON CONFLICT (user_id, customer_id) DO NOTHING RETURNING customer_id""",
         [user_id, customer_id],
-    )
+    ).fetchone()
+    return row is not None
 
 
-def remove_membership(conn, user_id):
-    """As portal_ops: take away access and return the customer that lost the membership."""
-    row = conn.execute("DELETE FROM membership WHERE user_id = %s RETURNING customer_id", [user_id]).fetchone()
-    return row["customer_id"] if row else None
+def remove_membership(conn, user_id, customer_id=None):
+    """As portal_ops: take away access to one customer, or to every customer when customer_id is None.
+    Returns the customers that lost the membership, earliest granted first. A stored choice pointing at a
+    removed customer is cleared by the database (the foreign key's ON DELETE SET NULL)."""
+    if customer_id is None:
+        removed = conn.execute("DELETE FROM membership WHERE user_id = %s RETURNING customer_id, assigned_at",
+                               [user_id]).fetchall()
+    else:
+        removed = conn.execute("""DELETE FROM membership WHERE user_id = %s AND customer_id = %s
+                                  RETURNING customer_id, assigned_at""", [user_id, customer_id]).fetchall()
+    return [r["customer_id"] for r in sorted(removed, key=lambda r: (r["assigned_at"], str(r["customer_id"])))]
+
+
+def set_user_access(conn, user_id, customer_ids):
+    """As portal_ops: make the user's memberships exactly customer_ids. Returns (granted, removed)."""
+    held = [r["customer_id"] for r in conn.execute(
+        "SELECT customer_id FROM membership WHERE user_id = %s ORDER BY assigned_at, customer_id", [user_id])]
+    wanted = list(dict.fromkeys(uuid.UUID(str(c)) for c in customer_ids))
+    granted = [c for c in wanted if c not in held and assign_user_to_customer(conn, user_id, c)]
+    removed = []
+    for customer_id in held:
+        if customer_id not in wanted:
+            removed += remove_membership(conn, user_id, customer_id)
+    return granted, removed
 
 
 # ---------------------------------------------------------------------------

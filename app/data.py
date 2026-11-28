@@ -346,14 +346,18 @@ def read_who_am_i_page(conn):
 # ---------------------------------------------------------------------------
 
 def read_users_for_staff(conn):
-    """Every signed-in user with their customer, if any. Pending users have none."""
+    """Every signed-in user with the customers they hold, earliest granted first. Pending users hold none."""
     return conn.execute(
         """SELECT u.user_id, u.tenant_id, u.object_id, u.first_seen, u.last_seen, u.is_staff,
-                  c.customer_id, c.name AS customer_name
+                  coalesce(array_agg(c.customer_id ORDER BY m.assigned_at, c.customer_id)
+                           FILTER (WHERE c.customer_id IS NOT NULL), '{}') AS customer_ids,
+                  coalesce(array_agg(c.name ORDER BY m.assigned_at, c.customer_id)
+                           FILTER (WHERE c.customer_id IS NOT NULL), '{}') AS customer_names
            FROM app_users u
            LEFT JOIN membership m ON m.user_id = u.user_id
            LEFT JOIN customers c ON c.customer_id = m.customer_id
-           ORDER BY u.last_seen DESC""").fetchall()
+           GROUP BY u.user_id
+           ORDER BY u.last_seen DESC, u.user_id""").fetchall()
 
 
 def read_customers_for_staff(conn):

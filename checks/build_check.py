@@ -47,8 +47,11 @@ REQUIRED_FOREIGN_KEYS = (
 WHOLE_TABLE = "whole table"
 ALLOWED_WRITES = {
     "public.audit": {"INSERT": WHOLE_TABLE},
-    "public.app_users": {"INSERT": ("tenant_id", "object_id"), "UPDATE": ("last_seen",)},
+    "public.app_users": {"INSERT": ("tenant_id", "object_id"), "UPDATE": ("last_seen", "chosen_customer_id")},
 }
+# portal_app may write its own chosen customer only because this foreign key ties it to one of the same user's
+# memberships, and clears it (that column only) when the membership goes: (columns, referenced table, columns).
+CHOICE_FOREIGN_KEY = (("user_id", "chosen_customer_id"), "public.membership", ("user_id", "customer_id"))
 # Tables portal_app may read only in part: table -> the only columns it may read.
 LIMITED_READS = {
     "public.audit": (),
@@ -392,6 +395,28 @@ def required_composite_foreign_keys_exist(conn):
     return problems
 
 
+def the_chosen_customer_is_always_one_of_the_users_memberships(conn):
+    """portal_app may update app_users.chosen_customer_id, so the database itself must refuse any value that is not
+    one of the same user's memberships, and must clear the value when that membership is removed."""
+    columns, parent, parent_columns = CHOICE_FOREIGN_KEY
+    found = rows(conn, """
+        SELECT con.confdeltype,
+               (SELECT array_agg(a.attname ORDER BY a.attname) FROM unnest(con.confdelsetcols) AS k(num)
+                JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.num)
+        FROM pg_constraint con
+        WHERE con.contype = 'f' AND con.conrelid = 'public.app_users'::regclass
+          AND con.confrelid = to_regclass(%s)
+          AND (SELECT array_agg(a.attname ORDER BY k.i) FROM unnest(con.conkey) WITH ORDINALITY AS k(num, i)
+               JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.num) = %s::name[]
+          AND (SELECT array_agg(a.attname ORDER BY k.i) FROM unnest(con.confkey) WITH ORDINALITY AS k(num, i)
+               JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.num) = %s::name[]""",
+        [parent, list(columns), list(parent_columns)])
+    if not any(delete == "n" and set_columns == ["chosen_customer_id"] for delete, set_columns in found):
+        return [f"table public.app_users: missing foreign key ({', '.join(columns)}) -> {parent} "
+                f"({', '.join(parent_columns)}) ON DELETE SET NULL (chosen_customer_id)"]
+    return []
+
+
 RULES = (
     every_table_has_row_level_security_enabled_and_forced,
     every_table_has_a_policy,
@@ -410,6 +435,7 @@ RULES = (
     portal_app_reads_no_audit_rows_and_only_the_sync_stamp,
     every_foreign_key_into_a_customer_table_pairs_customer_id,
     required_composite_foreign_keys_exist,
+    the_chosen_customer_is_always_one_of_the_users_memberships,
 )
 
 

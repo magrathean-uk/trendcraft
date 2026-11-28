@@ -5,8 +5,9 @@
 # How a customer page is served (see run_customer_request below):
 #   1. Read who is calling from the platform's sign-in header (or the local shim when ENV=local).
 #   2. A tenant not on the allow-list gets the refusal page (403) and an audit row.
-#   3. One database transaction records the visit, reads the caller's membership and, if there is one,
-#      sets the customer for that transaction; the page's queries run inside it.
+#   3. One database transaction records the visit, reads the caller's memberships and, if there are any,
+#      sets one customer for that transaction (the choice stored on their own user row, or the earliest
+#      membership); the page's queries run inside it.
 #   4. No membership: the "signed in, not yet assigned" page and an audit row. Nothing else is reachable.
 #   5. Audit rows are written only after the transaction has ended, so a rolled-back request keeps them.
 import datetime
@@ -30,6 +31,8 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+import psycopg
 
 from app import activity, data, db, identity, sync
 
@@ -64,6 +67,9 @@ HEALTHY_SYNC_AGE_SECONDS = 2 * 60 * 60
 DELETION_DAY = datetime.date(2026, 12, 31)  # everything stored is deleted by this date (shown on /privacy)
 PLATFORM_SIGN_OUT = "/.auth/logout?post_logout_redirect_uri=/signed-out"
 STAFF_ACCESS_REFUSED = "staff access refused"
+SWITCH_REFUSED = "switch refused"
+# The pages a switch may return to, as themselves; any other page returns to Overview.
+SWITCH_RETURNS = ("/", "/orders", "/products", "/people", "/reports")
 CROSS_SITE_FORM_REFUSED = "cross-site form refused"
 
 
@@ -204,7 +210,7 @@ def signed_in_caller(request):
 
 def run_customer_request(request, read_page):
     """Run read_page(conn) in the caller's one customer transaction and return (caller, user, page).
-    The customer comes only from the caller's membership row, never from the browser."""
+    The customer comes only from the caller's memberships and the choice stored with them, never from the browser."""
     caller = signed_in_caller(request)
     with db.customer_request(caller.tenant_id, caller.object_id) as (conn, user):
         page = read_page(conn) if user.customer_id is not None else None
@@ -310,14 +316,27 @@ def signed_in_values(caller, user, customer, active_nav, page_title):
 
 
 def account_values(caller, user, customer):
-    """The account menu ("who am I"): first name, tenant ID and object ID in full, customer and role."""
+    """The account menu ("who am I"): first name, tenant ID and object ID in full, customer and role, and the
+    person's organisations for the switcher when they hold two or more."""
     first_name = caller.first_name or ""
     display_name = caller.display_name or first_name
     return {"first_name": first_name, "display_name": display_name, "initial": display_name[:1].upper(),
             "customer_name": customer["name"] if customer else "Not assigned",
             "tenant_id": str(caller.tenant_id), "object_id": str(caller.object_id),
             "role_label": role_of(user).capitalize(), "is_staff": user.is_staff,
-            "is_assigned": user.customer_id is not None}
+            "is_assigned": user.customer_id is not None,
+            "organisations": organisation_choices(caller, user)}
+
+
+def organisation_choices(caller, user):
+    """The switcher's list, by name: id, name and whether it is the current one. Empty for one customer or none,
+    so nothing is drawn. Names are read one customer per transaction (db.read_organisation_names)."""
+    if len(user.customer_ids) < 2 or user.customer_id is None:
+        return []
+    names = db.read_organisation_names(caller.tenant_id, caller.object_id, user.customer_ids)
+    choices = [{"id": str(customer_id), "name": name, "current": customer_id == user.customer_id}
+               for customer_id, name in sorted(names, key=lambda pair: (pair[1].casefold(), str(pair[0])))]
+    return choices if len(choices) > 1 else []
 
 
 def role_of(user):
@@ -1240,6 +1259,7 @@ AUDIT_LOOK = {
     "unassigned visit": ("Unassigned visit", "user-round-x", "warning"),
     "detail not found": ("Detail not found", "search-x", "accent"),
     "staff assign": ("Membership change", "user-check", "success"),
+    "switch customer": ("Organisation switch", "refresh-cw", "accent"),
     "simulate change": ("Upstream change", "git-compare-arrows", "accent"),
     "sync": ("Sync", "refresh-cw", "accent"),
 }
@@ -1247,6 +1267,9 @@ AUDIT_OUTCOME_LOOK = {
     STAFF_ACCESS_REFUSED: ("Staff access refused", "shield-x", "danger"),
     CROSS_SITE_FORM_REFUSED: ("Cross-site form refused", "shield-x", "danger"),
     "no membership to remove": ("Membership unchanged", "user-round-x", "neutral"),
+    "membership already held": ("Membership unchanged", "user-check", "neutral"),
+    "membership removed": ("Membership removed", "user-minus", "warning"),
+    SWITCH_REFUSED: ("Switch refused", "shield-x", "danger"),
 }
 CLASSIFICATION_TONES = {"another customer's record": "danger", "unknown ID": "warning", "own record": "neutral"}
 
@@ -1285,10 +1308,15 @@ def detail(label, value, is_id=False):
     return {"label": label, "value": str(value), "is_id": is_id}
 
 
-def user_row(row):
+def user_row(row, customers=()):
+    """One person on the staff page. access: one entry per customer (id, name, held), for the tick boxes."""
+    held = set(row["customer_ids"] or [])
+    names = [name for customer_id, name in zip(row["customer_ids"] or [], row["customer_names"] or [])]
     return {"key": str(row["user_id"]), "user_id": str(row["user_id"]), "object_id": str(row["object_id"]),
             "tenant_id": str(row["tenant_id"]), "first_seen": short_date_time(row["first_seen"]),
-            "last_seen": short_date_time(row["last_seen"]), "customer": row["customer_name"] or "",
+            "last_seen": short_date_time(row["last_seen"]), "customer": ", ".join(names),
+            "access": [{"id": str(c["customer_id"]), "name": c["name"], "held": c["customer_id"] in held}
+                       for c in customers],
             "is_staff": row["is_staff"]}
 
 
@@ -1357,8 +1385,8 @@ def change_value(table, field, text):
 
 def admin_values(users, customers, audit, report):
     names = {row["customer_id"]: row["name"] for row in customers}
-    return {"pending": [user_row(row) for row in users if row["customer_id"] is None],
-            "members": [user_row(row) for row in users if row["customer_id"] is not None],
+    return {"pending": [user_row(row) for row in users if not row["customer_ids"]],
+            "members": [user_row(row, customers) for row in users if row["customer_ids"]],
             "customers": [{"id": str(row["customer_id"]), "name": row["name"]} for row in customers],
             "audit": [audit_row_for_screen(row, names) for row in audit[:AUDIT_ROWS_SHOWN]],
             "audit_limit": AUDIT_ROWS_SHOWN,
@@ -1929,6 +1957,33 @@ def who_am_i_page(request: Request):
                        back_href=back_href, back_label=back_label)
 
 
+def switch_customer(request: Request, customer_id: str = Form(""), return_to: str = Form("")):
+    """Make another of the caller's customers the one their pages show. The form names the customer by ID; the
+    database stores the choice on the caller's own user row and refuses any customer they hold no membership
+    for. A refusal, of whatever kind, gets the not-found page and an audit row; a switch gets an audit row and
+    returns to the same section (Overview, Orders, Products, People or Reports), or else to Overview."""
+    caller = signed_in_caller(request)
+    if not is_same_origin(request):
+        db.write_audit("switch customer", CROSS_SITE_FORM_REFUSED, route_of(request), caller.tenant_id, caller.object_id)
+        raise CrossSiteRequest()
+    wanted = data.uuid_text_or_none(customer_id)
+    stored = False
+    try:
+        with db.customer_request(caller.tenant_id, caller.object_id) as (conn, user):
+            if wanted is not None:
+                stored = db.store_chosen_customer(conn, user, wanted)
+    except psycopg.errors.ForeignKeyViolation:
+        stored = False  # the membership went between the check and the update; the database refused the choice
+    if not stored:
+        db.write_audit("switch customer", SWITCH_REFUSED, route_of(request),
+                       caller.tenant_id, caller.object_id, user.customer_id, customer_id)
+        raise NotFound()
+    db.write_audit("switch customer", "customer switched", route_of(request),
+                   caller.tenant_id, caller.object_id, wanted)
+    destination = return_to if return_to in SWITCH_RETURNS else "/"
+    return RedirectResponse(destination, status_code=303, headers=NO_STORE)
+
+
 # ---------------------------------------------------------------------------
 # Staff pages and actions
 # ---------------------------------------------------------------------------
@@ -1944,7 +1999,7 @@ def admin_page(request: Request):
     values = admin_values(users, customers, audit, report)
     figures = [
         figure("Customers", number_text(len(customers)), note="Client organisations in the portal"),
-        {**figure("With access", number_text(len(values["members"])), note="Linked to one customer"), "swap": "figure-members"},
+        {**figure("With access", number_text(len(values["members"])), note="Linked to one or more customers"), "swap": "figure-members"},
         {**figure("Waiting", number_text(len(values["pending"])), note="Signed in, not yet assigned"), "swap": "figure-pending"},
         {**figure("Changed", number_text(len(values["sync"]["changes"])), note="Records the last sync changed"), "swap": "figure-changes"},
     ]
@@ -1969,7 +2024,7 @@ def audit_rows(request: Request):
 
 
 def assign_user(request: Request, user_id: str = Form(""), customer_id: str = Form("")):
-    """Staff: give a pending user access to one customer."""
+    """Staff: give a person access to one more customer (from the waiting list, the first one)."""
     reject_control_ids(user_id, customer_id)
     caller, staff = staff_form_caller(request)
     user_id, customer_id = data.uuid_text_or_none(user_id), data.uuid_text_or_none(customer_id)
@@ -1977,24 +2032,50 @@ def assign_user(request: Request, user_id: str = Form(""), customer_id: str = Fo
         if not (user_id and customer_id and data.user_exists_for_staff(conn, user_id)
                 and data.customer_exists_for_staff(conn, customer_id)):
             raise NotFound()
-        db.assign_user_to_customer(conn, user_id, customer_id)
-    db.write_audit("staff assign", "membership assigned", route_of(request),
+        granted = db.assign_user_to_customer(conn, user_id, customer_id)
+    db.write_audit("staff assign", "membership assigned" if granted else "membership already held", route_of(request),
                    caller.tenant_id, caller.object_id, customer_id, user_id)
     return RedirectResponse("/admin", status_code=303, headers=NO_STORE)
 
 
-def remove_user(request: Request, user_id: str = Form("")):
-    """Staff: take a user's membership away; they return to "not yet assigned"."""
-    reject_control_ids(user_id)
+def remove_user(request: Request, user_id: str = Form(""), customer_id: str = Form("")):
+    """Staff: take away a person's access to one customer, or to every customer when none is named. With none
+    left they return to "not yet assigned". One audit row per membership removed."""
+    reject_control_ids(user_id, customer_id)
     caller, staff = staff_form_caller(request)
     user_id = data.uuid_text_or_none(user_id)
-    if user_id is None:
+    one_customer = data.uuid_text_or_none(customer_id) if customer_id else None
+    if user_id is None or (customer_id and one_customer is None):
         raise NotFound()
     with db.staff_transaction(staff) as conn:
-        customer_id = db.remove_membership(conn, user_id)
-    outcome = "membership removed" if customer_id is not None else "no membership to remove"
-    db.write_audit("staff assign", outcome, route_of(request),
-                   caller.tenant_id, caller.object_id, customer_id, user_id)
+        removed = db.remove_membership(conn, user_id, one_customer)
+    for lost in removed:
+        db.write_audit("staff assign", "membership removed", route_of(request),
+                       caller.tenant_id, caller.object_id, lost, user_id)
+    if not removed:
+        db.write_audit("staff assign", "no membership to remove", route_of(request),
+                       caller.tenant_id, caller.object_id, None, user_id)
+    return RedirectResponse("/admin", status_code=303, headers=NO_STORE)
+
+
+def set_access(request: Request, user_id: str = Form(""), customer_id: list[str] = Form([])):
+    """Staff: make a person's memberships exactly the ticked customers. Each grant and each removal is its own
+    audit row; an unknown person or customer changes nothing and gets the not-found page."""
+    reject_control_ids(user_id, *customer_id)
+    caller, staff = staff_form_caller(request)
+    user_id = data.uuid_text_or_none(user_id)
+    wanted = [data.uuid_text_or_none(value) for value in customer_id]
+    with db.staff_transaction(staff) as conn:
+        if not (user_id and data.user_exists_for_staff(conn, user_id) and all(wanted)
+                and all(data.customer_exists_for_staff(conn, value) for value in wanted)):
+            raise NotFound()
+        granted, removed = db.set_user_access(conn, user_id, wanted)
+    for gained in granted:
+        db.write_audit("staff assign", "membership assigned", route_of(request),
+                       caller.tenant_id, caller.object_id, gained, user_id)
+    for lost in removed:
+        db.write_audit("staff assign", "membership removed", route_of(request),
+                       caller.tenant_id, caller.object_id, lost, user_id)
     return RedirectResponse("/admin", status_code=303, headers=NO_STORE)
 
 

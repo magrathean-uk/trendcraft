@@ -12,7 +12,7 @@ The database does: every customer table has forced row-level security with one p
 
 Open:
 - `migrations/0002_isolation.sql` lines 10-12 (`current_customer_id`, the shared helper) and lines 35-39 (`customers_customer_isolation`, the policy and grants on `customers`; every customer table repeats them).
-- `app/db.py` lines 91-125 (`identify_user_in_transaction` and `customer_request`: the customer comes from membership only).
+- `app/db.py` lines 94-133 (`identify_user_in_transaction` and `customer_request`: the customer comes from membership only).
 - `app/data.py` lines 5-7 (`never filter on customer_id`, the rule for customer queries).
 
 ## 2. How do you know the tests are not vacuous?
@@ -21,7 +21,7 @@ Every per-table isolation test first proves, through the owner connection, that 
 
 Open:
 - `tests/test_db_isolation.py` lines 93-102 (`b_has_rows`, run before every per-table test).
-- `tests/test_build_check.py` lines 11-176 (`test_the_build_check_names_each_defect`, after the list of defects it runs).
+- `tests/test_build_check.py` lines 11-189 (`test_the_build_check_names_each_defect`, after the list of defects it runs).
 - `tests/test_routes.py` lines 380-393 (`test_route_is_public_or_isolated`: an uncovered route fails).
 
 ## 3. What happens on a pooled connection?
@@ -30,7 +30,7 @@ Both request settings are made "for this transaction only", so they vanish when 
 
 Open:
 - `migrations/0002_isolation.sql` lines 5-12 (`nullif`, and why it is there).
-- `app/db.py` lines 60-69 (`reset_connection_on_return`).
+- `app/db.py` lines 63-72 (`reset_connection_on_return`).
 - `tests/test_db_isolation.py` lines 289-308 (`test_unassigned_user_after_a_member_on_the_same_pooled_connection_sees_nothing`) and lines 336-356 (`test_the_pool_hands_back_plain_portal_app_connections`).
 
 ## 4. Why not filter in the application?
@@ -46,7 +46,7 @@ Open:
 The build check treats every table in every user schema as a customer table unless it is on a short, schema-qualified allow-list of four (plus the migration record). It fails, naming the table, if row-level security is off or not forced, if the table has no policy, or if it lacks the one pinned customer policy for every command. The isolation tests discover the customer tables from the database catalogue at run time with the same rule, so a new table is tested without anyone editing a list, and both run in `./check.sh`, the gate before every commit and every deployment.
 
 Open:
-- `checks/build_check.py` lines 12-17 (`ALLOW_LIST` and the pinned expression), lines 89-92 (`customer_tables`) and lines 133-155 (`every_customer_table_has_the_customer_policy_for_portal_app`, after the forced and any-policy rules).
+- `checks/build_check.py` lines 12-17 (`ALLOW_LIST` and the pinned expression), lines 92-95 (`customer_tables`) and lines 136-158 (`every_customer_table_has_the_customer_policy_for_portal_app`, after the forced and any-policy rules).
 - `tests/test_db_isolation.py` lines 18-28 (`customer_tables_from_catalogue`).
 - `check.sh` line 88 (`checks.build_check`, on a fresh database) and line 94 (`pytest`, every suite but the browser one).
 
@@ -57,8 +57,8 @@ There is a third role, `portal_ops`, which cannot log in and has its own named p
 Open:
 - `app/cli.py` lines 39-49 (`NOSUPERUSER NOBYPASSRLS`, how the roles are created) and lines 63-65 (`INHERIT FALSE, SET TRUE`, the grant).
 - `migrations/0002_isolation.sql` lines 35-39 (`customers_ops_all`, beside the customer policy).
-- `app/db.py` lines 127-152 (`switch_to_ops_role`, `staff_transaction`, `ops_transaction`).
-- `checks/build_check.py` lines 194-233 (`portal_memberships_are_only_the_explicit_switch_to_ops` and the role settings) and lines 288-296 (`no_portal_role_is_superuser_or_bypasses_row_level_security`).
+- `app/db.py` lines 170-191 (`switch_to_ops_role`, `staff_transaction`, `ops_transaction`).
+- `checks/build_check.py` lines 197-236 (`portal_memberships_are_only_the_explicit_switch_to_ops` and the role settings) and lines 291-299 (`no_portal_role_is_superuser_or_bypasses_row_level_security`).
 
 ## 7. What does the audit log record, and why not names or IP addresses?
 
@@ -66,7 +66,7 @@ Each row holds the time, the event (refused tenant, unassigned visit, detail not
 
 Open:
 - `migrations/0001_tables.sql` lines 137-148 (`CREATE TABLE audit`: no name, email or address column).
-- `app/db.py` lines 155-169 (`write_audit`) and lines 172-190 (`classify_not_found`, for staff).
+- `app/db.py` lines 198-212 (`write_audit`) and lines 215-233 (`classify_not_found`, for staff).
 - `tests/test_audit.py` lines 28-55 (`test_audit_row_survives_a_rolled_back_request_transaction`, then the control case that loses it) and lines 76-80 (`test_audit_keeps_no_names_emails_or_addresses`).
 
 ## 8. How are secrets handled?
@@ -77,7 +77,7 @@ Open:
 - `check.sh` line 59 (`new_password`, random passwords per run) and lines 77-78 (`new_password`, used for both logins).
 - `infra/deploy.sh` lines 47-49 (`never printed`) and lines 192-218 (`OWNER_DATABASE_URL`, held only by the subshell that waits, migrates and runs the build check).
 - `infra/README.md` lines 99-100 (`Key Vault`: what it holds and the app's two readable secrets).
-- `app/main.py` lines 2049-2058 (`generic_server_error` logs the error type and page path, then serves a generic error page).
+- `app/main.py` lines 2130-2139 (`generic_server_error` logs the error type and page path, then serves a generic error page).
 
 ## 9. What would you change for production?
 
@@ -85,7 +85,7 @@ First, the app would reach the database with a managed identity instead of a pas
 
 Open:
 - `README.md`, section "Prototype today, production target".
-- `app/db.py` lines 127-152 (`switch_to_ops_role`: today's shared login and the per-transaction role switch).
+- `app/db.py` lines 170-191 (`switch_to_ops_role`: today's shared login and the per-transaction role switch).
 - `docs/database.md` lines 17-23 (`Known limit`: a session-wide switch, and what contains it).
 
 ## 10. What did the AI get wrong?
