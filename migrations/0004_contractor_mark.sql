@@ -2,6 +2,11 @@
 -- What uses it: `python -m app.cli migrate`, run as portal_owner; app/db.py reads the mark with the user row, the Admin page and `python -m app.cli mark-contractor` set it.
 -- What would break without it: the portal could not tell staff or the person themselves that they are a contractor rather than a member of the customer.
 
+-- Locks first, in a live request's order (app_users, then audit), with the same bounded wait as 0003: on
+-- "lock timeout" nothing has changed and the migration can be run again.
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE app_users, audit IN ACCESS EXCLUSIVE MODE;
+
 -- Every person is a member (the default, and what every existing user becomes) or a contractor. The check keeps
 -- any third value out. The mark grants nothing: it appears in no policy, and memberships stay the only source of
 -- access to a customer's rows.

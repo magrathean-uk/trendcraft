@@ -3,6 +3,8 @@
 # What would break without it: a person with two customers could see both at once, or choose a customer they were never given, and every other test would still pass.
 
 import shutil
+import threading
+import time
 import uuid
 
 import psycopg
@@ -268,3 +270,90 @@ def test_the_upgrade_keeps_every_membership_and_where_each_user_lands(database_b
                 seen = {r["customer_id"] for r in conn.execute("SELECT customer_id FROM customers")}
             assert user.customer_id == customer_id, "a user landed in a different customer after the upgrade"
             assert seen == ({customer_id} if customer_id else set())
+
+
+# ---------------------------------------------------------------------------
+# The upgrade against live traffic: the same lock order as a request, and a bounded wait
+# ---------------------------------------------------------------------------
+
+def superuser_url_for(urls, app_url):
+    return make_conninfo(urls["superuser"], dbname=conninfo_to_dict(app_url)["dbname"])
+
+
+def a_request_holding_its_user_row(app_url, owner_url):
+    """A portal_app connection inside a request of the code before the switcher, stopped just after its first
+    statement (the upsert that locks the person's own user row) and before it reads the membership table."""
+    tenant, object_id = uuid.uuid4(), uuid.uuid4()
+    with connect(owner_url) as conn, as_ops(conn):
+        user_id = conn.execute("INSERT INTO app_users (tenant_id, object_id) VALUES (%s, %s) RETURNING user_id",
+                               [tenant, object_id]).fetchone()["user_id"]
+        customer_id = conn.execute("SELECT customer_id FROM customers ORDER BY name LIMIT 1").fetchone()["customer_id"]
+        conn.execute("INSERT INTO membership (user_id, customer_id) VALUES (%s, %s)", [user_id, customer_id])
+    request = connect(app_url)
+    request.execute("BEGIN")
+    request.execute("SELECT set_config('app.user_key', %s, true)", [db.user_key_for(tenant, object_id)])
+    request.execute("""INSERT INTO app_users (tenant_id, object_id) VALUES (%s, %s)
+                       ON CONFLICT (tenant_id, object_id) DO UPDATE SET last_seen = now() RETURNING user_id""",
+                    [tenant, object_id])
+    return request, user_id, customer_id
+
+
+def migrate_in_background(owner_url):
+    outcome = {}
+
+    def run():
+        try:
+            outcome["applied"] = cli.migrate(owner_url)
+        except Exception as problem:  # reported by the test
+            outcome["error"] = problem
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    return thread, outcome
+
+
+def wait_for_the_migration_to_queue(watcher, thread, within=10.0):
+    deadline = time.monotonic() + within
+    while time.monotonic() < deadline and thread.is_alive():
+        if watcher.execute("""SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+                              AND usename = 'portal_owner' AND wait_event_type = 'Lock'""").fetchone():
+            return
+        time.sleep(0.02)
+    raise AssertionError("the migration neither waited for the running request nor finished")
+
+
+def test_the_upgrade_waits_for_a_running_request_and_neither_is_aborted(database_before_the_switcher, urls):
+    app_url, owner_url = database_before_the_switcher
+    request, user_id, customer_id = a_request_holding_its_user_row(app_url, owner_url)
+    with request, connect(superuser_url_for(urls, app_url)) as watcher:
+        thread, outcome = migrate_in_background(owner_url)
+        wait_for_the_migration_to_queue(watcher, thread)
+        # The request goes on to read its membership, as every request does next.
+        held = request.execute("SELECT customer_id FROM membership WHERE user_id = %s", [user_id]).fetchall()
+        request.execute("COMMIT")
+        thread.join(30)
+    assert held == [{"customer_id": customer_id}]
+    assert "error" not in outcome, f"the migration failed: {outcome.get('error')!r}"
+    assert outcome["applied"] == ["0003_several_memberships.sql", "0004_contractor_mark.sql"]
+
+
+def test_the_upgrade_gives_up_cleanly_when_a_request_holds_its_lock_too_long(database_before_the_switcher, urls):
+    app_url, owner_url = database_before_the_switcher
+    request, _user_id, _customer_id = a_request_holding_its_user_row(app_url, owner_url)
+    with request:
+        started = time.monotonic()
+        thread, outcome = migrate_in_background(owner_url)
+        thread.join(20)
+        waited = time.monotonic() - started
+        stuck = thread.is_alive()
+        request.execute("ROLLBACK")
+        thread.join(30)
+    assert not stuck, "the migration waited without limit for a lock"
+    assert isinstance(outcome.get("error"), psycopg.errors.LockNotAvailable), outcome
+    assert waited < 15
+    with connect(owner_url) as conn:
+        applied = {r["filename"] for r in conn.execute("SELECT filename FROM schema_migrations")}
+        column = conn.execute("""SELECT 1 FROM information_schema.columns
+                                 WHERE table_name = 'app_users' AND column_name = 'chosen_customer_id'""").fetchone()
+    assert applied == {"0001_tables.sql", "0002_isolation.sql"} and column is None, "a half-applied upgrade"
+    assert cli.migrate(owner_url) == ["0003_several_memberships.sql", "0004_contractor_mark.sql"]

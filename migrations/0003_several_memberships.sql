@@ -2,6 +2,16 @@
 -- What uses it: `python -m app.cli migrate`, run as portal_owner; app/db.py reads the choice on every request and stores it on a switch.
 -- What would break without it: a person could belong to one customer only, and the organisation switcher would have nowhere safe to keep its choice.
 
+-- Locks first, in the order a live request takes them: its own app_users row (the
+-- upsert that starts every request), then membership, then audit (written last,
+-- in its own transaction or at the end of a staff change). Taking all three up
+-- front means this never holds membership while waiting for app_users, which a
+-- request reading its membership would deadlock against. The wait is bounded: if
+-- a transaction holds one of them for more than five seconds the migration fails
+-- with "lock timeout", changes nothing and can simply be run again.
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE app_users, membership, audit IN ACCESS EXCLUSIVE MODE;
+
 -- Several memberships per person: one row per (user, customer). The rows already
 -- there (one per user) are kept as they are; only the key widens.
 ALTER TABLE membership DROP CONSTRAINT membership_pkey;
