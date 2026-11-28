@@ -304,9 +304,10 @@ def test_two_customers_get_the_switcher_with_the_current_one_marked(client, two_
                              r'( aria-current="true")?><span class="org-option-name">([^<]+)</span>', found)
         assert [(value, bool(current), unescape(name)) for value, current, name in options] == sorted(
             [(str(customers["A"]), True, names["A"]), (str(customers["B"]), False, names["B"])], key=lambda o: o[2])
-    # The rail's switcher sits directly above the account button, under the theme control.
+    # The rail's switcher sits directly above the account button.
     foot = page.split('<div class="rail-foot">', 1)[1].split("</nav>", 1)[0]
-    assert foot.index('data-theme-control') < foot.index("org-switch-rail") < foot.index("account-button-wide")
+    assert foot.index("org-switch-rail") < foot.index("account-button-wide")
+    assert "data-theme-control" not in foot
     # A record page returns to Overview after a switch.
     with as_ops(owner_conn):
         order = owner_conn.execute("SELECT order_id FROM orders WHERE customer_id = %s LIMIT 1",

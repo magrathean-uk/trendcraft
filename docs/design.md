@@ -6,7 +6,7 @@ Every signed-in page fills one skeleton: a rail and a header band in one pale fr
 worksheet (dark slate in the dark theme). The band holds the page head and four figures; the worksheet holds a main
 column of eight grid columns and a side column of four. There are no boxes: the page is one ruled sheet, a lattice of
 cells that share their lines, with text 24px inside its cell. The accent is the training provider's green. One system font, a 4px grid,
-the motion ladder below, and a Light / Dark choice that defaults to light.
+the motion ladder below, and an appearance preference in My account that defaults to light.
 
 Everything raw lives in one file, `app/static/tokens.css`. Everything else refers to its names, and
 `checks/design_lint.py` fails the build if it does not.
@@ -48,7 +48,7 @@ browser suite measures every element holding text on every page; and `app/main.p
 Every signed-in page is the same four zones, filled differently:
 
 - **Rail.** `--frame` background, 176px from 768px and 240px from 1024px. Brand, the five sections (and Admin for
-  staff), then at the foot Light / Dark directly above the account button, which shows the person's full name. The
+  staff), then at the foot the organisation switcher when available and the account button with the person's name. The
   current item is shown by colour and weight only; the others take the hover tint. Rows are 36px for a fine pointer
   and 44px for touch. Below 768px the rail gives way to the frosted tab bar and a compact account button.
 - **Band.** The same `--frame`, so rail and band read as one L. It holds the page head (`page_head`) and the figures
@@ -237,7 +237,7 @@ wide screens and the sticky roster labels. No pictures anywhere except people's 
 
 **Space.** 4, 8, 12, 16 and 20px inside components. Wide screens add 24, 32 and 40px on the same 4px grid for page
 gutters and the white space under a section (32px), which the phone scale has no step for. 12 between tiles, 44px minimum
-hit target except the 36px rail rows (nav, Light / Dark, account) on devices with a fine pointer and no touch input. The
+hit target except the 36px rail rows (navigation, organisation and account) on devices with a fine pointer and no touch input. The
 skeleton adds a 36px page gutter, 24px grid gutters, the 12px tint inset, a 48px section heading line and a 96px
 minimum figure height, and `--pad` (24px, 16px on phones) for text inside a cell.
 
@@ -327,10 +327,9 @@ outline, and record arrows move within their reserved track. Press reduces the o
 
 ## Appearance and account
 
-Light is the default when nothing is stored, whatever the device's setting. Light / Dark sits directly above the
-account button in the rail (on phones, on My account): two buttons with `aria-pressed`. The choice is stored in the
-`theme` cookie, which the server reads, so the next page paints in the chosen theme with no flash; the switch itself
-crossfades at the 300ms swap speed. The `color-scheme` and `theme-color` metas match the chosen theme.
+Light is the default when nothing is stored, whatever the device's setting. The Dark mode switch is in Appearance
+on My account. The server reads the `theme` cookie so each page opens in the chosen theme. The page crossfades at
+the 300ms swap speed where supported. The `color-scheme` and `theme-color` metas match the chosen theme.
 
 The account menu opens My account and offers Sign out. Staff also have an Admin link. There is no page footer on
 signed-in pages: My account links to the public Privacy and "How it works" pages (the sign-in pages link to them too)
@@ -394,5 +393,5 @@ account menu open and on the staff page after a sync, at 1440px and at 390px.
 ## Seeing it
 
 Run the portal locally as the README describes. Use `/local/switch/client` and `/local/switch/staff` to switch users
-and Light / Dark in the rail (or on My account on a phone) to change theme. `./check.sh` saves screenshots to
+and the Dark mode switch in My account to change theme. `./check.sh` saves screenshots to
 `artifacts/screenshots` (set `DESIGN_SCREENSHOTS` to put them elsewhere).

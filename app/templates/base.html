@@ -34,7 +34,7 @@
 {%- else -%}
   {%- set help_back = none -%}
 {%- endif -%}
-{%- from "_parts.html" import account_avatar, theme_control, sync_overdue_line, organisation_switcher -%}
+{%- from "_parts.html" import account_avatar, sync_overdue_line, organisation_switcher -%}
 <!doctype html>
 <html lang="en-GB" class="skip-entrance" data-theme="{{ theme }}">
 <head>
@@ -80,7 +80,6 @@
     </ul>
     {%- endif %}
     <div class="rail-foot">
-    {{ theme_control(theme) }}
     {%- if user.organisations %}
     {{ organisation_switcher(user, request.url.path, "rail") }}
     {%- endif %}

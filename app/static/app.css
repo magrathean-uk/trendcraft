@@ -248,14 +248,15 @@ a.row:focus-visible::after,
   font-weight: var(--fw-semibold);
 }
 .nav-item[aria-current="page"] .icon { color: var(--nav-accent); }
-/* The foot of the rail: Light / Dark directly above the account button. */
+/* The foot of the rail holds the organisation and account controls. */
 .rail-foot {
   display: flex;
   flex-direction: column;
   gap: var(--s1);
   margin-top: auto;
 }
-.theme-control { display: flex; gap: var(--stack-gap); }
+/* The appearance setting on My account. */
+.theme-control { display: flex; align-items: center; gap: var(--s3); }
 .theme-button {
   position: relative;
   display: grid;
@@ -288,16 +289,7 @@ a.row:focus-visible::after,
 .theme-button[aria-checked="false"] .theme-sun,
 .theme-button[aria-checked="true"] .theme-moon { color: var(--frame); }
 @media (hover: hover) and (pointer: fine) {
-  .theme-button { min-height: var(--rail-row-h); }
   .theme-button:hover { background: var(--tint-hover); color: var(--text); }
-}
-@media (any-pointer: coarse) {
-  .theme-button { min-height: var(--hit); }
-}
-/* On a phone the control lives on My account instead of the rail. */
-.account-theme .theme-button { min-height: var(--hit); }
-@media (min-width: 768px) {
-  .account-theme { display: none; }
 }
 /* Account button: at the foot of the rail from 768px, top right of the band below it */
 .avatar {
@@ -902,9 +894,6 @@ input[type="checkbox"]:checked::before { visibility: visible; }
 .account-copy > [data-copy-support-status]:empty { display: none; }
 /* Copy works only on the open details, so it is not there to press while they are closed. */
 .service-account-identifiers:not([open]) [data-copy-support] { display: none; }
-@media (min-width: 768px) {
-  .account-appearance { display: none; }
-}
 /* Point of contact */
 .contact-method .sheet-row-title { color: var(--accent); }
 .contact-method .sheet-row-sub { font-weight: var(--fw-regular); }

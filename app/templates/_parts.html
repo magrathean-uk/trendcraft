@@ -3,10 +3,11 @@
     Imported by base.html and the page templates; never rendered on its own. Without it each page would compose
     its own head and sections and the pages would drift apart, which is the problem the skeleton exists to solve. -#}
 
-{#- The theme switch appears in the rail and on My account on phones. app.js stores the choice in a cookie. -#}
-{% macro theme_control(theme, extra_class="") -%}
-<div class="theme-control{% if extra_class %} {{ extra_class }}{% endif %}" role="group" aria-label="Appearance" data-theme-control>
-  <button class="theme-button press" type="button" role="switch" aria-label="Dark mode" aria-checked="{{ 'true' if theme == 'dark' else 'false' }}" data-theme-toggle><span class="theme-track" aria-hidden="true"><svg class="icon icon-sm theme-sun"><use href="#i-sun"/></svg><svg class="icon icon-sm theme-moon"><use href="#i-moon"/></svg><span class="theme-thumb"></span></span></button>
+{#- The theme switch appears in My account. app.js stores the choice in a cookie. -#}
+{% macro theme_control(theme) -%}
+<div class="theme-control" data-theme-control>
+  <span id="dark-mode-label">Dark mode</span>
+  <button class="theme-button press" type="button" role="switch" aria-labelledby="dark-mode-label" aria-checked="{{ 'true' if theme == 'dark' else 'false' }}" data-theme-toggle><span class="theme-track" aria-hidden="true"><svg class="icon icon-sm theme-sun"><use href="#i-sun"/></svg><svg class="icon icon-sm theme-moon"><use href="#i-moon"/></svg><span class="theme-thumb"></span></span></button>
 </div>
 {%- endmacro %}
 

@@ -33,8 +33,8 @@
       </div>
     </details>
   {% endcall %}
-  {% call sheet_section("Appearance", "appearance-heading", extra_class="account-appearance") %}
-    <div class="sheet-body">{{ theme_control(theme, "account-theme") }}</div>
+  {% call sheet_section("Appearance", "appearance-heading") %}
+    <div class="sheet-body">{{ theme_control(theme) }}</div>
   {% endcall %}
   {% call sheet_section("Data sync", "account-sync-heading") %}
     <div class="sheet-body">{{ learning_sync_status(learning_sync) }}</div>

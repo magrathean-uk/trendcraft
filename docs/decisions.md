@@ -252,3 +252,4 @@ One line per decision, newest last. Date, decision, reason.
 - 28/11/26: Put both Admin account identifiers in native Details disclosures and keep activity and access controls visible. Use existing Lucide icons on Admin headings, learner progress and order documents.
 - 28/11/26: Replace the interface icon sprite with Google Material Symbols Outlined (Apache 2.0), from `google/material-design-icons` commit `10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7`; fill the shapes with the current text colour and retain the existing icon sizes and placements.
 - 28/11/26: Use Material Symbols Rounded throughout. Extend the rail’s neutral hover wash to interactive controls on every page, keeping pointer targets steady and retaining keyboard and reduced-motion feedback.
+- 28/11/26: Put the Dark mode switch in My account under Appearance at every viewport width. Keep the choice in the existing theme cookie.

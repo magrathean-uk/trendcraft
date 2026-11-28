@@ -18,7 +18,7 @@ The sweep (run once, in parallel, one browser per thread) opens every page in ev
 Then, one at a time:
 - test_first_paint_follows_the_stored_theme: with the stylesheets held back, a stored dark choice paints dark at
   once, and with nothing stored the page is light even when the system is dark.
-- test_theme_control_switches_and_is_remembered: the dark mode switch above the account button is remembered.
+- test_theme_control_switches_and_is_remembered: the Dark mode setting in My account is remembered.
 - test_skeleton_holds_every_page_on_one_grid and test_narrow_skeleton_stacks_the_same_zones: the ruled sheet holds
   (outer lines and column divider at one x on every page and reaching the foot, figures ending on the band's edge,
   heading lines level, text 24px inside its line, the twelve-month chart in one row);
@@ -32,7 +32,7 @@ Then, one at a time:
   that person's two ticked customers on Admin, every identifier whole on one line (three engines at 1440px).
 - test_organisation_switcher: a person with two customers switches from the rail with the keyboard alone (three
   engines at 1440px, with and without JavaScript) and from the phone's account menu (three engines at 390px); the
-  switcher sits under Light / Dark and over the account button at the account button's height, the current
+  switcher sits above the account button at the account button's height, the current
   current organisation is bold, Escape closes it, and after the switch the page head's organisation line and
   the records are the other customer's, with nothing of the first left on the page. One customer: no switcher.
 - test_faq: the FAQ is readable with and without JavaScript and retains help for accessing a shared link.
@@ -358,7 +358,7 @@ CLICKABLES = """
     const style = getComputedStyle(element);
     if (!box.width || !box.height || style.visibility === 'hidden' || style.display === 'none') continue;
     element.setAttribute('data-click-check', String(index));
-    // The rail's rows (nav items, Light / Dark, the organisation switcher, the account button) are 36px for a fine
+    // The rail's rows (nav items, the organisation switcher, the account button) are 36px for a fine
     // pointer, 44px for touch.
     const minimumHeight = compactRail && element.matches('.sidebar :is(.nav-item, .theme-button, .org-button, .org-option, .account-button-wide)') ? 36 : 44;
     found.push({ index, tag: element.tagName, label: (element.getAttribute('aria-label') || element.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 30),
@@ -834,17 +834,20 @@ def test_first_paint_follows_the_stored_theme(portal, browsers, engine, case):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_theme_control_switches_and_is_remembered(portal, browsers, engine):
-    """The dark mode switch sits above the account button and remembers the choice across pages."""
+    """My account is the only place to change the theme, and the choice follows navigation."""
     context, base = new_context(browsers(engine), portal, "a", 1440, "light", reduced_motion="reduce")
     try:
         page = context.new_page()
         page.goto(base + "/orders")
-        control = page.locator(".sidebar [data-theme-control]")
-        account = page.locator(".account-button-wide")
-        assert control.bounding_box()["y"] + control.bounding_box()["height"] <= account.bounding_box()["y"] + 1
-        assert account.bounding_box()["height"] >= 35.5
-        expect(account).to_contain_text(PEOPLE["a"])
-        switch = control.get_by_role("switch", name="Dark mode")
+        expect(page.locator("[data-theme-toggle]")).to_have_count(0)
+        page.locator(".account-button-wide").click()
+        page.locator("#account-popover .menu-head").click()
+        page.wait_for_url("**/me?from=orders")
+        appearance = page.get_by_role("region", name="Appearance", exact=True)
+        expect(appearance.get_by_text("Dark mode", exact=True)).to_be_visible()
+        switch = appearance.get_by_role("switch", name="Dark mode")
+        expect(page.locator("[data-theme-toggle]")).to_have_count(1)
+        assert switch.bounding_box()["height"] >= 43.95
         expect(switch).to_have_attribute("aria-checked", "false")
         # Delay a transition callback until two clicks have selected dark, then light again.
         # The delayed callback must apply the latest selection rather than the old one.
@@ -852,7 +855,7 @@ def test_theme_control_switches_and_is_remembered(portal, browsers, engine):
           const original = document.startViewTransition;
           const callbacks = [];
           document.startViewTransition = callback => { callbacks.push(callback); };
-          const button = document.querySelector('.sidebar [data-theme-toggle]');
+          const button = document.querySelector('main [data-theme-toggle]');
           button.click();
           button.click();
           callbacks.forEach(callback => callback());
@@ -878,7 +881,8 @@ def test_theme_control_switches_and_is_remembered(portal, browsers, engine):
         page.goto(base + "/")
         assert page.evaluate("document.documentElement.dataset.theme") == "dark"
         assert is_dark(page.evaluate("getComputedStyle(document.querySelector('.worksheet')).backgroundColor"))
-        switch = page.locator(".sidebar [data-theme-control]").get_by_role("switch", name="Dark mode")
+        expect(page.locator("[data-theme-toggle]")).to_have_count(0)
+        page.goto(base + "/me")
         expect(switch).to_have_attribute("aria-checked", "true")
         switch.focus()
         page.keyboard.press("Space")
@@ -891,15 +895,17 @@ def test_theme_control_switches_and_is_remembered(portal, browsers, engine):
     try:
         page = phone.new_page()
         page.goto(base + "/me")
-        control = page.locator(".account-theme")
-        expect(control).to_be_visible()
-        switch = control.get_by_role("switch", name="Dark mode")
+        appearance = page.get_by_role("region", name="Appearance", exact=True)
+        switch = appearance.get_by_role("switch", name="Dark mode")
+        expect(switch).to_be_visible()
+        expect(page.locator("[data-theme-toggle]")).to_have_count(1)
         assert switch.bounding_box()["height"] >= 43.95
         expect(switch).to_have_attribute("aria-checked", "false")
         switch.click()
         expect(switch).to_have_attribute("aria-checked", "true")
         page.goto(base + "/orders")
         assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+        expect(page.locator("[data-theme-toggle]")).to_have_count(0)
     finally:
         phone.close()
 
@@ -1537,9 +1543,8 @@ def test_organisation_switcher(portal, browsers, urls, customers, engine, width,
             switcher = page.locator(".org-switch-rail")
             summary = switcher.locator("summary")
             account = page.locator(".account-button-wide")
-            theme = page.locator(".sidebar .theme-control")
-            boxes = [each.bounding_box() for each in (theme, summary, account)]
-            assert boxes[0]["y"] < boxes[1]["y"] < boxes[2]["y"], "Light / Dark, then the switcher, then the account"
+            boxes = [each.bounding_box() for each in (summary, account)]
+            assert boxes[0]["y"] < boxes[1]["y"], "the switcher sits above the account"
             # The account button's row: the same minimum height and type; a name too long for one line wraps to two,
             # as the account button's own name does.
             row = "el => getComputedStyle(el).minHeight"
@@ -1547,8 +1552,8 @@ def test_organisation_switcher(portal, browsers, urls, customers, engine, width,
             assert summary.evaluate(row) == account.evaluate(row), "the switcher is one rail row, as the account button is"
             assert summary.locator(".org-text").evaluate(text) == account.locator(".account-text").evaluate(text)
             line = float(summary.evaluate("el => getComputedStyle(el.querySelector('.org-text')).lineHeight").removesuffix("px"))
-            assert boxes[1]["height"] >= boxes[2]["height"] - 0.5 and boxes[1]["height"] <= boxes[2]["height"] + 2 * line
-            assert abs(boxes[1]["x"] - boxes[2]["x"]) < 1 and abs(boxes[1]["width"] - boxes[2]["width"]) < 1
+            assert boxes[0]["height"] >= boxes[1]["height"] - 0.5 and boxes[0]["height"] <= boxes[1]["height"] + 2 * line
+            assert abs(boxes[0]["x"] - boxes[1]["x"]) < 1 and abs(boxes[0]["width"] - boxes[1]["width"]) < 1
             assert summary.get_attribute("aria-label") == f"Organisation: {names['A']}"
             summary.focus()
             page.keyboard.press("Enter")
@@ -1619,9 +1624,9 @@ def test_one_customer_has_no_switcher(portal, browsers, engine):
         page = context.new_page()
         page.goto(base + "/")
         assert page.locator("[data-org-switch]").count() == 0
-        theme, account = page.locator(".sidebar .theme-control").bounding_box(), page.locator(".account-button-wide").bounding_box()
-        gap = float(page.evaluate("getComputedStyle(document.querySelector('.rail-foot')).rowGap").removesuffix("px"))
-        assert abs(account["y"] - (theme["y"] + theme["height"]) - gap) < 1, "no empty gap where a switcher would be"
+        foot = page.locator(".sidebar .rail-foot")
+        expect(foot.locator(":scope > *")).to_have_count(1)
+        expect(foot.locator(".account-button-wide")).to_be_visible()
     finally:
         context.close()
 
