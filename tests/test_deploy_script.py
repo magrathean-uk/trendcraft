@@ -94,6 +94,8 @@ while [ $# -gt 0 ]; do
   shift
 done
 host="${url#https://}"; host="${host%%/*}"; app="${host%.azurewebsites.net}"
+# STUB_TEST_DOWN: the test site is gone (a production-only installation); nothing answers there.
+[ -n "${STUB_TEST_DOWN:-}" ] && [ "$app" = demo-test ] && { printf 000; exit 28; }
 case "$url" in
   https://api.ipify.org*) echo 203.0.113.7 ;;
   */healthz)
@@ -276,6 +278,50 @@ def test_prod_runs_only_after_test_passes_the_full_smoke_check(clone, tmp_path):
     code, out, calls = deploy(clone, tmp_path, "prod", sync_age="null")
     assert code != 0 and "numeric sync_age_s" in out
     assert not calls_of(calls, "firewall-rule")
+
+
+def test_production_only_mode_deploys_prod_without_touching_test(clone, tmp_path):
+    sha = head(clone)
+    code, out, calls = deploy(clone, tmp_path, "prod", "--checked-commit", sha, test_down=1)
+    assert code == 0, out
+    assert "The test site is not queried" in out and f"Commit {sha[:7]} is now live on prod." in out
+    assert not [line for line in calls if TEST_APP in line], "no staging query of any kind"
+    # The live protections still run, in order: migration, sign-in check, clean upload, build-off check, smoke test.
+    assert position(calls, "app.cli") < position(calls, "webapp deploy") < position(calls, "/healthz")
+    assert calls_of(calls, "build_check") and calls_of(calls, "--clean true") and calls_of(calls, "/orders")
+    assert calls_of(calls, "firewall-rule delete") and (tmp_path / "state" / f"build-{PREFIX}-prod").read_text() == sha + "\n"
+    # The equals form is the same option.
+    code, out, _ = deploy(clone, tmp_path, "prod", f"--checked-commit={sha}", test_down=1)
+    assert code == 0, out
+
+
+def test_production_only_mode_keeps_the_prod_sign_in_and_smoke_checks(clone, tmp_path):
+    sha = head(clone)
+    code, out, calls = deploy(clone, tmp_path, "prod", "--checked-commit", sha, no_redirect_app=f"{PREFIX}-prod")
+    assert code != 0 and "did not redirect" in out
+    assert not calls_of(calls, "webapp deploy")
+    assert calls_of(calls, "firewall-rule delete"), "the rule is still closed"
+
+
+def test_without_the_option_prod_still_needs_a_passing_test_site(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "prod", test_down=1)
+    assert code != 0 and "test does not pass the smoke check" in out
+    assert not calls_of(calls, "firewall-rule") and not calls_of(calls, "webapp")
+
+
+@pytest.mark.parametrize("given", ["short", "wrong", "upper", "garbage", "empty"])
+def test_a_checked_commit_that_is_not_the_full_pinned_sha_is_refused_before_azure(clone, tmp_path, given):
+    sha = head(clone)
+    value = {"short": sha[:7], "wrong": "0" * 40, "upper": sha.upper(), "garbage": "x" * 40, "empty": ""}[given]
+    code, out, calls = deploy(clone, tmp_path, "prod", "--checked-commit", value)
+    assert code != 0 and "--checked-commit" in out
+    assert calls == [], "not one az, curl or python call before the commit matched"
+
+
+def test_a_checked_commit_is_for_prod_only(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test", "--checked-commit", head(clone))
+    assert code != 0 and "prod only" in out
+    assert calls == []
 
 
 def test_a_main_that_moves_during_the_run_does_not_change_what_ships(clone, tmp_path):

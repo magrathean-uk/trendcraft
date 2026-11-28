@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deploys the commit at HEAD of a clean main to test or prod from this Mac: pins that commit, exports its files, migrates and build-checks the database from them, checks sign-in, uploads the zip (which names its commit) so the web root holds only it, and smoke tests that commit.
-# Run by hand after ./check.sh passes on the commit: test first, then prod, which refuses unless test passes the full smoke check on the same commit. Usage: deploy.sh [--dry-run] [--stop-app | --recover-stopped] <test|prod>
+# Run by hand after ./check.sh passes on the commit: test first, then prod, which refuses unless test passes the full smoke check on the same commit. An installation with no test site deploys prod alone with --checked-commit. Usage: deploy.sh [--dry-run] [--stop-app | --recover-stopped] [--checked-commit FULL_SHA] <test|prod>
 # Without it a deployment would be a dozen hand-typed az commands, and a forgotten firewall rule or a site with sign-in off could go unnoticed.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,13 +16,15 @@ LOCK_DIR="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/po
 LOCK_HELD=0
 STOP_APP=0
 RECOVER_STOPPED=0
+CHECKED_COMMIT=""
+CHECKED_COMMIT_GIVEN=0
 # With --stop-app: running, stopped (the old schema is still in place, so the old code may run again) or migrated
 # (the database has the new schema; the old code must not run against it).
 APP_STATE=running
 
 usage() {
   cat <<'USAGE'
-Usage: PORTAL_PREFIX=<prefix> deploy.sh [--dry-run] [--stop-app | --recover-stopped] <test|prod>
+Usage: PORTAL_PREFIX=<prefix> deploy.sh [--dry-run] [--stop-app | --recover-stopped] [--checked-commit FULL_SHA] <test|prod>
 
 Run ./check.sh first and deploy only a commit it passed. This script does not run the suite (it takes about
 seven minutes), but a real run refuses a checkout with uncommitted or untracked changes and any branch other
@@ -45,6 +47,11 @@ runs cannot change what is shipped. For the environment named, in this order:
      and that /orders requires sign-in
 prod refuses to start unless the test site passes that same smoke check on the same commit.
 
+--checked-commit FULL_SHA (prod only) is for an installation that no longer keeps a test site. It states that you ran
+and passed the whole ./check.sh on exactly this commit, and replaces the test-site gate; the test site is not queried.
+It must be the full 40-character SHA of the commit pinned at the start, and is compared before any Azure call. Every
+other step and protection above is unchanged.
+
 With --stop-app, for a release whose schema change the running code cannot live with (see infra/README.md,
 "Deploying a schema change"): sign-in is checked first, while the site still runs; then the web app is stopped
 before the migration, the zip is uploaded without a restart (tried up to three times, 30 seconds apart, as the
@@ -59,6 +66,7 @@ migrate and upload while stopped, then start and check the new code and sign-in.
   --dry-run      print the steps without contacting Azure or changing anything
   --stop-app     stop a running app across the migration and upload
   --recover-stopped  retry a stopped app without starting its previous code
+  --checked-commit FULL_SHA  prod only: ./check.sh passed on this exact commit; skip the test-site gate
 
 Needs az signed in with rights on the resource group (web app, database firewall, Key Vault secret
 '<env>-owner-url'), and curl, jq, git, zip. The owner connection string is read from the Key Vault at run time and
@@ -74,6 +82,13 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY_RUN=1 ;;
     --stop-app) [ "$RECOVER_STOPPED" = 0 ] || fail "Use either --stop-app or --recover-stopped, not both."; STOP_APP=1 ;;
     --recover-stopped) [ "$STOP_APP" = 0 ] || fail "Use either --stop-app or --recover-stopped, not both."; STOP_APP=1; RECOVER_STOPPED=1 ;;
+    --checked-commit)
+      [ $# -ge 2 ] || fail "--checked-commit needs the full commit SHA."
+      [ "$CHECKED_COMMIT_GIVEN" = 0 ] || fail "Give --checked-commit once."
+      CHECKED_COMMIT_GIVEN=1; CHECKED_COMMIT="$2"; shift ;;
+    --checked-commit=*)
+      [ "$CHECKED_COMMIT_GIVEN" = 0 ] || fail "Give --checked-commit once."
+      CHECKED_COMMIT_GIVEN=1; CHECKED_COMMIT="${1#--checked-commit=}" ;;
     -h | --help) usage ;;
     -*) fail "Unknown option $1" ;;
     *) [ -z "$ENVIRONMENT" ] || usage; ENVIRONMENT="$1" ;;
@@ -88,6 +103,12 @@ note "Deploy to ${ENVIRONMENT}: ./check.sh must have passed on this commit. This
 need_tool git
 SHA="$(git -C "$ROOT" rev-parse --verify 'HEAD^{commit}')"
 COMMIT="${SHA:0:7}"
+# Production-only deployments name the commit the operator checked. Decided here, before any Azure call.
+if [ "$CHECKED_COMMIT_GIVEN" = 1 ]; then
+  [ "$ENVIRONMENT" = prod ] || fail "--checked-commit applies to prod only; test keeps no such gate."
+  [[ "$CHECKED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || fail "--checked-commit needs the full 40-character lower-case commit SHA."
+  [ "$CHECKED_COMMIT" = "$SHA" ] || fail "--checked-commit is not the commit being deployed (${COMMIT}). Run ./check.sh on the commit at HEAD and pass its full SHA."
+fi
 # Only a committed, clean main is deployed for real. A dry run changes nothing, so it runs in any checkout.
 problem=""
 [ "$(git -C "$ROOT" symbolic-ref --quiet --short HEAD || true)" = main ] || problem="Deploy from main only. Check out main and run this again."
@@ -249,6 +270,10 @@ site_passes_smoke_check() {
 # Prod gets only what test already runs and passes: the same smoke check, on the same commit.
 check_test_passes_smoke_check() {
   [ "$ENVIRONMENT" = prod ] || return 0
+  if [ "$CHECKED_COMMIT_GIVEN" = 1 ]; then
+    note "Check: production-only deployment; ./check.sh was run and passed on commit ${COMMIT} (--checked-commit). The test site is not queried."
+    return 0
+  fi
   note "Check: the test site passes the smoke check on commit ${COMMIT}"
   if [ "$DRY_RUN" = 1 ]; then
     printf 'DRY-RUN  %s\n' "(smoke check the test site: /healthz 200 with status ok, numeric sync_age_s and version ${COMMIT}, and /orders requires sign-in; stop otherwise)"

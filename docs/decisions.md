@@ -267,3 +267,5 @@ One line per decision, newest last. Date, decision, reason.
 - 28/11/26: Pair the fictional People records with their existing or dedicated disabled home-directory profiles. Refresh their display names and portraits through the existing directory administrator connection, and serve them through the customer-scoped portal.
 
 - 28 November 2026. Give the public homepage a standalone centred sign-in screen with Microsoft as its only visible sign-in action. Keep the independent owner form at its direct address.
+
+- 28 November 2026. Allow a production-only deployment with `deploy.sh --checked-commit <full SHA> prod`, where the operator asserts the full `./check.sh` passed on that exact pinned commit. It replaces only the test-site gate, which stays the default; all other prod protections are unchanged.

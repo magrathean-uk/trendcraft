@@ -104,6 +104,8 @@ PORTAL_PREFIX=<prefix> infra/deploy.sh test
 PORTAL_PREFIX=<prefix> infra/deploy.sh prod
 ```
 
+An installation with no test site deploys prod alone with `infra/deploy.sh --checked-commit <full SHA> prod`, which asserts that the full `./check.sh` passed on that exact commit and replaces the test gate; every other prod protection stays.
+
 `infra/deploy.sh` migrates the database and runs the build check on it, checks sign-in is on, uploads the zip into an emptied web root, and smoke tests the site, which must report the commit from a file inside the uploaded code (no setting can supply it). It pins the commit once and builds everything from that commit's exported files, refuses a dirty checkout or any branch but `main`, and prod refuses unless test passes the full smoke check on the same commit. [`infra/README.md`](infra/README.md) has the detail.
 
 ## Monthly running cost
