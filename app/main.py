@@ -37,7 +37,7 @@ from starlette.datastructures import MutableHeaders
 import psycopg
 
 from app import activity, data, db, identity, order_documents, owner_auth, photo, sync
-from app.dates import long_date, short_date, short_date_clock
+from app.dates import MISSING, long_date, short_date, short_date_clock
 
 log = logging.getLogger("portal")
 
@@ -506,7 +506,7 @@ def pounds_text(pence):
 
 
 def number_text(value):
-    return "-" if value is None else f"{int(value):,}"
+    return MISSING if value is None else f"{int(value):,}"
 
 
 def uk_time(value):
@@ -516,7 +516,7 @@ def uk_time(value):
 def short_date_time(value):
     """"15 Nov 2026 14:05" in UK time: when a person was first or last seen.
     The date comes from app/dates.py, so it matches every other page."""
-    return short_date_clock(uk_time(value)) if value else "-"
+    return short_date_clock(uk_time(value)) if value else MISSING
 
 
 def time_or_date_text(value):
@@ -947,11 +947,11 @@ def person_figures(person):
         figure("Completed", number_text(completed), f"of {total:,}",
                meter={"share": share(completed, total), "series": "success",
                       "label": f"{completed:,} of {total:,} programmes completed"}),
-        figure("Average attendance", "-" if attendance is None else f"{attendance}%",
+        figure("Average attendance", MISSING if attendance is None else f"{attendance}%",
                note="Not recorded" if attendance is None else None,
                meter=None if attendance is None else {"share": attendance, "series": "series-attendance",
                                                       "label": f"{attendance}% average attendance"}),
-        figure("Average score", "-" if score is None else f"{score}%",
+        figure("Average score", MISSING if score is None else f"{score}%",
                note="Not recorded" if score is None else plural(len(scores), "recorded score", "recorded scores")),
     ]
 
@@ -1094,7 +1094,7 @@ def programme_figures(programme, roster, today):
         figure("Completed", number_text(completed), f"of {enrolled:,}",
                meter={"share": share(completed, enrolled), "series": "success",
                       "label": f"{completed:,} of {enrolled:,} learners completed"}),
-        figure("Average attendance", "-" if attendance is None else f"{attendance}%",
+        figure("Average attendance", MISSING if attendance is None else f"{attendance}%",
                note="Not recorded" if attendance is None else None,
                meter=None if attendance is None else {"share": attendance, "series": "series-attendance",
                                                       "label": f"{attendance}% average attendance"}),
@@ -1103,7 +1103,7 @@ def programme_figures(programme, roster, today):
         items.append(figure("Days left", number_text(dates["remaining_days"]),
                             note=f"Ends {dates['end']['label']}"))
     else:
-        items.append(figure("Average score", "-" if score is None else f"{score}%",
+        items.append(figure("Average score", MISSING if score is None else f"{score}%",
                             note="Not recorded" if score is None else "Across recorded scores"))
     return items
 
@@ -1381,7 +1381,7 @@ def reports_values(programmes, learners):
     completed = sum(g.get("completed") or 0 for g in programmes)
     totals = [{"label": "Programmes", "value": number_text(len(programmes)), "unit": ""},
               {"label": "Enrolments", "value": number_text(enrolled), "unit": ""},
-              {"label": "Completion", "value": number_text(round(100 * completed / enrolled)) if enrolled else "-",
+              {"label": "Completion", "value": number_text(round(100 * completed / enrolled)) if enrolled else MISSING,
                "unit": "%" if enrolled else ""}]
     completion_detail = (f"{completed:,} of {plural(enrolled, 'enrolment', 'enrolments')} completed"
                          if enrolled else "No enrolments")
@@ -1516,10 +1516,10 @@ def first_upper(text):
 
 
 def change_value(table, field, text):
-    """A value from the list of changes as the other pages show it: nothing as "-", statuses with the labels
+    """A value from the list of changes as the other pages show it: nothing as the missing sign, statuses with the labels
     Orders and Reports use, pounds with the sign, ISO dates as "15 Nov 2026"."""
     if text in (None, "", "None"):
-        return "-"
+        return MISSING
     if field == "status" and table == "orders":
         return order_look(text)["status"]
     if field == "status":
@@ -1670,12 +1670,12 @@ def overview_figures(running, attendance):
         {"label": "Completed", "value": f"{completed:,}", "unit": f"of {enrolled:,}",
          "meter": {"share": share(completed, enrolled), "series": "success",
                    "label": f"{completed:,} of {enrolled:,} learners completed"}},
-        {"label": "Average attendance", "value": "-" if attendance is None else f"{attendance}%",
+        {"label": "Average attendance", "value": MISSING if attendance is None else f"{attendance}%",
          "href": "/reports#attendance", "link_label": "Average attendance, by completion month in Reports",
          **({"note": "Not recorded"} if attendance is None else
             {"meter": {"share": attendance, "series": "series-attendance",
                        "label": f"{attendance}% average attendance"}})},
-        {"label": "Days left", "value": f"{min(remaining):,}" if remaining else "-",
+        {"label": "Days left", "value": f"{min(remaining):,}" if remaining else MISSING,
          "note": "Until the next programme ends" if remaining else None},
     ]
 
@@ -1847,7 +1847,7 @@ def products_page(request: Request):
         figure("Courses", number_text(len(products)), note="In your catalogue"),
         figure("Booked units", number_text(units), note="Across all orders not cancelled"),
         figure("Programmes", number_text(page["programmes"]), note="Run on these courses"),
-        figure("List prices", pounds_text(prices[0]) if prices else "-", f"to £{pounds_text(prices[-1])}" if len(prices) > 1 else None,
+        figure("List prices", pounds_text(prices[0]) if prices else MISSING, f"to £{pounds_text(prices[-1])}" if len(prices) > 1 else None,
                sign="£" if prices else None, note=None if len(prices) > 1 else "Per learner"),
     ]
     return render_page(request, "products.html",

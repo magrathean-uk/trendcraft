@@ -38,7 +38,7 @@
 </div>
 
 {%- if order_activity or order_contact or paid_spend %}
-<aside class="sheet-aside">
+<aside class="sheet-aside" aria-label="Orders by month, spend and contact">
   {%- if order_activity %}
   {% call sheet_section("Orders placed by month", "orders-monthly") %}
     <div class="sheet-body sheet-stack">
@@ -64,7 +64,7 @@
           <summary class="press">View {{ course.sources | length }} receipts<span class="visually-hidden"> for {{ course.name }}</span></summary>
           <ul>
             {%- for source in course.sources %}
-            <li><a class="text-link icon-link press record-return-target catalogue-paid-spend-source" id="{{ source.target }}" href="{{ source.href }}">{{ icon("file-text") }}<span>Receipt {{ source.label }}{% if source.reference != source.label %} · {{ source.reference }}{% endif %}{% if source.date != "-" %} · {{ source.date }}{% endif %} · {{ pounds(source.amount) }}<span class="visually-hidden">, {{ course.name }}</span></span></a></li>
+            <li><a class="text-link icon-link press record-return-target catalogue-paid-spend-source" id="{{ source.target }}" href="{{ source.href }}">{{ icon("file-text") }}<span>Receipt {{ source.label }}{% if source.reference != source.label %} · {{ source.reference }}{% endif %}{% if source.date != "–" %} · {{ source.date }}{% endif %} · {{ pounds(source.amount) }}<span class="visually-hidden">, {{ course.name }}</span></span></a></li>
             {%- endfor %}
           </ul>
         </details>
@@ -83,7 +83,7 @@
     </a>
     {%- if order_contact.email or order_contact.phone %}
     <p class="sheet-foot sheet-contact-actions">
-      {%- if order_contact.email %}<a class="text-link icon-link press" href="mailto:{{ order_contact.email }}">{{ icon("mail") }}<span>{{ order_contact.email.split("@")[0] }}<wbr>{% if "@" in order_contact.email %}@{{ order_contact.email.split("@", 1)[1] }}{% endif %}</span></a>{% endif %}
+      {%- if order_contact.email %}<a class="text-link icon-link press" href="mailto:{{ order_contact.email }}">{{ icon("mail") }}<span class="email">{{ order_contact.email }}</span></a>{% endif %}
       {%- if order_contact.phone %}<a class="text-link icon-link press tabular" href="{{ order_contact.phone_href }}">{{ icon("phone") }}<span>{{ order_contact.phone }}</span></a>{% endif %}
     </p>
     {%- endif %}

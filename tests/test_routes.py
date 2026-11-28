@@ -143,7 +143,7 @@ def test_paid_spend_groups_recorded_lines_and_excludes_unpaid_orders():
     unnamed["purchase_order"] = "  "
     assert orders_values([unnamed])["paid_spend"][0]["name"] == "Unnamed course"
     unnamed_source = orders_values([unnamed])["paid_spend"][0]["sources"][0]
-    assert unnamed_source["label"] == "SO-EXAMPLE" and unnamed_source["date"] == "-"
+    assert unnamed_source["label"] == "SO-EXAMPLE" and unnamed_source["date"] == "–"
     assert unnamed_source["href"] == f"/orders/{unnamed['order_id']}?paid_course=unnamed"
     incomplete = order("paid", [line(None, "Missing course", 1, 100)])
     assert orders_values([paid, incomplete])["paid_spend"] == []
@@ -1107,8 +1107,8 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     assert contact_page.status_code == 200
     assert contact["full_name"] in contact_page.text
     assert f'href="mailto:{contact["email"]}"' in contact_page.text
-    local, domain = contact["email"].split("@", 1)
-    assert f'{escape(local)}<wbr>@{"<wbr>.".join(escape(part) for part in domain.split("."))}</a>' in contact_page.text
+    # The address is whole: one unbroken span, never split at the @ or a dot.
+    assert f'<span class="email">{escape(contact["email"])}</span></a>' in contact_page.text
     assert "<span>Organisation</span>" in contact_page.text and "Employer" not in contact_page.text
     # The fictional Reports excerpt can name the metric. The contact has no learner record section.
     assert 'id="enrolments-heading"' not in contact_page.text
@@ -1634,7 +1634,7 @@ def test_learner_metrics_show_zero_as_a_value(client, callers, customers, owner_
         assert 'class="meter-fill" style="--meter: 0.0"' in selected
         roster = client.get(f"/programmes/{enrolled['programme_id']}", headers=callers["A"])
         assert roster.status_code == 200
-        assert "Attendance </span>0%" in roster.text
+        assert '<span class="roster-figure">0%</span>' in roster.text
         assert "Score </span>0%" in roster.text
     finally:
         with as_ops(owner_conn):
@@ -1999,3 +1999,11 @@ def test_not_found_keeps_the_signed_in_shell_and_tells_nothing_about_the_address
     assert client.get("/no-such-page", headers=callers["B"]).content != reference.content
     signed_out = client.get("/no-such-page")
     assert signed_out.status_code == 404 and 'class="sidebar"' not in signed_out.text
+
+
+def test_each_side_column_is_a_named_landmark(client, callers):
+    for path in ("/", "/orders", "/products", "/people", "/reports"):
+        page = client.get(path, headers=callers["A"])
+        assert page.status_code == 200
+        asides = re.findall(r"<aside [^>]*>", page.text)
+        assert asides and all('aria-label="' in aside for aside in asides), (path, asides)

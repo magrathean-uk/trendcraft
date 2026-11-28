@@ -48,7 +48,7 @@
   {%- endif %}
 </div>
 
-<aside class="sheet-aside">
+<aside class="sheet-aside" aria-label="Follow-up and contact">
   {%- if lead and lead.role_coverage and lead.role_coverage.groups %}
   {%- set coverage = lead.role_coverage %}
   {%- set return_id = 'overview-' ~ lead.href.split('?')[0].rsplit('/', 1)[-1] %}
@@ -84,7 +84,7 @@
       {%- if contact.role %}<span class="sheet-row-sub">{{ contact.role }}</span>{% endif %}
     </a>
     <p class="sheet-foot sheet-contact-actions">
-      {%- if contact.email %}<a class="text-link icon-link press" href="mailto:{{ contact.email }}">{{ icon("mail") }}<span>{{ contact.email.split("@")[0] }}<wbr>{% if "@" in contact.email %}@{{ contact.email.split("@", 1)[1] }}{% endif %}</span></a>{% endif %}
+      {%- if contact.email %}<a class="text-link icon-link press" href="mailto:{{ contact.email }}">{{ icon("mail") }}<span class="email">{{ contact.email }}</span></a>{% endif %}
       {%- if contact.phone %}<a class="text-link icon-link press tabular" href="{{ contact.phone_href }}">{{ icon("phone") }}<span>{{ contact.phone }}</span></a>{% endif %}
     </p>
   {% endcall %}

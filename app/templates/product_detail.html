@@ -10,7 +10,7 @@
 
 {% block band %}
 {%- call page_head(product.title, crumbs=crumbs, transition=true) -%}
-{{ product.format }}<span aria-hidden="true"> · </span><span class="visually-hidden">Reference </span>{{ product.reference }}
+{{ product.format }}<span aria-hidden="true"> · </span><span class="visually-hidden">Reference </span><span class="head-ref">{{ product.reference }}</span>
 {%- endcall %}
 {{ figures_strip(figures) }}
 {% endblock %}
@@ -142,7 +142,7 @@
   {% endcall %}
 </div>
 
-<aside class="sheet-aside">
+<aside class="sheet-aside" aria-label="Contact and programmes">
   {%- if course_contact %}
   {{ point_of_contact(course_contact, "course-contact-title") }}
   {%- endif %}
