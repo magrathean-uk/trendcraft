@@ -41,7 +41,8 @@
     <p class="head-meta">{% if caller %}{{ caller() }}{% elif meta %}{{ meta }}{% else %}&nbsp;{% endif %}</p>
   </div>
   {%- if stamp %}
-  <p class="head-stamp">
+  {#- data-swap: the live staff page replaces it with the side panel's sync time, so the two never disagree. #}
+  <p class="head-stamp" data-swap="head-stamp">
     {{- status(stamp.label, "success" if stamp.ok else "warning") }}
     {%- if stamp.time_text %}<span class="head-stamp-time">&nbsp;· {{ "updated" if stamp.ok else "last updated" }} <time class="tabular" datetime="{{ stamp.iso }}">{{ stamp.time_text }}</time> · <time class="age head-stamp-age" datetime="{{ stamp.iso }}">{{ stamp.age_text }}</time></span>{% endif -%}
   </p>

@@ -39,8 +39,8 @@ Then, one at a time:
   hides a role group whose rows all drop out.
 - test_admin_live_updates (last, because it changes data and resets it): assigning moves a row from "Waiting for
   access" to "With access", "Simulate upstream change" and "Sync now" swap to the activity bar and bring the page up
-  to date in place, a new audit row slides in at the top on its own while the page is open, and the page after a
-  sync (snapshot 2) still has no clipped or shortened text.
+  to date in place (the head's sync stamp and the side panel's together), a new audit row slides in at the top
+  on its own while the page is open, and the page after a sync (snapshot 2) still has no clipped or shortened text.
 
 Browser-managed view-transition groups can interpolate their snapshot geometry. The short native Support details
 fold can interpolate its own block size. Other interface motion stays on transform and opacity. The checker
@@ -1719,6 +1719,11 @@ def test_admin_live_updates(portal, browsers, urls, customers, engine):
         page.locator("form[action='/admin/simulate-change'] button").click()
         page.wait_for_function("document.querySelector(\"[data-swap='sync-upstream']\").textContent.includes('2')")
         sync_button = page.locator("form[action='/admin/sync'] button")
+        head_time = page.locator(".head-stamp time.age")
+        side_time = page.locator("[data-swap='sync-updated'] time")
+        head_before, side_before = head_time.get_attribute("datetime"), side_time.get_attribute("datetime")
+        assert head_before == side_before, "the head and the side panel disagree before the sync"
+        page.wait_for_timeout(1100)  # stamps are to the second: make sure the sync's is a later one
         sync_button.click()
         assert "is-busy" in sync_button.get_attribute("class")
         page.wait_for_function("document.querySelector(\"[data-swap='sync-applied']\").textContent.includes('2')",
@@ -1728,6 +1733,10 @@ def test_admin_live_updates(portal, browsers, urls, customers, engine):
         assert page.locator("[data-live='sync-counts'] > .live-flash").count() >= 1, "changed counts did not flash"
         assert page.locator("[data-live='sync-changes'] > .live-arrive").count() >= 1, "new changes did not slide in"
         assert page.locator("[data-swap='sync-updated'].swap-in").count() == 1, "the Updated stamp was not replaced"
+        assert page.locator("[data-swap='head-stamp'].swap-in").count() == 1, "the head's stamp was not replaced"
+        head_after, side_after = head_time.get_attribute("datetime"), side_time.get_attribute("datetime")
+        assert side_after > side_before and head_after > head_before, "a sync time did not advance"
+        assert head_after == side_after, "the head and the side panel show two different sync times"
         assert page.locator("[data-live='audit'] > [data-key] .audit-event").first.inner_text() == "Sync"
 
         # The audit list fills itself: another visitor's refusal arrives at the top within a few seconds.
