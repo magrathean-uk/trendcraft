@@ -64,12 +64,14 @@
 {% macro page_head(title, parent=none, back=none, crumbs=none, transition=false, meta=none, alone=false, org=false) -%}
 <header class="head{% if alone %} head-alone{% endif %}" data-page-header>
   <div class="head-text">
+    {%- if crumbs or back or parent %}
     <p class="head-parent">
       {%- if crumbs %}{{ back_link(crumbs[-1][0], crumbs[-1][1]) }}
       {%- elif back %}{{ back_link(back[0], back[1]) }}
       {%- elif org and parent %}<span class="icon-link">{{ icon("building-2", "xs") }}<span>{{ parent }}</span></span>
-      {%- else %}<span>{{ parent or " " }}</span>{% endif -%}
+      {%- else %}<span>{{ parent }}</span>{% endif -%}
     </p>
+    {%- endif %}
     <h1 class="page-title head-title">{% if transition %}<span class="vt-title" data-vt-title>{{ title }}</span>{% else %}{{ title }}{% endif %}</h1>
     <p class="head-meta">{% if caller %}{{ caller() }}{% elif meta %}{{ meta }}{% else %}&nbsp;{% endif %}</p>
   </div>

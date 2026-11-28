@@ -66,9 +66,6 @@
 <div class="shell">
   {%- if user %}
   <nav class="sidebar" aria-label="Main">
-    <div class="sidebar-brand">
-      <span class="brand-name">{{ portal_name }}</span>
-    </div>
     {%- if user.is_assigned %}
     <ul class="sidebar-list">
       {%- for item in shell_navigation %}

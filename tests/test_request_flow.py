@@ -85,7 +85,9 @@ def test_public_landing_shows_sign_in_without_opening_customer_data(client, monk
     assert reply.status_code == 200
     assert reply.headers["cache-control"] == "private, no-store"
     assert 'id="portal-sign-in"' in reply.text
-    assert "Client Portal" in reply.text
+    assert "<title>Sign in · Client Portal</title>" in reply.text
+    assert ">Sign in</h1>" in reply.text
+    assert "Client Portal" not in reply.text.split("<body", 1)[1]
     assert 'href="/.auth/login/aad?post_login_redirect_uri=%2F"' in reply.text
     assert "Sign in with Microsoft" in reply.text
 
