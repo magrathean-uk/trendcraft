@@ -35,7 +35,7 @@
 </div>
 
 {%- if course_usage %}
-<aside class="sheet-aside">
+<aside class="sheet-aside" aria-label="Booked units by course">
   {%- if course_usage %}
   {% call sheet_section("Booked units by course", "booked-units") %}
     <ul class="sheet-list sheet-list-static" role="list" aria-label="Booked units by course" data-chart>

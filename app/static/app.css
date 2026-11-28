@@ -141,6 +141,17 @@ a.row:focus-visible::after,
 .menu-action:focus-visible::after,
 .account-button-wide:focus-visible::after,
 .button:focus-visible::after { opacity: 1; }
+/* Keyboard focus on one of these is a ring drawn on the wash itself, with the wash's rounded corners, never a square
+   frame around a rounded fill. The element's own outline stays, transparent, so forced-colors mode still draws it. A
+   row whose wash reaches past it takes the ring at the wash's outer edge. A link's ring takes the same corners. */
+:is(.card.press, a.row, .register a.register-row, .nav-item, .menu-head, .menu-action, .account-button-wide, .button):focus-visible { outline-color: transparent; }
+:is(.register a.register-row:not(.row), .nav-item, .menu-head, .menu-action, .account-button-wide, .button):focus-visible::after { box-shadow: inset 0 0 0 var(--focus-w) var(--focus-ring); }
+:is(.card.press, a.row):focus-visible::after {
+  outline: var(--focus-w) solid var(--focus-ring);
+  outline-offset: calc(var(--s2) - var(--focus-w));
+  box-shadow: 0 0 0 calc(var(--s2) - var(--focus-w)) var(--row-wash, var(--tint-hover));
+}
+a:is(.text-link, .sheet-link, .back-link, .figure-link):focus-visible { border-radius: var(--radius-hover); }
 @media (hover: hover) and (pointer: fine) {
   .card.press:hover::after,
   a.row:hover::after,
@@ -315,9 +326,9 @@ a.row:focus-visible::after,
   flex: none;
   width: var(--avatar);
   height: var(--avatar);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--accent);
+  border-radius: var(--radius-avatar);
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
   font-weight: var(--fw-semibold);
@@ -338,8 +349,9 @@ a.row:focus-visible::after,
 @media (any-pointer: coarse) {
   .account-button-wide { min-height: var(--hit); }
 }
-.account-button-wide .avatar { width: var(--icon); height: var(--icon); }
-/* The Microsoft photo, once loaded (app.js), fills the same square the initial used. */
+/* In the rail the disc is 24px, hung over the 20px icon column so the name lines up with the nav labels. */
+.account-button-wide .avatar { width: var(--icon-lg); height: var(--icon-lg); margin-inline: calc((var(--icon) - var(--icon-lg)) / 2); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+/* The Microsoft photo, once loaded (app.js), fills the same disc the initial used. */
 .account-avatar { overflow: hidden; }
 .account-avatar-photo { display: block; width: 100%; height: 100%; object-fit: cover; }
 .account-avatar-photo[hidden] { display: none; }
@@ -392,8 +404,8 @@ a.row:focus-visible::after,
    an icon, the current organisation's name (a long one wraps to a second line, as the account button's name does:
    text is never cut here, and the summary's label carries the name whole),
    the up-down chevron, the same hover tint and focus ring. It is a native disclosure, so it works without JavaScript.
-   In the rail its list rises above it on the rail's colour, exactly as wide as the rail's contents; in the phone's
-   account menu it opens in place. The current organisation is shown in bold. */
+   In the rail its list rises above it on the account menu's surface, exactly as wide as the rail's contents; in the
+   phone's account menu it opens in place. Each row has a square tick box, ticked on the current organisation. */
 .org-switch { position: relative; }
 /* Closed means gone: some engines still lay out an absolutely placed child of a closed disclosure. */
 .org-switch:not([open]) > .org-menu { display: none; }
@@ -450,7 +462,6 @@ a.row:focus-visible::after,
   .org-button, .org-option { min-height: var(--hit); }
 }
 .org-option-name { flex: 1; min-width: 0; padding-block: var(--s1); overflow-wrap: anywhere; }
-.org-option[aria-current="true"] { font-weight: var(--fw-semibold); }
 .org-menu-label {
   padding: var(--s1) var(--s1) var(--s2);
   font-size: var(--fs-caption);
@@ -458,19 +469,21 @@ a.row:focus-visible::after,
   color: var(--text-2);
 }
 .org-options { display: flex; flex-direction: column; gap: var(--stack-gap); }
-/* In the rail: the list rises just above the summary, over whatever is there, on the rail's own flat colour, so
-   the column stays one surface and the rows line up with the rows below. */
+/* In the rail: the list rises just above the summary, over whatever is there, on the same surface, edge and shadow
+   as the account menu. */
 .org-switch-rail > .org-menu {
   position: absolute;
   left: 0;
   right: 0;
   bottom: calc(100% + var(--s1));
   z-index: 20;
-  padding: var(--s2) 0 0;
-  background: var(--frame);
+  padding: var(--s2) var(--s1);
+  border: var(--hairline-w) solid var(--border-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
 }
-.org-switch-rail .org-option { padding: 0 var(--s3); }
-.org-switch-rail .org-menu-label { padding-inline: var(--s3); }
+.org-switch-rail .org-option { padding: 0 var(--s2); }
+.org-switch-rail .org-menu-label { padding-inline: var(--s2); }
 /* In the phone's account menu: the customer fact gives way to the switcher, which opens in place. Beside the
    sidebar the rail has the switcher, so the menu keeps the plain fact. */
 .org-switch-menu { padding: var(--s2) var(--s1) 0; }
@@ -500,7 +513,6 @@ a.row:focus-visible::after,
   backdrop-filter: var(--material-filter);
 }
 .tab {
-  position: relative;
   display: flex;
   flex: 1 1 auto;
   min-width: 0;
@@ -605,6 +617,7 @@ a.row:focus-visible::after,
   letter-spacing: var(--track-title);
 }
 .head-meta { color: var(--text-2); overflow-wrap: anywhere; }
+.head-ref { white-space: nowrap; } /* a reference in the meta line is never split at its hyphen */
 @media (max-width: 767px) {
   .head { flex-direction: column; align-items: flex-start; }
   .head:not(:has(.head-parent)) { justify-content: center; }
@@ -683,6 +696,12 @@ a.row:focus-visible::after,
 @media (768px <= width < 1024px) {
   .figure, .figure-link { padding-inline-end: var(--s3); }
 }
+/* In one row the four figures share three rows (label, value, then meter or note), so a label that wraps moves every
+   value down together and the values stay level. */
+@media (min-width: 768px) {
+  .figures { grid-template-rows: auto auto 1fr; }
+  .figure { display: grid; grid-row: span 3; grid-template-rows: subgrid; }
+}
 @media (max-width: 767px) {
   .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: var(--s4); }
   .figure:not(:last-child) { border-right: 0; }
@@ -755,7 +774,10 @@ a.row:focus-visible::after,
 .sheet-count { color: var(--text-2); font-weight: var(--fw-regular); }
 /* What a section covers, after its title in the same quiet weight as a count: "In progress by role  Valuation". */
 .sheet-scope { color: var(--text-2); font-weight: var(--fw-regular); letter-spacing: 0; }
-.sheet-head:has(.sheet-scope) { padding-block: var(--s2); }
+/* A heading that names its scope may wrap to two lines inside the ordinary heading height, so the heading lines of the two
+   columns stay level. */
+.sheet-head:has(.sheet-scope) { padding-block: 0; }
+.sheet-title:has(.sheet-scope) { row-gap: 0; }
 .sheet-meta { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
 .sheet-link { display: inline-flex; align-items: center; flex: none; min-height: var(--hit); }
 .sheet-control {
@@ -773,7 +795,7 @@ a.row:focus-visible::after,
    The native input stays (keyboard, arrow keys between radios, form value); only its drawing changes: a 16px square
    with a 1.5px line and square corners, and when chosen the line and a drawn tick in the accent colour, so the state
    is read from the tick, never from colour alone. The label around it is the 44px target. */
-input[type="checkbox"] {
+input[type="checkbox"], .org-tick {
   appearance: none;
   display: inline-grid;
   place-content: center;
@@ -787,7 +809,7 @@ input[type="checkbox"] {
   color: var(--accent);
   cursor: pointer;
 }
-input[type="checkbox"]::before {
+input[type="checkbox"]::before, .org-tick::before {
   content: "";
   width: var(--tick-mark);
   height: var(--tick-mark);
@@ -795,16 +817,16 @@ input[type="checkbox"]::before {
   clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
   visibility: hidden;
 }
-input[type="checkbox"]:checked { border-color: var(--accent); }
-input[type="checkbox"]:checked::before { visibility: visible; }
+input[type="checkbox"]:checked, [aria-current="true"] > .org-tick { border-color: var(--accent); }
+input[type="checkbox"]:checked::before, [aria-current="true"] > .org-tick::before { visibility: visible; }
 @media (forced-colors: active) {
-  input[type="checkbox"] {
+  input[type="checkbox"], .org-tick {
     forced-color-adjust: none;
     border-color: var(--forced-tick-line);
     background: var(--forced-tick-ground);
     color: var(--forced-tick-on);
   }
-  input[type="checkbox"]:checked { border-color: var(--forced-tick-on); }
+  input[type="checkbox"]:checked, [aria-current="true"] > .org-tick { border-color: var(--forced-tick-on); }
 }
 .sheet-body { padding: var(--s4) var(--pad); }
 .sheet-foot {
@@ -1594,7 +1616,8 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
 }
 /* ---------- Account menu ----------
    On phones it drops from the account button at the top right. Beside the sidebar it opens directly above the
-   account button and is exactly as wide as the sidebar's contents, so it never spills onto the page. */
+   account button, as wide as the wide rail's contents, so beside the narrower tablet rail it reaches a little over
+   the page instead of cramping. Opaque, with an edge and a shadow, so it never melts into the page in either theme. */
 .popover {
   position: absolute;
   top: calc(max(var(--s4), env(safe-area-inset-top)) + var(--hit) + var(--s1));
@@ -1602,11 +1625,10 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
   z-index: 20;
   width: min(var(--popover-w), calc(100% - var(--s4) * 2));
   padding: var(--s3);
-  border: 0;
+  border: var(--hairline-w) solid var(--border-strong);
   border-radius: var(--radius);
-  background: var(--material);
-  -webkit-backdrop-filter: var(--material-filter);
-  backdrop-filter: var(--material-filter);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
   transform-origin: top right;
   opacity: 0;
 }
@@ -1629,15 +1651,14 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
     never sits under the menu; the fallback is the one-line button. */
     bottom: var(--popover-bottom, calc(var(--s3) + var(--row-min-h) + var(--s2)));
     left: var(--s3);
-    width: calc(var(--sidebar-w) - var(--s3) * 2);
+    width: var(--popover-side-w);
     transform-origin: bottom left;
   }
   .menu-admin { display: none; }
 }
-.menu-head { position: relative; display: flex; align-items: flex-start; gap: var(--s2); min-height: var(--hit); padding: var(--s2) var(--s4) var(--s2) var(--s2); border-radius: var(--radius); color: inherit; text-decoration: none; }
+.menu-head { position: relative; display: flex; align-items: flex-start; gap: var(--s2); min-height: var(--hit); padding: var(--s2) calc(var(--s1) * 2 + var(--icon-xs)) var(--s2) var(--s2); border-radius: var(--radius); color: inherit; text-decoration: none; }
 .menu-head .avatar { flex: none; }
-.menu-head-chevron { position: absolute; right: var(--s2); top: 50%; transform: translateY(-50%); }
-.menu-head:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-w); }
+.menu-head-chevron { position: absolute; right: var(--s1); top: 50%; transform: translateY(-50%); }
 .menu-identity { display: flex; flex-direction: column; min-width: 0; } /* the name, then the line under it */
 .menu-name { font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
 .menu-role { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
@@ -1695,12 +1716,8 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
   opacity: 0;
   pointer-events: none;
 }
-/* On phones the tab bar already provides the frosted surface. */
-@media (width < 768px), (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .popover { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
-}
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .tabbar, .popover { background: var(--surface); }
+  .tabbar { background: var(--surface); }
 }
 /* Monthly and ranked graphs share labels, baseline and series colours. */
 .activity-figure { container: activity / inline-size; min-width: 0; margin: 0; }
@@ -1742,26 +1759,8 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
 .month-bars-short .activity-plot { height: var(--bars-aside-h); }
 .month-bars .activity-year { display: none; }
 .month-bars .activity-column { width: min(64%, var(--chart-bar-w)); }
-/* Graph paper: one faint dot where each month meets each quarter of the scale (100, 75, 50 and 25%), drawn behind
-   the bars over the part of the plot the bars can reach; the baseline is the plot's own edge. */
-.month-bars .activity-plot::before {
-  z-index: -1;
-  inset: calc(var(--lh-label) + var(--s1) - var(--paper-dot-h) / 2) 0 calc(var(--paper-dot-h) / -2);
-  border-top: 0;
-  background-image: var(--paper-dot), var(--paper-dot), var(--paper-dot), var(--paper-dot);
-  background-size: 100% var(--paper-dot-h);
-  background-repeat: no-repeat;
-  background-position: 0 0, 0 25%, 0 50%, 0 75%;
-}
-/* A value above its bar clears the paper around it, so a dot never sits on or touches a label. */
-.month-bars .activity-value {
-  position: relative;
-  padding-inline: var(--s1);
-  background: var(--worksheet);
-  box-shadow: 0 0 0 var(--s1) var(--worksheet);
-}
-/* An empty month is quiet: its paper is fainter still, so it does not read as a column of marks. */
-.month-bars :is(.activity-month[data-empty], .activity-month-missing) .activity-plot::before { opacity: var(--o-quiet); }
+/* No graph paper: each bar carries its value, so the plot keeps only its baseline. */
+.month-bars .activity-plot::before { content: none; }
 /* Course colours. Each course in the catalogue has one token (--course-1 to --course-6, then --course-other); a
    stacked bar's parts, a meter's fill and the square mark in a legend take it as --course-ink. */
 .course-stack { display: flex; flex-direction: column-reverse; background: none; }
@@ -1900,6 +1899,17 @@ details.learning-role.catalogue-paid-spend-sources { background: transparent; }
 .sheet-facts:has(dt > .icon) > div { grid-template-columns: calc(var(--def-label-w) + var(--icon-sm) + var(--s2)) minmax(0, 1fr); }
 .sheet-facts dt:has(> .icon) { display: flex; align-items: flex-start; gap: var(--s2); }
 .sheet-facts dt > .icon { margin-top: calc((var(--lh-body) - var(--icon-sm)) / 2); }
+/* An email address is never broken. It stays on one line, and among the facts it goes under its label when it does
+   not fit beside it. */
+.email { white-space: nowrap; }
+.sheet-facts > div:has(.email) { display: flex; flex-wrap: wrap; row-gap: 0; }
+.sheet-facts > div:has(.email) > dt { flex: none; width: var(--def-label-w); }
+.sheet-facts:has(dt > .icon) > div:has(.email) > dt { width: calc(var(--def-label-w) + var(--icon-sm) + var(--s2)); }
+.sheet-facts > div:has(.email) > dd { flex: 1 0 auto; }
+@media (max-width: 359px) {
+  .email { white-space: normal; overflow-wrap: anywhere; }
+  .sheet-facts > div:has(.email) > dd { flex: 1 1 auto; min-width: 0; }
+}
 
 /* FAQ questions keep the answers close to their labels and open independently. */
 .faq-section .sheet-title { display: flex; align-items: center; gap: var(--s2); }

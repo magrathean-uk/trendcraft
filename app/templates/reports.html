@@ -121,9 +121,9 @@
         <a class="register-row press record-return-target" id="programme-{{ programme.reference }}" href="{{ programme.href }}">
           <span class="finished-programme"><span class="sheet-row-title vt-title" data-vt-title>{{ programme.name }}</span><span class="sheet-row-sub tabular date-range">{{ programme.dates_text }}</span></span>
           <span class="finished-completed tabular"><span class="visually-hidden">Completed </span>{{ programme.completion_text }}<span class="phone-word" aria-hidden="true"> completed</span></span>
-          <span class="finished-attendance tabular">
+          <span class="finished-attendance tabular"><span class="visually-hidden roster-label">Attendance </span>
             {%- if programme.attendance is not none %}{{ meter(programme.attendance, programme.attendance ~ "% average attendance", "series-attendance") }}{% endif -%}
-            <span class="roster-figure"><span class="visually-hidden">Attendance </span>{% if programme.attendance is not none %}{{ programme.attendance }}%<span class="phone-word" aria-hidden="true"> attendance</span>{% else %}<span class="learning-no-data">Not recorded</span>{% endif %}</span>
+            <span class="roster-figure">{% if programme.attendance is not none %}{{ programme.attendance }}%{% else %}<span class="learning-no-data">Not recorded</span>{% endif %}</span>
           </span>
           <span class="finished-score num tabular">{% if programme.score is not none %}<span class="visually-hidden">Average score </span><span class="phone-word" aria-hidden="true">Score </span>{{ programme.score }}%{% else %}<span class="visually-hidden">Score not recorded</span><span class="learning-no-data" aria-hidden="true">–</span>{% endif %}</span>
           <svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
@@ -140,7 +140,7 @@
 </div>
 
 {%- if programmes or training.completions or training.attendance %}
-<aside class="sheet-aside">
+<aside class="sheet-aside" aria-label="Completions and attendance">
   {%- if training.completions %}
   {% call sheet_section("Completions across programmes", "report-completions") %}
     <div class="sheet-body sheet-stack">

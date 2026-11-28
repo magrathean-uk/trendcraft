@@ -14,7 +14,7 @@
   --hairline: light-dark(rgba(0, 0, 0, .08), rgba(255, 255, 255, .08));
   --text: light-dark(#202B3D, #F1F4F8);
   --text-2: light-dark(#59677A, #B5C0CE);
-  --text-3: light-dark(#8893A2, #8996A7);
+  --text-3: light-dark(#667182, #8996A7);
   --accent: light-dark(#038008, #5BD88A); /* the training provider's green: links, the lit nav item, completed and paid */
   --nav-accent: var(--accent);
   --on-accent: light-dark(#FFFFFF, #000000);
@@ -28,7 +28,7 @@
   --roster-header: light-dark(#F6F9FF, #1E2839);
   --tabbar-material: light-dark(rgba(240, 246, 255, .985), rgba(33, 47, 66, .985));
   --rail-material: light-dark(rgba(255, 255, 255, .97), rgba(28, 28, 30, .97));
-  --elevated: light-dark(#FFFFFF, #2C2C2E); /* the account menu and the chart readout: opaque, above the page */
+  --elevated: light-dark(#FFFFFF, #2C2C2E); /* the chart readout: opaque, above the page */
   --border-strong: light-dark(rgba(0, 0, 0, .14), rgba(255, 255, 255, .16)); /* the edge of a floating surface */
   --rule: var(--border-strong); /* the line that opens a section or a figure, on the grid */
   --frame: light-dark(#F2F8FA, #0E151A); /* the L: the rail and the header band are one material */
@@ -37,6 +37,8 @@
   --hatch: repeating-linear-gradient(135deg, var(--grid) 0 1px, transparent 1px 6px); /* a cell with nothing recorded, and nowhere else */
   --worksheet: var(--bg); /* white in light, the page background in dark */
   --material-filter: blur(24px) saturate(1.6); /* shared navigation blur */
+  --shadow-ink: light-dark(rgba(0, 0, 0, .12), rgba(0, 0, 0, .45));
+  --shadow-pop: 0 8px 24px var(--shadow-ink); /* a surface over the page: the account menu and the organisation list */
 
   /* Tints: a hue at 10% over whatever is beneath. Hover and selection use these. */
   --tint-accent: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -86,9 +88,6 @@
   --grid: light-dark(rgba(60, 60, 67, .18), rgba(235, 235, 245, .18));
   --ref: light-dark(rgba(60, 60, 67, .35), rgba(235, 235, 245, .35));
   --track: color-mix(in srgb, var(--text-2) 18%, transparent); /* empty progress track and unlit journey line */
-  --paper: light-dark(rgba(60, 60, 67, .22), rgba(235, 235, 245, .2)); /* graph paper's dots: quieter than the baseline */
-  --paper-dot: radial-gradient(circle, var(--paper) 1px, transparent 1.5px); /* graph paper under a twelve-month chart */
-  --paper-dot-h: 3px; /* the strip each row of dots is drawn in */
 
   /* Browser chrome colour (theme-color meta). Must equal the top of the page background. */
   --chrome-light: #F2F8FA;
@@ -101,6 +100,7 @@
   --radius-bar: 0px;
   --radius-tabbar: 0px;
   --radius-dot: 50%; /* the 6px status mark beside a status word */
+  --radius-avatar: 50%; /* the account avatar: a disc holding the initial or the photo */
   --hairline-w: .5px;
   --control-border-w: .8px;
   --focus-w: 2px;
@@ -165,7 +165,8 @@
   --def-label-phone-w: 5.5rem; /* the same on a phone, so an email address keeps its domain on one line */
   --def-compact-label-w: 5rem; /* the label column of the small facts in a staff row, the same on every row */
   --tabbar-h: 60px;
-  --popover-w: 320px; /* phones; beside the sidebar it is exactly as wide as the sidebar's contents */
+  --popover-w: 320px; /* phones */
+  --popover-side-w: 216px; /* beside the sidebar: the 240px rail's contents, at every rail width */
   --avatar: 32px;
   --icon: 20px;
   --icon-sm: 16px;
@@ -225,7 +226,6 @@
   --o-press: .8;
   --o-disabled: .55;
   --o-unselected: .78;
-  --o-quiet: .4; /* the graph paper of an empty month */
 }
 
 /* Anonymous sign-in page (sign-in.css only): a fixed dark scene whatever the theme, so these are plain values, except

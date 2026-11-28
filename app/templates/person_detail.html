@@ -16,8 +16,7 @@
 {% endblock %}
 
 {%- macro email_text(email) -%}
-{%- set local, at, domain = email.partition("@") -%}
-{{ local }}{% if at %}<wbr>{{ at }}{% for part in domain.split(".") %}{% if not loop.first %}<wbr>.{% endif %}{{ part }}{% endfor %}{% endif %}
+<span class="email">{{ email }}</span>
 {%- endmacro %}
 
 {#- The person's details: organisation, reference and email (the role is the head's line). A learner's sit in the side
@@ -69,7 +68,7 @@
   {%- endif %}
 </div>
 
-<aside class="sheet-aside">
+<aside class="sheet-aside" aria-label="Completion record and contact">
   {%- if selected %}
   {%- set record = selected.checkpoint %}
   {%- set recheck %}{% if learner_status_href %}<a class="sheet-link text-link press learning-status-recheck" href="{{ learner_status_href }}">{{ icon("refresh-cw") }}<span>Check for updates</span></a>{% endif %}{% endset %}

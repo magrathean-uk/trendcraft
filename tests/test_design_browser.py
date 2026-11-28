@@ -456,11 +456,12 @@ def portal(urls, customers):
 # ---------------------------------------------------------------------------
 
 def new_context(browser, portal, who, width, theme="light", reduced_motion="no-preference", cookies=None,
-                javascript=True):
+                javascript=True, bypass_csp=False):
     headers = {identity.PRINCIPAL_HEADER: portal["header"]} if who == "plain-signed-in" else None
     context = browser.new_context(viewport={"width": width, "height": WIDTHS.get(width, 900)}, color_scheme=theme,
                                   reduced_motion=reduced_motion, device_scale_factor=2 if width == 390 else 1,
-                                  extra_http_headers=headers, java_script_enabled=javascript)
+                                  extra_http_headers=headers, java_script_enabled=javascript,
+                                  bypass_csp=bypass_csp)
     context.add_init_script(WATCH_PAGE)
     base = portal["plain_url"] if who in ("plain", "plain-signed-in") else portal["url"]
     # The theme is the person's stored choice (light when none is stored), read by the server from this cookie.
@@ -916,7 +917,8 @@ def test_theme_control_switches_and_is_remembered(portal, browsers, engine):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_text_under_the_tab_bar_cannot_be_read(portal, browsers, engine, theme):
     """The frosted bar should hide high-contrast detail scrolling under it in either appearance."""
-    context, base = new_context(browsers(engine), portal, "a", 390, theme, reduced_motion="reduce")
+    # The page's Content-Security-Policy allows images from the site only; the test decodes its own data: screenshots in the page.
+    context, base = new_context(browsers(engine), portal, "a", 390, theme, reduced_motion="reduce", bypass_csp=True)
     try:
         page = context.new_page()
         page.goto(base + "/")
@@ -1591,10 +1593,11 @@ def test_organisation_switcher(portal, browsers, urls, customers, engine, width,
         for index in range(2):
             option = options.nth(index)
             current = option.get_attribute("aria-current") == "true"
-            assert option.locator(".org-tick").count() == 0
-            name_weight = int(option.locator(".org-option-name").evaluate(
-                "element => getComputedStyle(element).fontWeight"))
-            assert name_weight >= 600 if current else name_weight < 600
+            # One square tick box per row, ticked on the current organisation only; the name is not bold as well.
+            tick = option.locator(".org-tick")
+            assert tick.evaluate("el => el.offsetWidth") == 16
+            assert tick.evaluate("el => getComputedStyle(el, '::before').visibility") == ("visible" if current else "hidden")
+            assert int(option.locator(".org-option-name").evaluate("el => getComputedStyle(el).fontWeight")) < 600
             assert option.evaluate("el => el.offsetHeight") >= (44 if width < 768 else 36)
             assert (option.text_content().strip() == names["A"]) == current
         if javascript:
@@ -1834,8 +1837,11 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
         expect(completed).to_be_focused()
         expect(completed.locator("time")).to_have_attribute("datetime", "2026-11-26")
         if width <= 390:
-            sticky = page.locator('[aria-labelledby="roster-completed"] .learning-roster-programme-title:visible')
-            expect(sticky).to_have_text("Accounting Fundamentals 2026 · Completed")
+            # The group row stays in view on its own words, on an opaque ground nothing shows through.
+            sticky = page.locator("#roster-completed")
+            expect(sticky).to_contain_text("Completed")
+            assert sticky.evaluate("el => getComputedStyle(el).position") == "sticky"
+            assert sticky.evaluate("el => getComputedStyle(el).backgroundColor").startswith("rgb(")
         page.screenshot(path=captures / "completed-row.png", animations="disabled")
         page.goto(base + "/reports")
         expect(page.get_by_role("link", name="Review 6 learners in progress in Accounting Fundamentals 2026")).to_be_visible()
@@ -2337,7 +2343,8 @@ def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
                 cells = page.locator(".sheet-main :is(.register-head, .register a.register-row) > :first-child").evaluate_all(
                     "nodes => nodes.filter(node => node.getBoundingClientRect().width)"
                     ".map(node => node.getBoundingClientRect().left + parseFloat(getComputedStyle(node).paddingLeft))")
-                assert all(abs(x - sheet["sheetLeft"] - 24) < 1 for x in cells), (path, cells)
+                # A role's learners sit one step (24px) further in, under the role's own row.
+                assert all(abs(x - sheet["sheetLeft"] - 24) < 1 or abs(x - sheet["sheetLeft"] - 48) < 1 for x in cells), (path, cells)
             for chart in page.locator(".activity-months").all():
                 assert chart.locator(".activity-month").count() == 12, path
                 assert len({round(y) for y in chart.locator(".activity-month").evaluate_all(
@@ -2387,12 +2394,19 @@ def test_every_page_is_one_ruled_sheet(portal, browsers, width):
             page, _response = open_page(context, base, portal, path)
             settle(page)
             sheet = page.evaluate(LATTICE)
+            # A status page is one narrow column, sheet and band, centred; it has no side column and no divider.
+            narrow = page.locator(".sheet-grid-single").count() > 0
             # The outer lines: drawn on band and worksheet at one x, from the top of the page to its foot.
             assert sheet["bandLines"] != "none" and sheet["sheetLines"] != "none", name
             assert abs(sheet["bandLeft"] - sheet["sheetLeft"]) < 1 and abs(sheet["bandRight"] - sheet["sheetRight"]) < 1, name
             assert abs(sheet["bandTop"]) < 1 and abs(sheet["sheetBottom"] - sheet["pageBottom"]) < 1, (name, sheet)
-            widths.add(round(sheet["sheetRight"] - sheet["sheetLeft"], 1))
-            (rail_lines if page.locator(".sidebar").count() else public_lines).add((round(sheet["sheetLeft"], 1), round(sheet["sheetRight"], 1)))
+            if narrow:
+                assert sheet["sheetRight"] - sheet["sheetLeft"] < 1152 - 24, name
+                if not page.locator(".sidebar").count():
+                    assert abs(sheet["sheetLeft"] - (width - sheet["sheetRight"])) < 1, name
+            else:
+                widths.add(round(sheet["sheetRight"] - sheet["sheetLeft"], 1))
+                (rail_lines if page.locator(".sidebar").count() else public_lines).add((round(sheet["sheetLeft"], 1), round(sheet["sheetRight"], 1)))
             heights.add(round(sheet["headHeight"], 1))
             # The band form.
             if name in DATA_PAGES:
@@ -2402,18 +2416,18 @@ def test_every_page_is_one_ruled_sheet(portal, browsers, width):
                 assert sheet["figureCount"] == 0 and sheet["headAlone"], name
                 assert abs(sheet["bandWrapBottom"] - sheet["headBottom"] - 20) < 1, (name, sheet)
             # The divider: eight columns plus half a gutter and the 12px to the line, reaching the foot.
-            assert sheet["dividerWidth"] == 1 and abs(sheet["mainBottom"] - sheet["sheetBottom"]) < 1, name
-            assert abs(sheet["divider"] - sheet["sheetLeft"] - (8 * 72 + 7 * 24 + 12 + 12)) < 1, name
+            assert (narrow or sheet["dividerWidth"] == 1) and abs(sheet["mainBottom"] - sheet["sheetBottom"]) < 1, name
+            assert narrow or abs(sheet["divider"] - sheet["sheetLeft"] - (8 * 72 + 7 * 24 + 12 + 12)) < 1, name
             # Text 24px inside its line: the head, every main heading, every side heading inside the divider.
             lefts = lambda selector: page.locator(selector).evaluate_all(
                 "nodes => nodes.filter(node => node.getBoundingClientRect().width).map(node => node.getBoundingClientRect().left)")
             for selector in (".head-parent", ".head-title", ".sheet-main > .sheet-section .sheet-title"):
                 found = lefts(selector)
-                assert (found or selector == ".head-parent") and all(abs(x - sheet["sheetLeft"] - 24) < 1 for x in found), (name, selector, found)
+                assert (found or selector == ".head-parent" or narrow) and all(abs(x - sheet["sheetLeft"] - 24) < 1 for x in found), (name, selector, found)
             assert all(abs(x - sheet["divider"] - 24) < 1 for x in lefts(".sheet-aside > .sheet-section .sheet-title")), name
             # Main and side heading lines start directly under the band.
             main_head, aside_head = sheet["heads"]
-            assert abs(main_head[0] - sheet["sheetTop"]) < 1, name
+            assert narrow or abs(main_head[0] - sheet["sheetTop"]) < 1, name  # a status page opens with prose, not a heading
             if aside_head:
                 assert abs(aside_head[0] - main_head[0]) < 1 and abs(aside_head[1] - main_head[1]) < 1, name
             assert sheet["scrollWidth"] == width, name
@@ -2443,7 +2457,8 @@ def test_every_page_fits_a_phone(portal, browsers, width):
             assert abs(page.locator(".head-title").bounding_box()["x"] - 16) < 1, name
             titles = page.locator(".sheet-title").evaluate_all(
                 "nodes => nodes.filter(node => node.getBoundingClientRect().width).map(node => node.getBoundingClientRect().left)")
-            assert titles and all(abs(x - 16) < 1 for x in titles), (name, titles)
+            # A status page is a short prose section with no heading of its own.
+            assert (titles or name in SERVICE_PAGES) and all(abs(x - 16) < 1 for x in titles), (name, titles)
             assert (sheet["figureCount"] == 4) == (name in DATA_PAGES) and sheet["headAlone"] == (name in SERVICE_PAGES), name
             assert page.evaluate(CLIPPED_TEXT) == [], name
         finally:
@@ -2487,7 +2502,7 @@ def test_small_capitals_are_readable(portal, browsers, theme):
             }""")
             assert not styles["mismatches"], (path, styles["mismatches"])
             if path == "/":
-                assert set(styles["combinations"]) == {"12/400", "14/400", "14/600", "22/600", "28/600"}
+                assert set(styles["combinations"]) == {"12/400", "12/600", "14/400", "14/600", "22/600", "28/600"}
             for kicker in page.evaluate(KICKER_CONTRAST + f"({json.dumps(selector)})"):
                 if not kicker["text"]:
                     continue
@@ -2655,7 +2670,7 @@ def test_detail_values_follow_fixed_columns(portal, browsers, width):
         identity = page.get_by_role("region", name="Account details")
         values = identity.locator(".sheet-facts dd")
         value_edges = values.evaluate_all("cells => cells.map(cell => cell.getBoundingClientRect().left)")
-        assert len(value_edges) == 5
+        assert len(value_edges) == 4  # name, access and the two IDs: the organisation is named in the page head
         assert max(value_edges) - min(value_edges) < 1, (width, value_edges)
         section = identity.bounding_box()
         disclosure = page.locator(".service-account-identifiers summary .record-chevron").bounding_box()
@@ -2919,7 +2934,9 @@ YEAR_SHAPE = """
     for (let text = walker.nextNode(); text; text = walker.nextNode()) {
       if (!text.textContent.trim() || text.parentElement.closest('.visually-hidden')) continue;
       const range = document.createRange(); range.selectNodeContents(text);
-      for (const rect of range.getClientRects()) if (rect.width) tops.add(Math.round(rect.top + rect.height / 2));
+      // A line is told by its baseline, so a figure's small unit beside its large number is still one line.
+      const size = parseFloat(getComputedStyle(text.parentElement).fontSize);
+      for (const rect of range.getClientRects()) if (rect.width) tops.add(Math.round((rect.bottom - 0.25 * size) / 4));
     }
     return tops.size;
   };
@@ -2961,11 +2978,12 @@ def test_a_year_of_records_holds_its_shape(history_portal, browsers, width):
             page.goto(base + path)
             shape = page.evaluate(YEAR_SHAPE)
             assert shape["scroll"] <= 0, (path, width, shape["scroll"])
-            assert shape["charts"] and all(c["months"] == 12 and c["rows"] == 1 for c in shape["charts"]) \
-                or path == "/products", (path, shape["charts"])
+            # The completions chart lives on Reports only; Overview and Courses draw none.
+            assert all(c["months"] == 12 and c["rows"] == 1 for c in shape["charts"]), (path, shape["charts"])
+            assert shape["charts"] or path in ("/", "/products"), (path, shape["charts"])
             assert all(m["lines"] == 1 for m in shape["money"]), (path, width, shape["money"])
             assert all(s["printed"] == s["parts"] for s in shape["stacks"]), (path, shape["stacks"])
-            if path != "/products":
+            if path not in ("/", "/products"):
                 assert len(shape["stacks"]) >= 6, (path, "the year should fill the chart", shape["stacks"])
             if width >= 1024:
                 assert shape["main"] is not None and shape["aside"] is not None, path
@@ -2976,7 +2994,7 @@ def test_a_year_of_records_holds_its_shape(history_portal, browsers, width):
         assert colours, "no course colours found"
         for name, by_page in colours.items():
             assert len({token for tokens in by_page.values() for token in tokens}) == 1, (name, by_page)
-        shared = [name for name, by_page in colours.items() if len(by_page) == 4]
+        shared = [name for name, by_page in colours.items() if len(by_page) == 3]  # Overview draws no course colours
         assert len(shared) >= 3, colours
     finally:
         context.close()
@@ -2991,7 +3009,7 @@ PEOPLE_SHAPE = """
     .map(node => { const range = document.createRange(); range.selectNodeContents(node);
                    return [...range.getClientRects()].filter(rect => rect.width).length <= 1; });
   const rows = [...document.querySelectorAll('.register-people .register-row')].filter(visible);
-  const heights = rows.filter(row => !row.querySelector('.people-role').textContent.includes('Lead'))
+  const heights = rows.filter(row => !row.querySelector('.people-role'))
     .map(row => Math.round(row.getBoundingClientRect().height));
   return { scroll: document.documentElement.scrollWidth - innerWidth, groups, heads, heights, rows: rows.length };
 }
@@ -3016,8 +3034,8 @@ def test_people_with_a_year_of_records(history_portal, browsers, width):
         assert len(set(shape["heights"])) == 1, sorted(set(shape["heights"]))
         page.fill("#people-search", roles[0])
         page.wait_for_function("name => [...document.querySelectorAll('.people-group-title')]"
-                               ".map(n => n.firstChild.textContent.trim()).join('|') === 'Organisation contacts|' + name",
-                               arg=roles[0])
+                               ".map(n => n.firstChild.textContent.trim()).join('|') === name",
+                               arg=roles[0])  # the contacts group has no row for a role, so it goes too
         assert page.evaluate(PEOPLE_SHAPE)["rows"] >= 1
     finally:
         context.close()

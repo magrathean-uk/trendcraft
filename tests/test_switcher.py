@@ -302,9 +302,9 @@ def test_two_customers_get_the_switcher_with_the_current_one_marked(client, two_
         assert f'aria-label="Organisation: {escape(names["A"])}"' in found
         assert '<form class="org-menu" method="post" action="/switch">' in found
         assert '<input type="hidden" name="return_to" value="/orders">' in found
-        assert "org-tick" not in found
         options = re.findall(r'<button class="org-option press" type="submit" name="customer_id" value="([^"]+)"'
-                             r'( aria-current="true")?><span class="org-option-name">([^<]+)</span>', found)
+                             r'( aria-current="true")?><span class="org-tick" aria-hidden="true"></span>'
+                             r'<span class="org-option-name">([^<]+)</span>', found)
         assert [(value, bool(current), unescape(name)) for value, current, name in options] == sorted(
             [(str(customers["A"]), True, names["A"]), (str(customers["B"]), False, names["B"])], key=lambda o: o[2])
     # The rail's switcher sits directly above the account button.
