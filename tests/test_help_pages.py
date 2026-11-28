@@ -5,6 +5,7 @@
 import base64
 import json
 import os
+import pathlib
 import re
 import uuid
 from html import unescape
@@ -143,3 +144,16 @@ def test_the_check_would_catch_an_example_from_another_customer():
     borrowed = sorted(w for w in RECORDS[b] - RECORDS[a] if w.startswith("PG-"))[0]
     assert leaks(f"Example: {borrowed}", a) == [borrowed]
     assert leaks(f"Example: {borrowed}", None) == [borrowed]
+
+
+def test_how_it_works_describes_several_memberships_and_one_working_customer(client):
+    page = re.sub(r"\s+", " ", unescape(client.get("/how-it-works").text))
+    assert "to one client organisation" not in page, "a person may hold more than one"
+    assert "one or more client organisations" in page
+    assert "one at a time" in page, "several memberships, one working customer"
+
+
+def test_the_design_notes_say_where_the_switcher_needs_javascript():
+    design = (pathlib.Path(__file__).resolve().parent.parent / "DESIGN.md").read_text(encoding="utf-8")
+    switcher = next(line for line in design.splitlines() if line.startswith("- **Organisation switcher.**"))
+    assert "needs JavaScript" in switcher, "on a phone its only way in is the scripted account menu"
