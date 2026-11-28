@@ -304,6 +304,10 @@ a.row:focus-visible::after,
   .account-button-wide { min-height: var(--hit); }
 }
 .account-button-wide .avatar { width: var(--icon); height: var(--icon); }
+/* The Microsoft photo, once loaded (app.js), fills the same square the initial used. */
+.account-avatar { overflow: hidden; }
+.account-avatar-photo { display: block; width: 100%; height: 100%; object-fit: cover; }
+.account-avatar-photo[hidden] { display: none; }
 .account-text { flex: 1; min-width: 0; font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
 .account-chevron { color: var(--text-2); }
 .account-button-compact {

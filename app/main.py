@@ -34,7 +34,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import psycopg
 
-from app import activity, data, db, identity, sync
+from app import activity, data, db, identity, photo, sync
 
 log = logging.getLogger("portal")
 
@@ -112,6 +112,7 @@ class PortalStaticFiles(StaticFiles):
 def create_app():
     """Build the portal after checking the local identity setting and host."""
     identity.refuse_to_start_if_shim_is_unsafe()
+    photo.refuse_to_start_if_local_photos_are_unsafe()
     web = FastAPI(debug=False, docs_url=None, redoc_url=None, openapi_url=None,
                   redirect_slashes=False, lifespan=run_sync_timer_while_app_runs)
 
@@ -135,6 +136,7 @@ def create_app():
     web.add_api_route("/programmes/{programme_id}", programme_page, methods=["GET"])
     web.add_api_route("/contact", contact_page, methods=["GET"])
     web.add_api_route("/me", who_am_i_page, methods=["GET"])
+    web.add_api_route("/me/photo", my_photo, methods=["GET"])
     # Signed in with two or more customers: choose which one the next pages show.
     web.add_api_route("/switch", switch_customer, methods=["POST"])
 
@@ -310,6 +312,9 @@ def render_page(request, template, status=200, **values):
     # Light unless the person chose dark in the rail or on My account; read here so the first paint is right.
     theme = request.cookies.get("theme", "light")
     values["theme"] = theme if theme in THEMES else "light"
+    # The account slot asks for /me/photo only when this session can have one (a Graph token, or the local stand-in).
+    if isinstance(values.get("user"), dict):
+        values["user"]["profile_photo_enabled"] = photo.session_can_have_photo(request.headers, request.cookies)
     return TEMPLATES.TemplateResponse(request, template, values, status_code=status, headers=NO_STORE)
 
 
@@ -1967,6 +1972,19 @@ def who_am_i_page(request: Request):
     return render_page(request, "me.html",
                        **signed_in_values(caller, user, page["customer"], active_nav, "My account"),
                        back_href=back_href, back_label=back_label)
+
+
+PHOTO_MISS_HEADERS = {**NO_STORE, "X-Content-Type-Options": "nosniff"}
+
+
+def my_photo(request: Request):
+    """The caller's own Microsoft profile photo, from Graph with their session's delegated token. No parameters: the
+    session decides whose photo it is. Any miss is an empty 404 and the page keeps the initial; no database write."""
+    signed_in_caller(request)
+    found = photo.photo_for_session(request.headers, request.cookies)
+    if found is None:
+        return Response(status_code=404, headers=PHOTO_MISS_HEADERS)
+    return Response(found.body, media_type=found.content_type, headers=PHOTO_MISS_HEADERS)
 
 
 def switch_customer(request: Request, customer_id: str = Form(""), return_to: str = Form("")):

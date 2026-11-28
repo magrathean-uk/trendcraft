@@ -159,7 +159,7 @@
 
 {% macro account_avatar(user, size_class="avatar") -%}
 <span class="{{ size_class }} account-avatar" aria-hidden="true">
-  <span class="account-avatar-fallback">{% if user.initial %}{{ user.initial }}{% else %}<svg class="icon icon-sm"><use href="#i-user"/></svg>{% endif %}</span>
+  <span class="account-avatar-fallback">{% if user.initial %}{{ user.initial }}{% else %}<svg class="icon icon-sm"><use href="#i-user"/></svg>{% endif %}</span>{% if user.profile_photo_enabled %}<img class="account-avatar-photo" src="/me/photo" alt="" hidden>{% endif %}
 </span>
 {%- endmacro %}
 
