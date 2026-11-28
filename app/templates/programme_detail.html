@@ -14,12 +14,15 @@
 {{ figures_strip(figures) }}
 {% endblock %}
 
-{%- macro roster_row(learner) -%}
+{#- In the status view the group says each row's status, so the column holds only a completion date. In the role
+    view the column says it for each row: the date when a completion is recorded (a date alone means completed, as on
+    People), otherwise the status word with its mark. -#}
+{%- macro roster_row(learner, role_view=false) -%}
 <li>
   <a class="register-row roster-row learning-roster-row press record-return-target" href="{{ learner.href }}" id="{{ learner.target }}">
     <span class="roster-learner"><span class="sheet-row-title vt-title" data-vt-title>{{ learner.name }}</span></span>
     <span class="roster-role"><span class="visually-hidden">Role </span>{{ learner.role }}</span>
-    <span class="roster-completed tabular">{% if learner.completion %}<span class="visually-hidden">Completed </span><time datetime="{{ learner.completion.iso }}">{{ learner.completion.date_text }}</time>{% else %}<span class="visually-hidden">{{ learner.status }}</span>{% endif %}</span>
+    <span class="roster-completed tabular">{% if learner.completion %}<span class="visually-hidden">Completed </span><time datetime="{{ learner.completion.iso }}">{{ learner.completion.date_text }}</time>{% elif role_view %}{{ status(learner.status, learner.tone) }}{% else %}<span class="visually-hidden">{{ learner.status }}</span>{% endif %}</span>
     <span class="roster-attendance tabular">
       {%- if learner.attendance is not none %}{{ meter(learner.attendance, learner.attendance ~ "% attendance", "series-attendance") }}{% endif -%}
       <span class="roster-figure"><span class="visually-hidden">Attendance </span>{% if learner.attendance is not none %}{{ learner.attendance }}%{% else %}<span class="learning-no-data">Not recorded</span>{% endif %}</span>
@@ -44,8 +47,8 @@
   {% call sheet_section("Learner roster", "roster-heading", count=programme.roster_count, end=roster_views,
                         section_id="roles" if programme.role_view else "roster", extra_class="roster") %}
     {%- if programme.roster_groups %}
-    <div class="register register-roster">
-      <div class="register-head roster-head" aria-hidden="true"><span>Learner</span><span>Role</span><span>Completed</span><span>Attendance</span><span class="num">Score</span><span></span></div>
+    <div class="register register-roster{% if programme.role_view and programme.roles %} register-roster-roles{% endif %}">
+      <div class="register-head roster-head" aria-hidden="true"><span>Learner</span><span>Role</span><span>{{ "Status" if programme.role_view and programme.roles else "Completed" }}</span><span>Attendance</span><span class="num">Score</span><span></span></div>
       {%- if programme.role_view and programme.roles %}
       {%- for role in programme.roles %}
       <section class="roster-group" aria-labelledby="role-{{ role.key }}">
@@ -55,7 +58,7 @@
           <span class="learning-roster-programme-title" aria-hidden="true">{{ programme.name }} · {{ role.name }}</span>
         </h3>
         <ul class="roster-rows" role="list">
-          {%- for learner in role.learners %}{{ roster_row(learner) }}{% endfor %}
+          {%- for learner in role.learners %}{{ roster_row(learner, role_view=true) }}{% endfor %}
         </ul>
       </section>
       {%- endfor %}

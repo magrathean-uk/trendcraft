@@ -868,7 +868,8 @@ def programme_detail_values(programme, source, origin, role_view=False, selected
     for row in programme["roster"]:
         learner = {
             "name": row["full_name"], "attendance": row["attendance_pct"], "score": row["score"],
-            "status": COMPLETION_LABELS[row["status"]], "role": recorded_role(row.get("job_title")),
+            "status": COMPLETION_LABELS[row["status"]], "tone": ENROLMENT_TONES[row["status"]],
+            "role": recorded_role(row.get("job_title")),
             "href": person_href(row["person_id"], profile_context), "target": learner_target(row["person_id"]),
             "completion": ({"iso": row["completed_on"].isoformat(), "date_text": short_date(row["completed_on"])}
                            if row["status"] == "completed" and row["completed_on"] is not None else None),

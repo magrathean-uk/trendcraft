@@ -1671,3 +1671,35 @@ def test_reports_always_has_the_attendance_section_overview_links_to(client, cal
     section = reports.split('id="attendance"', 1)[1].split("</section>", 1)[0]
     assert 'class="sheet-empty empty-text"' in section and "No dated completions" in section
 
+
+def test_roster_by_role_shows_each_learners_status_or_completion_date(client, callers, customers, owner_conn):
+    with as_ops(owner_conn):
+        programme = owner_conn.execute(
+            """SELECT programme_id, customer_id FROM enrolments WHERE customer_id = ANY(%s)
+               GROUP BY programme_id, customer_id HAVING count(DISTINCT status) = 3
+               ORDER BY programme_id LIMIT 1""", [[customers["A"], customers["B"]]]).fetchone()
+    letter = "A" if programme["customer_id"] == customers["A"] else "B"
+    with as_ops(owner_conn):
+        enrolment = owner_conn.execute(
+            """SELECT enrolment_id, completed_on FROM enrolments
+               WHERE programme_id = %s AND status = 'completed' AND completed_on IS NOT NULL LIMIT 1""",
+            [programme["programme_id"]]).fetchone()
+        # One completed learner without a recorded date: the word, not a blank cell.
+        owner_conn.execute("UPDATE enrolments SET completed_on = NULL WHERE enrolment_id = %s", [enrolment["enrolment_id"]])
+    try:
+        path = f"/programmes/{programme['programme_id']}"
+        by_role = client.get(path + "?view=roles", headers=callers[letter]).text
+        cells = re.findall(r'<span class="roster-completed tabular">(.*?)</span>\s*<span class="roster-attendance', by_role, re.S)
+        assert cells and len(cells) == by_role.count("learning-roster-row press")
+        assert all("<time datetime=" in cell or re.search(r'<span class="status status-\w+">[A-Z]', cell) for cell in cells)
+        words = {re.search(r'<span class="status status-(\w+)">([^<]+)</span>', c).groups() for c in cells if "<time" not in c}
+        assert words == {("accent", "In progress"), ("neutral", "Withdrawn"), ("success", "Completed")}
+        assert any("<time datetime=" in cell for cell in cells), "a recorded date is kept"
+        assert "<span>Status</span>" in by_role
+        # By status the group row says it, so the column keeps only the date.
+        by_status = client.get(path, headers=callers[letter]).text
+        assert 'class="status status-' not in "".join(re.findall(r'<span class="roster-completed tabular">.*?</span>\s*<span class="roster-attendance', by_status, re.S))
+    finally:
+        with as_ops(owner_conn):
+            owner_conn.execute("UPDATE enrolments SET completed_on = %s WHERE enrolment_id = %s",
+                               [enrolment["completed_on"], enrolment["enrolment_id"]])

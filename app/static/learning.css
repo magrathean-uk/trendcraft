@@ -179,6 +179,8 @@
    while the roster scrolls under them, so they are frosted. Columns: Learner, Role, Completed, Attendance (meter
    and figure), Score, chevron. */
 .register-roster { --register-columns: minmax(0, 1fr) var(--col-role) var(--col-date) var(--col-meter) var(--col-score) var(--col-go); }
+/* By role the third column holds a status word with its mark ("In progress"), so it takes the status width. */
+.register-roster-roles { --register-columns: minmax(0, 1fr) var(--col-role) var(--col-status) var(--col-meter) var(--col-score) var(--col-go); }
 .roster-views { display: flex; gap: var(--s4); }
 .roster-views a {
   display: inline-flex;
