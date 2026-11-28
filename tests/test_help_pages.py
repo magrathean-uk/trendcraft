@@ -1,0 +1,145 @@
+# What it is for: proves the help pages (Point of contact, How it works, Privacy, My account) never show one customer another customer's references, programme names, course names or people, and the public pages show no customer's at all.
+# What uses it: pytest, through check.sh. It reads both fixture snapshots, with and without the demo year (PORTAL_DEMO_HISTORY=1), and renders the pages from a database in each state.
+# What would break without it: an example on a help page copied from the seeded data could name another customer's order, programme or learner, and the isolation tests would not notice, because the text is in a template, not a query.
+
+import base64
+import json
+import os
+import re
+import uuid
+from html import unescape
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import cli, identity, sync
+from app.main import create_app
+from tests.conftest import as_ops, connect
+
+ALLOWED_TENANT = str(uuid.uuid4())
+SIGNED_IN_HELP = ("/contact", "/how-it-works", "/privacy", "/me")
+PUBLIC_HELP = ("/how-it-works", "/privacy", "/signed-out")
+
+
+def records_by_customer():
+    """For each customer ID: every reference, programme, course and person name and the customer's own name, from
+    both snapshots, with and without the demo year."""
+    found = {}
+    previous = os.environ.get("PORTAL_DEMO_HISTORY")
+    try:
+        for demo in ("0", "1"):
+            os.environ["PORTAL_DEMO_HISTORY"] = demo
+            for number in sync.SNAPSHOTS:
+                crm, learning = sync.load_snapshot(number)
+                for account in crm["accounts"]:
+                    mine = found.setdefault(account["account_id"], set())
+                    mine |= {account["reference"], account["name"], account["account_manager"]["full_name"]}
+                for table, fields in (
+                    (crm["contacts"], ("reference", "full_name")),
+                    (crm["products"], ("reference", "name")),
+                    (crm["orders"], ("reference", "purchase_order")),
+                    (learning["learners"], ("reference", "full_name")),
+                    (learning["programmes"], ("reference", "name")),
+                ):
+                    for row in table:
+                        found.setdefault(row["account_id"], set()).update(row[f] for f in fields if row.get(f))
+    finally:
+        if previous is None:
+            os.environ.pop("PORTAL_DEMO_HISTORY", None)
+        else:
+            os.environ["PORTAL_DEMO_HISTORY"] = previous
+    return found
+
+
+RECORDS = records_by_customer()
+
+
+def page_text(html):
+    """The page as a reader meets it: tags dropped, entities decoded, white space folded."""
+    return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", html)))
+
+
+def header_for(object_id):
+    claims = [{"typ": "tid", "val": ALLOWED_TENANT}, {"typ": "oid", "val": str(object_id)},
+              {"typ": "given_name", "val": "Tester"}]
+    principal = {"auth_typ": "aad", "name_typ": "name", "role_typ": "roles", "claims": claims}
+    return {identity.PRINCIPAL_HEADER: base64.b64encode(json.dumps(principal).encode()).decode()}
+
+
+@pytest.fixture(scope="module")
+def client():
+    previous = os.environ.get("PORTAL_ALLOWED_TENANTS")
+    os.environ["PORTAL_ALLOWED_TENANTS"] = ALLOWED_TENANT
+    yield TestClient(create_app(), raise_server_exceptions=False)
+    if previous is None:
+        os.environ.pop("PORTAL_ALLOWED_TENANTS", None)
+    else:
+        os.environ["PORTAL_ALLOWED_TENANTS"] = previous
+
+
+@pytest.fixture(scope="module")
+def members(client, urls):
+    """One signed-in member of every customer, by customer ID."""
+    with connect(urls["owner"]) as conn, as_ops(conn):
+        customer_ids = [str(r["customer_id"]) for r in conn.execute("SELECT customer_id FROM customers")]
+    made = {}
+    for customer_id in customer_ids:
+        object_id = uuid.uuid4()
+        made[customer_id] = header_for(object_id)
+        assert client.get("/me", headers=made[customer_id]).status_code == 200  # the first visit records the user
+        with connect(urls["owner"]) as conn, as_ops(conn):
+            conn.execute("""INSERT INTO membership (user_id, customer_id)
+                            SELECT user_id, %s FROM app_users WHERE object_id = %s""", [customer_id, str(object_id)])
+    return made
+
+
+def leaks(text, customer_id):
+    """Anything in the text that belongs to another customer and not to this one (None: any customer's)."""
+    own = RECORDS.get(customer_id, set())
+    others = set().union(*(found for cid, found in RECORDS.items() if cid != customer_id)) - own
+    return sorted(word for word in others if word in text)
+
+
+def check_help_pages(client, members):
+    assert set(members) == set(RECORDS), "every customer in the fixtures has a member here"
+    for customer_id, headers in members.items():
+        for path in SIGNED_IN_HELP:
+            reply = client.get(path, headers=headers)
+            assert reply.status_code == 200, path
+            assert leaks(page_text(reply.text), customer_id) == [], f"{path} for customer {customer_id}"
+    for path in PUBLIC_HELP:
+        reply = client.get(path)
+        assert reply.status_code == 200, path
+        assert leaks(page_text(reply.text), None) == [], f"public {path}"
+
+
+def test_the_records_cover_every_kind_of_name():
+    everything = set().union(*RECORDS.values())
+    assert len(RECORDS) == 3
+    assert {"PN-H1001", "PG-H1001", "SO-H1001"} <= everything, "the demo year is included"
+    assert any(re.fullmatch(r"PG-[A-Z0-9]{6}", word) for word in everything), "the snapshots' references are included"
+
+
+def test_help_pages_name_nothing_of_another_customer(client, members):
+    check_help_pages(client, members)
+
+
+def test_help_pages_name_nothing_of_another_customer_with_the_demo_year(client, members, urls):
+    previous = os.environ.get("PORTAL_DEMO_HISTORY")
+    os.environ["PORTAL_DEMO_HISTORY"] = "1"
+    try:
+        cli.reset(urls["owner"])
+        check_help_pages(client, members)
+    finally:
+        if previous is None:
+            os.environ.pop("PORTAL_DEMO_HISTORY", None)
+        else:
+            os.environ["PORTAL_DEMO_HISTORY"] = previous
+        cli.reset(urls["owner"])
+
+
+def test_the_check_would_catch_an_example_from_another_customer():
+    a, b = sorted(RECORDS)[:2]
+    borrowed = sorted(w for w in RECORDS[b] - RECORDS[a] if w.startswith("PG-"))[0]
+    assert leaks(f"Example: {borrowed}", a) == [borrowed]
+    assert leaks(f"Example: {borrowed}", None) == [borrowed]

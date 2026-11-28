@@ -14,10 +14,11 @@
 {% from "_parts.html" import page_head, sheet_section, sheet_empty, learning_sync_status, id_text %}
 {%- set phone_href = contact.phone_href if contact and contact.phone_href != 'tel:' else none %}
 {%- set first_name = contact.name.split(' ', 1)[0] if contact else none %}
+{#- The examples are made up in the references' own form and match no record of any customer (tests/test_help_pages.py). -#}
 {%- set guide = [
-  ("An order", "In Orders, the reference beneath the course name", "SO-73EQ97", "/orders"),
-  ("A programme", "In Reports, the reference beneath the programme name", "PG-VNMAQR", "/reports"),
-  ("A learner", "In People, choose Learners and open the name", "PN-JPVMW7", "/people?view=learners"),
+  ("An order", "In Orders, in the Reference column beside the course", "SO-ABC123", "/orders"),
+  ("A programme", "In Reports, open the programme; it is under Programme details", "PG-ABC123", "/reports"),
+  ("A learner", "In People, choose Learners, open the name; it is under Learner details", "PN-ABC123", "/people?view=learners"),
   ("Your sign-in", "In My account, under Support details", "Tenant ID and Object ID", "/me"),
 ] -%}
 
