@@ -78,7 +78,9 @@ The setting `PORTAL_ALLOWED_TENANTS` lists the organisations whose people may us
 
 ### Step 3: membership
 
-Being from an allowed organisation is not enough. A member of staff must also assign the person to one customer. That assignment is a row in the **membership** table, and it is the only way a customer user reaches a customer's data (staff reach it through the staff role, below). Someone signed in but not yet assigned sees a "signed in, not yet assigned" page and nothing else, and that visit is audited too.
+Being from an allowed organisation is not enough. A member of staff must also give the person access to at least one customer. Each grant is a row in the **membership** table, one per person and customer, and memberships are the only way a customer user reaches a customer's data (staff reach it through the staff role, below). Someone signed in but not yet assigned sees a "signed in, not yet assigned" page and nothing else, and that visit is audited too.
+
+A person may hold several customers, for example an adviser who works for two client firms. They still see one at a time. The customer a person is working in is stored in the database, on their own user row (`app_users.chosen_customer_id`), and nowhere else: not in a cookie, header, query string or form. A foreign key pairs that column with the same person's own membership row, so the database itself refuses any customer the person has no membership for, whatever the browser sends, and clears the choice when staff remove that membership. People with two or more customers get an organisation switcher in the side rail, above their name (in the account menu on a phone). Choosing an organisation sends a form with that customer's ID; the server stores it if, and only if, it is one of the person's memberships, writes an audit row either way, and the next page shows the other customer. Staff tick, on the Admin page, which customers each person may see, so "access to X but not Y" is one row and one action.
 
 ### Step 4: the database setting
 
@@ -86,12 +88,12 @@ Every customer page request runs as one database **transaction**: a group of ste
 
 1. The portal tells the database who is asking: a setting called `app.user_key`, made of the tenant ID and object ID.
 2. It records the visit: creates the person's user row the first time, otherwise updates "last seen".
-3. It reads that person's own membership row. The database lets it read only that one row.
-4. If there is a membership, it sets a second setting, `app.customer_id`, to that customer.
+3. It reads that person's own membership rows. The database lets it read only their own.
+4. If there are any, it sets a second setting, `app.customer_id`, to one customer: the one stored as their choice, if it is still one of their memberships, otherwise the one they were given first.
 5. The page's queries run.
 6. The transaction ends, and both settings disappear with it.
 
-Nothing the browser sends can choose the customer for a customer request. There is no customer number in any customer web address or form; only the staff page's assign form carries one, to say which customer a person is assigned to.
+Nothing the browser sends can choose the customer for a customer request. No customer web address carries a customer number. The only customer form that carries one is the organisation switcher's, and it does not choose the customer for any request: it asks the database to store a new choice, which the database refuses unless the person holds that membership. The staff page's forms carry one to say which customers a person may see.
 
 Both settings are made with the "this transaction only" option. That matters because the portal keeps a small **connection pool**: a few database connections kept open and lent to one request after another. A setting that outlived its transaction could leak into the next person's request on the same connection. As a second safety net, the pool cleans every connection as it comes back, and throws it away if it cannot (`app/db.py`, `reset_connection_on_return`).
 
@@ -121,7 +123,7 @@ Staff are people whose user row has the **staff flag**, set only by an operator 
 
 ### What the audit log records
 
-Six kinds of event: refused tenant, unassigned visit, detail not found, staff assign (and remove), simulate change and sync. Each row holds the time, the event, the outcome, the tenant ID, object ID, customer, the address pattern and the ID asked for (as typed, up to 200 characters). Nothing else is taken from the sign-in: no names, email addresses or internet addresses. An unreadable sign-in header goes to the server log, not the audit log, and the staff page shows the newest 12 rows. The app's login can add audit rows but never read them; only staff, through `portal_ops`, can read them, and screens show every ID whole. Each audit row is written in its own short transaction after the request has finished, so a request that fails and is undone cannot take its own audit row with it (`app/db.py`, `write_audit`).
+Seven kinds of event: refused tenant, unassigned visit, detail not found, staff assign (each grant and each removal, one row per customer), simulate change, sync and switch customer (a switch, or a refused one). Each row holds the time, the event, the outcome, the tenant ID, object ID, customer, the address pattern and the ID asked for (as typed, up to 200 characters). Nothing else is taken from the sign-in: no names, email addresses or internet addresses. An unreadable sign-in header goes to the server log, not the audit log, and the staff page shows the newest 12 rows. The app's login can add audit rows but never read them; only staff, through `portal_ops`, can read them, and screens show every ID whole. Each audit row is written in its own short transaction after the request has finished, so a request that fails and is undone cannot take its own audit row with it (`app/db.py`, `write_audit`).
 
 ---
 
@@ -264,6 +266,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 |---|---|
 | `migrations/0001_tables.sql` | Creates every table, with keys that tie each child row to its own customer. |
 | `migrations/0002_isolation.sql` | Switches on row-level security everywhere and writes the policies and permissions that keep customers apart. |
+| `migrations/0003_several_memberships.sql` | Lets a person hold several customers and stores which one they are working in, tied by the database to their own memberships. |
 
 **Invented data (`fixtures/`)**
 
@@ -281,9 +284,11 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 | `checks/build_check.py` | Reads the database's own catalogue and fails, naming the object, if any of the isolation safeguards it checks is missing. |
 | `tests/conftest.py` | Gives every test run its own throwaway database, loaded with snapshot 1, and fresh passwords for the `portal_app` and `portal_owner` roles (roles are shared by the whole local server, so a local demo's passwords change too). |
 | `tests/test_db_isolation.py` | Shows, for every customer table found in the catalogue, that customer A can neither read nor change customer B's rows, with checks that the test is not vacuous. |
-| `tests/test_build_check.py` | Breaks the database on purpose in 60 ways and proves the build check catches each one. |
+| `tests/test_build_check.py` | Breaks the database on purpose in 64 ways and proves the build check catches each one. |
 | `tests/test_routes.py` | Visits every web address the app has and proves each is either public or keeps customers apart. |
 | `tests/test_request_flow.py` | Proves the whole request path: refusal, not yet assigned, audit after "not found", staff actions, sync and health. |
+| `tests/test_memberships.py` | Proves, in the database, that a person with two customers sees one at a time, can choose only their own, cannot change memberships, and that the upgrade keeps every membership. |
+| `tests/test_switcher.py` | Proves the organisation switch and per-customer staff access through HTTP, including refusals, audit rows and forged browser values. |
 | `tests/test_audit.py` | Proves audit rows survive a failed request and that the app can write them but never read them. |
 | `tests/test_sync.py` | Proves the reconcile applies exactly the snapshot 2 changes, runs one at a time, and that reset finishes within 30 seconds and keeps users. |
 | `tests/test_identity.py` | Tests that the sign-in header reader, the allow-list and the local shim refuse the bad inputs it lists, using an invented header and the redacted real one. |
@@ -425,7 +430,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
 **Managed identity.** An identity Azure gives to a resource, such as a web app, so it can prove who it is without a stored password.
 
-**Membership.** The table saying which customer each person belongs to. It is the only way a customer user reaches customer data; staff use the staff role instead.
+**Membership.** The table saying which customers each person may see, one row per person and customer. It is the only way a customer user reaches customer data; staff use the staff role instead. Which of them the person is working in is stored on their own user row and must be one of these rows.
 
 **Merge.** Accepting a reviewed change into the `main` branch.
 

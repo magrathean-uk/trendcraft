@@ -317,7 +317,7 @@ Where things move:
   crossfade (the outgoing card fades out rather than vanishing); Back and the arrow keys reverse it. Without JavaScript every step is listed in full.
 - **Staff page.** Forms are sent in the background. The pressed button swaps its label for an activity bar; when the
   work is done the page updates in place: rows that stay travel to their new places (an assigned person's row leaves
-  "Waiting for access" and arrives in "With access"), new rows slide in at the top, changed rows flash a 10% tint, and the sync
+  "Waiting for access" and arrives in "With access"; a person whose ticks change elsewhere flashes), new rows slide in at the top, changed rows flash a 10% tint, and the sync
   time is replaced with a short fade. The audit list keeps the newest 12 rows; it asks for new ones every five
   seconds while the page is visible, and they slide in at the top on their own. Under reduced motion a row that
   changes place fades in where it now is. Every sync age (here, and on the "Sync overdue" line) is replaced with the same short

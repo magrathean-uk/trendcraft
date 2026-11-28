@@ -9,7 +9,7 @@ A role is a database login or permission set.
 | Role | What it is | What it may do |
 |---|---|---|
 | `portal_owner` | Owns the tables. Used by `migrate`, `reset` and `grant-staff` from an operator's machine, by the migration and build-check steps of `infra/deploy.sh`, and by the tests and the build check locally. The running app never holds its password. | Change the schema. Even it sees no customer rows unless it deliberately switches to `portal_ops`; it can read the migration record. |
-| `portal_app` | The web app's login. Owns nothing, is not a superuser and cannot bypass row-level security. | Read customer tables (only the current customer's rows), read the sync stamp (never the counts or the list of changes), add audit rows (never read them), record its own sign-in. It belongs to no role except `portal_ops`, and that one without its rights. |
+| `portal_app` | The web app's login. Owns nothing, is not a superuser and cannot bypass row-level security. | Read customer tables (only the current customer's rows), read the sync stamp (never the counts or the list of changes), add audit rows (never read them), record its own sign-in, read its own memberships and change its own chosen customer (only to one of those memberships). It belongs to no role except `portal_ops`, and that one without its rights. |
 | `portal_ops` | Cannot log in. `portal_app` and `portal_owner` may switch to it for one transaction at a time, but never get its rights by default. | Read and write every customer's rows. Used by staff pages, the sync job and the reset. |
 
 The switch is always written `SET LOCAL ROLE portal_ops`. "Local" means it ends with the transaction, so a pooled connection is never handed to the next request still acting as `portal_ops`.
@@ -41,7 +41,21 @@ The function's body is `nullif(current_setting('app.customer_id', true), '')::uu
 - Turning `''` into an ID is an error. Without `nullif`, an unassigned user's request landing on a connection a customer used earlier would crash with a 500 instead of simply seeing nothing.
 - `nullif(x, '')` turns the empty string back into `NULL`, so "no customer" always means "no rows, no error". The test suite checks this on the same backend process, and fails if `nullif` is removed.
 
-The other user-scoped tables use a second setting, `app.user_key` (tenant ID and object ID joined by a colon): a user can read only their own `app_users` row and their own `membership` row.
+The other user-scoped tables use a second setting, `app.user_key` (tenant ID and object ID joined by a colon): a user can read only their own `app_users` row and their own `membership` rows.
+
+## Several customers per person, one at a time
+
+A person may hold memberships of several customers: `membership` has one row per (person, customer), and only staff, as `portal_ops`, add or remove them. `portal_app` can read its own rows and nothing else; it cannot add, change or delete one.
+
+The customer a person is working in is stored in the database, on their own user row (`app_users.chosen_customer_id`), and nowhere else: not in a cookie, header, query string or form. A foreign key pairs that column with the same person's own membership row, so the database itself refuses any customer the person has no membership for, whatever the browser sends, and clears the choice when staff remove that membership.
+
+In more detail (`migrations/0003_several_memberships.sql`):
+
+- `app_users.chosen_customer_id` is the one column of its own row that `portal_app` may change, besides "last seen". The existing policy limits it to its own row; the foreign key `(user_id, chosen_customer_id) -> membership (user_id, customer_id)` limits the value to one of that person's own memberships. The check runs inside the database (foreign-key checks are not filtered by row-level security), so it holds even if the app's own check were removed; a test removes the app's check and the database still refuses.
+- The foreign key is `ON DELETE SET NULL (chosen_customer_id)`: when staff remove the membership a person has chosen, the database clears that one column in the same statement. The choice can never point at a customer the person no longer holds.
+- `current_customer_id()` and every customer-table policy are unchanged: one customer per transaction. A person with two memberships sees exactly one customer's rows in any request, never both.
+- The switch is a form post to `/switch` naming a customer ID. The request transaction stores it with an `UPDATE` of the person's own row; a customer they hold no membership for is refused (the not-found page), and both the switch and the refusal are audit rows.
+- The upgrade keeps every existing membership: the key widens from the person to (person, customer), and every chosen customer starts empty, so each person lands, as before, in their one membership.
 
 ## What happens on a customer request
 
@@ -49,13 +63,13 @@ Everything below runs in one transaction (`customer_request` in `app/db.py`):
 
 1. The sign-in header has already been checked. Only its tenant ID and object ID arrive here.
 2. Set `app.user_key` for this transaction only.
-3. Record the visit: create the user row the first time, otherwise update "last seen".
-4. Read the user's own membership row. This is the only source of customer access on this path.
-5. If there is a membership, set `app.customer_id` to that customer for this transaction only. Nothing the browser sends can choose the customer.
+3. Record the visit: create the user row the first time, otherwise update "last seen". This also returns the person's stored choice of customer, if any.
+4. Read the user's own membership rows, earliest granted first. They are the only source of customer access on this path.
+5. If there are memberships, set `app.customer_id` for this transaction only: to the stored choice when it is one of the memberships just read, otherwise to the earliest granted. Nothing the browser sends can choose the customer.
 6. The page's queries run. The database filters every customer table to that customer's rows.
 7. The transaction ends and both settings disappear with it.
 
-A user with no membership never gets a customer set, so every customer table returns no rows. Another customer's record and a record that does not exist look identical: both are simply "not found".
+A user with no membership never gets a customer set, so every customer table returns no rows. A user with several sees only the one set for this transaction. Another customer's record and a record that does not exist look identical: both are simply "not found".
 
 ## Why audit rows have their own transaction
 
@@ -77,8 +91,10 @@ The upstream CRM and learning platform are fixture files in two snapshots. The r
   - `portal_app`'s policies on the four other tables differ from the expected ones;
   - `portal_app` belongs to any role but `portal_ops`, or anyone inherits `portal_ops`, or a portal role is a superuser, can bypass row-level security, or has the wrong login, create-role, create-database or replication setting (an admin-only grant held by the server's admin login is allowed; see the README's Known limits);
   - the shared function has changed, any function runs with its owner's rights (SECURITY DEFINER), a view lacks `security_invoker`, or a materialised view exists;
-  - `portal_app` owns anything, can write to any table, view or sequence in any schema beyond its two permitted writes, or can read the audit log or the sync counts and changes;
+  - `portal_app` owns anything, can write to any table, view or sequence in any schema beyond its permitted writes (audit rows, its own sign-in and "last seen", its own chosen customer), or can read the audit log or the sync counts and changes;
+  - the chosen customer is not tied by the foreign key to the same person's membership, with `ON DELETE SET NULL (chosen_customer_id)`;
   - a foreign key into a customer table does not match `customer_id` to `customer_id` (the one exception: `customer_id` pointing at `customers`).
   The allow-list of tables not keyed on customer names each with its schema (`public.app_users` and so on), so a same-named table elsewhere counts as a customer table. Each rule has a deliberately broken copy of the database in `tests/test_build_check.py` that it must catch.
 - `tests/test_db_isolation.py` connects as `portal_app` and, for every customer table found in the catalogue at run time, proves customer B has rows and then shows customer A can neither see nor change them, even with write permission temporarily granted. It also runs an UPDATE and a DELETE with no condition at all as customer A: a condition on `customer_id` would pull in the reading rule and hide a too-generous changing or deleting rule.
+- `tests/test_memberships.py` gives one person memberships of A and B and shows, as `portal_app` on every customer table, that they see only A's rows while A is chosen and only B's after switching; that the choice cannot name a customer they do not hold (even another person's); that they cannot add, change or delete a membership, or read another person's memberships or choice; that removing the chosen membership leaves no choice behind; and that the upgrade from one membership per person keeps every membership and where each person lands.
 - `./check.sh` runs all of it on a fresh local database.

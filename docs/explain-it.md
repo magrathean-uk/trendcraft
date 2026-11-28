@@ -17,7 +17,7 @@ Open:
 
 ## 2. How do you know the tests are not vacuous?
 
-Every per-table isolation test first proves, through the owner connection, that customer B really has rows in that table, so "A sees none of B's rows" can never pass on an empty table. The build check has 60 deliberately broken copies of the database (a dropped policy, an open policy through an inherited role, a widened expression, a stray grant and so on), and the suite fails unless the check names each one. The route test reads the app's live list of routes, and any route that is neither on the public list nor covered by an isolation case fails the build.
+Every per-table isolation test first proves, through the owner connection, that customer B really has rows in that table, so "A sees none of B's rows" can never pass on an empty table. The build check has 64 deliberately broken copies of the database (a dropped policy, an open policy through an inherited role, a widened expression, a stray grant and so on), and the suite fails unless the check names each one. The route test reads the app's live list of routes, and any route that is neither on the public list nor covered by an isolation case fails the build.
 
 Open:
 - `tests/test_db_isolation.py` lines 93-102 (`b_has_rows`, run before every per-table test).
