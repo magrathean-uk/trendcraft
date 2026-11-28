@@ -233,6 +233,17 @@ SIDEWAYS_OVERFLOW = """
 })()
 """
 
+MISSING_ICON_DRAWINGS = """
+() => [...document.querySelectorAll('svg.icon > use')].flatMap(use => {
+  const source = use.getAttribute('href');
+  if (!source || !document.getElementById(source.slice(1))) return [source || '(missing href)'];
+  const icon = use.ownerSVGElement;
+  if (!icon?.getClientRects().length) return [];
+  const box = use.getBBox();
+  return box.width && box.height ? [] : [source];
+})
+"""
+
 # The truncation guard. Text must always be shown whole: wrapped or laid out to fit, never cut. This fails on
 #   - a document that scrolls sideways;
 #   - any visible element holding text whose content is wider than its box (scrollWidth > clientWidth + 1), which
@@ -548,6 +559,9 @@ def check_page(browser, portal, name, engine, width, theme):
         clipped = page.evaluate(CLIPPED_TEXT)
         if clipped:
             problems.append(f"clipped or shortened text: {clipped}")
+        missing_icons = page.evaluate(MISSING_ICON_DRAWINGS)
+        if missing_icons:
+            problems.append(f"icons without a drawing: {sorted(set(missing_icons))}")
         errors = without_expected_status_notice(errors, status)
         if errors:
             problems.append(f"errors: {errors}")

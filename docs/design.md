@@ -264,8 +264,8 @@ section titles use `--track-section` (-.01em).
 Form fields use the 14px body size, except on touch screens (`any-pointer: coarse`), where they are 16px to avoid
 iPhone Safari zooming the page when a field takes focus.
 
-**Icons.** One open-licensed line set, [Lucide](https://lucide.dev) v0.460.0 (ISC licence, notice in
-`app/static/icons-licence.txt`), inlined as an SVG sprite and drawn with stroke 1.75 on a 24 grid. One size per
+**Icons.** [Material Symbols Outlined](https://github.com/google/material-design-icons) (Apache 2.0, notice in
+`app/static/icons-licence.txt`), inlined as an SVG sprite and filled with the current text colour. One size per
 context: 24 in the tab bar and on system pages, 20 in the sidebar and menu, 16 beside text, 12 for chevrons (the back
 link's included). An icon appears only where it tells something apart: navigation, an audit event's kind, the sync
 state, a button's action. A chevron marks rows that open a record.
