@@ -1,4 +1,4 @@
-# What it is for: the operator commands: bootstrap (roles and database), migrate (schema), reset (customer data back to snapshot 1), grant-staff and grant-access.
+# What it is for: the operator commands: bootstrap (roles and database), migrate (schema), reset (customer data back to snapshot 1), grant-staff, grant-access and the contractor mark.
 # What uses it: people and scripts, as `python -m app.cli <command>`; check.sh and the test suite call the same functions.
 # What would break without it: there would be no way to create the roles, build the schema, restore the demo data or name a staff user.
 
@@ -13,10 +13,11 @@ from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 
-from app import sync
+from app import db, sync
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
-USAGE = "usage: python -m app.cli bootstrap | migrate | reset | grant-staff | grant-access"
+USAGE = ("usage: python -m app.cli bootstrap | migrate | reset | grant-staff | grant-access"
+         " | mark-contractor | unmark-contractor")
 
 
 def require_setting(name):
@@ -173,6 +174,36 @@ def grant_access(owner_url, tenant_id, object_id, references):
     print(f"grant-access: {len(names)} customer(s): {', '.join(names)}")
 
 
+# ---------------------------------------------------------------------------
+# mark-contractor / unmark-contractor: the contractor mark on one user named in the environment
+# ---------------------------------------------------------------------------
+
+def set_contractor_mark(owner_url, tenant_id, object_id, contractor):
+    """Mark the user a contractor (creating the user if needed, so it can be done before their first sign-in), or
+    clear the mark. A label only: it grants nothing. A change writes one audit row, started by the command line."""
+    try:
+        tenant_id, object_id = uuid.UUID(tenant_id), uuid.UUID(object_id)
+    except ValueError:
+        sys.exit("PORTAL_ACCESS_TENANT_ID and PORTAL_ACCESS_OBJECT_ID must be IDs")
+    kind = "contractor" if contractor else "member"
+    with psycopg.connect(owner_url, autocommit=True, row_factory=dict_row) as conn:
+        with conn.transaction():
+            conn.execute("SET LOCAL ROLE portal_ops")
+            if contractor:
+                conn.execute("""INSERT INTO app_users (tenant_id, object_id) VALUES (%s, %s)
+                                ON CONFLICT (tenant_id, object_id) DO NOTHING""", [tenant_id, object_id])
+            row = conn.execute("SELECT user_id FROM app_users WHERE tenant_id = %s AND object_id = %s",
+                               [tenant_id, object_id]).fetchone()
+            if row is None:
+                sys.exit("unmark-contractor: no such user")
+            changed = db.set_user_kind(conn, row["user_id"], kind)
+            if changed:
+                conn.execute("""INSERT INTO audit (event, outcome, route, target_id)
+                                VALUES ('contractor mark', %s, 'command line', %s)""",
+                             [db.CONTRACTOR_OUTCOMES[contractor], str(row["user_id"])])
+    print(f"{'mark' if contractor else 'unmark'}-contractor: {kind}" + ("" if changed else " already"))
+
+
 def main(argv):
     command = argv[1] if len(argv) > 1 else ""
     if command == "bootstrap":
@@ -187,6 +218,9 @@ def main(argv):
     elif command == "grant-access":
         grant_access(require_setting("OWNER_DATABASE_URL"), require_setting("PORTAL_ACCESS_TENANT_ID"),
                      require_setting("PORTAL_ACCESS_OBJECT_ID"), require_setting("PORTAL_ACCESS_CUSTOMERS"))
+    elif command in ("mark-contractor", "unmark-contractor"):
+        set_contractor_mark(require_setting("OWNER_DATABASE_URL"), require_setting("PORTAL_ACCESS_TENANT_ID"),
+                            require_setting("PORTAL_ACCESS_OBJECT_ID"), command == "mark-contractor")
     else:
         sys.exit(USAGE)
 

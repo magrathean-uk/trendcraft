@@ -254,7 +254,7 @@ def test_the_upgrade_keeps_every_membership_and_where_each_user_lands(database_b
                   for r in conn.execute("SELECT user_id, customer_id, assigned_at FROM membership")}
     assert len(before) == 3
 
-    assert cli.migrate(owner_url) == ["0003_several_memberships.sql"]
+    assert cli.migrate(owner_url) == ["0003_several_memberships.sql", "0004_contractor_mark.sql"]
 
     with connect(owner_url) as conn, as_ops(conn):
         after = {(r["user_id"], r["customer_id"], r["assigned_at"])

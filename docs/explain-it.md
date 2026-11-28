@@ -55,7 +55,7 @@ Open:
 There is a third role, `portal_ops`, which cannot log in and has its own named policy on each table allowing all rows; it is a normal policy, not a bypass. The app's login is granted `portal_ops` "without inherit, with set", which means it gets none of that role's rights unless it explicitly switches, and the app switches only with `SET LOCAL ROLE`, which ends with the transaction. Staff pages do that switch only after checking the staff flag, and the build check fails if any portal role is a superuser, has BYPASSRLS or the wrong role settings, or if anyone inherits `portal_ops`.
 
 Open:
-- `app/cli.py` lines 39-49 (`NOSUPERUSER NOBYPASSRLS`, how the roles are created) and lines 63-65 (`INHERIT FALSE, SET TRUE`, the grant).
+- `app/cli.py` lines 40-50 (`NOSUPERUSER NOBYPASSRLS`, how the roles are created) and lines 64-66 (`INHERIT FALSE, SET TRUE`, the grant).
 - `migrations/0002_isolation.sql` lines 35-39 (`customers_ops_all`, beside the customer policy).
 - `app/db.py` lines 170-191 (`switch_to_ops_role`, `staff_transaction`, `ops_transaction`).
 - `checks/build_check.py` lines 197-236 (`portal_memberships_are_only_the_explicit_switch_to_ops` and the role settings) and lines 291-299 (`no_portal_role_is_superuser_or_bypasses_row_level_security`).

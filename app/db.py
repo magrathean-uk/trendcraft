@@ -14,7 +14,10 @@ from psycopg_pool import ConnectionPool
 from app import data
 
 AUDIT_EVENTS = ("refused tenant", "unassigned visit", "detail not found", "staff assign", "simulate change", "sync",
-                "switch customer")
+                "switch customer", "contractor mark")
+USER_KINDS = ("member", "contractor")
+# The audit outcome of a change to the contractor mark, by whether the person is now a contractor.
+CONTRACTOR_OUTCOMES = {True: "marked as contractor", False: "contractor mark cleared"}
 LONGEST_TARGET_ID_KEPT = 200
 
 _pool = None
@@ -30,6 +33,8 @@ class PortalUser:
     customer_id: uuid.UUID | None
     # Every customer the person holds a membership of, earliest granted first. customer_id is one of these, or None.
     customer_ids: tuple = ()
+    # Marked a contractor by staff. A label only: it grants and refuses nothing; memberships decide access.
+    is_contractor: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -102,7 +107,7 @@ def identify_user_in_transaction(conn, tenant_id, object_id):
     row = conn.execute(
         """INSERT INTO app_users (tenant_id, object_id) VALUES (%s, %s)
            ON CONFLICT (tenant_id, object_id) DO UPDATE SET last_seen = now()
-           RETURNING user_id, is_staff, chosen_customer_id""",
+           RETURNING user_id, is_staff, chosen_customer_id, kind""",
         [tenant_id, object_id],
     ).fetchone()
     memberships = [r["customer_id"] for r in conn.execute(
@@ -111,7 +116,8 @@ def identify_user_in_transaction(conn, tenant_id, object_id):
     customer_id = choose_customer(row["chosen_customer_id"], memberships)
     if customer_id is not None:
         conn.execute("SELECT set_config('app.customer_id', %s, true)", [str(customer_id)])
-    return PortalUser(row["user_id"], tenant_id, object_id, row["is_staff"], customer_id, tuple(memberships))
+    return PortalUser(row["user_id"], tenant_id, object_id, row["is_staff"], customer_id, tuple(memberships),
+                      row["kind"] == "contractor")
 
 
 def choose_customer(chosen, memberships):
@@ -281,6 +287,16 @@ def set_user_access(conn, user_id, customer_ids):
         if customer_id not in wanted:
             removed += remove_membership(conn, user_id, customer_id)
     return granted, removed
+
+
+def set_user_kind(conn, user_id, kind):
+    """As portal_ops: mark the user a contractor or a member. True when the mark changed, False when it already
+    read so. The database refuses any value but the two; this only labels the person and grants nothing."""
+    if kind not in USER_KINDS:
+        raise ValueError(f"unknown user kind: {kind}")
+    row = conn.execute("UPDATE app_users SET kind = %s WHERE user_id = %s AND kind <> %s RETURNING user_id",
+                       [kind, user_id, kind]).fetchone()
+    return row is not None
 
 
 # ---------------------------------------------------------------------------
