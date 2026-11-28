@@ -85,7 +85,7 @@ PORTAL_PREFIX=<prefix> infra/deploy.sh test
 PORTAL_PREFIX=<prefix> infra/deploy.sh prod
 ```
 
-`infra/deploy.sh` migrates the database and runs the build check on it, checks sign-in is on, uploads the zip, sets the version and smoke tests the site. It refuses a dirty checkout or any branch but `main`, and prod refuses unless test already reports the same commit. [`infra/README.md`](infra/README.md) has the detail.
+`infra/deploy.sh` migrates the database and runs the build check on it, checks sign-in is on, uploads the zip, sets the version and smoke tests the site. It pins the commit once and builds everything from that commit's exported files, refuses a dirty checkout or any branch but `main`, and prod refuses unless test passes the full smoke check on the same commit. [`infra/README.md`](infra/README.md) has the detail.
 
 ## Monthly running cost
 
@@ -138,7 +138,7 @@ The budget has thresholds at 50, 80 and 100 percent of £15 a month, in the subs
 - The audit row for a missing order keeps up to 200 characters of what was typed in the address, which could be anything a person types there.
 - The server log records the error type and the request path; the platform's own log may hold more.
 - `requirements.txt` pins the eight packages the app names; the packages they pull in are not pinned.
-- A push to `main` starts nothing. `./check.sh` is run by hand before each commit and each deployment; nothing enforces it. `infra/deploy.sh` refuses a dirty checkout, any branch but `main`, and prod unless test reports the same commit; the owner deploys and may deploy their own change.
+- A push to `main` starts nothing. `./check.sh` is run by hand before each commit and each deployment; nothing enforces it. `infra/deploy.sh` says so first, refuses a dirty checkout, any branch but `main`, and prod unless test passes the full smoke check on the same commit; the owner deploys and may deploy their own change.
 - `./check.sh` resets the local `portal_app` and `portal_owner` passwords (see "Run it locally").
 
 ## How it was built

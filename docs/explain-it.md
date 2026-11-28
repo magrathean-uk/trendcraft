@@ -71,11 +71,11 @@ Open:
 
 ## 8. How are secrets handled?
 
-There are no secrets in the repository: locally, `check.sh` invents fresh random database passwords on every run, and on Azure each password is generated once and kept in Key Vault, with each app able to read two secrets through Key Vault references: its own `portal_app` connection string and its own sign-in client secret. The owner connection string used for migrations stays in Key Vault: `infra/deploy.sh` reads it at run time on the operator's Mac and hands it, in the environment, only to the wait, migrate and build-check commands; it is never printed and the running app never holds it. The infra scripts mask anything ID-shaped in their own output, the allow-list is never logged, and an error page shows no detail; the server log gets the error type and the request path.
+There are no secrets in the repository: locally, `check.sh` invents fresh random database passwords on every run, and on Azure each password is generated once and kept in Key Vault, with each app able to read two secrets through Key Vault references: its own `portal_app` connection string and its own sign-in client secret. The owner connection string used for migrations stays in Key Vault: `infra/deploy.sh` reads it at run time on the operator's Mac and hands it, in the environment, only to the wait, migrate and build-check commands; it is never printed and the running app never holds it. The infra scripts mask anything ID-shaped in their own output, and anything a real run passes on from a tool also loses connection strings, host names, addresses and every resource name built from the prefix (`redact` in `infra/lib.sh`), the allow-list is never logged, and an error page shows no detail; the server log gets the error type and the request path.
 
 Open:
 - `check.sh` line 59 (`new_password`, random passwords per run) and lines 77-78 (`new_password`, used for both logins).
-- `infra/deploy.sh` lines 39-41 (`never printed`) and lines 140-157 (`OWNER_DATABASE_URL`, held only by the subshell that waits, migrates and runs the build check).
+- `infra/deploy.sh` lines 43-45 (`never printed`) and lines 188-214 (`OWNER_DATABASE_URL`, held only by the subshell that waits, migrates and runs the build check).
 - `infra/README.md` lines 99-100 (`Key Vault`: what it holds and the app's two readable secrets).
 - `app/main.py` lines 2031-2040 (`generic_server_error` logs the error type and page path, then serves a generic error page).
 

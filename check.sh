@@ -131,24 +131,24 @@ infra_scripts() {
     printf '#!/bin/sh\necho "%s $*" >> "%s"\nexit 1\n' "$tool" "$calls" >"$stubs/$tool"
     chmod +x "$stubs/$tool"
   done
-  (
-    export PATH="$stubs:$PATH"
-    unset PORTAL_PREFIX
-    infra/environments.sh --dry-run cidry >/dev/null
-    infra/monitoring.sh --dry-run cidry >/dev/null
-    infra/sign-in.sh --dry-run cidry >/dev/null
-    infra/database-command.sh --dry-run cidry test migrate >/dev/null
-    infra/database-command.sh --dry-run cidry prod migrate >/dev/null
-    infra/teardown.sh --environments cidry >/dev/null
-    infra/demo-accounts-cleanup.sh one@example.invalid two@example.invalid >/dev/null
-    # deploy.sh refuses anything but a clean main, so its dry runs can only be checked there.
-    if [ "$(git symbolic-ref --quiet --short HEAD || true)" = main ] && [ -z "$(git status --porcelain)" ]; then
-      infra/deploy.sh --dry-run test >/dev/null
-      infra/deploy.sh --dry-run prod >/dev/null
-    else
-      printf 'deploy.sh dry runs skipped: they need a clean main checkout.\n'
-    fi
-  ) || { rm -rf "$stubs"; stop "an infrastructure dry run failed (output above)."; }
+  # One command at a time, each status checked on its own, so an early failure cannot be hidden by a later success.
+  local failed=""
+  dry_run() {
+    if ! env -u PORTAL_PREFIX PATH="$stubs:$PATH" "$@" >/dev/null; then failed+=$'\n  '"$*"; fi
+  }
+  dry_run infra/environments.sh --dry-run cidry
+  dry_run infra/monitoring.sh --dry-run cidry
+  dry_run infra/sign-in.sh --dry-run cidry
+  dry_run infra/database-command.sh --dry-run cidry test migrate
+  dry_run infra/database-command.sh --dry-run cidry prod migrate
+  dry_run infra/teardown.sh --environments cidry
+  dry_run infra/demo-accounts-cleanup.sh one@example.invalid two@example.invalid
+  # A dry run of deploy.sh works in any checkout (a real run still needs a clean main).
+  dry_run infra/deploy.sh --dry-run test
+  dry_run infra/deploy.sh --dry-run prod
+  if [ -n "$failed" ]; then
+    rm -rf "$stubs"; stop "these infrastructure dry runs failed (output above):${failed}"
+  fi
   if [ -s "$calls" ]; then
     cat "$calls" >&2; rm -rf "$stubs"; stop "an infrastructure dry run called a real tool (listed above)."
   fi

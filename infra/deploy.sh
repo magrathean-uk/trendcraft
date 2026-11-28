@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Deploys the commit at HEAD of a clean main to test or prod from this Mac: migrates and build-checks the database, checks sign-in, uploads the zip, sets APP_VERSION and smoke tests.
-# Run by hand after ./check.sh passes: test first, then prod, which refuses unless test already reports the same commit. Usage: deploy.sh [--dry-run] <test|prod>
+# Deploys the commit at HEAD of a clean main to test or prod from this Mac: pins that commit, exports its files, migrates and build-checks the database from them, checks sign-in, uploads the zip, sets APP_VERSION and smoke tests.
+# Run by hand after ./check.sh passes on the commit: test first, then prod, which refuses unless test passes the full smoke check on the same commit. Usage: deploy.sh [--dry-run] <test|prod>
 # Without it a deployment would be a dozen hand-typed az commands, and a forgotten firewall rule or a site with sign-in off could go unnoticed.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,16 +20,21 @@ usage() {
 Usage: PORTAL_PREFIX=<prefix> deploy.sh [--dry-run] <test|prod>
 
 Run ./check.sh first and deploy only a commit it passed. This script does not run the suite (it takes about
-seven minutes), but it refuses a checkout with uncommitted or untracked changes and any branch other than main.
+seven minutes), but a real run refuses a checkout with uncommitted or untracked changes and any branch other
+than main. A dry run works in any checkout and says what a real run would refuse.
 
-For the environment named, in this order:
+The full commit is pinned once at the start and its files are exported with git archive into a temporary
+folder; the migration, the build check and the zip all come from that folder, so a main that moves while this
+runs cannot change what is shipped. For the environment named, in this order:
   1. open a temporary database firewall rule for this machine, wait for it, migrate forward as portal_owner,
-     run python -m checks.build_check on the migrated database, and close the rule (always, also on failure)
+     run python -m checks.build_check on the migrated database, and close the rule (always, also on failure;
+     if it cannot be confirmed closed, the last line printed says so and how to close it)
   2. check that platform sign-in is on and required; nothing is uploaded otherwise
-  3. build the zip with infra/build-zip.sh and upload it with az webapp deploy
-  4. set APP_VERSION to the 7-character commit, only after the upload
-  5. smoke test: wait until /healthz reports this commit with the documented body, and / redirects to sign-in
-prod refuses to start unless the test site's /healthz already reports the same commit.
+  3. build the zip with infra/build-zip.sh from the exported files and upload it with az webapp deploy
+  4. set APP_VERSION to the pinned commit's first 7 characters, only after the upload
+  5. smoke test: wait until /healthz reports this commit, then check status ok, a numeric sync_age_s, the
+     version, and that / redirects to sign-in
+prod refuses to start unless the test site passes that same smoke check on the same commit.
 
   PORTAL_PREFIX  the prefix environments.sh was run with (required for a real run)
   PYTHON         the project's Python with requirements.txt installed (default: .venv/bin/python)
@@ -55,12 +60,22 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$ENVIRONMENT" ] || usage
 check_environment_name "$ENVIRONMENT"
+note "Deploy to ${ENVIRONMENT}: ./check.sh must have passed on this commit. This script does not run it."
 
-# Only a committed, clean main is deployed, so what is uploaded is exactly the commit it reports.
+# The commit is pinned here, once; everything later (files, migration, zip, APP_VERSION, smoke test) uses it.
 need_tool git
-[ "$(git -C "$ROOT" symbolic-ref --quiet --short HEAD || true)" = main ] || fail "Deploy from main only. Check out main and run this again."
-[ -z "$(git -C "$ROOT" status --porcelain)" ] || fail "The checkout has uncommitted or untracked changes. Commit or remove them, run ./check.sh, then run this again."
-COMMIT="$(git -C "$ROOT" rev-parse --short=7 HEAD)"
+SHA="$(git -C "$ROOT" rev-parse --verify 'HEAD^{commit}')"
+COMMIT="${SHA:0:7}"
+# Only a committed, clean main is deployed for real. A dry run changes nothing, so it runs in any checkout.
+problem=""
+[ "$(git -C "$ROOT" symbolic-ref --quiet --short HEAD || true)" = main ] || problem="Deploy from main only. Check out main and run this again."
+[ -n "$problem" ] || [ -z "$(git -C "$ROOT" status --porcelain)" ] \
+  || problem="The checkout has uncommitted or untracked changes. Commit or remove them, run ./check.sh, then run this again."
+if [ -n "$problem" ]; then
+  [ "$DRY_RUN" = 1 ] || fail "$problem"
+  note "(Dry run in a checkout a real run would refuse: ${problem})"
+fi
+TREE="$WORKDIR/tree"
 
 # A dry run may use a stand-in prefix; a real run must be told which environments to touch.
 if [ -z "${PORTAL_PREFIX:-}" ]; then
@@ -88,8 +103,9 @@ BROWSER='Mozilla/5.0 (smoke test)'
 release_lock() {
   if [ "$LOCK_HELD" = 1 ]; then rm -rf "$LOCK_DIR"; LOCK_HELD=0; fi
 }
-# The rule is closed however the script ends: a failed step, an error, or Ctrl-C.
-trap 'remove_temporary_firewall_rule || true; release_lock; rm -rf "$WORKDIR"' EXIT
+# The rule is closed however the script ends: a failed step, an error, or Ctrl-C. Its cleanup runs last, so a
+# warning that it may still be open is the last line printed.
+trap 'release_lock; rm -rf "$WORKDIR"; firewall_rule_cleanup_on_exit' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
@@ -116,21 +132,57 @@ fetch_health() {
   curl -s -o "$2" -w '%{http_code}' --max-time 20 "https://$1/healthz" || true
 }
 
-# Prod gets only what test already runs.
-check_test_runs_this_commit() {
-  [ "$ENVIRONMENT" = prod ] || return 0
-  note "Check: the test site reports commit ${COMMIT}"
+# The pinned commit's files, from git's object store: later commits to main cannot reach this folder.
+export_pinned_tree() {
+  note "   Export the files of commit ${COMMIT} into a temporary folder"
   if [ "$DRY_RUN" = 1 ]; then
-    printf 'DRY-RUN  %s\n' "(read the test site's /healthz; stop unless it answers 200, status ok and version ${COMMIT})"
+    printf 'DRY-RUN  %s\n' "git archive ${SHA} | tar -x -C <temporary folder>/tree"
     return 0
   fi
-  local code seen
-  code="$(fetch_health "$TEST_HOST" "$WORKDIR/test-health.json")"
-  seen="$(jq -r '.version // "none"' "$WORKDIR/test-health.json" 2>/dev/null || echo unreadable)"
-  if [ "$code" != 200 ] || [ "$seen" != "$COMMIT" ] || ! jq -e '.status == "ok"' "$WORKDIR/test-health.json" >/dev/null 2>&1; then
-    fail "test is not healthy on commit ${COMMIT} (status ${code}, version ${seen}). Run infra/deploy.sh test first."
+  mkdir "$TREE"
+  git -C "$ROOT" archive --format=tar "$SHA" | tar -x -C "$TREE" || fail "Could not export commit ${COMMIT}."
+}
+
+# The smoke check both environments share. /healthz must answer 200 with status ok, a numeric sync_age_s and this
+# commit's version, and / must send an unauthenticated browser to sign-in. On failure SMOKE_FAILURE says why
+# (never the host) and it returns 1.   site_passes_smoke_check HOST
+SMOKE_FAILURE=""
+site_passes_smoke_check() {
+  local host="$1" health="$WORKDIR/smoke-health.json" code location=""
+  code="$(fetch_health "$host" "$health")"
+  if [ "$code" != 200 ]; then
+    SMOKE_FAILURE="/healthz answered status ${code}"
+    return 1
   fi
-  note "   test reports ${COMMIT} and status ok."
+  if ! jq -e --arg v "$COMMIT" '.status == "ok" and (.sync_age_s | type == "number") and .version == $v' "$health" >/dev/null 2>&1; then
+    SMOKE_FAILURE="/healthz did not report status ok, a numeric sync_age_s and version ${COMMIT} (it reported version $(jq -r '.version // "none"' "$health" 2>/dev/null | tr -cd 'A-Za-z0-9._-' | cut -c1-40))"
+    return 1
+  fi
+  read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent "$BROWSER" "https://${host}/" || true) || true
+  case "$code" in
+    301 | 302 | 303 | 307 | 308) ;;
+    *)
+      SMOKE_FAILURE="/ did not redirect an unauthenticated visitor (status ${code:-none})"
+      return 1
+      ;;
+  esac
+  if ! redirects_to_sign_in "$host" "$location"; then
+    SMOKE_FAILURE="/ redirected, but not to the sign-in page"
+    return 1
+  fi
+}
+
+# Prod gets only what test already runs and passes: the same smoke check, on the same commit.
+check_test_passes_smoke_check() {
+  [ "$ENVIRONMENT" = prod ] || return 0
+  note "Check: the test site passes the smoke check on commit ${COMMIT}"
+  if [ "$DRY_RUN" = 1 ]; then
+    printf 'DRY-RUN  %s\n' "(smoke check the test site: /healthz 200 with status ok, numeric sync_age_s and version ${COMMIT}, and / redirects to sign-in; stop otherwise)"
+    return 0
+  fi
+  site_passes_smoke_check "$TEST_HOST" \
+    || fail "test does not pass the smoke check on commit ${COMMIT}: ${SMOKE_FAILURE}. Run infra/deploy.sh test first; nothing was changed on prod."
+  note "   test passes the smoke check on ${COMMIT}."
 }
 
 migrate_and_check_database() {
@@ -144,15 +196,17 @@ migrate_and_check_database() {
     # Only this subshell holds the owner string, in its environment, never on a command line.
     export OWNER_DATABASE_URL="$OWNER_URL"
     wait_for_database "$OWNER_URL"
-    cd "$ROOT"
     if [ "$DRY_RUN" = 1 ]; then
-      printf 'DRY-RUN  %s\n' "$(show_command "$PYTHON" -m app.cli migrate)"
-      printf 'DRY-RUN  %s\n' "$(show_command "$PYTHON" -m checks.build_check)"
+      printf 'DRY-RUN  %s\n' "(in <temporary folder>/tree) $(show_command "$PYTHON" -m app.cli migrate)"
+      printf 'DRY-RUN  %s\n' "(in <temporary folder>/tree) $(show_command "$PYTHON" -m checks.build_check)"
     else
+      # From the exported files; no .pyc is written there, so the zip built from them later holds none.
+      cd "$TREE"
+      export PYTHONDONTWRITEBYTECODE=1
       note "   Migrate (forward only)"
-      "$PYTHON" -m app.cli migrate 2> >(hide_ids >&2)
+      run_redacted "The migration" "$PYTHON" -m app.cli migrate
       note "   Build check on the migrated database"
-      "$PYTHON" -m checks.build_check 2> >(hide_ids >&2)
+      run_redacted "The build check" "$PYTHON" -m checks.build_check
     fi
   )
   note "   Close the temporary firewall rule"
@@ -188,25 +242,26 @@ check_sign_in_is_on() {
       esac
       note "   The site is not answering (status ${code}); its sign-in settings are on, required and redirect to sign-in." ;;
     301 | 302 | 303 | 307 | 308)
-      redirects_to_sign_in "$location" || fail "/ redirected, but not to the sign-in page. Nothing was uploaded."
+      redirects_to_sign_in "$HOST" "$location" || fail "/ redirected, but not to the sign-in page. Nothing was uploaded."
       note "   /: redirects to sign-in when unauthenticated." ;;
     *) fail "/ did not redirect an unauthenticated visitor (status ${code}). Run infra/sign-in.sh first; nothing was uploaded." ;;
   esac
 }
 
 # With one provider configured the platform sends browsers straight to Microsoft's authorise page, with this app's callback as the return address.
+#   redirects_to_sign_in HOST LOCATION
 redirects_to_sign_in() {
-  [[ "$1" == *"/.auth/login/"* || ( "$1" == "https://login.microsoftonline.com/"*"/oauth2/v2.0/authorize?"* && "$1" == *"redirect_uri=https%3A%2F%2F${HOST}%2F.auth%2Flogin%2Faad%2Fcallback"* ) ]]
+  [[ "$2" == *"/.auth/login/"* || ( "$2" == "https://login.microsoftonline.com/"*"/oauth2/v2.0/authorize?"* && "$2" == *"redirect_uri=https%3A%2F%2F${1}%2F.auth%2Flogin%2Faad%2Fcallback"* ) ]]
 }
 
 upload() {
   # The packages are installed here, for Linux and Python 3.13, and shipped inside the zip. The web app is set not to
   # build (SCM_DO_BUILD_DURING_DEPLOYMENT and ENABLE_ORYX_BUILD off), so the upload is quick and nothing is installed on the server.
-  note "3. Build the zip (committed files plus the Python packages) and upload it"
+  note "3. Build the zip (the exported files of ${COMMIT} plus the Python packages) and upload it"
   if [ "$DRY_RUN" = 1 ]; then
-    printf 'DRY-RUN  %s\n' "infra/build-zip.sh <temporary folder>/site.zip"
+    printf 'DRY-RUN  %s\n' "<temporary folder>/tree/infra/build-zip.sh <temporary folder>/site.zip <temporary folder>/tree"
   else
-    "$HERE/build-zip.sh" "$WORKDIR/site.zip"
+    "$TREE/infra/build-zip.sh" "$WORKDIR/site.zip" "$TREE"
   fi
   run az webapp deploy --resource-group "$PORTAL_RG" --name "$APP" --src-path "$WORKDIR/site.zip" --type zip --restart true --output none
   # Set only after the new files are in place: changing a setting restarts the app, so any process that reports
@@ -218,37 +273,30 @@ upload() {
 smoke_test() {
   note "5. Smoke test"
   if [ "$DRY_RUN" = 1 ]; then
-    printf 'DRY-RUN  %s\n' "(poll /healthz on the ${ENVIRONMENT} site for up to ten minutes until it reports ${COMMIT}; then status ok, numeric sync_age_s, and / redirects to sign-in)"
+    printf 'DRY-RUN  %s\n' "(poll /healthz on the ${ENVIRONMENT} site for up to ten minutes until it reports ${COMMIT}; then status ok, numeric sync_age_s, version, and / redirects to sign-in)"
     return 0
   fi
-  local code="000" seen="none" location="" health="$WORKDIR/health.json"
+  local code="000" seen="none" health="$WORKDIR/health.json"
   # Wait until /healthz reports this commit, not merely until it first answers: during the restarts the
   # previous process can still answer 200. Up to ten minutes.
   for _ in $(seq 1 60); do
     code="$(fetch_health "$HOST" "$health")"
     if [ "$code" = 200 ]; then
-      seen="$(jq -r '.version // "none"' "$health" 2>/dev/null || echo unreadable)"
+      seen="$(jq -r '.version // "none"' "$health" 2>/dev/null | tr -cd 'A-Za-z0-9._-' | cut -c1-40)"
       [ "$seen" = "$COMMIT" ] && break
     fi
     sleep 10
   done
   [ "$code" = 200 ] && [ "$seen" = "$COMMIT" ] \
-    || fail "/healthz never reported version ${COMMIT} (last status ${code}, last version ${seen})."
-  jq -e --arg v "$COMMIT" '.status == "ok" and (.sync_age_s | type == "number") and .version == $v' "$health" >/dev/null \
-    || fail "/healthz reports ${COMMIT} but its body is not the documented one."
-  note "   /healthz: 200 from version ${COMMIT} with the documented body."
-  read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent "$BROWSER" "https://${HOST}/" || true)
-  case "$code" in
-    301 | 302 | 303 | 307 | 308) ;;
-    *) fail "/ did not redirect an unauthenticated visitor (status ${code})." ;;
-  esac
-  redirects_to_sign_in "$location" || fail "/ redirected, but not to the sign-in page."
-  note "   /: redirects to sign-in when unauthenticated."
+    || fail "/healthz never reported version ${COMMIT} (last status ${code}, last version ${seen:-none})."
+  site_passes_smoke_check "$HOST" || fail "Smoke test on ${ENVIRONMENT}: ${SMOKE_FAILURE}."
+  note "   /healthz: 200 from version ${COMMIT} with status ok and a numeric sync_age_s; / redirects to sign-in."
 }
 
 note "=== Deploy commit ${COMMIT} to ${ENVIRONMENT} ==="
 take_lock
-check_test_runs_this_commit
+export_pinned_tree
+check_test_passes_smoke_check
 migrate_and_check_database
 check_sign_in_is_on
 upload

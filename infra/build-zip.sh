@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
 # Makes the zip that is uploaded to a web app: the committed files plus the Python packages from requirements.txt, built here for Linux.
-# Run by infra/deploy.sh for test and prod, so both ship the same thing. Usage: build-zip.sh <output.zip>
+# Run by infra/deploy.sh for test and prod on the files it exported from the pinned commit, so both ship the same thing; usable alone on HEAD. Usage: build-zip.sh <output.zip> [<exported folder>]
 # Without it the web app would have to download and build the packages itself, which takes about four minutes and made the upload time out.
 set -euo pipefail
 
-if [ "$#" -ne 1 ]; then
-  echo "Usage: build-zip.sh <output.zip>" >&2
+# With a folder (the files of one commit, exported by git archive) the zip holds exactly that folder and its
+# requirements.txt; without one it holds the committed files at HEAD of this clone.
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+  echo "Usage: build-zip.sh <output.zip> [<exported folder>]" >&2
   exit 2
 fi
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 OUTPUT="$1"
 case "$OUTPUT" in /*) ;; *) OUTPUT="$PWD/$OUTPUT" ;; esac
+SOURCE=""
+if [ "$#" -eq 2 ]; then
+  [ -f "$2/requirements.txt" ] || { echo "$2 is not an exported copy of the repository (no requirements.txt); nothing was zipped." >&2; exit 1; }
+  SOURCE="$(cd "$2" && pwd)"
+fi
+REQUIREMENTS="${SOURCE:-$ROOT}/requirements.txt"
 
 # Where the packages sit inside the zip. infra/lib.sh (PYTHONPATH_FOR_APP) points the web app at the same place.
 PACKAGES_IN_ZIP=".python_packages/lib/site-packages"
@@ -19,9 +27,14 @@ PACKAGES_IN_ZIP=".python_packages/lib/site-packages"
 STAGING="$(mktemp -d)"
 trap 'rm -rf "$STAGING"' EXIT
 
-echo "Packing the committed files"
 rm -f "$OUTPUT"
-git -C "$ROOT" archive --format=zip --output "$OUTPUT" HEAD
+if [ -n "$SOURCE" ]; then
+  echo "Packing the exported files"
+  (cd "$SOURCE" && zip -q -r -X "$OUTPUT" . -x '*/__pycache__/*' '*.pyc')
+else
+  echo "Packing the committed files"
+  git -C "$ROOT" archive --format=zip --output "$OUTPUT" HEAD
+fi
 
 # The platform flags make the result the same whether this runs on a Mac or on Linux:
 # wheels for 64-bit Linux and Python 3.13 only, never a package that must be compiled on the server.
@@ -30,7 +43,7 @@ mkdir -p "$STAGING/$PACKAGES_IN_ZIP"
 python3 -m pip install --quiet --disable-pip-version-check --no-compile \
   --only-binary=:all: --implementation cp --python-version 3.13 --abi cp313 \
   --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 --platform manylinux_2_28_x86_64 \
-  --target "$STAGING/$PACKAGES_IN_ZIP" -r "$ROOT/requirements.txt"
+  --target "$STAGING/$PACKAGES_IN_ZIP" -r "$REQUIREMENTS"
 
 # Stop here, before uploading anything, if the two packages the start command needs are not in the folder.
 for needed in gunicorn uvicorn_worker uvicorn fastapi psycopg; do
