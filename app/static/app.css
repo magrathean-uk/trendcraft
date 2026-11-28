@@ -648,6 +648,8 @@ a.row:focus-visible::after,
 .sheet-stack > a { align-self: flex-start; }
 .sheet-split { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); }
 .sheet-split > * { min-width: 0; overflow-wrap: anywhere; }
+/* A figure beside a name never breaks: the name wraps, the amount stays whole ("£42,120", never "£42,12" / "0"). */
+.sheet-split > strong { flex: none; white-space: nowrap; overflow-wrap: normal; }
 .sheet-thirds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
 .sheet-thirds > :nth-child(2) { text-align: center; }
 .sheet-thirds > :nth-child(3) { text-align: right; }
@@ -1653,6 +1655,34 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
   background-repeat: no-repeat;
   background-position: 0 0, 0 25%, 0 50%, 0 75%;
 }
+/* A value above its bar clears the paper around it, so a dot never sits on or touches a label. */
+.month-bars .activity-value {
+  position: relative;
+  padding-inline: var(--s1);
+  background: var(--worksheet);
+  box-shadow: 0 0 0 var(--s1) var(--worksheet);
+}
+/* An empty month is quiet: its paper is fainter still, so it does not read as a column of marks. */
+.month-bars .activity-month[data-empty] .activity-plot::before { opacity: var(--o-quiet); }
+/* Course colours. Each course in the catalogue has one token (--course-1 to --course-6, then --course-other); a
+   stacked bar's parts, a meter's fill and the square mark in a legend take it as --course-ink. */
+.course-stack { display: flex; flex-direction: column-reverse; background: none; }
+.course-part { flex: var(--part) 1 0; min-height: var(--hairline-w); background: var(--course-ink); }
+.course-part + .course-part { border-bottom: var(--stack-gap) solid var(--worksheet); }
+.course-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  margin: var(--s4) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+}
+.course-legend li { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.month-bars-short .course-legend { flex-direction: column; }
+.course-mark { flex: none; width: var(--course-mark); height: var(--course-mark); background: var(--course-ink); }
 .month-bars .activity-month-label {
   font-family: var(--font-kicker);
   font-size: var(--fs-caption);

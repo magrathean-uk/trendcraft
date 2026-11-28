@@ -63,10 +63,24 @@
   --series-progress: light-dark(#2B7F97, #7CC7DC); /* in progress */
   --series-withdrawn: light-dark(#4F4F53, #77777D);
   --series-people: light-dark(#5B6B8C, #A4B3D1); /* learners by role on People */
+  /* Courses: one colour per course in the customer's catalogue, in catalogue order, the same on every page. Six,
+     then a shared Other. All reach 3:1 on the worksheet in both themes, every pair stays apart under protan and
+     deutan simulation (OKLab delta E 8.4 light, 9.4 dark) and for full colour vision (15 or more), and none is a
+     green, teal or grey, so a course is never read as completed, in progress or withdrawn. Marked as a square,
+     never the status dot. */
+  --course-1: light-dark(#284CAC, #618DF3); /* blue */
+  --course-2: light-dark(#BA4F1F, #B74506); /* orange */
+  --course-3: light-dark(#B38F18, #A88822); /* ochre */
+  --course-4: light-dark(#8C5CBD, #8256AF); /* violet */
+  --course-5: light-dark(#D86692, #D55C8C); /* rose */
+  --course-6: light-dark(#841D6B, #E6A2E7); /* plum */
+  --course-other: light-dark(#7D8898, #A4AFBF); /* a seventh and later course */
+  --course-mark: 8px; /* the square beside a course's name in a legend */
   --grid: light-dark(rgba(60, 60, 67, .18), rgba(235, 235, 245, .18));
   --ref: light-dark(rgba(60, 60, 67, .35), rgba(235, 235, 245, .35));
   --track: color-mix(in srgb, var(--text-2) 18%, transparent); /* empty progress track and unlit journey line */
-  --paper-dot: radial-gradient(circle, var(--ref) 1px, transparent 1.5px); /* graph paper under a twelve-month chart */
+  --paper: light-dark(rgba(60, 60, 67, .22), rgba(235, 235, 245, .2)); /* graph paper's dots: quieter than the baseline */
+  --paper-dot: radial-gradient(circle, var(--paper) 1px, transparent 1.5px); /* graph paper under a twelve-month chart */
   --paper-dot-h: 3px; /* the strip each row of dots is drawn in */
 
   /* Browser chrome colour (theme-color meta). Must equal the top of the page background. */
@@ -208,6 +222,7 @@
   --o-press: .8;
   --o-disabled: .55;
   --o-unselected: .78;
+  --o-quiet: .4; /* the graph paper of an empty month */
 }
 
 /* Light unless the person chose dark (the theme cookie, read by the server, so there is no flash). */

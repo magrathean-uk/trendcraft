@@ -435,11 +435,12 @@ def order_row(order):
             }
 
 
-def orders_values(orders):
+def orders_values(orders, tokens=None):
     open_rows = [order_row(o) for o in orders if o["status"] in data.OPEN_ORDER_STATUSES]
     closed_rows = [order_row(o) for o in orders if o["status"] not in data.OPEN_ORDER_STATUSES]
     total = sum(o["total_pence"] for o in orders)
-    summary = [plural(len(orders), "order", "orders"), f"£{pounds_text(total)} in total"] if orders else None
+    open_count = sum(1 for o in orders if o["status"] in data.OPEN_ORDER_STATUSES)
+    summary = [plural(len(orders), "order", "orders"), f"{open_count:,} open"] if orders else None
     has_recorded_prices = any(
         order["show_recorded_prices"] and any(line["unit_price"] is not None for line in order["purchase_lines"])
         for order in closed_rows
@@ -486,8 +487,10 @@ def orders_values(orders):
         }]
     paid_total = sum(course["amount"] for course in ranked_courses)
     recorded_paid_total = sum(order["total_pence"] for order in orders if order["status"] == "paid")
+    tokens = tokens or {}
     paid_spend = [
         {"name": course["name"], "amount": pounds_text(course["amount"]),
+         "token": tokens.get(course["id"], "course-other"),
          "share": round(100 * course["amount"] / paid_total, 2),
          "sources": [
              {"href": (learning_href(f"/orders/{source['id']}", {"paid_course": course["id"]}) + f"#line-{source['line_ids'][0]}"
@@ -1039,6 +1042,96 @@ def share(part, whole):
     return round(100 * part / whole, 1) if whole else 0
 
 
+# ---------- course colours ----------
+
+COURSE_SLOTS = 6  # --course-1 to --course-6 in tokens.css; a seventh and later course shares --course-other
+
+
+def course_tokens(products):
+    """Each course in the customer's catalogue gets its colour token in catalogue order (name, then reference, as
+    Products lists them), so a course has the same colour on every page that shows it."""
+    return {str(product["product_id"]): f"course-{index + 1}" if index < COURSE_SLOTS else "course-other"
+            for index, product in enumerate(products)}
+
+
+def course_part(product_id, products_by_id, tokens):
+    """The token and the name a chart shows for one course; courses past the sixth are one "Other courses" part."""
+    token = tokens.get(str(product_id), "course-other")
+    product = products_by_id.get(str(product_id))
+    return token, (product["name"] if product and token != "course-other" else "Other courses")
+
+
+def course_legend(products, tokens, present):
+    """Mark and name for each course a chart shows, in catalogue order, with "Other courses" last."""
+    items, other = [], False
+    for product in products:
+        product_id = str(product["product_id"])
+        if product_id not in present:
+            continue
+        if tokens[product_id] == "course-other":
+            other = True
+        else:
+            items.append({"name": product["name"], "token": tokens[product_id]})
+    if other or any(product_id not in tokens for product_id in present):
+        items.append({"name": "Other courses", "token": "course-other"})
+    return items
+
+
+def course_months(counts, today, products):
+    """A twelve-month series whose every month is split by course: counts maps a month's first day to a Counter of
+    product IDs. Each month's parts add up to its printed total; None when the twelve months hold nothing."""
+    if not any(sum(month.values()) for month in counts.values()):
+        return None
+    months = [activity.month_start(today, offset) for offset in range(-11, 1)]
+    series = activity.monthly_series({month: sum(counts.get(month, Counter()).values()) for month in months}, today)
+    tokens = course_tokens(products)
+    by_id = {str(product["product_id"]): product for product in products}
+    order = {product_id: index for index, product_id in enumerate(by_id)}
+    present = set()
+    for month, item in zip(months, series["items"]):
+        parts = {}
+        for product_id, count in sorted(counts.get(month, Counter()).items(),
+                                        key=lambda entry: (order.get(entry[0], len(order)), entry[0])):
+            if not count:
+                continue
+            present.add(product_id)
+            token, name = course_part(product_id, by_id, tokens)
+            part = parts.setdefault(token, {"token": token, "name": name, "value": 0})
+            part["value"] += count
+        item["parts"] = list(parts.values())
+    series["legend"] = course_legend(products, tokens, present)
+    return series
+
+
+def completions_by_course(rosters, today):
+    """Completions in the last twelve months by month and course, from the programmes' own rosters."""
+    first = activity.month_start(today, -11)
+    counts = {}
+    for programme in rosters:
+        for row in programme["roster"]:
+            day = row["completed_on"]
+            if row["status"] == "completed" and day and first <= day <= today:
+                counts.setdefault(activity.month_start(day), Counter())[str(programme["product_id"])] += 1
+    return counts
+
+
+def orders_by_course(orders, products, today):
+    """Orders placed in the last twelve months by month and course. An order is counted once, under the course of its
+    largest line (by amount, then catalogue order), so each month's parts add up to its number of orders."""
+    first = activity.month_start(today, -11)
+    order = {str(product["product_id"]): index for index, product in enumerate(products)}
+    counts = {}
+    for row in orders:
+        day = row["ordered_on"]
+        if not day or not first <= day <= today:
+            continue
+        lines = [line for line in row.get("purchase_lines") or [] if line.get("product_id")]
+        main = min(lines, key=lambda line: (-(line.get("quantity") or 0) * (line.get("unit_price_pence") or 0),
+                                            order.get(str(line["product_id"]), len(order)))) if lines else None
+        counts.setdefault(activity.month_start(day), Counter())[str(main["product_id"]) if main else "none"] += 1
+    return counts
+
+
 def reports_values(programmes, learners):
     """Everything Reports shows: totals, the two charts (already measured, in percent) and the programme rows."""
     today = datetime.datetime.now(UK_TIME).date()
@@ -1064,6 +1157,7 @@ def reports_values(programmes, learners):
             "role_coverage": role_coverage_values(g, "reports") if summary_row["state"]["label"] == "Running" else None,
             "latest_completion": latest_completion_values(g, "reports"),
             "handover": handover_dates(g, today),
+            "starts_iso": g["starts_on"].isoformat() if g["starts_on"] else "",
             "index": index,
         })
     enrolled = sum(g["enrolled"] or 0 for g in programmes)
@@ -1298,11 +1392,27 @@ def overview_figures(running):
     ]
 
 
+def with_course_months(conn, page):
+    """Adds what the completions chart needs to split each month by course: the catalogue (for the colours) and
+    every programme's roster, read through the same customer-scoped reads as the programme page."""
+    page["products"] = data.read_products(conn)
+    page["rosters"] = [programme for programme in (data.read_programme(conn, row["programme_id"])
+                                                   for row in page["programmes"]) if programme]
+    return page
+
+
+def training_values(page, today):
+    """The completions chart split by course, and attendance by completion month."""
+    training = activity.training_series(page["training_months"], today)
+    training["completions"] = course_months(completions_by_course(page["rosters"], today), today, page["products"])
+    return training
+
+
 def overview_page(request: Request):
     today = datetime.datetime.now(UK_TIME).date()
     period = activity.month_start(today, -11), today
     caller, user, (page, stamp) = run_customer_request(
-        request, lambda conn: read_consistent_learning(conn, lambda c: data.read_overview_page(c, period)))
+        request, lambda conn: read_consistent_learning(conn, lambda c: with_course_months(c, data.read_overview_page(c, period))))
     next_session = os.environ.get("PORTAL_NEXT_SESSION", "").strip()
     running = overview_programmes(page["programmes"])
     return render_page(
@@ -1311,7 +1421,7 @@ def overview_page(request: Request):
         figures=overview_figures(running), head_meta=overview_meta(running),
         recent_orders=[order_row(o) for o in page["recent_orders"]],
         running_programmes=running,
-        training=activity.training_series(page["training_months"], today),
+        training=training_values(page, today),
         contact=contact_values(contact_override() or page["contact"]),
         next_session={"title": next_session} if next_session else None)
 
@@ -1335,9 +1445,10 @@ def orders_figures(orders):
 
 
 def orders_page(request: Request):
-    caller, user, (page, stamp) = run_customer_request(
-        request, lambda conn: (data.read_orders_page(conn), data.read_sync_stamp(conn)))
-    values = orders_values(page["orders"])
+    caller, user, (page, stamp, products) = run_customer_request(
+        request, lambda conn: (data.read_orders_page(conn), data.read_sync_stamp(conn), data.read_products(conn)))
+    values = orders_values(page["orders"], course_tokens(products))
+    today = datetime.datetime.now(UK_TIME).date()
     requested_source = request.query_params.get("paid_source")
     paid_source = next(
         (source["target"] for course in values["paid_spend"] for source in course["sources"]
@@ -1349,7 +1460,7 @@ def orders_page(request: Request):
     return render_page(request, "orders.html", **signed_in_values(caller, user, page["customer"], "orders", "Orders"),
                        order_contact=contact, paid_source=paid_source, stamp=stamp_values(stamp),
                        figures=orders_figures(page["orders"]),
-                       order_activity=activity.order_series(page["orders"], datetime.datetime.now(UK_TIME).date()),
+                       order_activity=course_months(orders_by_course(page["orders"], products, today), today, products),
                        **values)
 
 
@@ -1403,6 +1514,15 @@ def figure(label, value, unit=None, note=None, meter=None, sign=None):
     return {"label": label, "value": value, "unit": unit, "note": note, "meter": meter, "sign": sign}
 
 
+def course_usage(products, bookings):
+    """Booked units by course, in catalogue order, each in its course colour, measured against the largest."""
+    tokens = course_tokens(products)
+    items = [{"label": product["name"], "value": bookings[product["product_id"]],
+              "text": f"{bookings[product['product_id']]:,}", "token": tokens[str(product["product_id"])]}
+             for product in products if product["product_id"] in bookings]
+    return {"items": items, "peak": max(1, max(item["value"] for item in items))} if items else None
+
+
 def products_page(request: Request):
     caller, user, (page, stamp) = run_customer_request(
         request, lambda conn: (data.read_products_page(conn), data.read_sync_stamp(conn)))
@@ -1426,8 +1546,7 @@ def products_page(request: Request):
     return render_page(request, "products.html",
                        **signed_in_values(caller, user, page["customer"], "products", "Products"),
                        stamp=stamp_values(stamp), figures=figures, products=rows,
-                       course_usage=activity.ranked_series((product["name"], page["bookings"][product["product_id"]])
-                           for product in products if product["product_id"] in page["bookings"]),
+                       course_usage=course_usage(products, page["bookings"]),
                        booked_units=units,
                        formats=sorted(format_counts.items(), key=lambda item: (-item[1], item[0])),
                        summary=[plural(len(products), "product", "products")] if products else None)
@@ -1614,7 +1733,7 @@ def reports_page(request: Request):
     period = activity.month_start(today, -11), today
 
     def read(conn):
-        page = data.read_reports_page(conn, period)
+        page = with_course_months(conn, data.read_reports_page(conn, period))
         values = reports_values(page["programmes"], page["learners"])
         primary = values["primary_report"]
         # The existing register limit bounds this preview and keeps large rosters on their own page.
@@ -1639,7 +1758,7 @@ def reports_page(request: Request):
     caller, user, ((page, values), stamp) = run_customer_request(
         request, lambda conn: read_consistent_learning(conn, read))
     return render_page(request, "reports.html",
-                       training=activity.training_series(page["training_months"], today),
+                       training=training_values(page, today),
                        **signed_in_values(caller, user, page["customer"], "reports", "Reports"),
                        learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"]),
                        stamp=stamp_values(stamp), figures=reports_figures(values["totals"], page["learners"], values["completion_detail"]),

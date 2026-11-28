@@ -148,6 +148,12 @@
     animation: grow-right var(--dur-show) var(--ease-snappy) backwards;
     animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
   }
+  /* A twelve-month chart stacked by course grows from its baseline once, when first seen. */
+  .js .course-bars[data-chart].is-seen .activity-column {
+    transform-origin: bottom center;
+    animation: grow-up var(--dur-show) var(--ease-snappy) backwards;
+  }
+  :root.skip-entrance .course-bars[data-chart].is-seen .activity-column { animation: none; }
   /* Meters grow from the left once, when first seen; arriving by a page transition or Back they are in place. */
   .js [data-chart].is-seen .meter-fill { animation: grow-right var(--dur-show) var(--ease-snappy) backwards; }
   :root.skip-entrance [data-chart].is-seen .meter-fill { animation: none; }

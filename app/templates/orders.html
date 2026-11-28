@@ -5,15 +5,14 @@
     Context it expects, on top of base.html's: stamp, figures, summary, sections (Open and Closed, each with orders),
     has_course_formats, order_activity, paid_spend, paid_spend_total, paid_source and order_contact. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, meter, pounds %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, meter, pounds, course_bars %}
 {% from "_record_rows.html" import order_register %}
-{% from "_activity.html" import month_bars %}
 
 {% block sheet_class %}{% endblock %}
 
 {% block band %}
 {{ page_head("Orders", parent=user.customer_name, stamp=stamp,
-             meta="Course formats come from the current catalogue" if has_course_formats else (summary | join(" · ") if summary else "No orders yet")) }}
+             meta=summary | join(" · ") if summary else "No orders yet") }}
 {{ figures_strip(figures) }}
 {% endblock %}
 
@@ -44,7 +43,7 @@
   {% call sheet_section("Orders placed by month", "orders-monthly") %}
     <div class="sheet-body sheet-stack">
       <p class="sheet-quiet">{{ order_activity.period }}</p>
-      {{ month_bars(order_activity, "orders-monthly", "bookings", short=true) }}
+      {{ course_bars(order_activity, "orders-monthly", short=true, noun=("order", "orders")) }}
     </div>
   {% endcall %}
   {%- endif %}
@@ -54,9 +53,9 @@
   {% call sheet_section("Paid spend by course", "paid-spend-title", end=paid_total, extra_class="catalogue-paid-spend") %}
     <ul class="sheet-list sheet-list-static" data-chart>
       {%- for course in paid_spend %}
-      <li>
-        <span class="sheet-split"><span class="sheet-row-title">{{ course.name }}</span><strong class="tabular">{{ pounds(course.amount) }}</strong></span>
-        {{ meter(course.share, "£" ~ course.amount ~ " of £" ~ paid_spend_total, "series-bookings") }}
+      <li data-course="{{ course.token }}" data-course-name="{{ course.name }}">
+        <span class="sheet-split"><span class="sheet-row-title">{{ course.name }}</span><strong class="tabular amount">{{ pounds(course.amount) }}</strong></span>
+        {{ meter(course.share, "£" ~ course.amount ~ " of £" ~ paid_spend_total, course.token) }}
         {%- if course.sources | length == 1 %}
         {%- set source = course.sources[0] %}
         <a class="text-link press record-return-target catalogue-paid-spend-source" id="{{ source.target }}" href="{{ source.href }}">Receipt {{ source.label }}<span class="visually-hidden">, {% if source.reference != source.label %}{{ source.reference }}, {% endif %}{{ course.name }}</span></a>
@@ -77,11 +76,17 @@
   {%- endif %}
 
   {%- if order_contact %}
-  {% call sheet_section("A question about an order?", "order-help-title", extra_class="catalogue-order-help") %}
-    <a id="order-help-contact" class="sheet-list-link press record-return-target" href="{{ order_contact.href }}">
+  {% call sheet_section("Point of contact", "order-help-title", extra_class="overview-contact catalogue-order-help") %}
+    <a id="order-help-contact" class="sheet-list-link sheet-contact press record-return-target" href="{{ order_contact.href }}">
       <span class="sheet-row-title">{{ order_contact.name }}</span>
-      <span class="sheet-row-sub">Your point of contact{% if order_contact.role %} · {{ order_contact.role }}{% endif %}</span>
+      {%- if order_contact.role %}<span class="sheet-row-sub">{{ order_contact.role }}</span>{% endif %}
     </a>
+    {%- if order_contact.email or order_contact.phone %}
+    <p class="sheet-foot sheet-contact-actions">
+      {%- if order_contact.email %}<a class="text-link press" href="mailto:{{ order_contact.email }}">{{ order_contact.email.split("@")[0] }}<wbr>{% if "@" in order_contact.email %}@{{ order_contact.email.split("@", 1)[1] }}{% endif %}</a>{% endif %}
+      {%- if order_contact.phone %}<a class="text-link press tabular" href="{{ order_contact.phone_href }}">{{ order_contact.phone }}</a>{% endif %}
+    </p>
+    {%- endif %}
   {% endcall %}
   {%- endif %}
 </aside>

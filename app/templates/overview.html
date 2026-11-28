@@ -11,9 +11,8 @@
       next_session      None, or dict: title and optional when_text
       contact           None, or dict: name, role, email, phone, phone_href and href -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, course_bars %}
 {% from "_record_rows.html" import order_register %}
-{% from "_activity.html" import month_bars %}
 
 {% block sheet_class %}{% endblock %}
 
@@ -89,7 +88,7 @@
   {%- if training.completions %}
   {%- set period %}<span class="sheet-meta">{{ training.completions.period }}</span>{% endset %}
   {% call sheet_section("Completions across programmes", "overview-completions", end=period) %}
-    <div class="sheet-body">{{ month_bars(training.completions, "overview-completions", "completion") }}</div>
+    <div class="sheet-body">{{ course_bars(training.completions, "overview-completions") }}</div>
   {% endcall %}
   {%- elif running_programmes %}
   {% call sheet_section("Completions across programmes", "overview-completions") %}

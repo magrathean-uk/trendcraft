@@ -41,11 +41,11 @@
   {%- if course_usage %}
   {%- set units_total %}<span class="sheet-meta tabular">{{ "{:,}".format(booked_units) }} in total</span>{% endset %}
   {% call sheet_section("Booked units by course", "booked-units", end=units_total) %}
-    <ul class="sheet-list sheet-list-static" role="list" aria-label="Booked units by course">
+    <ul class="sheet-list sheet-list-static" role="list" aria-label="Booked units by course" data-chart>
       {%- for item in course_usage["items"] %}
-      <li>
-        <span class="sheet-split"><span class="sheet-row-title">{{ item.label }}</span><strong class="tabular">{{ item.text }}</strong></span>
-        {{ meter((item.value * 100 / course_usage.peak) | round(1), item.text ~ " booked units", "series-bookings") }}
+      <li data-course="{{ item.token }}" data-course-name="{{ item.label }}">
+        <span class="sheet-split"><span class="sheet-row-title">{{ item.label }}</span><strong class="tabular amount">{{ item.text }}</strong></span>
+        {{ meter((item.value * 100 / course_usage.peak) | round(1), item.text ~ " booked units", item.token) }}
       </li>
       {%- endfor %}
     </ul>

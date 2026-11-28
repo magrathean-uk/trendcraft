@@ -609,7 +609,7 @@ def test_order_register_shows_course_names_without_thumbnails(client, callers):
 def test_order_register_keeps_booked_quantities_when_catalogue_format_changes(client, callers, urls):
     def order_line(page):
         assert page.status_code == 200
-        assert "Course formats come from the current catalogue" in page.text
+        assert re.search(r'<p class="head-meta">\d+ orders · \d+ open</p>', page.text)
         row = next(row for row in re.findall(r'<a class="row catalogue-order-row\b.*?</a>', page.text, re.S)
                    if "SO-73EQ97" in row)
         assert "Health and Safety Refresher" in row

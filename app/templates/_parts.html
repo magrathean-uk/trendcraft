@@ -149,3 +149,36 @@
   {%- endif %}
 </p>
 {%- endmacro %}
+
+{#- The legend under a chart that shows courses: a square mark in the course's colour and the course's name, in
+    catalogue order. The square is never the status dot, so a course is not read as a status. -#}
+{% macro course_legend(items, extra_class="") -%}
+<ul class="course-legend{% if extra_class %} {{ extra_class }}{% endif %}" aria-hidden="true">
+  {%- for item in items %}<li data-course="{{ item.token }}"><span class="course-mark" style="--course-ink: var(--{{ item.token }})"></span>{{ item.name }}</li>{% endfor -%}
+</ul>
+{%- endmacro %}
+
+{#- The twelve-month chart with each month's bar stacked by course (catalogue order from the baseline up) and the
+    month's total printed above it; the legend follows. Every month and course is also text for assistive technology.
+    Drawn on the server, so it is complete without JavaScript; app.js only adds the first-time draw-in. id is the
+    section heading that names the chart; short draws the side-column size; noun names what is counted. -#}
+{% macro course_bars(series, id, short=false, noun=("completion", "completions")) -%}
+<figure class="activity-figure month-bars course-bars{% if short %} month-bars-short{% endif %}" data-chart aria-labelledby="{{ id }}">
+  <ol class="activity-months" style="--activity-peak: {{ series.peak }}">
+    {%- for item in series["items"] %}
+    <li class="activity-month"{% if not item.value %} data-empty{% endif %}>
+      <span class="visually-hidden">{{ item.full }}: {{ item.value or 0 }} {{ noun[0] if item.value == 1 else noun[1] }}{% for part in item.parts %}, {{ part.name }} {{ part.value }}{% endfor %}</span>
+      <span class="activity-plot" aria-hidden="true">
+        {%- if item.value %}
+        <span class="activity-value">{{ item.text }}</span><span class="activity-column course-stack" style="--activity-value: {{ item.value }}">
+          {%- for part in item.parts %}<span class="course-part" data-course="{{ part.token }}" data-value="{{ part.value }}" style="--part: {{ part.value }}; --course-ink: var(--{{ part.token }})"></span>{% endfor -%}
+        </span>
+        {%- endif %}
+      </span>
+      <span class="activity-month-label" aria-hidden="true"><span class="activity-month-name">{{ item.label }}</span><span class="activity-month-initial">{{ item.label[:1] }}</span></span>
+    </li>
+    {%- endfor %}
+  </ol>
+  {{ course_legend(series.legend) }}
+</figure>
+{%- endmacro %}
