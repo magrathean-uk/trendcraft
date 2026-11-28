@@ -263,3 +263,5 @@ One line per decision, newest last. Date, decision, reason.
 - 28/11/26: Combine the signed-off browser design with the five reviewed fixes in one release candidate. Verify the combined tree before deploying it to test and then demo production.
 
 - 28/11/26: Show the six assigned fictional contact portraits in People. Process Microsoft authentication on the home page in owner-access mode so the existing session reaches the portal after sign-in.
+
+- 28/11/26: Pair the fictional People records with their existing or dedicated disabled home-directory profiles. Refresh their display names and portraits through the existing directory administrator connection, and serve them through the customer-scoped portal.

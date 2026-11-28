@@ -333,3 +333,24 @@ Sources (checked 28 November 2026):
 (`loginParameters` with `response_type=code id_token` and `https://graph.microsoft.com/User.Read`);
 [Get profilePhoto](https://learn.microsoft.com/en-us/graph/api/profilephoto-get?view=graph-rest-1.0)
 (sizes 48x48 to 648x648, 404 when no photo exists, permissions).
+
+## Demo People directory refresh
+
+The portal displays the name and photo obtained from Microsoft Graph for each paired fictional contact or learner. Its normal customer policy also protects the photo route. The web app uses the cached copy and keeps its existing Microsoft permissions.
+
+The private manifest pairs a stable customer reference and person reference with the fixture's immutable person ID and an exact home-tenant username. For a pre-existing demo account it also records the verified Entra object ID. The operator restores display-only identities if needed, creates missing profiles disabled, and uploads an assigned fictional JPEG only when the tenant profile has no photo. Existing accounts, photos and portal sign-in grants are preserved.
+
+From the directory administrator's Mac, use the existing Azure CLI connection to inventory or refresh. Keep the input and output outside Git. The export includes directory identifiers and photos and is created with owner-only access.
+
+```bash
+python3 infra/directory-profiles.py inventory /private/path/manifest.json
+python3 infra/directory-profiles.py refresh /private/path/manifest.json /private/path/export.json
+```
+
+After migration 0005, run the import as the deployment database owner with its connection URL in `OWNER_DATABASE_URL`, first on test and then on demo prod. Use the existing temporary firewall and Key Vault connection procedure. The import checks the complete profile export and pairs each active row by customer, person reference and fixture ID in one transaction.
+
+```bash
+python3 infra/directory-profiles.py import /private/path/manifest.json /private/path/export.json
+```
+
+Repeat refresh and import when directory names or photos change, or after a fixture change removes and later recreates a person. The current demo fixture snapshots contain the same People identifiers.
