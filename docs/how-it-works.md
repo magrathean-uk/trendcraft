@@ -50,6 +50,8 @@ Step by step:
 
 **On a laptop** there is no Microsoft sign-in. A stand-in called the **local identity shim** plays invented users. The README's setup uses `/local/switch/client` and `/local/switch/staff` to change between them. It works only when the setting `ENV` is exactly `local`, and the app refuses to start at all if the shim is switched on while running on Azure (`app/identity.py`, `refuse_to_start_if_shim_is_unsafe`).
 
+**The account photo.** The account slot shows the person's own Microsoft profile photo, else their initial. Sign-in asks Microsoft for one extra permission, `User.Read`, and App Service keeps the resulting Microsoft Graph token on the server, passing it to the portal in a header. `GET /me/photo` uses that token to ask Graph for the caller's own 96x96 photo at a fixed address and returns only a small, checked JPEG or PNG, never cached. The browser never holds a Graph token and can only ever get its own photo: the route takes no parameter, so the session decides whose photo it is. Any miss is an empty 404 and the initial stays (`app/photo.py`). Locally, `PORTAL_LOCAL_PHOTOS` names an image file per invented user instead, and the app refuses to start with it on Azure.
+
 ---
 
 ## 2. How the portal decides what they may see
@@ -223,6 +225,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 |---|---|
 | `app/main.py` | The front door: every web address, the sign-in gate in front of each page, the error pages and the 30-minute sync timer. |
 | `app/identity.py` | Works out who is calling from the sign-in header (or the local shim) and holds the tenant allow-list. |
+| `app/photo.py` | Fetches the caller's own profile photo from Microsoft Graph with their session's token (or the local stand-in) for `/me/photo`. |
 | `app/db.py` | Every database conversation: the connection pool, the customer request transaction, the staff transaction and the audit writer. |
 | `app/data.py` | The read-only queries behind each page. |
 | `app/sync.py` | Copies the fixture snapshots into the customer tables and records what changed. |
@@ -293,6 +296,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 | `tests/test_switcher.py` | Proves the organisation switch and per-customer staff access through HTTP, including refusals, audit rows and forged browser values. |
 | `tests/test_audit.py` | Proves audit rows survive a failed request and that the app can write them but never read them. |
 | `tests/test_sync.py` | Proves the reconcile applies exactly the snapshot 2 changes, runs one at a time, and that reset finishes within 30 seconds and keeps users. |
+| `tests/test_photo.py` | Proves `/me/photo` with a stand-in Graph: the fixed address, the safe headers, every miss as an empty 404, no token in a reply or log, and the local stand-in refused on Azure. |
 | `tests/test_identity.py` | Tests that the sign-in header reader, the allow-list and the local shim refuse the bad inputs it lists, using an invented header and the redacted real one. |
 | `checks/explain_it_pointers.py` | Fails the build if a line range in `docs/explain-it.md` is past the end of its file or no longer contains the function or text it names. |
 | `checks/design_lint.py` | Fails the build if any stylesheet or template outside `tokens.css` uses a raw colour, size, speed or other banned value. |
