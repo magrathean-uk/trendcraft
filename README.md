@@ -82,6 +82,14 @@ PORTAL_ACCESS_CUSTOMERS=AC-EX7R9X,AC-9MQMC7 \
   .venv/bin/python -m app.cli grant-access
 ```
 
+To mark that user a contractor (a label only: it grants nothing; `unmark-contractor` clears it). Without a user row yet, `mark-contractor` makes one, so it can run before their first sign-in:
+
+```bash
+PORTAL_ACCESS_TENANT_ID=11111111-1111-4111-8111-111111111111 \
+PORTAL_ACCESS_OBJECT_ID=33333333-3333-4333-8333-333333333333 \
+  .venv/bin/python -m app.cli mark-contractor
+```
+
 In People, search for a contact or learner and open their profile. Learner enrolments link to programme rosters, which are also available from Reports and the running programmes on Overview. A course in Products opens its related orders and programmes. Order receipts link to the courses on their lines. Open My account from the account button to find help, privacy and your own Support details. The portal opens in light mode; choose Light or Dark in the side rail (in My account on a phone) and the choice is kept for later visits in that browser.
 
 ## Deploy
@@ -127,7 +135,7 @@ The budget has thresholds at 50, 80 and 100 percent of £15 a month, in the subs
 | Region and resilience | One region (UK West); one small app plan shared by test and prod; one burstable database server per environment, no high availability | Zone-redundant database and app, separate plans for test and prod, a second region if the business needs it |
 | Database network | Public endpoint with one firewall rule per app outbound address; `infra/deploy.sh` and the operator's database helper open a temporary rule for the Mac they run on | Private networking, no public database endpoint |
 | Deployment | Zip deploy with a restart (a short outage), run by hand with `infra/deploy.sh`: test, then prod once test is healthy on the same commit; no automatic rollback | Deployment slots with a swap, an automated pipeline with one approval, a rollback step |
-| Access model | Memberships per person and customer, ticked by staff; the customer being worked in stored on the person's own row and tied by a foreign key to their memberships; staff flag set by an operator command; tenant allow-list set by hand as an app setting | Staff from a directory group or app role; allow-list under change control; access reviews and expiry dates on memberships |
+| Access model | Memberships per person and customer, ticked by staff; the customer being worked in stored on the person's own row and tied by a foreign key to their memberships; staff flag set by an operator command; a contractor mark (a label, granting nothing) set by staff on Admin or by an operator command; tenant allow-list set by hand as an app setting | Staff from a directory group or app role; allow-list under change control; access reviews and expiry dates on memberships |
 | Audit log | In the same database; the app and staff roles can add rows but not change or delete them, while the owner login used for migrations is not restricted; no retention rule | Also copied to a separate write-once store with a set retention |
 | Monitoring | Availability tests and an alert rule that fires and resolves in Azure; notifications are not delivered in this demo; no telemetry from inside the app | Application telemetry, log-based alerts and a dashboard |
 | Sign-in secret | A one-year client secret per app, kept in Key Vault | A certificate or federated credential instead of a secret |

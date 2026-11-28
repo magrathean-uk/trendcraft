@@ -57,6 +57,15 @@ In more detail (`migrations/0003_several_memberships.sql`):
 - The switch is a form post to `/switch` naming a customer ID. The request transaction stores it with an `UPDATE` of the person's own row; a customer they hold no membership for is refused (the not-found page), and both the switch and the refusal are audit rows.
 - The upgrade keeps every existing membership: the key widens from the person to (person, customer), and every chosen customer starts empty, so each person lands, as before, in their one membership.
 
+## The contractor mark
+
+Each user row carries `app_users.kind`: `member` (the default, and what every user before `migrations/0004_contractor_mark.sql` became) or `contractor`, an outside person staff have given access to chosen customers. A check constraint refuses any other value, and the column cannot be empty.
+
+The mark grants nothing. It appears in no policy and no access decision; the customers a contractor sees are exactly their memberships, as for anyone else, and marking or unmarking someone changes no row they can read (a test compares every customer table, read through the person's own request, before and after).
+
+- `portal_app` reads its own mark through its own-row policy and never anyone else's. It holds no INSERT or UPDATE grant on `kind`, so it cannot set or change the mark, its own or anyone's; the build check's list of what `portal_app` may write is unchanged.
+- Only `portal_ops` sets it: staff on the Admin page (the Contractor tick box, saved with the customers) or an operator with `python -m app.cli mark-contractor` / `unmark-contractor`. Each change is a "contractor mark" audit row.
+
 ## What happens on a customer request
 
 Everything below runs in one transaction (`customer_request` in `app/db.py`):
