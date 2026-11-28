@@ -296,8 +296,9 @@ check_sign_in_is_on() {
       esac
       note "   The site is not answering (status ${code}); its sign-in settings are on, required and redirect to sign-in." ;;
     401)
-      has_owner_auth_marker "$WORKDIR/order-headers" && owner_auth_platform_ready "$APP" \
-        || fail "/orders returned 401 without a verified portal sign-in boundary. Nothing was uploaded."
+      if ! has_owner_auth_marker "$WORKDIR/order-headers" || ! owner_auth_platform_ready "$APP"; then
+        fail "/orders returned 401 without a verified portal sign-in boundary. Nothing was uploaded."
+      fi
       note "   /orders: the portal requires sign-in." ;;
     301 | 302 | 303 | 307 | 308)
       redirects_to_sign_in "$HOST" "$location" || fail "/orders redirected, but not to the sign-in page. Nothing was uploaded."
@@ -315,8 +316,8 @@ has_owner_auth_marker() {
 # its own resolved secret. A 401 marker alone cannot establish that the authentication platform is on.
 owner_auth_platform_ready() {
   local app="$1" env config reference expected resolved
-  if [ "$app" = "$(app_name_for test)" ]; then env=test
-  elif [ "$app" = "$(app_name_for prod)" ]; then env=prod
+  if [ "$app" = "$(app_name_for test)" ]; then env="test"
+  elif [ "$app" = "$(app_name_for prod)" ]; then env="prod"
   else return 1; fi
   config="$(az rest --method get --output tsv \
     --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/${PORTAL_RG}/providers/Microsoft.Web/sites/${app}/config/authsettingsV2?api-version=2022-03-01" \
