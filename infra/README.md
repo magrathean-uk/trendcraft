@@ -15,7 +15,7 @@ Every script that changes Azure or Entra takes `--dry-run`, which prints the com
 | `sign-in.sh` | Entra app registration and `authsettingsV2` for test and prod |
 | `monitoring.sh` and `monitoring.json` | Application Insights, availability tests, action group, alert rules, and the £15 budget |
 | `database-command.sh` | Runs `migrate`, `reset` or `grant-staff` on test or prod from the Mac, through a temporary firewall rule |
-| `deploy.sh` | Deploys the commit at `HEAD` of a clean `main` to test or prod from the Mac: migrate and build check, sign-in check, clean zip upload, build-off check, smoke test that the running code is this commit (see "Deploying") |
+| `deploy.sh` | Deploys the commit at `HEAD` of a clean `main` to test or prod from the Mac: migrate and build check, sign-in check, clean zip upload, build-off check, smoke test that the running code is this commit (see "Deploying"); `--stop-app` stops the web app across a schema change the running code cannot live with (see "Deploying a schema change") |
 | `build-zip.sh` | Builds the zip `deploy.sh` uploads: the files of the pinned commit (or, run alone, HEAD), the Linux packages from its `requirements.txt`, and `build-commit.txt` holding the full commit |
 | `demo-accounts-cleanup.sh` | Revokes the two demo accounts' sign-in sessions and deletes them; tokens already issued can work for up to an hour. Dry run unless `--yes` |
 | `teardown.sh` | With `--environments`: deletes the real resource group, purges its Key Vault name, removes the custom role and deletes the budget. GitHub's environments and the sign-in registrations stay. Dry run unless `--yes` |
@@ -156,6 +156,30 @@ For the environment named, in this order:
 
 1. **migrate:** finds this Mac's address, adds a temporary firewall rule `deploy-from-this-machine` for it, reads the owner connection string from the vault, waits for the rule to take effect, runs `python -m app.cli migrate` as `portal_owner`, then `python -m checks.build_check` against that same migrated database while the rule is still open, and removes the rule. The rule is removed however the script ends, including a failed step or Ctrl-C: the removal lists and deletes for about two and a half minutes until a listing shows the rule gone (after an interrupted create, until three listings in a row do), and if it still cannot confirm that, the last line printed says a rule may be open on that environment's database, with the command to close it. `database-command.sh` and `environments.sh` behave the same.
 2. **deploy:** first checks that `/` redirects an unauthenticated visitor to the sign-in page (platform sign-in answers ahead of the app, so nothing is uploaded if it is off; a site that is not answering has its `authsettingsV2` read instead), builds the zip with `infra/build-zip.sh` from the exported files (the pinned commit, the packages and `build-commit.txt`, see below), uploads it with `az webapp deploy --type zip --clean true --restart true` (the web root is emptied first, so it holds exactly the zip), checks that `SCM_DO_BUILD_DURING_DEPLOYMENT` and `ENABLE_ORYX_BUILD` both read false, then smoke tests: it polls `/healthz` for up to ten minutes until it reports the commit's first seven characters, and the answer must also have `status` ok and a numeric `sync_age_s`; `/` must still redirect to sign-in.
+
+### Deploying a schema change
+
+The default path above migrates while the old code is still serving and then uploads the new code, so for a minute or two the old code runs on the new schema. That is fine when the old code can live with the change (a new column with a default, a new table). When it cannot, stop the app across the change:
+
+```sh
+./check.sh
+PORTAL_PREFIX=<prefix> infra/deploy.sh --dry-run --stop-app test   # shows the stop and the start in their places
+PORTAL_PREFIX=<prefix> infra/deploy.sh --stop-app test
+PORTAL_PREFIX=<prefix> infra/deploy.sh --stop-app prod
+```
+
+Use `--stop-app` when the release changes a key, a constraint or a column the running code writes or reads by name; the first release of `0003_several_memberships.sql` is one (the old Admin grant writes `ON CONFLICT (user_id)`, a key `0003` removes). With it the script checks sign-in while the site still answers, runs `az webapp stop`, migrates and build-checks, uploads the zip without a restart (up to three tries 30 seconds apart, because the deployment service restarts after a stop), runs `az webapp start`, then the same build-off check and smoke test. The site answers "stopped" for those few minutes. If the migration fails nothing changed (every migration is one transaction), so the script starts the old code again; if anything fails after the migration, it leaves the app stopped and says so, because the old code cannot run on the new schema: fix the cause and run the same command again (the applied migration is skipped).
+
+Every migration from `0003` on takes its locks first, in the order a live request takes them (`app_users`, then `membership`, then `audit`), with a five-second `lock_timeout`, so even on the default path it cannot deadlock with a request; it fails with "lock timeout", having changed nothing, and can simply be run again.
+
+**Rolling back a schema change** runs in the matching order, with the app stopped across it: the rollback first, then the older code.
+
+1. Commit the revert on `main` (`git revert` of the release's commits) and run `./check.sh`.
+2. `az webapp stop --resource-group <resource group> --name <app>`.
+3. Run the rollback SQL kept with that release's records as `portal_owner` (`psql -v ON_ERROR_STOP=1 -f`, through a temporary firewall rule for this Mac, as `database-command.sh` opens one), one transaction per migration, newest first. It takes the same locks with the same five-second bound.
+4. `PORTAL_PREFIX=<prefix> infra/deploy.sh --stop-app <env>`: it finds nothing to migrate, uploads the older code and starts the app.
+
+Test first, then prod, as for any deployment.
 
 **How a deployment proves which code runs.** The version `/healthz` reports is read by the running app, once at start, from `build-commit.txt` in its own files (`app/main.py`, `BUILD_COMMIT`); `APP_VERSION` is used only when that file is missing, which is the case for local runs and tests, and a damaged file reports `unknown`. Nothing the script sets can therefore make the smoke test pass: only a process started from the uploaded zip reports the new commit. Until 28 November 2026 the version came from the `APP_VERSION` setting the script itself wrote, so the check compared the script's value with itself, and test passed while running code built on 25 November: an `oryx-manifest.toml` and `output.tar.zst` left in the web root by an old server-side build made App Service unpack and run that archive instead of the uploaded files. The upload alone also never removed files deleted from the repository.
 

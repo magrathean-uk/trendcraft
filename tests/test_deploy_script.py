@@ -54,6 +54,7 @@ case "$*" in
     fi
     rm -f "$state/rule"; exit 0 ;;
   "webapp deploy"*)
+    [ -n "${STUB_DEPLOY_FAILS:-}" ] && { echo "ERROR: upload to demo-test failed" >&2; exit 1; }
     # The site runs what the zip holds: its /healthz then reports the zip's build-commit.txt.
     cp "$(value_of --src-path "$@")" "$state/uploaded.zip"
     unzip -p "$state/uploaded.zip" build-commit.txt >"$state/build-$(value_of --name "$@")" 2>/dev/null || true
@@ -153,8 +154,9 @@ def head(repo):
     return subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
 
 
-def deploy(clone, tmp_path, environment, **stub):
-    """Runs clone/infra/deploy.sh <environment> for real against the stand-ins. Returns (exit code, output, calls)."""
+def deploy(clone, tmp_path, environment, *options, **stub):
+    """Runs clone/infra/deploy.sh [options] <environment> for real against the stand-ins. Returns (exit code, output,
+    calls)."""
     bin_dir, state = tmp_path / "bin", tmp_path / "state"
     for folder in (bin_dir, state):
         folder.mkdir(exist_ok=True)
@@ -172,7 +174,7 @@ def deploy(clone, tmp_path, environment, **stub):
         **{f"STUB_{key.upper()}": str(value) for key, value in stub.items()},
     }
     done = subprocess.run(
-        ["bash", str(clone / "infra" / "deploy.sh"), environment],
+        ["bash", str(clone / "infra" / "deploy.sh"), *options, environment],
         cwd=clone, env=env, capture_output=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120,
     )
     return done.returncode, done.stdout, (state / "calls.log").read_text().splitlines()
@@ -322,3 +324,63 @@ def test_the_zip_holds_the_commit_its_packages_and_the_build_file_only(clone, tm
     extra = files - committed
     assert extra and all(name == "build-commit.txt" or name.startswith(".python_packages/") for name in extra), extra
     assert "gone.png" not in files
+
+
+# ---------------------------------------------------------------------------
+# --stop-app: a release whose schema change the running code cannot live with
+# ---------------------------------------------------------------------------
+
+def position(calls, words):
+    found = [index for index, line in enumerate(calls) if words in line]
+    assert found, f"no call with {words!r}"
+    return found[0]
+
+
+def test_the_default_path_never_stops_the_app(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test")
+    assert code == 0, out
+    assert not calls_of(calls, "webapp stop") and not calls_of(calls, "webapp start")
+    assert "--restart true" in calls_of(calls, "webapp deploy")[0]
+
+
+def test_stop_app_stops_before_migrating_and_starts_after_the_upload(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test", "--stop-app")
+    assert code == 0, out
+    sign_in = position(calls, "curl -s -o /dev/null")
+    stop, migrate = position(calls, "webapp stop"), position(calls, "-m app.cli migrate")
+    upload, start = position(calls, "webapp deploy"), position(calls, "webapp start")
+    smoke = [index for index, line in enumerate(calls) if "/healthz" in line]
+    assert sign_in < stop < migrate < upload < start < smoke[0], "sign-in check, stop, migrate, upload, start, smoke"
+    assert "--restart false" in calls[upload]
+    assert f"Commit {head(clone)[:7]} is now live on test." in out
+    for word in FORBIDDEN:
+        assert word not in out, word
+
+
+def test_stop_app_dry_run_shows_the_stop_and_the_start(clone, tmp_path):
+    code, out, _calls = deploy(clone, tmp_path, "test", "--dry-run", "--stop-app")
+    assert code == 0, out
+    lines = out.splitlines()
+    stop = next(i for i, line in enumerate(lines) if line.startswith("DRY-RUN") and "az webapp stop" in line)
+    start = next(i for i, line in enumerate(lines) if line.startswith("DRY-RUN") and "az webapp start" in line)
+    migrate = next(i for i, line in enumerate(lines) if "app.cli migrate" in line)
+    upload = next(i for i, line in enumerate(lines) if "az webapp deploy" in line)
+    assert stop < migrate < upload < start
+    assert any("poll /healthz" in line for line in lines[start:]), "the smoke test is unchanged and comes last"
+
+
+def test_stop_app_starts_the_old_code_again_when_the_migration_fails(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test", "--stop-app", migrate_fails=1)
+    assert code != 0
+    assert position(calls, "webapp stop") < position(calls, "webapp start")
+    assert not calls_of(calls, "webapp deploy")
+    assert "started again" in out
+    for word in FORBIDDEN:
+        assert word not in out, word
+
+
+def test_stop_app_leaves_the_app_stopped_when_the_upload_fails_after_the_migration(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test", "--stop-app", deploy_fails=1)
+    assert code != 0
+    assert not calls_of(calls, "webapp start"), "the old code must not run against the new schema"
+    assert "still stopped" in out

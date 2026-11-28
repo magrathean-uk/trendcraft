@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deploys the commit at HEAD of a clean main to test or prod from this Mac: pins that commit, exports its files, migrates and build-checks the database from them, checks sign-in, uploads the zip (which names its commit) so the web root holds only it, and smoke tests that commit.
-# Run by hand after ./check.sh passes on the commit: test first, then prod, which refuses unless test passes the full smoke check on the same commit. Usage: deploy.sh [--dry-run] <test|prod>
+# Run by hand after ./check.sh passes on the commit: test first, then prod, which refuses unless test passes the full smoke check on the same commit. Usage: deploy.sh [--dry-run] [--stop-app] <test|prod>
 # Without it a deployment would be a dozen hand-typed az commands, and a forgotten firewall rule or a site with sign-in off could go unnoticed.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,10 +14,14 @@ TEMP_RULE_NAME="$DEPLOY_RULE_NAME"
 # The lock lives in the clone's git folder, shared by every shell and worktree of it ($TMPDIR differs per session here).
 LOCK_DIR="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/portal-deploy.lock"
 LOCK_HELD=0
+STOP_APP=0
+# With --stop-app: running, stopped (the old schema is still in place, so the old code may run again) or migrated
+# (the database has the new schema; the old code must not run against it).
+APP_STATE=running
 
 usage() {
   cat <<'USAGE'
-Usage: PORTAL_PREFIX=<prefix> deploy.sh [--dry-run] <test|prod>
+Usage: PORTAL_PREFIX=<prefix> deploy.sh [--dry-run] [--stop-app] <test|prod>
 
 Run ./check.sh first and deploy only a commit it passed. This script does not run the suite (it takes about
 seven minutes), but a real run refuses a checkout with uncommitted or untracked changes and any branch other
@@ -40,9 +44,17 @@ runs cannot change what is shipped. For the environment named, in this order:
      and that / redirects to sign-in
 prod refuses to start unless the test site passes that same smoke check on the same commit.
 
+With --stop-app, for a release whose schema change the running code cannot live with (see infra/README.md,
+"Deploying a schema change"): sign-in is checked first, while the site still runs; then the web app is stopped
+before the migration, the zip is uploaded without a restart (tried up to three times, 30 seconds apart, as the
+deployment service restarts after a stop), the web app is started, and the same build-off check and smoke test
+follow. If the migration fails, nothing changed and the web app is started again on its old code; if anything
+fails after the migration, the web app is left stopped, because the old code cannot run on the new schema.
+
   PORTAL_PREFIX  the prefix environments.sh was run with (required for a real run)
   PYTHON         the project's Python with requirements.txt installed (default: .venv/bin/python)
   --dry-run      print the steps without contacting Azure or changing anything
+  --stop-app     stop the web app across the migration and the upload (a schema change old code cannot live with)
 
 Needs az signed in with rights on the resource group (web app, database firewall, Key Vault secret
 '<env>-owner-url'), and curl, jq, git, zip. The owner connection string is read from the Key Vault at run time and
@@ -56,6 +68,7 @@ ENVIRONMENT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
+    --stop-app) STOP_APP=1 ;;
     -h | --help) usage ;;
     -*) fail "Unknown option $1" ;;
     *) [ -z "$ENVIRONMENT" ] || usage; ENVIRONMENT="$1" ;;
@@ -109,9 +122,40 @@ release_lock() {
 }
 # The rule is closed however the script ends: a failed step, an error, or Ctrl-C. Its cleanup runs last, so a
 # warning that it may still be open is the last line printed.
-trap 'release_lock; rm -rf "$WORKDIR"; firewall_rule_cleanup_on_exit' EXIT
+trap 'release_lock; app_cleanup_on_exit; rm -rf "$WORKDIR"; firewall_rule_cleanup_on_exit' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
+
+# --stop-app only. A run that stopped the web app and ends early: before the migration committed, the old code still
+# fits the database, so it is started again; after, it does not, so the app stays stopped and the way on is printed.
+app_cleanup_on_exit() {
+  [ "$DRY_RUN" = 0 ] || return 0
+  [ "$APP_STATE" != stopped ] || [ ! -f "$WORKDIR/migrated" ] || APP_STATE=migrated
+  case "$APP_STATE" in
+    stopped)
+      if az webapp start --resource-group "$PORTAL_RG" --name "$APP" --output none 2> >(redact >&2); then
+        note "The migration did not complete, so the database is unchanged: the web app on ${ENVIRONMENT} was started again on its previous code."
+      else
+        note "WARNING: the web app on ${ENVIRONMENT} is stopped and could not be started again. The database is unchanged; start it with: az webapp start --resource-group <resource group> --name <app>"
+      fi ;;
+    migrated)
+      note "WARNING: the web app on ${ENVIRONMENT} is still stopped. The database has the new schema and the previous code cannot run on it. Fix the problem above and run this again with --stop-app (the applied migration is skipped), or roll back as infra/README.md says under \"Deploying a schema change\"." ;;
+  esac
+}
+
+stop_app() {
+  [ "$STOP_APP" = 1 ] || return 0
+  note "   Stop the web app on ${ENVIRONMENT} until the new code is uploaded (--stop-app)"
+  run az webapp stop --resource-group "$PORTAL_RG" --name "$APP" --output none
+  [ "$DRY_RUN" = 1 ] || APP_STATE=stopped
+}
+
+start_app() {
+  [ "$STOP_APP" = 1 ] || return 0
+  note "   Start the web app on ${ENVIRONMENT} with the new code"
+  run az webapp start --resource-group "$PORTAL_RG" --name "$APP" --output none
+  APP_STATE=running
+}
 
 # mkdir either creates the folder or fails, so two runs cannot both get past here.
 take_lock() {
@@ -209,6 +253,7 @@ migrate_and_check_database() {
       export PYTHONDONTWRITEBYTECODE=1
       note "   Migrate (forward only)"
       run_redacted "The migration" "$PYTHON" -m app.cli migrate
+      touch "$WORKDIR/migrated"
       note "   Build check on the migrated database"
       run_redacted "The build check" "$PYTHON" -m checks.build_check
     fi
@@ -269,7 +314,20 @@ upload() {
   fi
   # --clean true empties the web root first, so it holds exactly the zip: no file deleted from the repository,
   # and no oryx-manifest.toml or output.tar.zst left by an old server-side build, survives the upload.
-  run az webapp deploy --resource-group "$PORTAL_RG" --name "$APP" --src-path "$WORKDIR/site.zip" --type zip --clean true --restart true --output none
+  if [ "$STOP_APP" = 0 ]; then
+    run az webapp deploy --resource-group "$PORTAL_RG" --name "$APP" --src-path "$WORKDIR/site.zip" --type zip --clean true --restart true --output none
+    return
+  fi
+  # The app is stopped and is started after this, so no restart. The deployment service restarts after a stop and
+  # can refuse an upload meanwhile, so it is tried up to three times.
+  local attempt
+  for attempt in 1 2 3; do
+    if run az webapp deploy --resource-group "$PORTAL_RG" --name "$APP" --src-path "$WORKDIR/site.zip" --type zip --clean true --restart false --output none; then
+      return 0
+    fi
+    [ "$attempt" = 3 ] || { note "   The upload was refused (attempt ${attempt} of 3); trying again in 30 seconds"; sleep 30; }
+  done
+  fail "The upload to ${ENVIRONMENT} failed three times."
 }
 
 # While oryx-manifest.toml sits in the web root, App Service unpacks the server-built output.tar.zst next to it
@@ -315,9 +373,18 @@ note "=== Deploy commit ${COMMIT} to ${ENVIRONMENT} ==="
 take_lock
 export_pinned_tree
 check_test_passes_smoke_check
-migrate_and_check_database
-check_sign_in_is_on
-upload
+if [ "$STOP_APP" = 1 ]; then
+  # Sign-in is checked while the site still answers; a stopped site answers neither sign-in nor the app.
+  check_sign_in_is_on
+  stop_app
+  migrate_and_check_database
+  upload
+  start_app
+else
+  migrate_and_check_database
+  check_sign_in_is_on
+  upload
+fi
 check_no_server_build
 smoke_test
 
