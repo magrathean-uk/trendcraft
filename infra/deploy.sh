@@ -122,7 +122,7 @@ release_lock() {
 }
 # The rule is closed however the script ends: a failed step, an error, or Ctrl-C. Its cleanup runs last, so a
 # warning that it may still be open is the last line printed.
-trap 'release_lock; app_cleanup_on_exit; rm -rf "$WORKDIR"; firewall_rule_cleanup_on_exit' EXIT
+trap 'app_cleanup_on_exit; release_lock; rm -rf "$WORKDIR"; firewall_rule_cleanup_on_exit' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
@@ -146,6 +146,10 @@ app_cleanup_on_exit() {
 stop_app() {
   [ "$STOP_APP" = 1 ] || return 0
   note "   Stop the web app on ${ENVIRONMENT} until the new code is uploaded (--stop-app)"
+  local prior_state
+  capture prior_state Running az webapp show --resource-group "$PORTAL_RG" --name "$APP" --query state --output tsv
+  # Azure can apply the stop before reporting an error. Arm recovery only for an app that was running.
+  if [ "$DRY_RUN" = 0 ] && [ "$prior_state" = Running ]; then APP_STATE=stopped; fi
   run az webapp stop --resource-group "$PORTAL_RG" --name "$APP" --output none
   [ "$DRY_RUN" = 1 ] || APP_STATE=stopped
 }
