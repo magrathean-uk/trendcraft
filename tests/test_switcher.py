@@ -183,7 +183,11 @@ def test_a_removed_chosen_customer_falls_back_to_the_other(client, two_customer_
     with as_ops(owner_conn):
         db.remove_membership(owner_conn, user_id_of(owner_conn, object_id), customers["B"])
     assert chosen_of(owner_conn, object_id) is None
-    assert active_organisation(client.get("/", headers=headers).text) == customer_name(owner_conn, customers["A"])
+    page = client.get("/", headers=headers).text
+    fact = re.search(r'<dl class="menu-facts"><div><dt>Customer</dt><dd>([^<]*)</dd>', page)
+    assert fact is not None, "the account menu must identify the remaining customer"
+    assert unescape(fact.group(1)) == customer_name(owner_conn, customers["A"])
+    assert "data-org-switch" not in page
 
 
 # ---------------------------------------------------------------------------
