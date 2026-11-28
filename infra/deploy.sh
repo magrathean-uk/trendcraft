@@ -41,7 +41,7 @@ runs cannot change what is shipped. For the environment named, in this order:
      a server-built copy (oryx-manifest.toml in the web root) makes App Service ignore the uploaded files
   5. smoke test: wait until /healthz reports this commit, which the running code reads from its own
      build-commit.txt (no setting can supply it), then check status ok, a numeric sync_age_s, the version,
-     and that / redirects to sign-in
+     and that /orders redirects to sign-in
 prod refuses to start unless the test site passes that same smoke check on the same commit.
 
 With --stop-app, for a release whose schema change the running code cannot live with (see infra/README.md,
@@ -192,7 +192,7 @@ export_pinned_tree() {
 }
 
 # The smoke check both environments share. /healthz must answer 200 with status ok, a numeric sync_age_s and this
-# commit's version, and / must send an unauthenticated browser to sign-in. On failure SMOKE_FAILURE says why
+# commit's version, and /orders must send an unauthenticated browser to sign-in. On failure SMOKE_FAILURE says why
 # (never the host) and it returns 1.   site_passes_smoke_check HOST
 SMOKE_FAILURE=""
 site_passes_smoke_check() {
@@ -206,16 +206,16 @@ site_passes_smoke_check() {
     SMOKE_FAILURE="/healthz did not report status ok, a numeric sync_age_s and version ${COMMIT} (it reported version $(jq -r '.version // "none"' "$health" 2>/dev/null | tr -cd 'A-Za-z0-9._-' | cut -c1-40))"
     return 1
   fi
-  read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent "$BROWSER" "https://${host}/" || true) || true
+  read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent "$BROWSER" "https://${host}/orders" || true) || true
   case "$code" in
     301 | 302 | 303 | 307 | 308) ;;
     *)
-      SMOKE_FAILURE="/ did not redirect an unauthenticated visitor (status ${code:-none})"
+      SMOKE_FAILURE="/orders did not redirect an unauthenticated visitor (status ${code:-none})"
       return 1
       ;;
   esac
   if ! redirects_to_sign_in "$host" "$location"; then
-    SMOKE_FAILURE="/ redirected, but not to the sign-in page"
+    SMOKE_FAILURE="/orders redirected, but not to the sign-in page"
     return 1
   fi
 }
@@ -225,7 +225,7 @@ check_test_passes_smoke_check() {
   [ "$ENVIRONMENT" = prod ] || return 0
   note "Check: the test site passes the smoke check on commit ${COMMIT}"
   if [ "$DRY_RUN" = 1 ]; then
-    printf 'DRY-RUN  %s\n' "(smoke check the test site: /healthz 200 with status ok, numeric sync_age_s and version ${COMMIT}, and / redirects to sign-in; stop otherwise)"
+    printf 'DRY-RUN  %s\n' "(smoke check the test site: /healthz 200 with status ok, numeric sync_age_s and version ${COMMIT}, and /orders redirects to sign-in; stop otherwise)"
     return 0
   fi
   site_passes_smoke_check "$TEST_HOST" \
@@ -267,14 +267,14 @@ migrate_and_check_database() {
 check_sign_in_is_on() {
   note "2. Check sign-in is on before uploading"
   if [ "$DRY_RUN" = 1 ]; then
-    printf 'DRY-RUN  %s\n' "(GET / on the ${ENVIRONMENT} site as a browser; it must redirect to Microsoft sign-in. If the site answers 5xx or nothing, read authsettingsV2 instead: on, required, RedirectToLoginPage)"
+    printf 'DRY-RUN  %s\n' "(GET /orders on the ${ENVIRONMENT} site as a browser; it must redirect to Microsoft sign-in. If the site answers 5xx or nothing, read authsettingsV2 instead: on, required, RedirectToLoginPage)"
     return 0
   fi
   local code="000" location="" attempt auth
   # The platform redirects browsers to sign-in and answers 401 to anything else, so look like a browser.
   # A restarting site answers 5xx or nothing for a minute or two: wait for a real answer, then judge it.
   for attempt in $(seq 1 12); do
-    read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent "$BROWSER" "https://${HOST}/" || true)
+    read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent "$BROWSER" "https://${HOST}/orders" || true)
     case "$code" in 000 | 5??) note "   The site is not answering yet (attempt ${attempt} of 12)"; sleep 15 ;; *) break ;; esac
   done
   # A site whose app cannot start (a first deploy, or a broken one) answers 5xx before sign-in runs. Then read the
@@ -291,9 +291,9 @@ check_sign_in_is_on() {
       esac
       note "   The site is not answering (status ${code}); its sign-in settings are on, required and redirect to sign-in." ;;
     301 | 302 | 303 | 307 | 308)
-      redirects_to_sign_in "$HOST" "$location" || fail "/ redirected, but not to the sign-in page. Nothing was uploaded."
-      note "   /: redirects to sign-in when unauthenticated." ;;
-    *) fail "/ did not redirect an unauthenticated visitor (status ${code}). Run infra/sign-in.sh first; nothing was uploaded." ;;
+      redirects_to_sign_in "$HOST" "$location" || fail "/orders redirected, but not to the sign-in page. Nothing was uploaded."
+      note "   /orders: redirects to sign-in when unauthenticated." ;;
+    *) fail "/orders did not redirect an unauthenticated visitor (status ${code}). Run infra/sign-in.sh first; nothing was uploaded." ;;
   esac
 }
 
@@ -348,7 +348,7 @@ check_no_server_build() {
 smoke_test() {
   note "5. Smoke test"
   if [ "$DRY_RUN" = 1 ]; then
-    printf 'DRY-RUN  %s\n' "(poll /healthz on the ${ENVIRONMENT} site for up to ten minutes until its running code reports ${COMMIT} from build-commit.txt; then status ok, numeric sync_age_s, version, and / redirects to sign-in)"
+    printf 'DRY-RUN  %s\n' "(poll /healthz on the ${ENVIRONMENT} site for up to ten minutes until its running code reports ${COMMIT} from build-commit.txt; then status ok, numeric sync_age_s, version, and /orders redirects to sign-in)"
     return 0
   fi
   local code="000" seen="none" health="$WORKDIR/health.json"
@@ -366,7 +366,7 @@ smoke_test() {
   [ "$code" = 200 ] && [ "$seen" = "$COMMIT" ] \
     || fail "/healthz never reported version ${COMMIT} (last status ${code}, last version ${seen:-none}). The version comes from build-commit.txt in the code that is running, so the site is not running the uploaded files. Most likely cause: oryx-manifest.toml in the web root (/home/site/wwwroot) makes App Service ignore the uploaded files and run an older server-built copy (output.tar.zst). Remove both files there (Kudu or SSH), restart the app and run this again."
   site_passes_smoke_check "$HOST" || fail "Smoke test on ${ENVIRONMENT}: ${SMOKE_FAILURE}."
-  note "   /healthz: 200 from the code of ${COMMIT} with status ok and a numeric sync_age_s; / redirects to sign-in."
+  note "   /healthz: 200 from the code of ${COMMIT} with status ok and a numeric sync_age_s; /orders redirects to sign-in."
 }
 
 note "=== Deploy commit ${COMMIT} to ${ENVIRONMENT} ==="

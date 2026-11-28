@@ -98,16 +98,31 @@ if [ -z "$EXISTING" ] && [ -n "$LEGACY_NAME" ]; then
   capture EXISTING "" az ad app list --query "[?displayName=='${LEGACY_NAME}'].appId" --output tsv
   [ "$(printf '%s' "$EXISTING" | grep -c . || true)" -le 1 ] || fail "Multiple legacy registrations match."
 fi
-SHARED_FLAGS=(--sign-in-audience AzureADMultipleOrgs --web-redirect-uris "$REDIRECT_URI" --enable-id-token-issuance true --required-resource-accesses "@$RESOURCES_FILE")
+# Keep callbacks for the hostnames currently bound to this web app, including its custom domain.
+# The SCM hostname is a deployment endpoint and must never become a sign-in callback.
+capture BOUND_HOSTS "[\"$HOSTNAME_ARG\"]" az webapp show --resource-group "$WEBAPP_RG" --name "$WEBAPP" --query hostNames --output json
+printf '%s' "$BOUND_HOSTS" | jq -e 'type == "array" and all(.[]; type == "string" and test("^[A-Za-z0-9.-]+$"))' >/dev/null \
+  || fail "The web app's bound hostnames could not be verified."
+printf '%s' "$BOUND_HOSTS" | jq -e --arg host "$HOSTNAME_ARG" 'index($host) != null' >/dev/null \
+  || fail "The requested hostname is not bound to the web app."
+CALLBACKS=("$REDIRECT_URI")
+while IFS= read -r host; do
+  [ -n "$host" ] || continue
+  case "$host" in *.scm.azurewebsites.net) continue ;; esac
+  [ "$host" = "$HOSTNAME_ARG" ] && continue
+  CALLBACKS+=("https://${host}/.auth/login/aad/callback")
+done < <(printf '%s' "$BOUND_HOSTS" | jq -r 'unique[]')
+CALLBACKS_JSON="$(printf '%s\n' "${CALLBACKS[@]}" | jq -R . | jq -s .)"
+SHARED_FLAGS=(--sign-in-audience AzureADMultipleOrgs --web-redirect-uris "${CALLBACKS[@]}" --enable-id-token-issuance true --required-resource-accesses "@$RESOURCES_FILE")
 if [ -z "$EXISTING" ]; then
   # One Graph call creates the registration with its tag already on it. If the run stops right after, the next run
   # finds it by the tag instead of making a second one (az ad app create cannot set tags in the same call).
-  jq -n --arg name "$NAME" --arg tag "$TAG" --arg redirect "$REDIRECT_URI" --arg privacy "https://${HOSTNAME_ARG}/privacy" \
+  jq -n --arg name "$NAME" --arg tag "$TAG" --argjson redirects "$CALLBACKS_JSON" --arg privacy "https://${HOSTNAME_ARG}/privacy" \
     --slurpfile resources "$RESOURCES_FILE" '{
       displayName: $name,
       signInAudience: "AzureADMultipleOrgs",
       tags: [$tag],
-      web: {redirectUris: [$redirect], implicitGrantSettings: {enableIdTokenIssuance: true}},
+      web: {redirectUris: $redirects, implicitGrantSettings: {enableIdTokenIssuance: true}},
       requiredResourceAccess: $resources[0],
       info: {privacyStatementUrl: $privacy}}' >"$WORKDIR/new-application.json"
   if [ "$DRY_RUN" = 1 ]; then

@@ -88,7 +88,7 @@ case "$url" in
     else version="$(cat "$state/version-$app" 2>/dev/null || echo old1234)"; fi
     printf '{"status":"ok","sync_age_s":%s,"version":"%s"}' "${STUB_SYNC_AGE:-12}" "$version" >"$out"
     printf 200 ;;
-  */)
+  */orders)
     if [ "$app" = "$STUB_NO_REDIRECT_APP" ]; then printf '200 \n'
     else printf '302 https://%s/.auth/login/aad?post_login_redirect_uri=%%2F\n' "$host"; fi ;;
 esac
@@ -190,6 +190,14 @@ def test_deploy_says_check_sh_must_have_passed_first(clone, tmp_path):
     assert out.splitlines()[0] == "Deploy to test: ./check.sh must have passed on this commit. This script does not run it."
 
 
+def test_deploy_checks_a_protected_page_when_the_home_page_is_public(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test")
+    assert code == 0, out
+    browser_checks = [line for line in calls if line.startswith("curl ") and "redirect_url" in line]
+    assert len(browser_checks) >= 2
+    assert all(line.endswith("/orders") for line in browser_checks)
+
+
 def test_prod_runs_only_after_test_passes_the_full_smoke_check(clone, tmp_path):
     (tmp_path / "state").mkdir()
     (tmp_path / "state" / f"build-{TEST_APP}").write_text(head(clone) + "\n")
@@ -199,7 +207,7 @@ def test_prod_runs_only_after_test_passes_the_full_smoke_check(clone, tmp_path):
     assert code == 0, out
     assert calls_of(calls, "webapp deploy") and "test passes the smoke check" in out
 
-    # /healthz reports this commit, but / no longer redirects: prod must not start.
+    # /healthz reports this commit, but /orders no longer redirects: prod must not start.
     code, out, calls = deploy(clone, tmp_path, "prod", no_redirect_app=TEST_APP)
     assert code != 0
     assert "test does not pass the smoke check" in out and "did not redirect" in out
