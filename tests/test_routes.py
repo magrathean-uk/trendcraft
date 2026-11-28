@@ -200,6 +200,9 @@ STAFF_ROUTES = {"/admin", "/admin/audit-rows", "/admin/assign", "/admin/remove",
 # exactly the not-found page.
 SWITCH_ROUTES = {"/switch"}
 
+# The caller's own data from outside the database (the Microsoft photo): no customer data, no parameter, sign-in needed.
+SELF_ROUTES = {"/me/photo"}
+
 # The column that carries the canary in each customer table. Numbers for order lines, which have no text.
 CANARY_COLUMNS = {
     "customers": ("customer_id", "name"),
@@ -397,6 +400,9 @@ def test_route_is_public_or_isolated(method, path, client, callers, canaries, cu
     elif path in SWITCH_ROUTES:
         assert method == "POST", f"{method} {path} has no switch route test"
         check_switch_route(client, path, callers, canaries, customers, not_found_page)
+    elif path in SELF_ROUTES:
+        assert method == "GET", f"{method} {path} has no self route test"
+        check_self_route(client, path, callers)
     else:
         pytest.fail(f"{method} {path} is neither public nor covered by an isolation case")
 
@@ -454,6 +460,16 @@ def first_id(table, key, customer_id):
     with connect(os.environ["OWNER_DATABASE_URL"]) as conn, as_ops(conn):
         return conn.execute(f"SELECT {key} FROM {table} WHERE customer_id = %s ORDER BY {key} LIMIT 1",
                             [customer_id]).fetchone()[key]
+
+
+def check_self_route(client, path, callers):
+    """Signed out: the same answer as My account. Signed in without a Graph token (as here): an empty, uncached 404
+    that holds nothing of any customer's."""
+    assert client.get(path).status_code == client.get("/me").status_code >= 400
+    for letter in ("A", "B"):
+        reply = client.get(path, headers=callers[letter])
+        assert reply.status_code == 404 and reply.content == b"", f"{path} as {letter}: {reply.status_code}"
+        assert reply.headers["cache-control"] == "private, no-store"
 
 
 def check_switch_route(client, path, callers, canaries, customers, not_found_page):

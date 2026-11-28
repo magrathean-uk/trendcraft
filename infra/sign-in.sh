@@ -18,7 +18,7 @@ Usage: sign-in.sh [--dry-run] [--only test|prod] [--issuer organizations|common]
   --only       set up one app
   --dry-run    print the commands without running anything
 
-Needs az signed in as a Global Administrator of the home tenant (it grants admin consent for openid, profile and email only).
+Needs az signed in as a Global Administrator of the home tenant (it grants admin consent for openid, profile, email and User.Read only).
 Each app's client secret is stored in the Key Vault as '<env>-signin-client-secret'; the app may read that one secret and nothing else added here.
 Safe to run twice: the client secret is made once and kept.
 USAGE
@@ -58,7 +58,7 @@ sign_in_for() {
   secret_name="${env}-signin-client-secret"
   if [ "$DRY_RUN" = 1 ]; then dry_flag=(--dry-run); fi
 
-  note "1. App registration '${registration}' (work accounts from any organisation, openid profile email only, admin consent)"
+  note "1. App registration '${registration}' (work accounts from any organisation, openid profile email User.Read only, admin consent)"
   capture host "${app}.azurewebsites.net" az webapp show --resource-group "$PORTAL_RG" --name "$app" --query defaultHostName --output tsv
   INFRA_NESTED=1 "$HERE/app-registration.sh" "${dry_flag[@]}" --webapp-rg "$PORTAL_RG" --webapp "$app" \
     --key-vault "$PORTAL_VAULT" --secret-name "$secret_name" --registration-key "${PREFIX}-${env}" --legacy-name "$registration" "$display_name" "$host"

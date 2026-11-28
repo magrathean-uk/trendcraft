@@ -28,7 +28,8 @@
         },
         "login": {
           "loginParameters": [
-            "scope=openid profile email"
+            "response_type=code id_token",
+            "scope=openid profile email https://graph.microsoft.com/User.Read"
           ]
         }
       }

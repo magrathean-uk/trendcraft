@@ -77,7 +77,7 @@ Dry-run each script first and read it; every one prints the exact commands.
 6. **Name the staff user** (your own account):
    `PORTAL_STAFF_TENANT_ID=<tenant id> PORTAL_STAFF_OBJECT_ID=<object id> PYTHON=<venv python> infra/database-command.sh <prefix> prod grant-staff` (and `test` if you want staff there too).
 7. **First deployment:** on a clean `main`, `./check.sh`, then `PORTAL_PREFIX=<prefix> infra/deploy.sh test`, then `PORTAL_PREFIX=<prefix> infra/deploy.sh prod`.
-8. **Check** both apps: the requested scope at `/.auth/login/aad` is exactly `openid profile email`; `/healthz` and `/healthz/` answer 200 without sign-in; `/` with a browser user agent (`curl -A 'Mozilla/5.0'`) answers 302 to sign-in. Application Insights shows the availability tests reporting after the first deploy.
+8. **Check** both apps: the requested scope at `/.auth/login/aad` is exactly `openid profile email https://graph.microsoft.com/User.Read`; `/healthz` and `/healthz/` answer 200 without sign-in; `/` with a browser user agent (`curl -A 'Mozilla/5.0'`) answers 302 to sign-in. Application Insights shows the availability tests reporting after the first deploy.
 
 Running any script a second time is safe. If a step stops half way, fix the cause and run the same command again. That includes `demo-accounts-cleanup.sh`: an account an earlier run already deleted counts as done.
 
@@ -97,7 +97,7 @@ All in one resource group `<prefix>-rg`, UK West, tagged `purpose=portal`.
 | Roles `portal_owner`, `portal_app`, `portal_ops` and database `portal` | `azure_bootstrap.py` | See the next section |
 | Key Vault `<prefix>-kv` | `environments.sh` | RBAC mode, soft delete 7 days. Holds `<env>-admin-url`, `<env>-owner-url`, `<env>-app-url` (the connection strings, random 32-character passwords made once, never printed) and, from `sign-in.sh`, `<env>-signin-client-secret` |
 | Key Vault reference `DATABASE_URL` on each app | `environments.sh` | Points at that app's `<env>-app-url` (the `portal_app` login). The app's identity has "Key Vault Secrets User" on that one secret, and `sign-in.sh` gives it the same role on its own `<env>-signin-client-secret`: two secrets, never the vault, so it cannot read the owner or admin strings |
-| Entra registration and `authsettingsV2`, one per app | `sign-in.sh` | Named "Client Portal" (prod) or "Client Portal (Test)" (test) and found again on later runs by a tag built from `<prefix>-<env>`; the script adopts an older registration named `<prefix>-<env>-signin` if exactly one exists. Microsoft provider, `organizations` issuer, token store on, login parameter `scope=openid profile email`, redirect to sign-in except `/healthz`, `/healthz/`, `/privacy`, `/how-it-works`, `/signed-out`, `/favicon.ico` and `/static/*` |
+| Entra registration and `authsettingsV2`, one per app | `sign-in.sh` | Named "Client Portal" (prod) or "Client Portal (Test)" (test) and found again on later runs by a tag built from `<prefix>-<env>`; the script adopts an older registration named `<prefix>-<env>-signin` if exactly one exists. Microsoft provider, `organizations` issuer, token store on, login parameters `response_type=code id_token` and `scope=openid profile email https://graph.microsoft.com/User.Read` (for the account photo), redirect to sign-in except `/healthz`, `/healthz/`, `/privacy`, `/how-it-works`, `/signed-out`, `/favicon.ico` and `/static/*` |
 | Log Analytics workspace, Application Insights (workspace-based), action group, two Standard availability tests, two alert rules | `monitoring.sh` (one ARM template) | No SDK telemetry. Tests: `GET /healthz`, every 15 minutes, five locations (UK South, UK West, North Europe, West Europe, France Central), redirects not followed, 200 and `"status":"ok"` required, retries on. Each alert rule fires when the test fails from one or more locations (evaluated every minute over five minutes) and resolves when the test passes again; it shows as fired in the Azure portal and calls the action group. The action group holds one email address (`PORTAL_ALERT_EMAIL`), but that mail is not delivered in this demo: Microsoft does not deliver its service mail to a domain registered in an unlicensed tenant. Production would route the action group to the on-call channel |
 | Budget `<prefix>-portal-budget` | `monitoring.sh` | £15 a month in the subscription's billing currency, with thresholds at 50, 80 and 100 percent of actual spend. It covers the whole subscription, not only this resource group. Its notifications go to the same address as the alerts and are not delivered in this demo (see the action group row) |
 | Managed identities `<prefix>-test-deploy`, `<prefix>-prod-deploy`, custom role `<prefix> portal database firewall`, GitHub environments `test` and `prod` with their secrets, repository variable `DEPLOY_ENABLED` | the retired GitHub setup script (retired 27 November 2026) | Made for the hosted deployment and no longer used by anything; left in place until removed by hand. `teardown.sh` still removes the identities (with the group) and the custom role |
@@ -243,22 +243,81 @@ Still open:
 
 ## Microsoft account photos
 
-The signed-in avatar component in `app/templates/_parts.html` accepts an optional
-`user.profile_photo_enabled` flag. The Azure integration should set it in
-`account_values` after the authenticated `GET /me/photo` route is available for
-that session. The component displays initials when the flag is absent, when the
-image request fails or when Microsoft has no photo.
+The account slot shows the signed-in person's own Microsoft profile photo, or their initial when there is none.
+**The browser never holds a Graph token and can only ever get its own photo:** the token stays inside App Service and
+the portal's server, and `GET /me/photo` takes no parameter, so the session alone decides whose photo comes back.
 
-Resolve the photo from the current authenticated identity. Use a delegated
-Microsoft Graph token with `GET /v1.0/me/photos/96x96/$value`, and verify the
-documented scope and consent behaviour in the test environment. Return image
-bytes from the portal's own origin with `Cache-Control: private, no-store`.
-An unauthenticated request gets no photo. Graph tokens stay server-side. The
-route takes no user or tenant parameter. Test a photographed account, a missing
-photo, an expired session and two accounts on the same browser.
+### How it works
 
-The design branch adds the display contract. The route, Graph token acquisition
-and consent configuration are the Azure follow-up. The existing CRM and learning
-records do not carry a verified Microsoft identity to use for directory portraits.
+- App Service authentication asks Microsoft for one extra delegated permission at sign-in, `User.Read`, and keeps the
+  resulting Graph access token in its token store. On every request it forwards, the platform adds that token as the
+  `X-MS-TOKEN-AAD-ACCESS-TOKEN` header (with `X-MS-TOKEN-AAD-EXPIRES-ON`).
+- Pages ask for `/me/photo` only when that header is present (`user.profile_photo_enabled`, set in `render_page`).
+- `GET /me/photo` (`app/photo.py`) checks the sign-in exactly like every other page, then calls
+  `https://graph.microsoft.com/v1.0/me/photos/96x96/$value` with the token: a fixed host and path, a 3-second timeout,
+  no redirects followed. It returns the bytes only if they are a JPEG or PNG of at most 256 KB whose first bytes agree
+  with Graph's declared type, with the portal's own fixed `Content-Type`, `Cache-Control: private, no-store` and
+  `X-Content-Type-Options: nosniff`. Nothing else from Graph is passed on.
+- Every miss (no photo, no token, an expired token, a Graph error, a timeout, a redirect, too big, not an image) is an
+  empty 404 and the slot keeps the initial. A miss writes nothing to the database; the log gets a fixed reason and,
+  for a Graph error, its status code only.
+- No cache: each page view asks Graph once, so two accounts on one browser each see their own photo or initial.
+- Locally there is no Graph. `PORTAL_LOCAL_PHOTOS="label=/path/a.jpg;label=/path/b.png"` names an image per shim user;
+  the app refuses to start if it is set without `ENV=local` and the shim, or on App Service.
 
-[Microsoft Graph profile-photo API](https://learn.microsoft.com/en-us/graph/api/profilephoto-get?view=graph-rest-1.0)
+`User.Read` rather than `ProfilePhoto.Read.All`: Microsoft's page lists `ProfilePhoto.Read.All` as least privileged for
+reading *a user's* photo, but it reads every user's photo in the tenant. `User.Read` reaches only the signed-in person
+(their own profile and photo), which is all `/me/photo` needs.
+
+No `offline_access`, so no refresh token: the Graph token lasts its normal lifetime (about 60 to 90 minutes) after
+sign-in, then the slot quietly shows the initial until the person signs in again. Adding `offline_access` and calling
+`/.auth/refresh` would keep the photo for the whole session at the cost of a refresh token in the token store; that is
+a separate decision.
+
+### Applying it (test, then prod)
+
+`infra/authsettings.json` now asks for `response_type=code id_token` and
+`scope=openid profile email https://graph.microsoft.com/User.Read` (the form Microsoft's tutorial uses for the token
+store to hold a Graph token; the code flow uses the client secret the apps already have). `infra/app-registration.sh`
+adds `User.Read` (ID checked against Graph on every real run) and its end check now expects exactly four permissions.
+
+```sh
+infra/sign-in.sh --dry-run --only test <prefix>   # read it: four permissions, the new loginParameters
+infra/sign-in.sh --only test <prefix>             # registration, admin consent in the home tenant, authsettingsV2
+# sign in on test with a photographed account and an account without a photo (checks below)
+infra/sign-in.sh --only prod <prefix>
+```
+
+Use `--issuer common` only if that is what the apps run with today. No secret is rotated (that needs `--rotate-secret`).
+Order with the app deploy does not matter: without a Graph token pages never ask for the photo, and without the new
+code nothing asks for one.
+
+**Consent.** `app-registration.sh` already runs `az ad app permission admin-consent --id <client-id>` in the home
+tenant after updating the registration, so home-tenant users see **no prompt**: the grant covers openid, profile, email
+and User.Read ("Sign in and read user profile": the signed-in person's own profile and photo; no other user, no mail,
+no files). To grant it again by hand: `az ad app permission admin-consent --id <client-id>`. Users in another allowed
+tenant see Microsoft's consent prompt listing "Sign in and read your profile" at their next sign-in, unless their
+administrator consents first (`https://login.microsoftonline.com/<their-tenant>/adminconsent?client_id=<client-id>`)
+or their tenant blocks user consent, in which case they must ask that administrator.
+
+**Existing sessions** keep their old token until the person signs out and in again; until then the slot shows the
+initial.
+
+**Checks after applying** (a person must do these; nothing can be proven against Graph without a sign-in):
+`/.auth/login/aad` requests `openid profile email https://graph.microsoft.com/User.Read`; a photographed account shows
+its photo; an account with no photo shows its initial and `/me/photo` answers 404; after signing out, a second account
+on the same browser shows its own photo or initial; `/me/photo` signed out gets the sign-in redirect.
+
+**Going back.** `git revert` the commit that changed `infra/authsettings.json` and `infra/app-registration.sh`, then run
+`infra/sign-in.sh --only test <prefix>` and `--only prod`: the registration's permission list is replaced with the three
+again and the login parameters drop the Graph scope; the app stops asking for the photo by itself. The home-tenant
+consent grant still lists `User.Read` until revoked (Entra admin centre, Enterprise applications, the app,
+Permissions, Revoke admin consent, then grant again for the three). Nothing in the database changes either way.
+
+Sources (checked 28 November 2026):
+[Work with OAuth tokens in App Service authentication](https://learn.microsoft.com/en-us/azure/app-service/configure-authentication-oauth-tokens)
+(token headers, `/.auth/refresh`, `offline_access`);
+[Web app accesses Microsoft Graph as the user](https://learn.microsoft.com/en-us/azure/app-service/scenario-secure-app-access-microsoft-graph-as-user)
+(`loginParameters` with `response_type=code id_token` and `https://graph.microsoft.com/User.Read`);
+[Get profilePhoto](https://learn.microsoft.com/en-us/graph/api/profilephoto-get?view=graph-rest-1.0)
+(sizes 48x48 to 648x648, 404 when no photo exists, permissions).
