@@ -693,6 +693,7 @@ a.row:focus-visible::after,
   letter-spacing: var(--track-section);
   overflow-wrap: anywhere;
 }
+.sheet-title > .icon { order: -1; color: var(--text-2); flex: none; }
 .sheet-count { letter-spacing: 0; }
 /* Stacked, a heading line that wraps (title, then its action) keeps a little space above and below. */
 @media (max-width: 1023px) {
@@ -1171,6 +1172,11 @@ input[type="checkbox"]:checked::before { visibility: visible; }
 .register > li.access-row > * { min-width: 0; padding: var(--s3) var(--inset); }
 .access-account { display: flex; flex-direction: column; gap: var(--s1); }
 .access-account .def-compact { grid-template-columns: var(--def-compact-label-w) minmax(0, var(--col-account)); }
+.admin-section .sheet-title { display: flex; align-items: center; gap: var(--s2); }
+.access-details { border-top: 0; min-width: 0; }
+.sheet-disclosure.access-details > summary { justify-content: flex-start; gap: var(--s1); padding: 0; color: var(--accent); }
+.sheet-disclosure.access-details > summary > .record-chevron { color: currentColor; }
+.admin-account-ids { padding-bottom: var(--s2); }
 .access-staff { font-size: var(--fs-label); }
 /* The contractor mark: the plain word, no mark, no colour. It labels the person and grants nothing. */
 .access-kind { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text); }
@@ -1196,7 +1202,7 @@ input[type="checkbox"]:checked::before { visibility: visible; }
   .register > li.access-row > .access-form { padding-left: var(--inset); }
 }
 @media (max-width: 767px) {
-  .access-account .def-compact { grid-template-columns: minmax(0, 1fr); }
+  .access-account .admin-account-ids { grid-template-columns: minmax(0, 1fr); }
 }
 /* The data sync: its state, three facts, then the two actions. */
 .sync-note { display: flex; flex-direction: column; gap: var(--s1); }
@@ -1825,7 +1831,6 @@ details.learning-role.catalogue-paid-spend-sources { background: transparent; }
 
 /* FAQ questions keep the answers close to their labels and open independently. */
 .faq-section .sheet-title { display: flex; align-items: center; gap: var(--s2); }
-.faq-section .sheet-title > .icon { order: -1; color: var(--text-2); flex: none; }
 .faq-questions > .sheet-disclosure:first-child { border-top: 0; }
 .faq-question > summary { color: var(--text); }
 .faq-question > summary > .icon { flex: none; color: var(--text-3); }

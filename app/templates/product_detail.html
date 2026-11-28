@@ -173,7 +173,7 @@
     </dl>
   {% endcall %}
   {%- if product.orders %}
-  {% call sheet_section("Order documents", "course-documents-title") %}
+  {% call sheet_section("Order documents", "course-documents-title", heading_extra=icon("file-text", "sm")) %}
     <ul class="sheet-list sheet-actions" role="list">
       {%- for order in product.orders if not booking or booking.order == order.order_id %}
       {{ sheet_action(order.document_href, order.document_label ~ " · " ~ order.title) }}

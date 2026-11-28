@@ -23,7 +23,7 @@
       audit_limit how many audit rows the list keeps (the newest), the same number /admin/audit-rows sends
       audit      list of audit row dicts, newest first (see audit_row in _parts.html) -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, status, id_text, audit_row %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, status, id_text, audit_row, icon %}
 
 {% macro busy_button(label, extra_class="") -%}
 <button class="sheet-button button-busy press{% if extra_class %} {{ extra_class }}{% endif %}" type="submit"><span class="button-label">{{ label }}</span><span class="activity" aria-hidden="true"><span class="activity-fill"></span></span></button>
@@ -34,11 +34,14 @@
 {%- endmacro %}
 
 {% macro account_ids(person, seen_label, seen) -%}
-<span class="def-compact admin-account">
-  <span class="def-k">Object ID</span><span class="def-v">{{ id_text(person.object_id) }}</span>
-  <span class="def-k">Tenant ID</span><span class="def-v">{{ id_text(person.tenant_id) }}</span>
-  <span class="def-k">{{ seen_label }}</span><span class="def-v">{{ seen }}</span>
-</span>
+<span class="def-compact"><span class="def-k">{{ seen_label }}</span><span class="def-v">{{ seen }}</span></span>
+<details class="sheet-disclosure access-details">
+  <summary class="press"><span>Details</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
+  <span class="def-compact admin-account-ids">
+    <span class="def-k">Object ID</span><span class="def-v">{{ id_text(person.object_id) }}</span>
+    <span class="def-k">Tenant ID</span><span class="def-v">{{ id_text(person.tenant_id) }}</span>
+  </span>
+</details>
 {%- endmacro %}
 
 {% block band %}
@@ -53,11 +56,11 @@
 <p class="admin-unconfirmed sheet-note" data-admin-unconfirmed role="status" hidden><span class="sheet-note-subject">Change not confirmed.</span> The portal did not answer, so this page shows what is saved now. Save again if it is not what you meant.</p>
 <div class="sheet-grid">
 <div class="sheet-main">
-  {% call sheet_section("Waiting for access", "pending-heading", count=pending | length, count_swap="pending-count", section_id="waiting") %}
+  {% call sheet_section("Waiting for access", "pending-heading", count=pending | length, count_swap="pending-count", section_id="waiting", extra_class="admin-section", heading_extra=icon("clock", "sm")) %}
     <ul class="register register-access" role="list" data-live="pending">
       {%- for person in pending %}
       <li class="access-row" data-key="{{ person.key }}">
-        <span class="access-account">{{ account_marks(person) }}{{ account_ids(person, "First seen", person.first_seen) }}</span>
+        <div class="access-account">{{ account_marks(person) }}{{ account_ids(person, "First seen", person.first_seen) }}</div>
         <form class="assign access-action" method="post" action="/admin/assign" data-live-form>
           <input type="hidden" name="user_id" value="{{ person.user_id }}">
           <select class="select" name="customer_id" aria-label="Customer for object ID {{ person.object_id }}">
@@ -72,11 +75,11 @@
     </ul>
   {% endcall %}
 
-  {% call sheet_section("With access", "users-heading", count=members | length, count_swap="members-count", section_id="members") %}
+  {% call sheet_section("With access", "users-heading", count=members | length, count_swap="members-count", section_id="members", extra_class="admin-section", heading_extra=icon("user-check", "sm")) %}
     <ul class="register register-access" role="list" data-live="members">
       {%- for person in members %}
       <li class="access-row" data-key="{{ person.key }}">
-        <span class="access-account">{{ account_marks(person) }}{{ account_ids(person, "Last seen", person.last_seen) }}</span>
+        <div class="access-account">{{ account_marks(person) }}{{ account_ids(person, "Last seen", person.last_seen) }}</div>
         <form class="access-form access-action" method="post" action="/admin/access" data-live-form>
           <input type="hidden" name="user_id" value="{{ person.user_id }}">
           <fieldset class="access-set access-kind-set">
@@ -98,7 +101,7 @@
     </ul>
   {% endcall %}
 
-  {% call sheet_section("Audit log", "audit-heading", section_id="audit") %}
+  {% call sheet_section("Audit log", "audit-heading", section_id="audit", extra_class="admin-section", heading_extra=icon("history", "sm")) %}
     <div class="register-audit-wrap">
       <div class="register-head register-audit-head" aria-hidden="true"><span>When</span><span>Action</span><span>Details</span></div>
       <ul class="register register-audit" role="list" data-live="audit" data-audit-list data-audit-limit="{{ audit_limit }}">
@@ -119,7 +122,7 @@
     <form method="post" action="/admin/sync" data-live-form>{{ busy_button("Sync now") }}</form>
   </div>
   {%- endset %}
-  {% call sheet_section("Data sync", "sync-heading", section_id="sync") %}
+  {% call sheet_section("Data sync", "sync-heading", section_id="sync", extra_class="admin-section", heading_extra=icon("refresh-cw", "sm")) %}
     <div class="sheet-body sync-note" data-swap="sync-note">
       {%- if sync.pending %}
       {{ status("Changes waiting", "warning") }}
@@ -137,7 +140,7 @@
     {{ sync_actions }}
   {% endcall %}
 
-  {% call sheet_section("Records in the portal", "counts-heading", section_id="records") %}
+  {% call sheet_section("Records in the portal", "counts-heading", section_id="records", extra_class="admin-section", heading_extra=icon("database", "sm")) %}
     <ul class="sheet-list sheet-list-static admin-counts" role="list" data-live="sync-counts">
       {%- for count in sync.counts %}
       <li data-key="{{ count.key }}"><span class="sheet-split"><span>{{ count.label }}</span><strong class="tabular"><span data-roll>{{ count.total }}</span></strong></span>{% if count.changes_text %}<span class="sheet-row-sub tone-accent">{{ count.changes_text }}</span>{% endif %}</li>
@@ -147,7 +150,7 @@
     </ul>
   {% endcall %}
 
-  {% call sheet_section("Changed by the last sync", "changes-heading", count=sync.changes | length, count_swap="changes-count", section_id="changes") %}
+  {% call sheet_section("Changed by the last sync", "changes-heading", count=sync.changes | length, count_swap="changes-count", section_id="changes", extra_class="admin-section", heading_extra=icon("git-compare-arrows", "sm")) %}
     <ul class="sheet-list sheet-list-static admin-changes" role="list" data-live="sync-changes">
       {%- for change in sync.changes %}
       <li data-key="{{ change.key }}">

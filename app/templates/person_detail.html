@@ -49,7 +49,7 @@
   {% endcall %}
 
   {%- set attendance_records = person.enrolments | selectattr("attendance", "ne", none) | list %}
-  {% call sheet_section("Attendance by programme", "person-attendance-heading") %}
+  {% call sheet_section("Attendance by programme", "person-attendance-heading", heading_extra=icon("user-check", "sm")) %}
     {%- if attendance_records %}
     <div class="sheet-body person-progress-chart" role="group" aria-label="Attendance by programme">
       {%- for enrolment in attendance_records %}
@@ -66,7 +66,7 @@
   {% endcall %}
 
   {%- set score_records = person.enrolments | selectattr("score", "ne", none) | list %}
-  {% call sheet_section("Assessment results", "person-assessments-heading") %}
+  {% call sheet_section("Assessment results", "person-assessments-heading", heading_extra=icon("award", "sm")) %}
     {%- if score_records %}
     <ul class="sheet-list person-assessments" role="list">
       {%- for enrolment in score_records %}

@@ -1430,15 +1430,48 @@ def test_contractor_word(portal, browsers, engine, customers):
     expect(row.locator("input[name='kind']")).to_be_checked()
     ticked = row.locator("input[name='customer_id']:checked")
     assert sorted(ticked.evaluate_all("els => els.map(e => e.value)")) == sorted([str(customers["A"]), str(customers["B"])])
+    row.locator("details.access-details summary").click()
+    expect(row.get_by_text(portal["object_ids"]["contractor"], exact=True)).to_be_visible()
+    expect(row.get_by_text(ALLOWED_TENANT, exact=True)).to_be_visible()
     assert row.evaluate(ONE_LINE_IDS) == [1, 1], "the object and tenant IDs each stay whole on one line"
-    # Whatever IDs this run drew: the identifier column keeps the full width the design gives any identifier.
-    assert row.evaluate("row => row.querySelector('.def-v').getBoundingClientRect().width") >= page.evaluate(
-        "parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--col-account'))")
     member = page.locator("#members .access-row", has_text=portal["object_ids"]["a"])
     expect(member.locator(".access-kind")).to_have_count(0)
     expect(member.locator("input[name='kind']")).not_to_be_checked()
     assert page.evaluate(CLIPPED_TEXT) == []
     context.close()
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("javascript", (False, True))
+def test_admin_access_details_are_independent_and_keyboard_accessible(portal, browsers, engine, javascript):
+    context, base = new_context(browsers(engine), portal, "staff", 1440, javascript=javascript)
+    try:
+        page = context.new_page()
+        page.goto(base + "/admin")
+        waiting = page.locator("[data-live='pending'] > .access-row", has_text=portal["object_ids"]["newcomer"])
+        member = page.locator("[data-live='members'] > .access-row", has_text=portal["object_ids"]["a"])
+        for row, who in ((waiting, "newcomer"), (member, "a")):
+            details = row.locator("details.access-details")
+            summary = details.locator("summary")
+            expect(summary).to_have_text("Details")
+            expect(details).not_to_have_attribute("open", "")
+            expect(row.get_by_text(portal["object_ids"][who], exact=True)).to_be_hidden()
+            expect(row.get_by_text(ALLOWED_TENANT, exact=True)).to_be_hidden()
+
+        waiting.locator("summary").focus()
+        waiting.locator("summary").press("Enter")
+        expect(waiting.locator("details.access-details")).to_have_attribute("open", "")
+        expect(waiting.get_by_text(portal["object_ids"]["newcomer"], exact=True)).to_be_visible()
+        expect(waiting.get_by_text(ALLOWED_TENANT, exact=True)).to_be_visible()
+        expect(member.locator("details.access-details")).not_to_have_attribute("open", "")
+        member.locator("summary").click()
+        expect(member.get_by_text(portal["object_ids"]["a"], exact=True)).to_be_visible()
+        expect(member.get_by_text(ALLOWED_TENANT, exact=True)).to_be_visible()
+        waiting.locator("summary").press("Enter")
+        expect(waiting.locator("details.access-details")).not_to_have_attribute("open", "")
+        expect(member.locator("details.access-details")).to_have_attribute("open", "")
+    finally:
+        context.close()
 
 
 def dual_starts_in_customer_a(urls, portal):
@@ -2054,6 +2087,16 @@ def test_admin_live_updates(portal, browsers, urls, customers, engine):
         page.locator(f"[data-live='pending'] > {row} button").click()
         page.wait_for_selector(f"[data-live='members'] > {row}", timeout=5000)
         assert page.locator(f"[data-live='pending'] > {row}").count() == 0
+        member = page.locator(f"[data-live='members'] > {row}")
+        expect(member.locator("details.access-details")).not_to_have_attribute("open", "")
+        member.locator("summary").click()
+        member.locator("input[name='kind']").check()
+        member.evaluate("el => window.__savedAccessRow = el")
+        member.get_by_role("button", name=f"Save access for object ID {newcomer}").click()
+        page.wait_for_function("key => document.querySelector(`[data-live='members'] > [data-key='${key}']`) !== window.__savedAccessRow", arg=user_id, timeout=5000)
+        expect(member.locator("details.access-details")).to_have_attribute("open", "")
+        expect(member.get_by_text(newcomer, exact=True)).to_be_visible()
+        expect(member.locator("input[name='kind']")).to_be_checked()
         page.wait_for_timeout(500)
         travelled = [a for a in page.evaluate("window.__animations") if a["name"] == "transform" and "live" in a["target"]]
         assert travelled, "the assigned row did not travel to its new place"

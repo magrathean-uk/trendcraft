@@ -791,7 +791,16 @@
       var children = Array.from(nextRegion.children, function (nextChild) {
         var key = nextChild.getAttribute("data-key");
         var kept = key && currentRegion.querySelector(":scope > [data-key='" + CSS.escape(key) + "']");
-        return kept && textOf(kept) === textOf(nextChild) ? kept : document.importNode(nextChild, true);
+        if (kept && textOf(kept) === textOf(nextChild)) return kept;
+        var fresh = document.importNode(nextChild, true);
+        if (kept && (regionName === "pending" || regionName === "members")) {
+          var previousDetails = kept.querySelector(".access-details");
+          var freshDetails = fresh.querySelector(".access-details");
+          if (previousDetails instanceof HTMLDetailsElement && freshDetails instanceof HTMLDetailsElement) {
+            freshDetails.open = previousDetails.open;
+          }
+        }
+        return fresh;
       });
       currentRegion.replaceChildren(...children);
     });

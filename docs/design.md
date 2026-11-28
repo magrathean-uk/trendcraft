@@ -195,7 +195,7 @@ the account photo, and Support details as a disclosure with Copy), Appearance (p
 Side: How it works and Privacy, each carrying where the person came from.
 
 **Admin.** The staff page has the data band; its sync time is in the side column's Data sync section. Main: Waiting for access and With access as
-registers (the account's two identifiers whole, when it was seen, the one action), then the Audit log as one
+registers (when the account was seen, an expandable Details link for both identifiers, and the access controls), then the Audit log as one
 register: When, Action (event, outcome, classification), Details (page or starter, record, tenant, object, customer,
 each labelled, identifiers whole). Side: Data sync (state, upstream, portal, synced, the two actions), Records in the
 portal, Changed by the last sync. Every fact, form, live region and permission check is as before.
