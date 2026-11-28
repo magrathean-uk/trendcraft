@@ -60,11 +60,20 @@ case "$*" in
     unzip -p "$state/uploaded.zip" build-commit.txt >"$state/build-$(value_of --name "$@")" 2>/dev/null || true
     exit 0 ;;
   "webapp config appsettings list"*)
+    if [[ "$*" == *PORTAL_OWNER_AUTH* ]]; then
+      env="$(value_of --name "$@")"; env="${env#demo-}"
+      echo "@Microsoft.KeyVault(VaultName=demo-kv;SecretName=${env}-owner-auth)"
+      exit 0
+    fi
     if [ -n "${STUB_BUILD_ON:-}" ]; then printf 'true\nfalse\n'; else printf 'false\nfalse\n'; fi
     exit 0 ;;
   "webapp config appsettings set"*)
     v="$(value_of --settings "$@")"; echo "${v#APP_VERSION=}" >"$state/version-$(value_of --name "$@")"; exit 0 ;;
-  "rest"*) printf 'True\tTrue\tRedirectToLoginPage\n'; exit 0 ;;
+  "rest"*)
+    if [[ "$*" == *configreferences/appsettings/PORTAL_OWNER_AUTH* ]]; then printf 'Resolved\n'
+    elif [[ "${STUB_OWNER_RESPONSE:-}" == owner* ]] && [ -z "${STUB_OWNER_BAD_CONFIG:-}" ]; then printf 'True\tFalse\tAllowAnonymous\tTrue\n'
+    else printf 'True\tTrue\tRedirectToLoginPage\n'; fi
+    exit 0 ;;
 esac
 exit 0
 """
@@ -72,9 +81,9 @@ exit 0
 CURL = r"""#!/bin/bash
 state="$STUB_STATE"
 echo "curl $*" >>"$state/calls.log"
-out="" url=""
+out="" url="" headers=""
 while [ $# -gt 0 ]; do
-  case "$1" in -o) out="$2"; shift ;; https://*) url="$1" ;; esac
+  case "$1" in -o) out="$2"; shift ;; -D) headers="$2"; shift ;; https://*) url="$1" ;; esac
   shift
 done
 host="${url#https://}"; host="${host%%/*}"; app="${host%.azurewebsites.net}"
@@ -88,9 +97,16 @@ case "$url" in
     else version="$(cat "$state/version-$app" 2>/dev/null || echo old1234)"; fi
     printf '{"status":"ok","sync_age_s":%s,"version":"%s"}' "${STUB_SYNC_AGE:-12}" "$version" >"$out"
     printf 200 ;;
-  */)
-    if [ "$app" = "$STUB_NO_REDIRECT_APP" ]; then printf '200 \n'
-    else printf '302 https://%s/.auth/login/aad?post_login_redirect_uri=%%2F\n' "$host"; fi ;;
+  */orders)
+    case "${STUB_OWNER_RESPONSE:-}" in
+      owner) [ -z "$headers" ] || printf 'HTTP/1.1 401 Unauthorized\r\nX-Portal-Authentication: sign-in-required\r\n\r\n' >"$headers"; printf '401 \n' ;;
+      generic-401) [ -z "$headers" ] || printf 'HTTP/1.1 401 Unauthorized\r\n\r\n' >"$headers"; printf '401 \n' ;;
+      wrong-marker) [ -z "$headers" ] || printf 'HTTP/1.1 401 Unauthorized\r\nX-Portal-Authentication: other\r\n\r\n' >"$headers"; printf '401 \n' ;;
+      anonymous-200) printf '200 \n' ;;
+      owner-unavailable) printf '503 \n' ;;
+      *) if [ "$app" = "$STUB_NO_REDIRECT_APP" ]; then printf '200 \n'
+         else printf '302 https://%s/.auth/login/aad?post_login_redirect_uri=%%2F\n' "$host"; fi ;;
+    esac ;;
 esac
 exit 0
 """
@@ -190,6 +206,40 @@ def test_deploy_says_check_sh_must_have_passed_first(clone, tmp_path):
     assert out.splitlines()[0] == "Deploy to test: ./check.sh must have passed on this commit. This script does not run it."
 
 
+def test_deploy_checks_a_protected_page_when_the_home_page_is_public(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test")
+    assert code == 0, out
+    browser_checks = [line for line in calls if line.startswith("curl ") and "redirect_url" in line]
+    assert len(browser_checks) >= 2
+    assert all(line.endswith("/orders") for line in browser_checks)
+
+
+@pytest.mark.parametrize("response,success", [
+    ("owner", True),
+    ("generic-401", False),
+    ("wrong-marker", False),
+    ("anonymous-200", False),
+])
+def test_deployment_requires_an_authenticated_boundary_in_owner_mode(clone, tmp_path, response, success):
+    code, out, calls = deploy(clone, tmp_path, "test", owner_response=response)
+    assert (code == 0) is success, out
+    if not success:
+        assert not calls_of(calls, "webapp deploy")
+
+
+def test_owner_marker_requires_the_expected_platform_configuration(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test", owner_response="owner", owner_bad_config=1)
+    assert code != 0, out
+    assert not calls_of(calls, "webapp deploy")
+
+
+def test_a_stopped_owner_mode_app_is_not_assumed_to_guard_requests(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test", owner_response="owner-unavailable")
+    assert code != 0, out
+    assert "sign-in settings are not on and required" in out
+    assert not calls_of(calls, "webapp deploy")
+
+
 def test_prod_runs_only_after_test_passes_the_full_smoke_check(clone, tmp_path):
     (tmp_path / "state").mkdir()
     (tmp_path / "state" / f"build-{TEST_APP}").write_text(head(clone) + "\n")
@@ -199,7 +249,7 @@ def test_prod_runs_only_after_test_passes_the_full_smoke_check(clone, tmp_path):
     assert code == 0, out
     assert calls_of(calls, "webapp deploy") and "test passes the smoke check" in out
 
-    # /healthz reports this commit, but / no longer redirects: prod must not start.
+    # /healthz reports this commit, but /orders no longer redirects: prod must not start.
     code, out, calls = deploy(clone, tmp_path, "prod", no_redirect_app=TEST_APP)
     assert code != 0
     assert "test does not pass the smoke check" in out and "did not redirect" in out
@@ -341,6 +391,7 @@ def test_the_default_path_never_stops_the_app(clone, tmp_path):
     assert code == 0, out
     assert not calls_of(calls, "webapp stop") and not calls_of(calls, "webapp start")
     assert "--restart true" in calls_of(calls, "webapp deploy")[0]
+    assert "--track-status false" not in calls_of(calls, "webapp deploy")[0]
 
 
 def test_stop_app_stops_before_migrating_and_starts_after_the_upload(clone, tmp_path):
@@ -352,6 +403,7 @@ def test_stop_app_stops_before_migrating_and_starts_after_the_upload(clone, tmp_
     smoke = [index for index, line in enumerate(calls) if "/healthz" in line]
     assert sign_in < stop < migrate < upload < start < smoke[0], "sign-in check, stop, migrate, upload, start, smoke"
     assert "--restart false" in calls[upload]
+    assert "--track-status false" in calls[upload]
     assert f"Commit {head(clone)[:7]} is now live on test." in out
     for word in FORBIDDEN:
         assert word not in out, word
