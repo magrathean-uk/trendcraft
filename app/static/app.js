@@ -518,6 +518,54 @@
     if (event.persisted) setPopoverOpen(false);
   });
 
+  /* ---------- Organisation switcher ---------- */
+  // A native disclosure that already opens and posts without this code. Here: Escape closes it and returns focus
+  // to its summary, a click anywhere else closes it, and opening it from the keyboard moves focus to the current
+  // organisation, as the account menu moves focus into itself.
+
+  /** @returns {HTMLDetailsElement[]} */
+  function organisationSwitchers() {
+    return Array.from(document.querySelectorAll("details[data-org-switch]")).filter(function (each) {
+      return each instanceof HTMLDetailsElement;
+    });
+  }
+
+  organisationSwitchers().forEach(function (switcher) {
+    var summary = switcher.querySelector("summary");
+    if (!(summary instanceof HTMLElement)) return;
+    summary.addEventListener("click", function (event) {
+      switcher.dataset.keyboardActivation = event.detail === 0 ? "true" : "false";
+    });
+    switcher.addEventListener("toggle", function () {
+      if (switcher.open && switcher.dataset.keyboardActivation === "true") {
+        var current = switcher.querySelector(".org-option[aria-current='true']") || switcher.querySelector(".org-option");
+        if (current instanceof HTMLElement) current.focus({ preventScroll: true });
+      }
+      delete switcher.dataset.keyboardActivation;
+    });
+  });
+
+  document.addEventListener("click", function (event) {
+    organisationSwitchers().forEach(function (switcher) {
+      if (switcher.open && (!(event.target instanceof Node) || !switcher.contains(event.target))) switcher.open = false;
+    });
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    organisationSwitchers().forEach(function (switcher) {
+      if (!switcher.open) return;
+      var hadFocus = switcher.contains(document.activeElement);
+      switcher.open = false;
+      var summary = switcher.querySelector("summary");
+      if (hadFocus && summary instanceof HTMLElement) summary.focus();
+      // Captured first, so inside the phone's account menu one Escape closes the list and a second the menu.
+      event.stopPropagation();
+    });
+  }, true);
+  window.addEventListener("pageshow", function (event) {
+    if (event.persisted) organisationSwitchers().forEach(function (switcher) { switcher.open = false; });
+  });
+
   /* ---------- Theme: Light / Dark ---------- */
   // The choice goes into the theme cookie, which the server reads, so the next page paints in it with no flash.
   // The page crossfades at swap speed (motion.css) where the browser has view transitions.
@@ -678,7 +726,11 @@
 
   /** @param {Element} element */
   function textOf(element) {
-    return (element.textContent || "").replace(/\s+/g, " ").trim();
+    // A row's tick boxes count as part of its text, so a row whose access changed elsewhere is replaced and flashes.
+    var ticks = Array.from(element.querySelectorAll("input[type='checkbox']"), function (box) {
+      return box instanceof HTMLInputElement && box.checked ? "1" : "0";
+    }).join("");
+    return (element.textContent || "").replace(/\s+/g, " ").trim() + (ticks ? " " + ticks : "");
   }
 
   /** @returns {Map<string, RowPosition>} */

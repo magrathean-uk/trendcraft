@@ -31,7 +31,7 @@
 {%- else -%}
   {%- set help_back = none -%}
 {%- endif -%}
-{%- from "_parts.html" import account_avatar, theme_control, sync_overdue_line -%}
+{%- from "_parts.html" import account_avatar, theme_control, sync_overdue_line, organisation_switcher -%}
 <!doctype html>
 <html lang="en-GB" class="skip-entrance" data-theme="{{ theme }}">
 <head>
@@ -81,6 +81,9 @@
     {%- endif %}
     <div class="rail-foot">
     {{ theme_control(theme) }}
+    {%- if user.organisations %}
+    {{ organisation_switcher(user, request.url.path, "rail") }}
+    {%- endif %}
     <button class="account-button account-button-wide press" type="button" aria-label="My account: {{ user.display_name or 'Signed in' }}{% if user.customer_name %}, {{ user.customer_name }}{% endif %}" aria-haspopup="dialog" aria-expanded="false" aria-controls="account-popover" data-popover-for="account-popover">
       {{ account_avatar(user) }}
       <span class="account-text">{{ user.display_name or "Signed in" }}</span>
@@ -128,7 +131,10 @@
     </span>
     <svg class="icon icon-xs menu-head-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
   </a>
-  <dl class="menu-facts"><div><dt>Customer</dt><dd>{{ user.customer_name }}</dd></div></dl>
+  <dl class="menu-facts{% if user.organisations %} menu-facts-switchable{% endif %}"><div><dt>Customer</dt><dd>{{ user.customer_name }}</dd></div></dl>
+  {%- if user.organisations %}
+  {{ organisation_switcher(user, request.url.path, "menu") }}
+  {%- endif %}
   <ul class="menu-actions">
     {%- if user.is_staff %}
     <li class="menu-admin"><a class="menu-action press" href="/admin"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span>Admin</span><svg class="icon icon-xs chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></li>

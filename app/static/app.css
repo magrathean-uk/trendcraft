@@ -320,6 +320,127 @@ a.row:focus-visible::after,
 @media (min-width: 768px) {
   .account-button-compact { display: none; }
 }
+/* ---------- Organisation switcher ----------
+   Only for a person with two or more customers, directly above the account button and built like it: one rail row,
+   an icon, the current organisation's name (a long one wraps to a second line, as the account button's name does:
+   text is never cut here, and the summary's label carries the name whole),
+   the up-down chevron, the same hover tint and focus ring. It is a native disclosure, so it works without JavaScript.
+   In the rail its list rises above it on the rail's colour, exactly as wide as the rail's contents; in the phone's
+   account menu it opens in place. Each organisation is a full-width row with a square tick box, ticked for the
+   current one, the same box every choice in the portal uses. */
+.org-switch { position: relative; }
+.org-button {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: var(--hit);
+  padding: 0 var(--s3);
+  border-radius: var(--radius-hover);
+  font-weight: var(--fw-semibold);
+  list-style: none;
+  cursor: pointer;
+}
+.org-button::-webkit-details-marker { display: none; }
+.org-button::marker { content: ""; }
+.org-button > .icon:first-child { color: var(--text-2); }
+.org-text { flex: 1; min-width: 0; padding-block: var(--s1); overflow-wrap: anywhere; }
+.org-chevron { flex: none; color: var(--text-2); }
+.org-option {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  min-height: var(--hit);
+  padding: 0 var(--s1);
+  border-radius: var(--radius-hover);
+  text-align: left;
+  cursor: pointer;
+}
+.org-button::after,
+.org-option::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-hover);
+  background: var(--tint-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.org-switch[open] > .org-button::after,
+.org-button:focus-visible::after,
+.org-option:focus-visible::after { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .org-button, .org-option { min-height: var(--rail-row-h); }
+  .org-button:hover::after,
+  .org-option:hover::after { opacity: 1; }
+}
+@media (any-pointer: coarse) {
+  .org-button, .org-option { min-height: var(--hit); }
+}
+.org-option-name { flex: 1; min-width: 0; padding-block: var(--s1); overflow-wrap: anywhere; }
+.org-option[aria-current="true"] { font-weight: var(--fw-semibold); }
+/* The square tick box, drawn as the checkbox rule draws one; ticked on the current organisation. */
+.org-tick {
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  width: var(--tick-box);
+  height: var(--tick-box);
+  border: var(--tick-line-w) solid var(--tick-line);
+  border-radius: var(--radius);
+  color: var(--accent);
+}
+.org-tick::before {
+  content: "";
+  width: var(--tick-mark);
+  height: var(--tick-mark);
+  background: currentColor;
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
+  visibility: hidden;
+}
+.org-option[aria-current="true"] .org-tick { border-color: var(--accent); }
+.org-option[aria-current="true"] .org-tick::before { visibility: visible; }
+@media (forced-colors: active) {
+  .org-tick { forced-color-adjust: none; border-color: var(--forced-tick-line); background: var(--forced-tick-ground); color: var(--forced-tick-on); }
+  .org-option[aria-current="true"] .org-tick { border-color: var(--forced-tick-on); }
+}
+.org-menu-label {
+  padding: var(--s1) var(--s1) var(--s2);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+}
+.org-options { display: flex; flex-direction: column; gap: var(--stack-gap); }
+/* In the rail: the list rises just above the summary, over whatever is there, on the rail's own flat colour, so
+   the column stays one surface and the rows line up with the rows below. */
+.org-switch-rail > .org-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + var(--s1));
+  z-index: 20;
+  padding: var(--s2) 0 0;
+  background: var(--frame);
+}
+.org-switch-rail .org-option { padding: 0 var(--s3); }
+.org-switch-rail .org-menu-label { padding-inline: var(--s3); }
+/* In the phone's account menu: the customer fact gives way to the switcher, which opens in place. Beside the
+   sidebar the rail has the switcher, so the menu keeps the plain fact. */
+.org-switch-menu { padding: var(--s2) var(--s1) 0; }
+.org-switch-menu > .org-button { padding: 0 var(--s1); }
+.org-switch-menu > .org-menu { padding: var(--s1) 0 0; }
+.org-switch-menu .org-button, .org-switch-menu .org-option { min-height: var(--hit); }
+@media (max-width: 767px) {
+  .menu-facts.menu-facts-switchable { display: none; }
+}
+@media (min-width: 768px) {
+  .org-switch-menu { display: none; }
+}
 /* The frosted phone navigation meets the window edges and clears the home indicator. */
 .tabbar {
   position: fixed;
@@ -1026,6 +1147,12 @@ input:is([type="checkbox"], [type="radio"]):checked::before { visibility: visibl
 .access-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); }
 .register > li.access-row > .access-action { padding-block: var(--s1); }
 .register > li.empty, .sheet-list > li.empty { padding: 0; }
+/* With access: one square tick box per customer, one under another, then Save. A person's row reads as which
+   customers they can see and which they cannot; saving sends the whole set. */
+.access-form { align-items: flex-start; flex-wrap: nowrap; }
+.access-set { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 0; border: 0; }
+.access-choice { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); }
+.access-choice > span { overflow-wrap: anywhere; }
 /* Below 1024px the action goes under the account, which then has the row's width to itself. */
 @media (max-width: 1023px) {
   .register-access { --register-columns: minmax(0, 1fr); }

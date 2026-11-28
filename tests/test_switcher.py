@@ -3,7 +3,7 @@
 # What would break without it: a forged form, cookie or header could move someone into a customer they were never given, or staff access changes could go unrecorded.
 import re
 import uuid
-from html import unescape
+from html import escape, unescape
 
 import pytest
 
@@ -273,3 +273,43 @@ def test_a_non_staff_caller_cannot_change_access(client, two_customer_caller, ow
     assert held_by(owner_conn, user_id) == {customers["A"], customers["B"]}
     refused = [r["outcome"] for r in audit_rows_for(owner_conn, object_id) if r["event"] == "staff assign"]
     assert refused == ["staff access refused"] * 3
+
+
+# ---------------------------------------------------------------------------
+# The control's markup
+# ---------------------------------------------------------------------------
+
+def test_one_customer_gets_no_switcher_markup(client, new_caller, owner_conn, customers):
+    headers, object_id = new_caller()
+    make_member(owner_conn, object_id, customers["A"])
+    for path in ("/", "/orders", "/me"):
+        page = client.get(path, headers=headers).text
+        assert "data-org-switch" not in page and 'action="/switch"' not in page and "org-" not in page, path
+        assert 'class="menu-facts"' in page, "the account menu keeps the plain customer fact"
+
+
+def test_two_customers_get_the_switcher_with_the_current_one_ticked(client, two_customer_caller, owner_conn, customers):
+    headers, _object_id = two_customer_caller
+    names = {letter: customer_name(owner_conn, customers[letter]) for letter in "AB"}
+    page = client.get("/orders", headers=headers).text
+    rail, menu = (re.search(rf'<details class="org-switch org-switch-{place}" data-org-switch>.*?</details>', page, re.S)
+                  for place in ("rail", "menu"))
+    assert rail and menu, "the rail and the phone's account menu each carry the switcher"
+    for found in (rail.group(0), menu.group(0)):
+        assert f'aria-label="Organisation: {escape(names["A"])}"' in found
+        assert '<form class="org-menu" method="post" action="/switch">' in found
+        assert '<input type="hidden" name="return_to" value="/orders">' in found
+        options = re.findall(r'<button class="org-option press" type="submit" name="customer_id" value="([^"]+)"'
+                             r'( aria-current="true")?><span class="org-tick" aria-hidden="true"></span>'
+                             r'<span class="org-option-name">([^<]+)</span>', found)
+        assert [(value, bool(current), unescape(name)) for value, current, name in options] == sorted(
+            [(str(customers["A"]), True, names["A"]), (str(customers["B"]), False, names["B"])], key=lambda o: o[2])
+    # The rail's switcher sits directly above the account button, under the theme control.
+    foot = page.split('<div class="rail-foot">', 1)[1].split("</nav>", 1)[0]
+    assert foot.index('data-theme-control') < foot.index("org-switch-rail") < foot.index("account-button-wide")
+    # A record page returns to Overview after a switch.
+    with as_ops(owner_conn):
+        order = owner_conn.execute("SELECT order_id FROM orders WHERE customer_id = %s LIMIT 1",
+                                   [customers["A"]]).fetchone()["order_id"]
+    detail = client.get(f"/orders/{order}", headers=headers).text
+    assert '<input type="hidden" name="return_to" value="/">' in detail
