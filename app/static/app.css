@@ -821,6 +821,21 @@ input:is([type="checkbox"], [type="radio"]):checked::before { visibility: visibl
 .sheet-prose > * + * { margin-top: var(--s3); }
 .sheet-prose strong { font-weight: var(--fw-semibold); }
 .sheet-prose-after { border-top: var(--hairline-w) solid var(--hairline); }
+/* The public sign-in panel shares the portal's rules and spacing. */
+.landing-content { padding: var(--s8) var(--pad); }
+.landing-sign-in {
+  max-width: var(--measure);
+  padding: var(--s6);
+  border: var(--rule-w) solid var(--rule);
+}
+.landing-sign-in h2 { font-size: var(--fs-body); font-weight: var(--fw-semibold); }
+.landing-sign-in p { margin-top: var(--s3); color: var(--text-2); }
+.landing-sign-in-button { margin-top: var(--s6); background: var(--accent); color: var(--on-accent); }
+.landing-owner { margin-top: auto; padding: var(--s8) var(--pad); color: var(--text-2); }
+.owner-sign-in-form { display: grid; gap: var(--s2); margin-top: var(--s6); }
+.owner-sign-in-form input { width: 100%; min-height: var(--hit); padding: var(--s2); border: var(--rule-w) solid var(--rule); background: var(--bg); color: var(--text); }
+.owner-sign-in-form label:not(:first-child) { margin-top: var(--s3); }
+.owner-sign-in-form .button { justify-self: start; }
 /* A list of statements (a title, then one sentence): the sentence keeps the prose measure. */
 .sheet-statements .sheet-row-sub { max-width: var(--measure); }
 /* A section's actions below its text: rows with a hairline above, the label in the accent colour. */

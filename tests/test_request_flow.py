@@ -76,9 +76,24 @@ def order_by_reference(owner_conn, reference):
 # Sign-in gate
 # ---------------------------------------------------------------------------
 
-def test_no_header_is_401_and_a_garbled_one_is_403(client):
-    assert client.get("/").status_code == 401
+def test_public_landing_shows_sign_in_without_opening_customer_data(client, monkeypatch):
+    def refuse_database(*args, **kwargs):
+        raise AssertionError("An anonymous visit must not open a customer transaction")
+
+    monkeypatch.setattr(db, "customer_request", refuse_database)
+    reply = client.get("/")
+    assert reply.status_code == 200
+    assert reply.headers["cache-control"] == "private, no-store"
+    assert 'id="portal-sign-in"' in reply.text
+    assert "Client Portal" in reply.text
+    assert 'href="/.auth/login/aad?post_login_redirect_uri=%2F"' in reply.text
+    assert "Sign in with Microsoft" in reply.text
+
+
+def test_customer_pages_require_a_header_and_a_garbled_one_is_refused(client):
+    assert client.get("/orders").status_code == 401
     assert client.get("/", headers={identity.PRINCIPAL_HEADER: "garbage!!"}).status_code == 403
+    assert client.get("/", headers={identity.PRINCIPAL_HEADER: ""}).status_code == 401
 
 
 def test_refused_tenant_gets_the_403_page_and_an_audit_row(client, owner_conn):

@@ -387,7 +387,9 @@ def test_who_am_i_returns_to_the_allowed_source_and_unknown_sources_use_overview
 
 @pytest.mark.parametrize("method,path", live_routes(), ids=lambda value: str(value))
 def test_route_is_public_or_isolated(method, path, client, callers, canaries, customers, not_found_page):
-    if path in PUBLIC_ROUTES or (path in PUBLIC_ROUTES_WHEN_ON and PUBLIC_ROUTES_WHEN_ON[path]()):
+    if path == "/owner/sign-in":
+        assert client.request(method, path, follow_redirects=False).status_code == 404
+    elif path in PUBLIC_ROUTES or (path in PUBLIC_ROUTES_WHEN_ON and PUBLIC_ROUTES_WHEN_ON[path]()):
         check_public_route(client, method, path)
     elif path in LIST_ROUTES:
         assert method == "GET", f"{method} {path} has no customer route test"

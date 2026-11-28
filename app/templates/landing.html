@@ -1,0 +1,20 @@
+{#- Public front door for people visiting the portal before sign-in.
+    Rendered by overview_page when there is no platform identity or local stand-in.
+    Without it visitors would be sent directly to the sign-in provider. -#}
+{% extends "base.html" %}
+{% from "_parts.html" import page_head %}
+
+{% block band %}
+{{ page_head("Client Portal", meta="Your programmes, people and orders in one place", alone=true) }}
+{% endblock %}
+
+{% block content %}
+<div class="landing-content">
+  <section class="landing-sign-in" id="portal-sign-in" aria-labelledby="sign-in-heading">
+    <h2 id="sign-in-heading">Sign in</h2>
+    <p>Use your work account to access your organisation's portal.</p>
+    <a class="button landing-sign-in-button press" href="/.auth/login/aad?post_login_redirect_uri=%2F">Sign in with Microsoft</a>
+  </section>
+</div>
+{% if owner_enabled %}<div class="landing-owner"><a href="/owner/sign-in">Owner sign-in</a></div>{% endif %}
+{% endblock %}

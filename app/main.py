@@ -23,7 +23,7 @@ import threading
 import zoneinfo
 from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from fastapi import FastAPI, Form, Request
 from fastapi.exceptions import RequestValidationError
@@ -31,10 +31,11 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.concurrency import run_in_threadpool
 
 import psycopg
 
-from app import activity, data, db, identity, photo, sync
+from app import activity, data, db, identity, owner_auth, photo, sync
 
 log = logging.getLogger("portal")
 
@@ -122,6 +123,8 @@ def create_app():
     web.add_api_route("/privacy", privacy_page, methods=["GET"])
     web.add_api_route("/how-it-works", how_it_works_page, methods=["GET"])
     web.add_api_route("/signed-out", signed_out_page, methods=["GET"])
+    web.add_api_route("/owner/sign-in", owner_sign_in_page, methods=["GET"])
+    web.add_api_route("/owner/sign-in", owner_sign_in, methods=["POST"])
     web.add_api_route("/favicon.ico", favicon, methods=["GET"])
 
     # Customer pages: signed in, one customer's data.
@@ -206,7 +209,10 @@ def route_of(request):
 
 def signed_in_caller(request):
     """Who is calling, from the verified sign-in header or the local shim. A refused tenant stops here."""
-    caller = identity.who_is_calling(request.headers, request.cookies)
+    caller = None if identity.shim_is_enabled() else owner_auth.session_identity(request.cookies)
+    request.state.owner_session = caller is not None
+    if caller is None:
+        caller = identity.who_is_calling(request.headers, request.cookies)
     if not identity.tenant_is_allowed(caller.tenant_id):
         db.write_audit("refused tenant", "refusal page shown", route_of(request), caller.tenant_id, caller.object_id)
         raise TenantRefused()
@@ -308,13 +314,14 @@ THEMES = ("light", "dark")
 
 def render_page(request, template, status=200, **values):
     """Every HTML page goes through here: the template, the shell values, and no caching."""
-    values["sign_out_url"] = "/signed-out" if identity.shim_is_enabled() else PLATFORM_SIGN_OUT
+    owner_session = getattr(request.state, "owner_session", False)
+    values["sign_out_url"] = "/signed-out" if identity.shim_is_enabled() or owner_session else PLATFORM_SIGN_OUT
     # Light unless the person chose dark in the rail or on My account; read here so the first paint is right.
     theme = request.cookies.get("theme", "light")
     values["theme"] = theme if theme in THEMES else "light"
     # The account slot asks for /me/photo only when this session can have one (a Graph token, or the local stand-in).
     if isinstance(values.get("user"), dict):
-        values["user"]["profile_photo_enabled"] = photo.session_can_have_photo(request.headers, request.cookies)
+        values["user"]["profile_photo_enabled"] = not owner_session and photo.session_can_have_photo(request.headers, request.cookies)
     return TEMPLATES.TemplateResponse(request, template, values, status_code=status, headers=NO_STORE)
 
 
@@ -1442,7 +1449,50 @@ def how_it_works_page(request: Request):
 
 
 def signed_out_page(request: Request):
-    return render_page(request, "signed_out.html", page_title="Portal sign-out")
+    response = render_page(request, "signed_out.html", page_title="Portal sign-out")
+    response.delete_cookie(owner_auth.COOKIE, path="/", secure=True, httponly=True, samesite="strict")
+    return response
+
+
+def owner_sign_in_page(request: Request):
+    if not owner_auth.config():
+        raise NotFound()
+    return render_page(request, "owner_sign_in.html", page_title="Owner sign-in")
+
+
+async def owner_sign_in(request: Request):
+    settings = owner_auth.config()
+    if not settings:
+        raise NotFound()
+    if not is_same_origin(request):
+        raise CrossSiteRequest()
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/x-www-form-urlencoded":
+        return render_page(request, "owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > owner_auth.MAX_BODY:
+            return render_page(request, "owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
+        body.extend(chunk)
+    address = request.client.host if request.client else "unknown"
+    try:
+        raw = body.decode("utf-8")
+        if re.search(r"%(?![0-9a-fA-F]{2})", raw):
+            raise ValueError("Invalid form encoding")
+        fields = parse_qsl(raw, strict_parsing=True, max_num_fields=2, encoding="utf-8", errors="strict")
+        values = dict(fields)
+        if len(fields) != 2 or set(values) != {"username", "password"}:
+            raise ValueError("Invalid form")
+        username, password = values["username"], values["password"]
+        if not 1 <= len(username.encode("utf-8")) <= 128 or not 1 <= len(password.encode("utf-8")) <= 1024:
+            raise ValueError("Invalid form")
+    except (UnicodeError, ValueError):
+        return render_page(request, "owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
+    if not owner_auth.allow_attempt(address) or not await run_in_threadpool(owner_auth.credentials_match, settings, username, password):
+        return render_page(request, "owner_sign_in.html", status=401, page_title="Owner sign-in", error=True)
+    response = RedirectResponse("/", status_code=303, headers=NO_STORE)
+    response.set_cookie(owner_auth.COOKIE, owner_auth.make_session(settings), max_age=owner_auth.LIFETIME,
+                        secure=True, httponly=True, samesite="strict", path="/")
+    return response
 
 
 def favicon():
@@ -1519,6 +1569,10 @@ def training_values(page, today):
 
 
 def overview_page(request: Request):
+    # The root is also the public front door. A present header still goes through the usual sign-in gate.
+    if (identity.PRINCIPAL_HEADER not in request.headers and not identity.shim_is_enabled()
+            and owner_auth.session_identity(request.cookies) is None):
+        return render_page(request, "landing.html", page_title="Client Portal", owner_enabled=bool(owner_auth.config()))
     today = datetime.datetime.now(UK_TIME).date()
     period = activity.month_start(today, -11), today
     caller, user, (page, stamp) = run_customer_request(
@@ -1988,6 +2042,8 @@ def my_photo(request: Request):
     """The caller's own Microsoft profile photo, from Graph with their session's delegated token. No parameters: the
     session decides whose photo it is. Any miss is an empty 404 and the page keeps the initial; no database write."""
     signed_in_caller(request)
+    if getattr(request.state, "owner_session", False):
+        return Response(status_code=404, headers=PHOTO_MISS_HEADERS)
     found = photo.photo_for_session(request.headers, request.cookies)
     if found is None:
         return Response(status_code=404, headers=PHOTO_MISS_HEADERS)
@@ -2157,8 +2213,11 @@ def sync_now(request: Request):
 def show_sign_in_problem(request: Request, problem: identity.IdentityError):
     """The header is missing or unreadable. The reason goes to the log, never to the page."""
     log.warning("sign-in header refused: %s", problem.reason)
-    return render_page(request, "sign_in_problem.html", status=401 if problem.missing else 403,
-                       page_title="Sign-in problem")
+    response = render_page(request, "sign_in_problem.html", status=401 if problem.missing else 403,
+                           page_title="Sign-in problem")
+    if problem.missing:
+        response.headers["X-Portal-Authentication"] = "sign-in-required"
+    return response
 
 
 def show_refusal(request: Request, _problem):
