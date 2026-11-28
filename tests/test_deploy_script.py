@@ -153,6 +153,15 @@ for p in gunicorn uvicorn_worker uvicorn fastapi psycopg; do mkdir -p "$target/$
 cp "$req" "$STUB_STATE/requirements-used.txt"
 """
 
+# rm, except that with STUB_RM_FAILS it cannot remove a scratch folder made by mktemp -d, and with STUB_RM_LOCK_FAILS it
+# cannot remove the deployment lock.
+RM = r"""#!/bin/bash
+for last; do :; done
+if [ -n "${STUB_RM_FAILS:-}" ] && [[ "$last" == */tmp.* ]]; then echo "rm: $last: Directory not empty" >&2; exit 1; fi
+if [ -n "${STUB_RM_LOCK_FAILS:-}" ] && [[ "$last" == */portal-deploy.lock ]]; then echo "rm: $last: Permission denied" >&2; exit 1; fi
+exec /bin/rm "$@"
+"""
+
 SLEEP = "#!/bin/bash\necho \"sleep $*\" >>\"$STUB_STATE/calls.log\"\n"
 
 # Anything below must never appear in what a run prints: names built from the prefix, hosts, addresses, secrets.
@@ -197,7 +206,7 @@ def deploy(clone, tmp_path, environment, *options, **stub):
     bin_dir, state = tmp_path / "bin", tmp_path / "state"
     for folder in (bin_dir, state):
         folder.mkdir(exist_ok=True)
-    for name, body in {"az": AZ, "curl": CURL, "python": PYTHON, "python3": PYTHON3, "sleep": SLEEP}.items():
+    for name, body in {"az": AZ, "curl": CURL, "python": PYTHON, "python3": PYTHON3, "sleep": SLEEP, "rm": RM}.items():
         (bin_dir / name).write_text(body)
         (bin_dir / name).chmod(0o755)
     (state / "calls.log").write_text("")
@@ -354,6 +363,36 @@ def test_a_checked_commit_flag_that_is_missing_or_given_twice_is_refused_before_
         code, out, calls = deploy(clone, tmp_path, "prod", *options)
         assert code != 0 and "Give --checked-commit once." in out, options
         assert calls == []
+
+
+def test_a_checkout_whose_status_cannot_be_read_is_refused_before_azure(clone, tmp_path):
+    (clone / ".git" / "index").write_bytes(b"not an index")
+    code, out, calls = deploy(clone, tmp_path, "prod")
+    assert code != 0 and "Could not read the checkout's status" in out
+    assert calls == []
+
+
+def test_untracked_files_are_found_even_when_git_is_set_to_hide_them(clone, tmp_path):
+    subprocess.run(["git", "-C", str(clone), "config", "status.showUntrackedFiles", "no"], check=True)
+    (clone / "stray.txt").write_text("not committed\n")
+    code, out, calls = deploy(clone, tmp_path, "prod")
+    assert code != 0 and "uncommitted or untracked changes" in out
+    assert calls == []
+
+
+def test_a_scratch_folder_that_will_not_be_removed_still_closes_the_firewall_rule_and_frees_the_lock(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "prod", migrate_fails=1, rm_fails=1)
+    assert code != 0, out
+    assert calls_of(calls, "firewall-rule delete")
+    assert not (clone / ".git" / "portal-deploy.lock").exists()
+
+
+def test_a_lock_that_cannot_be_removed_fails_a_deployment_that_otherwise_succeeded_and_says_so(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "prod", rm_lock_fails=1)
+    assert code != 0, out
+    assert "The deployment lock could not be removed" in out
+    assert (clone / ".git" / "portal-deploy.lock").exists()
+    assert calls_of(calls, "firewall-rule delete")
 
 
 def test_a_main_that_moves_during_the_run_does_not_change_what_ships(clone, tmp_path):

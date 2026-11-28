@@ -19,7 +19,7 @@ KEY_VAULT_SECRET_NAME="portal-signin-client-secret"
 
 usage() {
   cat <<'USAGE'
-Usage: app-registration.sh [--dry-run] [--rotate-secret] [--registration-key KEY] [--legacy-name NAME] [--extra-host HOST]... --webapp-rg GROUP --webapp APP [--key-vault VAULT [--secret-name NAME]] <name> <hostname>
+Usage: app-registration.sh [--dry-run] [--rotate-secret] [--registration-key KEY] [--legacy-name NAME] [--extra-host HOST]... [--prune-callbacks] --webapp-rg GROUP --webapp APP [--key-vault VAULT [--secret-name NAME]] <name> <hostname>
 
   <name>          display name of the app registration
   <hostname>      the web app's host name, for the sign-in redirect address
@@ -29,19 +29,21 @@ Usage: app-registration.sh [--dry-run] [--rotate-secret] [--registration-key KEY
   --registration-key stable lower-case key for the registration tag (default: web app name)
   --legacy-name   old display name to adopt once when no tag exists
   --extra-host    a host whose sign-in callback is always kept, bound to the web app or not (the custom domain); may be repeated
+  --prune-callbacks  write only the wanted callbacks, removing others already on the registration (default: keep them all)
   --rotate-secret add a new secret even if the app setting already exists
   --dry-run       print the commands without running anything
 USAGE
   exit 2
 }
 
-WEBAPP_RG="" WEBAPP="" VAULT="" ROTATE=0 REG_KEY="" LEGACY_NAME=""
+WEBAPP_RG="" WEBAPP="" VAULT="" ROTATE=0 REG_KEY="" LEGACY_NAME="" PRUNE=0
 EXTRA_HOSTS=()
 POSITIONAL=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
     --rotate-secret) ROTATE=1 ;;
+    --prune-callbacks) PRUNE=1 ;;
     --registration-key) REG_KEY="${2:-}"; shift ;;
     --legacy-name) LEGACY_NAME="${2:-}"; shift ;;
     --extra-host) EXTRA_HOSTS+=("${2:-}"); shift ;;
@@ -118,6 +120,22 @@ while IFS= read -r host; do
   case " ${CALLBACKS[*]} " in *" https://${host}/.auth/login/aad/callback "*) continue ;; esac
   CALLBACKS+=("https://${host}/.auth/login/aad/callback")
 done < <({ printf '%s\n' "${EXTRA_HOSTS[@]+"${EXTRA_HOSTS[@]}"}"; printf '%s' "$BOUND_HOSTS" | jq -r 'unique[]'; })
+# Callbacks already on the registration are kept too (the union is written), unless --prune-callbacks was given.
+if [ -n "$EXISTING" ] && [ "$PRUNE" = 0 ]; then
+  capture CURRENT_URIS "[]" az ad app show --id "$EXISTING" --query "web.redirectUris || \`[]\`" --output json
+  printf '%s' "$CURRENT_URIS" | jq -e 'type == "array" and all(.[]; type == "string")' >/dev/null 2>&1 \
+    || fail "The callbacks already on the registration could not be read, so none were changed."
+  while IFS= read -r uri; do
+    [ -n "$uri" ] || continue
+    # Compared element by element: matching inside one joined string loses the last entry's trailing newline.
+    present=0
+    for wanted in "${CALLBACKS[@]}"; do
+      if [ "$wanted" = "$uri" ]; then present=1; break; fi
+    done
+    [ "$present" = 0 ] || continue
+    CALLBACKS+=("$uri")
+  done < <(printf '%s' "$CURRENT_URIS" | jq -r '.[]')
+fi
 CALLBACKS_JSON="$(printf '%s\n' "${CALLBACKS[@]}" | jq -R . | jq -s .)"
 SHARED_FLAGS=(--sign-in-audience AzureADMultipleOrgs --web-redirect-uris "${CALLBACKS[@]}" --enable-id-token-issuance true --required-resource-accesses "@$RESOURCES_FILE")
 if [ -z "$EXISTING" ]; then

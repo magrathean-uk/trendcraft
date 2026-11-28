@@ -112,3 +112,16 @@ def test_the_registration_is_named_trendcraft_and_keeps_the_custom_domain_callba
     assert registration.endswith(" TrendCraft portal.azurewebsites.net")
     assert "--extra-host trendcraft.hu" in registration, "a re-run must not drop the custom domain's callback"
     assert "Client Portal" not in registration
+
+
+def test_a_custom_domain_override_never_drops_the_trendcraft_callback(setup):
+    infra, state, env = setup
+    result = subprocess.run(
+        ["bash", str(infra / "sign-in.sh"), "demo"],
+        env={**env, "PORTAL_CUSTOM_DOMAIN": "other.example.invalid", "STUB_OWNER_REF": "", "STUB_OWNER_STATUS": ""},
+        text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
+    )
+    assert result.returncode == 0, result.stdout
+    registration = next(line for line in (state / "calls").read_text().splitlines() if line.startswith("registration "))
+    assert "--extra-host trendcraft.hu" in registration and "--extra-host other.example.invalid" in registration
+    assert "--prune-callbacks" not in registration
