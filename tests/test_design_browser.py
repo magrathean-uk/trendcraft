@@ -1156,7 +1156,7 @@ def test_account_menu(portal, browsers, engine, width, who):
     page.keyboard.press("Enter")
     page.keyboard.press("Enter")
     page.wait_for_url("**/me?from=" + ("admin" if who in ("staff", "staff_only") else "overview" if who == "newcomer" else "orders"))
-    assert page.get_by_role("heading", name="My account").is_visible()
+    expect(page.get_by_role("heading", level=1)).to_have_text(PEOPLE[who])
     if who in ("newcomer", "staff_only"):
         assert page.locator(".tabbar, .sidebar-list a[href='/orders']").count() == 0
     assert page.get_by_role("region", name="Account details").get_by_text(PEOPLE[who], exact=True).is_visible()
@@ -1173,7 +1173,7 @@ def test_account_menu(portal, browsers, engine, width, who):
         page.wait_for_url("**" + path + "?from=account&section=" + section)
         page.get_by_role("link", name="My account").click()
         page.wait_for_url("**/me?from=" + section)
-        assert page.get_by_role("heading", name="My account").is_visible()
+        expect(page.get_by_role("heading", level=1)).to_have_text(PEOPLE[who])
     assert disallowed_animations(page.evaluate("window.__animations")) == []
     context.close()
 
@@ -1789,7 +1789,7 @@ LATTICE = """
   const box = node => node.getBoundingClientRect();
   const band = document.querySelector('.band'), bandWrap = document.querySelector('.band > .wrap');
   const sheet = document.querySelector('.worksheet > .wrap'), main = document.querySelector('.sheet-main');
-  const figures = document.querySelector('.figures');
+  const figures = document.querySelector('.figures'), head = document.querySelector('.head');
   const heads = ['.sheet-main', '.sheet-aside'].map(column => {
     const head = document.querySelector(column + ' > .sheet-section .sheet-head');
     return head ? [box(head).top, box(head).bottom] : null;
@@ -1803,7 +1803,10 @@ LATTICE = """
     divider: main ? box(main).right : null, dividerWidth: main ? parseFloat(getComputedStyle(main).borderRightWidth) : 0,
     mainBottom: main ? box(main).bottom : null,
     asideLeft: document.querySelector('.sheet-aside') ? box(document.querySelector('.sheet-aside')).left : null,
-    figuresLeft: box(figures).left, figuresRight: box(figures).right, figuresBottom: box(figures).bottom,
+    figuresLeft: figures ? box(figures).left : null, figuresRight: figures ? box(figures).right : null,
+    figuresBottom: figures ? box(figures).bottom : null, figureCount: document.querySelectorAll('.figures .figure').length,
+    headHeight: box(head).height, headBottom: box(head).bottom, headAlone: head.classList.contains('head-alone'),
+    scrollWidth: document.documentElement.scrollWidth,
     heads,
   };
 })()
@@ -1855,9 +1858,9 @@ def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
         programme_learner = page.locator(".learning-roster-row").first.get_attribute("href")
         bands, lines, dividers = set(), set(), set()
         paths = ("/", "/orders", "/products", "/people", "/reports", portal["order"], portal["programme"],
-                 programme_learner, portal["learner"], portal["contact"])
-        skeleton_pages = ("/", "/orders", "/people", "/reports", portal["order"], portal["programme"],
-                          programme_learner, portal["learner"], portal["contact"])
+                 programme_learner, portal["learner"], portal["contact"], portal["course"])
+        skeleton_pages = ("/", "/orders", "/products", "/people", "/reports", portal["order"], portal["programme"],
+                          programme_learner, portal["learner"], portal["contact"], portal["course"])
         left_text = lambda selector: page.locator(selector).evaluate_all(
             "nodes => nodes.map(node => node.getBoundingClientRect().left)")
         for path in paths:
@@ -1926,6 +1929,88 @@ def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
         assert right - left <= 1128 + 24
     finally:
         context.close()
+
+
+# The two band forms. Data pages carry the head and four figures; service pages carry the head alone.
+DATA_PAGES = ("overview", "orders", "order-detail", "contact-detail", "learner-detail", "programme-detail",
+              "course-detail", "products", "people", "reports", "admin")
+SERVICE_PAGES = tuple(name for name in PAGES if name not in DATA_PAGES)
+
+
+@pytest.mark.parametrize("width", (1440,))
+def test_every_page_is_one_ruled_sheet(portal, browsers, width):
+    """Every page on the site, signed in or not, with the rail or without it, is the same ruled sheet: two outer lines
+    1152px apart that run from the top of the page to its foot through the band, one head height, the column divider
+    eight columns in and reaching the foot, text 24px inside its line, and exactly one of the two band forms (head and
+    four figures ending on the band's edge, or the head alone with the band's edge 20px under it)."""
+    heights, widths, rail_lines, public_lines = set(), set(), set(), set()
+    for name, (who, path, _status) in PAGES.items():
+        context, base = new_context(browsers("chromium"), portal, who, width, reduced_motion="reduce")
+        try:
+            page, _response = open_page(context, base, portal, path)
+            settle(page)
+            sheet = page.evaluate(LATTICE)
+            # The outer lines: drawn on band and worksheet at one x, from the top of the page to its foot.
+            assert sheet["bandLines"] != "none" and sheet["sheetLines"] != "none", name
+            assert abs(sheet["bandLeft"] - sheet["sheetLeft"]) < 1 and abs(sheet["bandRight"] - sheet["sheetRight"]) < 1, name
+            assert abs(sheet["bandTop"]) < 1 and abs(sheet["sheetBottom"] - sheet["pageBottom"]) < 1, (name, sheet)
+            widths.add(round(sheet["sheetRight"] - sheet["sheetLeft"], 1))
+            (rail_lines if page.locator(".sidebar").count() else public_lines).add((round(sheet["sheetLeft"], 1), round(sheet["sheetRight"], 1)))
+            heights.add(round(sheet["headHeight"], 1))
+            # The band form.
+            if name in DATA_PAGES:
+                assert sheet["figureCount"] == 4 and not sheet["headAlone"], name
+                assert abs(sheet["figuresBottom"] - sheet["bandWrapBottom"]) < 1, (name, sheet)
+            else:
+                assert sheet["figureCount"] == 0 and sheet["headAlone"], name
+                assert abs(sheet["bandWrapBottom"] - sheet["headBottom"] - 20) < 1, (name, sheet)
+            # The divider: eight columns plus half a gutter and the 12px to the line, reaching the foot.
+            assert sheet["dividerWidth"] == 1 and abs(sheet["mainBottom"] - sheet["sheetBottom"]) < 1, name
+            assert abs(sheet["divider"] - sheet["sheetLeft"] - (8 * 72 + 7 * 24 + 12 + 12)) < 1, name
+            # Text 24px inside its line: the head, every main heading, every side heading inside the divider.
+            lefts = lambda selector: page.locator(selector).evaluate_all(
+                "nodes => nodes.filter(node => node.getBoundingClientRect().width).map(node => node.getBoundingClientRect().left)")
+            for selector in (".head-parent", ".head-title", ".sheet-main > .sheet-section .sheet-title"):
+                found = lefts(selector)
+                assert found and all(abs(x - sheet["sheetLeft"] - 24) < 1 for x in found), (name, selector, found)
+            assert all(abs(x - sheet["divider"] - 24) < 1 for x in lefts(".sheet-aside > .sheet-section .sheet-title")), name
+            # Main and side heading lines start directly under the band.
+            main_head, aside_head = sheet["heads"]
+            assert abs(main_head[0] - sheet["sheetTop"]) < 1, name
+            if aside_head:
+                assert abs(aside_head[0] - main_head[0]) < 1 and abs(aside_head[1] - main_head[1]) < 1, name
+            assert sheet["scrollWidth"] == width, name
+            # No pictures anywhere: account photos are the only images a page may show.
+            assert page.locator("img:not(.account-avatar-photo), picture, video").count() == 0, name
+            assert page.evaluate(CLIPPED_TEXT) == [], name
+        finally:
+            context.close()
+    assert len(heights) == 1, heights
+    assert len(widths) == 1 and widths.pop() <= 1128 + 24 + 1
+    assert len(rail_lines) == 1 and len(public_lines) == 1, (rail_lines, public_lines)
+    left, right = public_lines.pop()
+    assert abs(left - (width - right)) < 1  # without the rail the sheet is centred
+
+
+@pytest.mark.parametrize("width", (390, 320))
+def test_every_page_fits_a_phone(portal, browsers, width):
+    """On a phone every page is one column with no sideways scrolling, its text 16px from the screen edge, and the
+    service pages keep the head alone in the band."""
+    for name, (who, path, _status) in PAGES.items():
+        context, base = new_context(browsers("chromium"), portal, who, width, reduced_motion="reduce")
+        try:
+            page, _response = open_page(context, base, portal, path)
+            settle(page)
+            sheet = page.evaluate(LATTICE)
+            assert sheet["scrollWidth"] == width, name
+            assert abs(page.locator(".head-title").bounding_box()["x"] - 16) < 1, name
+            titles = page.locator(".sheet-title").evaluate_all(
+                "nodes => nodes.filter(node => node.getBoundingClientRect().width).map(node => node.getBoundingClientRect().left)")
+            assert titles and all(abs(x - 16) < 1 for x in titles), (name, titles)
+            assert (sheet["figureCount"] == 4) == (name in DATA_PAGES) and sheet["headAlone"] == (name in SERVICE_PAGES), name
+            assert page.evaluate(CLIPPED_TEXT) == [], name
+        finally:
+            context.close()
 
 
 @pytest.mark.parametrize("theme", THEMES)

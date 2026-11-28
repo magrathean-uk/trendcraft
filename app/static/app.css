@@ -911,10 +911,10 @@ a.row:focus-visible::after,
 }
 @media (max-width: 1023px) {
   .register-products { --register-columns: minmax(0, 1fr) auto var(--col-go); }
-  .register-products a.register-row > .product-course { grid-column: 1 / 3; grid-row: 1; padding-bottom: var(--s1); }
+  .register-products a.register-row > .product-course { grid-column: 1; grid-row: 1; padding-bottom: var(--s1); }
   .register-products a.register-row > .product-reference { grid-column: 1; grid-row: 2; padding-block: 0 var(--s3); font-size: var(--fs-label); color: var(--text-2); }
-  .register-products a.register-row > .product-price { grid-column: 2; grid-row: 2; padding-block: 0; }
-  .register-products a.register-row > .product-units { grid-column: 2; grid-row: 3; padding-block: 0 var(--s3); font-size: var(--fs-label); color: var(--text-2); }
+  .register-products a.register-row > .product-price { grid-column: 2; grid-row: 1; }
+  .register-products a.register-row > .product-units { grid-column: 2; grid-row: 2; padding-block: 0 var(--s3); font-size: var(--fs-label); color: var(--text-2); }
   .register-products a.register-row > .record-chevron { grid-column: 3; grid-row: 1; }
 }
 /* The course page: its programmes and orders as registers, the example exercise as prose on the grid. */
@@ -1088,8 +1088,9 @@ a.row:focus-visible::after,
 .js .journey-step:not(.is-current) { opacity: 0; pointer-events: none; }
 .js .journey-stop:not(.is-lit) .journey-node-fill { opacity: 0; }
 .js .journey-stop:not(.is-lit) .journey-line-fill { transform: scaleX(0); }
+/* On a phone five names do not fit side by side; the marks stay, and the step below names itself. */
 @media (max-width: 767px) {
-  .journey-name { font-size: var(--fs-caption); line-height: var(--lh-caption); }
+  .journey-name { display: none; }
 }
 /* Phones and the 768px rail: the same cells, stacked into two lines so nothing is squeezed. Course first, then
    reference and date on the left, status and total on the right. */

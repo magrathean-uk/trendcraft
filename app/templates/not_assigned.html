@@ -22,6 +22,7 @@
     </div>
     <ul class="sheet-list sheet-actions" role="list">
       {{ sheet_action("/", "Check again") }}
+      {{ sheet_action("/me", "My account") }}
       {%- if is_staff %}{{ sheet_action("/admin", "Go to admin") }}{% endif %}
     </ul>
   {% endcall %}
