@@ -16,14 +16,14 @@ Everything raw lives in one file, `app/static/tokens.css`. Everything else refer
 | File | What it holds |
 |---|---|
 | `app/static/tokens.css` | Every colour, size, radius, speed, curve and opacity. Nothing else may contain a raw value. |
-| `app/static/app.css` | Layout and components: shell, cards, tiles, lists that become tables, facts, buttons, account menu, states. Names only. |
-| `app/static/catalogue.css`, `learning.css`, `service.css` | Page layouts for orders and courses, people and reports, and account, staff and public pages. They use the shared tokens and motion. `learning.css` holds only what Reports, the programme page, People and the person page add to the shared pieces (their register columns, the roster's frosted labels, the live search field), plus the few rules Point of contact still borrows. |
+| `app/static/app.css` | Layout and components: the ruled sheet, band, head, figures, sections, registers, facts, actions, account menu, and the columns of every page's registers (Products, the course page, the staff page's access and audit registers, How it works). Names only. |
+| `app/static/learning.css` | What Reports, the programme page, People and the person page add to the shared pieces: their register columns, the roster's frosted labels, the live search field. |
 | `app/static/motion.css` | Every animation and transition, including page-to-page transitions. Names only. |
 | `app/static/transitions.js` | Runs before first paint, coordinates page arrival and restores focus to the selected record on return. |
 | `app/static/app.js` | Digit roll, account menu, Light / Dark, "Updated" age, chart draw-in and readout, the "How it works" steps, and the live staff page. |
 | `app/templates/_icons.html` | The icon set as an inline SVG sprite. |
-| `app/templates/_parts.html` | The skeleton's shared macros (`page_head`, `figures`, `sheet_section`, `sheet_empty`, `status`, `meter`, `theme_control`) and small shared pieces: an identifier shown whole, a line of facts, the system-page state, the back link. `figures` takes an optional `href` per figure; `sheet_section` takes a `section_id` (a focusable link target), extra `attrs` and a `mark` (a status beside the heading that is not part of its name). |
-| `app/templates/_record_rows.html` | The order register (`order_register`, `order_row`) shared by Overview and Orders, and related-record rows. |
+| `app/templates/_parts.html` | The skeleton's shared macros (`page_head`, `figures`, `sheet_section`, `sheet_action`, `sheet_empty`, `audit_row`, `status`, `meter`, `theme_control`) and small shared pieces: an identifier shown whole, a pound amount, the back link, the sync note. `page_head(alone=true)` is the service band; `figures` takes an optional `href` and `swap` per figure; `sheet_section` takes a `section_id` (a focusable link target), extra `attrs`, a `mark` (a status beside the heading that is not part of its name) and a `count_swap` for the live staff page. |
+| `app/templates/_record_rows.html` | The order register (`order_register`, `order_row`) shared by Overview and Orders. |
 | `app/templates/base.html` | The skeleton every page extends: rail, band, worksheet, tab bar, account menu. Pages fill the `band` and `content` blocks. |
 | `app/templates/*.html` | Page templates lay out the values passed by `app/main.py`. |
 
@@ -67,7 +67,9 @@ Every signed-in page is the same four zones, filled differently:
   People: People, Contacts, Learners, Roles. A programme: Enrolled, Completed (n of n), Average attendance, then Days
   left while it runs or Average score once it has finished. A learner: Enrolments, Completed (n of n), Average
   attendance, Average score; an organisation contact has no enrolments, so the same four read 0 and "-" with "Not
-  recorded" rather than invent a number. Products has its own four. A figure can be a link to the page behind it:
+  recorded" rather than invent a number. Products: Products, Booked (n of n), Booked units, Formats. A course: List
+  price, Booked units (orders not cancelled), Orders, Programmes. Admin: Customers, With access, Waiting, Changed by
+  the last sync (the last three are replaced in place as the staff page brings itself up to date). A figure can be a link to the page behind it:
   the whole figure is the target, takes the hover tint (12px short of the lines) and shows a focus ring, and a 12px chevron sits beside its
   label. Overview's Average attendance opens `/reports#attendance`.
 - **Worksheet.** White (dark: `--bg`). One centred sheet shared with the band (`--sheet-max`, 1152px): the 1128px grid
@@ -134,18 +136,49 @@ person's side column has the completion record of the programme they were opened
 reviewing learners in progress), their details and the point of contact. People's side column is Learners by role,
 each row a link to that role's filter. There are no pictures or video on these pages.
 
-**Pages not yet on the skeleton.** Products uses the shared head and figures with its former content in the
-worksheet. Course detail, Point of contact, My account and Admin keep their former layout inside the new shell. All of
-them sit inside the sheet's outer lines, their content on the grid's edge (`.worksheet-legacy`).
+**Two band forms, and only two.** Data pages (Overview, Orders, an order, Products, a course, People, a person,
+Reports, a programme, Admin) have the head and four figures. Service pages (Point of contact, My account, How it
+works, Privacy and the signed-out, refused, not-assigned, not-found, error, cross-site and sign-in-problem pages)
+have the head alone: same three lines, same head height, and the band's edge 20px under it, where a data page's
+figures begin. `page_head(..., alone=true)` draws it; no page invents figures to fill a band.
 
-Pages with no navigation (public and system pages) are one column of 680px (880px for "How it works"), centred in
-the window with its text left-aligned.
+**Products and the course page.** Products is one register, "Course catalogue": Course (with the format as its 13px
+second line), Reference, List price, Booked units, chevron; the whole row opens the course with the row-title
+transition and returns to the row. The side column has Booked units by course (meters) and Formats (courses per
+format). The course page's band has the back link, the course as `h1`, format and reference as meta, the stamp and
+four figures. Its main column is Your booking (only when opened from an order line: quantity, unit price, amount,
+and View programme when one programme uses the course), Example exercise (the scenario or evidence, the task, then
+the decision, the worked response or Check your approach), Programmes and Orders as registers. The side column is
+Course details and the point of contact. No pictures, no breadcrumbs.
+
+**Point of contact and My account.** Point of contact: the parent line links back (Overview, People or the learner),
+the contact's name is the `h1` and the role the meta. Main: Your question (only from a learner's completion record),
+How to reach them (Email and Call as action rows, then the prepared enquiry), What to share (one register: about,
+where to find it, an example reference). Side: Contact details, and the programme record when there is a question.
+My account: the customer as parent line, the person's name as `h1`, the access as meta. Main: Account details (with
+the account photo, and Support details as a disclosure with Copy), Appearance (phones only), Session with Sign out.
+Side: How it works and Privacy, each carrying where the person came from.
+
+**Admin.** The staff page has the data band (stamp from the last sync). Main: Waiting for access and With access as
+registers (the account's two identifiers whole, when it was seen, the one action), then the Audit log as one
+register: When, Action (event, outcome, classification), Details (page or starter, record, tenant, object, customer,
+each labelled, identifiers whole). Side: Data sync (state, upstream, portal, synced, the two actions), Records in the
+portal, Changed by the last sync. Every fact, form, live region and permission check is as before.
+
+**How it works, Privacy and the system pages.** No rail, the same sheet: the outer lines, centred, from top to foot;
+the parent line is the product name, or the link back to where the visitor came from (My account or a section).
+Prose sits in the main column at a measure of about 72 characters (`--measure`), each part its own section; the side
+column has On this page and, on Privacy, the key facts. How it works keeps its five steps (a track of marks joined by
+a line, one step at a time with Back and Next on the heading line) and lists the access messages as one register.
+Privacy's example audit entry uses the staff page's audit register. The signed-out and refusal pages have one section:
+a short paragraph and the action that helps (Sign in, Sign out, Check again, Go to overview, Go to admin) as an
+action row with a chevron, never a filled button.
 
 A line of facts ("5 orders · £13,994 in total") draws its dots in the stylesheet, in each fact's own left padding;
 the line is pulled left by that padding and clipped there, so a fact that wraps to a new line never starts with a dot
 and a line never ends with one.
 
-Facts in a card, including My account and Point of contact, put each value beside its label.
+Facts (`.sheet-facts`), including My account and Point of contact, put each value beside its label.
 
 ## Tokens
 
@@ -165,7 +198,7 @@ which is also the browser chrome colour (`theme-color`).
 **Shape.** No boxes, borders or rounded shapes around text, and no pill shapes. Surfaces have a 0 radius. The only
 rounded shape is the hover tint (10px), as wide as its row or column. Meters and bars are square-ended; the status
 mark is a 6px dot. Frost only where content really passes under something: the phone tab bar, the account menu on
-wide screens and the sticky roster labels. No pictures except people's account photos on the pages on the skeleton.
+wide screens and the sticky roster labels. No pictures anywhere except people's account photos.
 
 **Space.** 4, 8, 12, 16 and 20px inside components. Wide screens add 24, 32 and 40px on the same 4px grid for page
 gutters and the white space under a section (32px), which the phone scale has no step for. 12 between tiles, 44px minimum
@@ -245,8 +278,8 @@ Where things move:
   600ms showcase speed. Exact values accompany the charts. A 1px rule and a small label also follow the pointer
   over the bar chart.
   Reports has no line chart: its data has no time series, and a chart of invented points would be decoration.
-- **How it works.** Five steps. Next lights the next node and draws the connector into it at 600ms while the step
-  cards crossfade (the outgoing card fades out rather than vanishing); Back and the arrow keys reverse it. Without JavaScript every step is listed in full.
+- **How it works.** Five steps. Next lights the next mark and draws the line into it at 600ms while the steps
+  crossfade (the outgoing card fades out rather than vanishing); Back and the arrow keys reverse it. Without JavaScript every step is listed in full.
 - **Staff page.** Forms are sent in the background. The pressed button swaps its label for an activity bar; when the
   work is done the page updates in place: rows that stay travel to their new places (an assigned person's row leaves
   "Waiting for access" and arrives in "With access"), new rows slide in at the top, changed rows flash a 10% tint, and the "Updated"
