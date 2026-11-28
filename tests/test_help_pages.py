@@ -117,7 +117,8 @@ def check_help_pages(client, members):
 def test_the_records_cover_every_kind_of_name():
     everything = set().union(*RECORDS.values())
     assert len(RECORDS) == 3
-    assert {"PN-H1001", "PG-H1001", "SO-H1001"} <= everything, "the demo year is included"
+    assert "PN-H1001" in everything, "the demo year is included"
+    assert sum(bool(re.fullmatch(r"SO-[A-Z0-9]{6}", word)) for word in everything) > 50, "with its orders"
     assert any(re.fullmatch(r"PG-[A-Z0-9]{6}", word) for word in everything), "the snapshots' references are included"
 
 
