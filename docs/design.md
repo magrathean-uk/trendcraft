@@ -319,9 +319,10 @@ Motion uses `transform` and `opacity` apart from the short native Support detail
 geometry. Under `prefers-reduced-motion: reduce`, page changes and acknowledgements use a 120ms opacity fade, and
 the disclosure opens and closes immediately.
 
-On devices with a fine pointer, links, rows, buttons, disclosures and form controls use the same 6% neutral hover tint
-as the rail. Use 10px corners for the wash and the 200ms acknowledgement timing for its fade. Focus keeps its visible
-outline, and record arrows move within their reserved track. Press reduces the opacity to 80%.
+On devices with a fine pointer, links, rows, buttons and disclosures share the rail's 6% neutral hover tint.
+Use 10px corners and the 200ms acknowledgement timing for its fade. Entry fields respond to focus with a thin inset
+outline. Focus outlines use the secondary text colour throughout the portal. Record arrows move within their reserved
+track. Press reduces the opacity to 80%.
 
 ## Appearance and account
 

@@ -255,3 +255,4 @@ One line per decision, newest last. Date, decision, reason.
 - 28/11/26: Put the Dark mode switch in My account under Appearance at every viewport width. Keep the choice in the existing theme cookie.
 - 28/11/26: Give compact hover washes space around the label, independent of the click target. Use underlines for links in running text.
 - 28/11/26: Use the organisation picker and account details to identify the active organisation. Remove its repeated name from page headings and keep record back links.
+- 28/11/26: Use neutral focus outlines site-wide and a thin inset outline on entry fields. Entry fields have no hover tint.

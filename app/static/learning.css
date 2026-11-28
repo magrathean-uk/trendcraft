@@ -209,7 +209,7 @@
   gap: 0 var(--s3);
   scroll-margin-block-start: calc(var(--lh-caption) + var(--s4));
 }
-.roster-group-title:target, .roster-group-title:focus-visible { color: var(--accent); }
+.roster-group-title:target { color: var(--accent); }
 .roster-group-facts { color: var(--text-2); font-weight: var(--fw-regular); }
 .learning-roster-programme-title { display: none; }
 .roster-rows > li { position: relative; border-top: var(--hairline-w) solid var(--hairline); }

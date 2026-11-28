@@ -52,7 +52,7 @@
   --border-segment: color-mix(in srgb, var(--accent) 30%, transparent);
   --tint-on-accent: color-mix(in srgb, var(--on-accent) 10%, transparent); /* hover on a filled button */
   --tint-flash: color-mix(in srgb, var(--accent) 10%, transparent); /* a changed row flashes this, then fades */
-  --focus-ring: var(--accent);
+  --focus-ring: var(--text-2);
   --tick-line: var(--text-2); /* an unticked box's line; a ticked box's line and tick are --accent */
   /* Forced-colors mode: the tick box in the system's own colours */
   --forced-tick-ground: Canvas;

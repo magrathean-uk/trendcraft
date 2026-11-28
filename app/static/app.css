@@ -41,6 +41,10 @@ button { color: inherit; background: none; border: 0; padding: 0; margin: 0; cur
   outline: var(--focus-w) solid var(--focus-ring);
   outline-offset: var(--focus-w);
 }
+:is(input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"]), select, textarea):focus-visible {
+  outline-width: var(--rule-w);
+  outline-offset: calc(-1 * var(--rule-w));
+}
 .tabular { font-variant-numeric: tabular-nums; }
 /* An identifier, always shown whole. It breaks after a hyphen (the templates mark those places), and anywhere
    at all rather than overflow its box. */
@@ -1887,7 +1891,4 @@ details.learning-role.catalogue-paid-spend-sources { background: transparent; }
     opacity: 1;
   }
   :is(.report-latest-link, .landing-owner a):hover { text-decoration: underline; }
-  :is(.select, .owner-sign-in-form input, .people-search input):not(:disabled):hover {
-    background-image: linear-gradient(var(--tint-hover), var(--tint-hover));
-  }
 }

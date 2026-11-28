@@ -2654,7 +2654,7 @@ def test_interactive_surfaces_share_the_hover_feedback(portal, browsers, engine)
         page = context.new_page()
         probes = {
             "/admin": ('.nav-item[href="/orders"]', ".access-details > summary", ".access-choice", ".sheet-button"),
-            "/people": (".people-view", "#people-search", ".register-people .register-row"),
+            "/people": (".people-view", ".register-people .register-row"),
             "/products": (".register-products a.register-row",),
             portal["programme"]: (".roster-views a",),
             "/faq": (".faq-question > summary",),
@@ -2692,6 +2692,23 @@ def test_interactive_surfaces_share_the_hover_feedback(portal, browsers, engine)
                         };
                     }""")
                     assert spacing.pop("trimmed") and min(spacing.values()) >= 4, spacing
+
+        page.goto(base + "/people")
+        search = page.locator("#people-search")
+        page.mouse.move(1, 1)
+        resting = search.evaluate(HOVER_SURFACE)
+        search.hover()
+        assert search.evaluate(HOVER_SURFACE) == resting
+        search.focus()
+        assert search.evaluate("""field => {
+            const neutral = document.createElement('span');
+            neutral.style.color = 'var(--text-2)';
+            field.parentElement.append(neutral);
+            const outline = getComputedStyle(field);
+            const result = [outline.outlineColor === getComputedStyle(neutral).color, outline.outlineWidth];
+            neutral.remove();
+            return result;
+        }""") == [True, "1px"]
     finally:
         context.close()
 
