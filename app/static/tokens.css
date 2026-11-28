@@ -163,12 +163,7 @@
   --icon-xs: 12px;
   --icon-lg: 24px;
   --icon-stroke: 1.75;
-  --chart-plot-h: 160px;
-  --chart-inset: 44px;
   --chart-bar-w: 24px;
-  --chart-line-w: 2px;
-  --grid-w: .7px;
-  --grid-dash: 4 5;
   --rule-w: 1px;
   --stack-h: 12px;
   --stack-gap: 2px;
@@ -176,7 +171,6 @@
   --activity-h: 4px;
   --activity-w: 30%;
   --activity-still-w: 48%; /* reduced motion: the activity bar holds still at this width */
-  --readout-w: 200px;
 
   /* Type: one system font, the compact scale */
   --font: system-ui, -apple-system, "Segoe UI", sans-serif;

@@ -134,20 +134,8 @@
 @keyframes flash { 0%, 40% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes activity-sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 @keyframes activity-sweep-again { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
-/* A chart waits, already in its first frame, until it is first seen; app.js then adds .is-seen.
-   Without JavaScript there is no .js class, so the chart simply draws in on load. */
-.js [data-chart]:not(.is-seen) .chart-bar,
-.js [data-chart]:not(.is-seen) .stack { animation-play-state: paused; }
+/* A chart draws in when app.js marks it .is-seen; without JavaScript there is no .js class and it is simply there. */
 @media (prefers-reduced-motion: no-preference) {
-  /* Bars grow from the baseline once, at the 600ms showcase speed, staggered. */
-  .chart-bar {
-    animation: grow-up var(--dur-show) var(--ease-snappy) backwards;
-    animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
-  }
-  .stack {
-    animation: grow-right var(--dur-show) var(--ease-snappy) backwards;
-    animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
-  }
   /* A twelve-month chart stacked by course grows from its baseline once, when first seen. */
   .js .course-bars[data-chart].is-seen .activity-column {
     transform-origin: bottom center;
@@ -176,7 +164,6 @@
   .is-busy .activity-fill.is-again { animation-name: activity-sweep-again; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .chart-bar, .stack { animation: fade-in var(--dur-reduce) var(--ease-out) backwards; }
   .journey-node-fill,
   .journey-line-fill,
   .js .journey-step { transition: opacity var(--dur-reduce) var(--ease-out); }

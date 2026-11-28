@@ -12,6 +12,20 @@ colors:
   completed-dark: "#5BD88A"
   info-light: "#1F6F86"
   info-dark: "#7CC7DC"
+  course-1-light: "#284CAC"
+  course-1-dark: "#618DF3"
+  course-2-light: "#BA4F1F"
+  course-2-dark: "#B74506"
+  course-3-light: "#B38F18"
+  course-3-dark: "#A88822"
+  course-4-light: "#8C5CBD"
+  course-4-dark: "#8256AF"
+  course-5-light: "#D86692"
+  course-5-dark: "#D55C8C"
+  course-6-light: "#841D6B"
+  course-6-dark: "#E6A2E7"
+  course-other-light: "#7D8898"
+  course-other-dark: "#A4AFBF"
 typography:
   body:
     fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif'
@@ -49,7 +63,7 @@ Training buyers use the portal to find orders, courses, people and programme res
 
 ## Colors
 
-Use the light and dark pairs in [tokens.css](app/static/tokens.css). The accent is the training provider's green, and completed and paid use it too. Confirmed, delivered and running use the info teal-blue. The rail and header band share the pale frame colour. Light is the default theme; Light / Dark is stored in a cookie. Average score has its own series colour; learners by role on People use one slate series colour. Keep labels and exact values visible with the chart marks.
+Use the light and dark pairs in [tokens.css](app/static/tokens.css). The accent is the training provider's green, and completed and paid use it too. Confirmed, delivered and running use the info teal-blue. The rail and header band share the pale frame colour. Light is the default theme; Light / Dark is stored in a cookie. Average score has its own series colour; learners by role on People use one slate series colour. Each course in a customer's catalogue has one colour in catalogue order (blue, orange, ochre, violet, rose, plum, then a shared slate Other), the same on every page: the month charts on Overview, Orders and Reports stack each bar by course, and Paid spend and Booked units by course draw each meter in its course colour. Course colours are never green, teal or grey, are marked by a square (never the status dot), reach 3:1 in both themes and stay apart for the common colour-vision deficiencies. Keep labels, a legend and exact values visible with the chart marks.
 
 ## Layout
 
@@ -60,7 +74,7 @@ One skeleton for every page, signed in or not, drawn as one ruled sheet: rail an
 - **Sections.** A rule from line to line, a 48px heading line, a hairline, then content, with the white space inside the section under it. Sections stack with no gap; the first in each column is opened by the band's edge. No boxes, no pills. A section with nothing recorded shows the hatch with one plain line on a solid patch. A foot's note is one sentence: its subject in ink, the rest in grey.
 - **Small capitals.** System monospace, 12px, medium, upper case, slight tracking, for exactly: the head's parent line (accent), register column labels, register group rows and the month letters under charts.
 - **Figures.** Exactly four per page, four equal cells sharing their dividers under one rule and ending on the band's edge (two by two below 768px): label, value with its unit smaller, then a caption or a 6px meter. A figure that opens another page is a link as large as the figure, with a 12px chevron (Overview's Average attendance opens Reports' attendance chart).
-- **Register.** One column per kind of value, fixed widths shared between lists of the same kind, top-aligned rows, group rows on the frame colour, status as a word with a 6px mark, hairlines from line to line, a row hover tint with 10px corners that stops 12px short of the lines. Restore row focus on return. Orders, Products, a course's programmes and orders, the programme roster, a learner's enrolments, People, Reports' roles and the staff page's access lists and audit log are registers.
+- **Register.** One column per kind of value, fixed widths shared between lists of the same kind, top-aligned rows, group rows on the frame colour, status as a word with a 6px mark, hairlines from line to line, a row hover tint with 10px corners that stops 12px short of the lines. Restore row focus on return. Orders, Products, a course's programmes and orders, the programme roster, a learner's enrolments, People, Reports' roles and finished programmes, and the staff page's access lists and audit log are registers. Column labels stay on one line.
 - **Actions.** A section's action below its text is a row: the label in the accent colour, a chevron at the end, the row's tint on hover. No filled or edged buttons.
 - **Prose.** Paragraphs in a cell keep a measure of about 72 characters.
 - **Roster.** One register grouped by status or by role: Learner, Role, Completed, Attendance (meter and figure), Score. Its column labels stay in view and are frosted; on phones the group row carries the programme name and stays in view instead.

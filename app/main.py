@@ -1158,6 +1158,7 @@ def reports_values(programmes, learners):
             "latest_completion": latest_completion_values(g, "reports"),
             "handover": handover_dates(g, today),
             "starts_iso": g["starts_on"].isoformat() if g["starts_on"] else "",
+            "ends_iso": g["ends_on"].isoformat() if g["ends_on"] else "",
             "index": index,
         })
     enrolled = sum(g["enrolled"] or 0 for g in programmes)

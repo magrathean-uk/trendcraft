@@ -20,7 +20,7 @@ Everything raw lives in one file, `app/static/tokens.css`. Everything else refer
 | `app/static/learning.css` | What Reports, the programme page, People and the person page add to the shared pieces: their register columns, the roster's frosted labels, the live search field. |
 | `app/static/motion.css` | Every animation and transition, including page-to-page transitions. Names only. |
 | `app/static/transitions.js` | Runs before first paint, coordinates page arrival and restores focus to the selected record on return. |
-| `app/static/app.js` | Digit roll, account menu, Light / Dark, "Updated" age, chart draw-in and readout, the "How it works" steps, and the live staff page. |
+| `app/static/app.js` | Digit roll, account menu, Light / Dark, "Updated" age, chart draw-in, the "How it works" steps, and the live staff page. |
 | `app/templates/_icons.html` | The icon set as an inline SVG sprite. |
 | `app/templates/_parts.html` | The skeleton's shared macros (`page_head`, `figures`, `sheet_section`, `sheet_action`, `sheet_empty`, `audit_row`, `status`, `meter`, `theme_control`) and small shared pieces: an identifier shown whole, a pound amount, the back link, the sync note. `page_head(alone=true)` is the service band; `figures` takes an optional `href` and `swap` per figure; `sheet_section` takes a `section_id` (a focusable link target), extra `attrs`, a `mark` (a status beside the heading that is not part of its name) and a `count_swap` for the live staff page. |
 | `app/templates/_record_rows.html` | The order register (`order_register`, `order_row`) shared by Overview and Orders. |
@@ -124,12 +124,32 @@ the right. The training pages use the same widths where a value repeats:
 
 **Charts.** Twelve months are always one row; a narrow chart labels months by initial instead of wrapping, in small
 capitals. Each value sits above its bar as its own line, so a bar narrower than its value never squeezes it. Behind
-the bars is graph paper: one faint dot (`--paper-dot`) where each month meets each quarter of the scale; the
-baseline stays.
+the bars is graph paper: one faint dot (`--paper-dot`, in `--paper`, quieter than the baseline) where each month
+meets each quarter of the scale; the baseline stays. A value over its bar clears the paper around it (a 4px patch of
+the worksheet), so a dot never sits on or touches a label, and a month with nothing recorded keeps its paper at 40%
+so it reads as quiet rather than as a column of marks.
+
+**Course colours.** Each course in a customer's catalogue has one colour, in catalogue order (name, then reference,
+as Products lists them): `--course-1` to `--course-6`, blue, orange, ochre, violet, rose and plum, with a light and a
+dark value each; a seventh and later course shares `--course-other` (slate) and the label "Other courses". The same
+course is the same colour on Overview, Orders, Products and Reports. Courses are never green, teal or grey, so a
+course is not read as completed, in progress or withdrawn, and a course is marked by an 8px square, never the status
+dot. Every course colour reaches 3:1 on the worksheet in both themes and every pair stays apart under protan and
+deutan simulation (OKLab delta E 8.4 or more) and for full colour vision (15 or more). Where colour names a course
+there is always a legend (the square and the course's name, in catalogue order) or the name directly over the mark,
+and the figures stay printed. Course colours are used in: Completions across programmes (Overview, Reports) and
+Orders placed by month (Orders), where each month's bar is stacked by course from the baseline up in catalogue order
+with a 2px worksheet gap between parts and the month's total above the bar; Paid spend by course (Orders) and Booked
+units by course (Products), where each row's meter is in its course colour. An order counts once, under the course
+of its largest line. Charts of one measure (Attendance by completion month, a roster's attendance) keep their own
+series colour.
 
 **The training pages.** Reports is one section per programme (the running one first) with its learner segments,
-dates meter and latest recorded completion; then In progress by role and Attendance and score in the main column,
-and the two twelve-month charts and Completion by programme in the side column. The report check ("Check for
+dates meter, average attendance and score and latest recorded completion; then In progress by role, then Finished
+programmes as one register, newest first (Programme with its dates as the 13px second line, Completed n of n,
+Attendance with its meter, Score, chevron; the whole row opens the programme and Back returns to it). The side column
+has the two twelve-month charts. "Compare results" (or "View results" for one) in the head's meta line opens the
+register and is left out when nothing has finished. The report check ("Check for
 updates") sits once, in the running programme's foot. "Compare results" is the head's meta-line link. A programme's
 band holds its course, dates and reference; its side column has Average attendance by role and Programme details. A
 person's side column has the completion record of the programme they were opened from (with Previous / Next while
@@ -274,9 +294,9 @@ Where things move:
   JavaScript.
 - **Greeting.** The first name fades in with the page.
 - **Reports charts.** Drawn on the server as SVG, so they are complete without JavaScript. The first time a chart
-  scrolls into view its bars grow from the baseline (the stacked completion bars from the left), staggered, at the
-  600ms showcase speed. Exact values accompany the charts. A 1px rule and a small label also follow the pointer
-  over the bar chart.
+  scrolls into view its meters grow from the left at the
+  600ms showcase speed. Exact values accompany the charts. The course-stacked month charts grow from their baseline
+  the same way when first seen.
   Reports has no line chart: its data has no time series, and a chart of invented points would be decoration.
 - **How it works.** Five steps. Next lights the next mark and draws the line into it at 600ms while the steps
   crossfade (the outgoing card fades out rather than vanishing); Back and the arrow keys reverse it. Without JavaScript every step is listed in full.
