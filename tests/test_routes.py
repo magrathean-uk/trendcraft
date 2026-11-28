@@ -788,8 +788,11 @@ def test_public_help_keeps_only_known_customer_tabs_as_return_destinations(clien
         assert reply.status_code == 200
         if source == "people":
             assert 'class="back-link press" href="/people"' in reply.text
-        else:
+        elif path == "/privacy":
             assert 'class="back-link press"' not in reply.text
+        else:
+            assert 'class="back-link press" href="/"' in reply.text
+            assert ">Back to portal</span>" in reply.text
         assert 'aria-label="Main"' not in reply.text
 
 

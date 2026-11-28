@@ -12,7 +12,7 @@
 {%- endmacro %}
 
 {% block band %}
-{{ page_head("FAQ", parent=portal_name, back=help_back, meta="Help with your account and portal records", alone=true) }}
+{{ page_head("FAQ", back=help_back or ("/", "Back to portal"), meta="Help with your account and portal records", alone=true) }}
 {% endblock %}
 
 {% block content %}
