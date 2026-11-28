@@ -208,7 +208,7 @@ def test_azure_invalid_or_ambiguous_client_ip_uses_one_bucket(owner_setup, monke
     assert reply.status_code == 401
 
 
-def test_rate_limit_evicts_oldest_address_when_full(owner_setup, monkeypatch):
+def test_rate_limit_refuses_a_new_address_when_full_and_keeps_unexpired_failures(owner_setup, monkeypatch):
     _, config, password = owner_setup
     monkeypatch.setenv("WEBSITE_SITE_NAME", "test-app")
     monkeypatch.setattr(owner_auth, "MAX_CLIENTS", 2)
@@ -220,12 +220,9 @@ def test_rate_limit_evicts_oldest_address_when_full(owner_setup, monkeypatch):
     reply = client.post("/owner/sign-in", data={"username": config["username"], "password": password},
                         headers={"Origin": "https://testserver", "Client-IP": "203.0.113.3"},
                         follow_redirects=False)
-    assert reply.status_code == 303
-    assert len(owner_auth._attempts) == 2
-    reply = client.post("/owner/sign-in", data={"username": config["username"], "password": password},
-                        headers={"Origin": "https://testserver", "Client-IP": "203.0.113.2"},
-                        follow_redirects=False)
     assert reply.status_code == 401
+    assert set(owner_auth._attempts) == {"203.0.113.1", "203.0.113.2"}
+    assert len(owner_auth._attempts["203.0.113.2"]) == 5
 
 
 def test_local_rate_limit_uses_connection_address_not_forwarded_headers(owner_setup, monkeypatch):
@@ -237,3 +234,27 @@ def test_local_rate_limit_uses_connection_address_not_forwarded_headers(owner_se
                                      "Client-IP": f"203.0.113.{attempt + 1}"}, follow_redirects=False)
         assert reply.status_code == 401
     assert sign_in(client, config, password).status_code == 401
+
+
+# ---------- successful sign-ins ----------
+
+
+def test_successful_sign_ins_do_not_count_against_the_limit(owner_setup):
+    client, config, password = owner_setup
+    for _ in range(owner_auth.ATTEMPT_LIMIT + 2):
+        assert sign_in(client, config, password).status_code == 303
+    assert not owner_auth._attempts.get("testclient")
+    for _ in range(owner_auth.ATTEMPT_LIMIT):
+        assert sign_in(client, config, "wrong").status_code == 401
+    assert sign_in(client, config, password).status_code == 401
+
+
+def test_a_successful_sign_in_removes_only_its_own_reservation(monkeypatch):
+    monkeypatch.setattr(owner_auth, "_attempts", {})
+    first = owner_auth.allow_attempt("203.0.113.9")
+    second = owner_auth.allow_attempt("203.0.113.9")
+    assert first and second and first != second
+    owner_auth.forgive_attempt("203.0.113.9", first)
+    assert [reservation for _, reservation in owner_auth._attempts["203.0.113.9"]] == [second]
+    owner_auth.forgive_attempt("203.0.113.9", first)
+    assert len(owner_auth._attempts["203.0.113.9"]) == 1

@@ -32,6 +32,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import MutableHeaders
 
 import psycopg
 
@@ -144,11 +145,54 @@ class CrossSiteRequest(Exception):
     """A staff form was posted from another site."""
 
 
+# Sent with every response. The pages load only their own scripts, styles, images and forms; the one inline style
+# block and the style attributes need 'unsafe-inline' for styles, and nothing else is allowed to run or load.
+SECURITY_HEADERS = {
+    "Content-Security-Policy": ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                                "img-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; "
+                                "base-uri 'none'; form-action 'self'"),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Frame-Options": "DENY",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+STATIC_FINGERPRINTED_CACHE = "public, max-age=31536000, immutable"
+STATIC_OTHER_CACHE = "public, max-age=3600"
+ROBOTS_TXT = "User-agent: *\nDisallow: /\n"
+
+
+class SecurityHeaders:
+    """Adds the security headers to every response."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                for name, value in SECURITY_HEADERS.items():
+                    headers[name] = value
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
 class PortalStaticFiles(StaticFiles):
     async def get_response(self, path, scope):
         if scope["path"].endswith("/"):
             raise StarletteHTTPException(404)
-        return await super().get_response(path, scope)
+        response = await super().get_response(path, scope)
+        if response.status_code in (200, 304):
+            # A file asked for under its own current fingerprint never changes; any other URL is checked hourly.
+            asked = parse_qsl(scope.get("query_string", b"").decode("latin-1"))
+            fingerprinted = ("v", STATIC_VERSIONS.get(path)) in asked
+            response.headers["Cache-Control"] = STATIC_FINGERPRINTED_CACHE if fingerprinted else STATIC_OTHER_CACHE
+        return response
 
 
 # ---------------------------------------------------------------------------
@@ -162,6 +206,8 @@ def create_app():
     web = FastAPI(debug=False, docs_url=None, redoc_url=None, openapi_url=None,
                   redirect_slashes=False, lifespan=run_sync_timer_while_app_runs)
     web.add_middleware(FormBodyLimit)
+    # Added after the form limit, so it wraps it and sees every response, including the 413 above.
+    web.add_middleware(SecurityHeaders)
 
     # Public: no sign-in, no database (except the health check).
     web.add_api_route("/healthz", healthz, methods=["GET"])
@@ -173,6 +219,7 @@ def create_app():
     web.add_api_route("/owner/sign-in", owner_sign_in_page, methods=["GET"])
     web.add_api_route("/owner/sign-in", owner_sign_in, methods=["POST"])
     web.add_api_route("/favicon.ico", favicon, methods=["GET"])
+    web.add_api_route("/robots.txt", robots_txt, methods=["GET"])
 
     # Customer pages: signed in, one customer's data.
     web.add_api_route("/", overview_page, methods=["GET"])
@@ -212,6 +259,7 @@ def create_app():
     web.add_exception_handler(NotFound, show_not_found)
     web.add_exception_handler(CrossSiteRequest, show_cross_site_refusal)
     web.add_exception_handler(LearningDataChanging, show_learning_data_changing)
+    web.add_exception_handler(psycopg.OperationalError, show_database_unavailable)
     web.add_exception_handler(StarletteHTTPException, show_not_found)
     web.add_exception_handler(RequestValidationError, show_not_found)
     web.add_exception_handler(Exception, generic_server_error)
@@ -1550,8 +1598,10 @@ async def owner_sign_in(request: Request):
             raise ValueError("Invalid form")
     except (UnicodeError, ValueError):
         return render_page(request, "owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
-    if not owner_auth.allow_attempt(address) or not await run_in_threadpool(owner_auth.credentials_match, settings, username, password):
+    reservation = owner_auth.allow_attempt(address)
+    if not reservation or not await run_in_threadpool(owner_auth.credentials_match, settings, username, password):
         return render_page(request, "owner_sign_in.html", status=401, page_title="Owner sign-in", error=True)
+    owner_auth.forgive_attempt(address, reservation)
     response = RedirectResponse("/", status_code=303, headers=NO_STORE)
     response.set_cookie(owner_auth.COOKIE, owner_auth.make_session(settings), max_age=owner_auth.LIFETIME,
                         secure=True, httponly=True, samesite="strict", path="/")
@@ -1562,8 +1612,13 @@ def favicon():
     """Browsers ask for /favicon.ico whatever the page says; answer with the designed icon if there is one."""
     icon = STATIC_DIR / "favicon.svg"
     if icon.is_file():
-        return FileResponse(icon, media_type="image/svg+xml")
+        return FileResponse(icon, media_type="image/svg+xml", headers={"Cache-Control": STATIC_OTHER_CACHE})
     return Response(status_code=204)
+
+
+def robots_txt():
+    """Keep search engines out of a private portal."""
+    return Response(ROBOTS_TXT, media_type="text/plain", headers={"Cache-Control": STATIC_OTHER_CACHE})
 
 
 def switch_local_user(label: str):
@@ -2187,7 +2242,7 @@ def switch_customer(request: Request, customer_id: str = Form(""), return_to: st
 
 def admin_page(request: Request):
     caller, user = staff_caller(request)
-    with db.staff_transaction(user) as conn:
+    with db.staff_transaction(user, web_request=True) as conn:
         users = data.read_users_for_staff(conn)
         customers = data.read_customers_for_staff(conn)
         audit = db.read_audit_for_staff(conn)
@@ -2216,7 +2271,7 @@ def members_note(members):
 def audit_rows(request: Request):
     """Staff only: the newest audit rows as JSON, for the admin page to poll. Answers 304 when nothing changed."""
     _caller, user = staff_caller(request)
-    with db.staff_transaction(user) as conn:
+    with db.staff_transaction(user, web_request=True) as conn:
         audit = db.read_audit_for_staff(conn)
         names = {row["customer_id"]: row["name"] for row in data.read_customers_for_staff(conn)}
     rows = [audit_row_for_screen(row, names) for row in audit[:AUDIT_ROWS_SHOWN]]
@@ -2234,7 +2289,7 @@ def assign_user(request: Request, user_id: str = Form(""), customer_id: str = Fo
     reject_control_ids(user_id, customer_id)
     caller, staff = staff_form_caller(request)
     user_id, customer_id = data.uuid_text_or_none(user_id), data.uuid_text_or_none(customer_id)
-    with db.staff_transaction(staff) as conn:
+    with db.staff_transaction(staff, web_request=True) as conn:
         if not (user_id and customer_id and data.user_exists_for_staff(conn, user_id)
                 and data.customer_exists_for_staff(conn, customer_id)):
             raise NotFound()
@@ -2254,7 +2309,7 @@ def remove_user(request: Request, user_id: str = Form(""), customer_id: str = Fo
     one_customer = data.uuid_text_or_none(customer_id) if customer_id else None
     if user_id is None or (customer_id and one_customer is None):
         raise NotFound()
-    with db.staff_transaction(staff) as conn:
+    with db.staff_transaction(staff, web_request=True) as conn:
         if not (data.user_exists_for_staff(conn, user_id)
                 and (one_customer is None or data.customer_exists_for_staff(conn, one_customer))):
             raise NotFound()
@@ -2278,7 +2333,7 @@ def set_access(request: Request, user_id: str = Form(""), customer_id: list[str]
     caller, staff = staff_form_caller(request)
     user_id = data.uuid_text_or_none(user_id)
     wanted = [data.uuid_text_or_none(value) for value in customer_id]
-    with db.staff_transaction(staff) as conn:
+    with db.staff_transaction(staff, web_request=True) as conn:
         if not (user_id and kind in db.USER_KINDS and data.user_exists_for_staff(conn, user_id) and all(wanted)
                 and all(data.customer_exists_for_staff(conn, value) for value in wanted)):
             raise NotFound()
@@ -2347,16 +2402,42 @@ def show_learning_data_changing(request: Request, _problem):
     return render_page(request, "error.html", status=503, page_title="Page unavailable")
 
 
+DATABASE_RETRY_SECONDS = 5
+
+
+def show_database_unavailable(request: Request, problem: Exception):
+    """The database is unreachable, too slow or a lock timed out (psycopg's OperationalError, which the pool's
+    timeout and closed errors also are): the designed error page as a 503 that asks the
+    browser to try again shortly. The error type goes to the server log only."""
+    log.warning("database unavailable on %s: %s", request.url.path, type(problem).__name__)
+    retry = {"Retry-After": str(DATABASE_RETRY_SECONDS)}
+    try:
+        response = render_page(request, "error.html", status=503, page_title="Page unavailable")
+    except Exception:
+        return bare_error_page(503, retry)
+    response.headers.update(retry)
+    return response
+
+
+def bare_error_page(status, extra_headers=None):
+    """The error page with no template, for when even the designed page cannot be drawn."""
+    headers = {**NO_STORE, **SECURITY_HEADERS, **(extra_headers or {})}
+    return HTMLResponse("<!doctype html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><title>Page unavailable"
+                        "</title></head><body><h1>Page unavailable</h1><p>The portal could not finish this "
+                        "request, so try again in a moment.</p></body></html>", status_code=status, headers=headers)
+
+
 def generic_server_error(request: Request, problem: Exception):
     """Any crash: the designed error page with no detail. The error type goes to the server log only.
     If even that page cannot be drawn, a bare page with the same words."""
     log.error("unhandled error on %s: %s", request.url.path, type(problem).__name__)
     try:
-        return render_page(request, "error.html", status=500, page_title="Page unavailable")
+        response = render_page(request, "error.html", status=500, page_title="Page unavailable")
     except Exception:
-        return HTMLResponse("<!doctype html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><title>Page unavailable"
-                            "</title></head><body><h1>Page unavailable</h1><p>The portal could not finish this "
-                            "request, so try again in a moment.</p></body></html>", status_code=500, headers=NO_STORE)
+        return bare_error_page(500)
+    # The server's own error layer sits outside the middleware, so this page gets the security headers here.
+    response.headers.update(SECURITY_HEADERS)
+    return response
 
 
 # ---------------------------------------------------------------------------
@@ -2382,14 +2463,29 @@ def running_under_tests():
     return "pytest" in sys.modules
 
 
+# Seconds to wait before trying again while no sync has yet finished since the app started (a database that was
+# not up yet, or another copy still running one, for instance). The last delay repeats. After the first success the timer keeps to 30 minutes.
+FIRST_SYNC_RETRY_SECONDS = (5, 15, 30, 60, 120, 300)
+
+
 def sync_every_half_hour(stop):
-    """Sync once at start, then every 30 minutes. The advisory lock in app/sync.py makes a second copy wait its turn."""
+    """Sync once at start, then every 30 minutes. Until the first success a failed run is tried again after a short
+    wait. The advisory lock in app/sync.py makes a second copy wait its turn."""
+    failures = 0
+    synced_once = False
     while True:
+        wait = SYNC_INTERVAL_SECONDS
         try:
-            log.info("scheduled sync: %s", sync.summarise(sync.run_scheduled_sync()))
+            result = sync.run_scheduled_sync()
+            log.info("scheduled sync: %s", sync.summarise(result))
+            # "already running" means another copy holds the lock, not that a sync has finished.
+            synced_once = synced_once or result["status"] == "done"
         except Exception as problem:
             log.error("scheduled sync failed: %s", type(problem).__name__)
-        if stop.wait(SYNC_INTERVAL_SECONDS):
+        if not synced_once:
+            wait = FIRST_SYNC_RETRY_SECONDS[min(failures, len(FIRST_SYNC_RETRY_SECONDS) - 1)]
+            failures += 1
+        if stop.wait(wait):
             return
 
 

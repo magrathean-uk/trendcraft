@@ -7,6 +7,7 @@ from collections import deque
 import hashlib
 import hmac
 import ipaddress
+import itertools
 import json
 import os
 import re
@@ -23,6 +24,7 @@ ATTEMPT_WINDOW = 15 * 60
 ATTEMPT_LIMIT = 5
 MAX_CLIENTS = 1024
 _attempts = {}
+_reservations = itertools.count(1)
 _attempts_lock = threading.Lock()
 _hash_slots = threading.BoundedSemaphore(2)
 
@@ -127,22 +129,34 @@ def client_address(request):
 
 
 def allow_attempt(address):
-    """Bound attempts and concurrent hashing within the single configured web worker."""
-    now = time.monotonic()
+    """Bound attempts and concurrent hashing within the single configured web worker. Returns a reservation for
+    the attempt just recorded (pass it to forgive_attempt), or None when the address is over the limit."""
     with _attempts_lock:
+        now = time.monotonic()
         for key in list(_attempts):
-            if not _attempts[key] or now - _attempts[key][-1] >= ATTEMPT_WINDOW:
+            if not _attempts[key] or now - _attempts[key][-1][0] >= ATTEMPT_WINDOW:
                 del _attempts[key]
         if address not in _attempts and len(_attempts) >= MAX_CLIENTS:
-            oldest = min(_attempts, key=lambda key: _attempts[key][-1])
-            del _attempts[oldest]
+            return None  # a full table of unexpired failures is never evicted to make room
         attempts = _attempts.setdefault(address, deque())
-        while attempts and now - attempts[0] >= ATTEMPT_WINDOW:
+        while attempts and now - attempts[0][0] >= ATTEMPT_WINDOW:
             attempts.popleft()
         if len(attempts) >= ATTEMPT_LIMIT:
-            return False
-        attempts.append(now)
-        return True
+            return None
+        reservation = next(_reservations)
+        attempts.append((now, reservation))
+        return reservation
+
+
+def forgive_attempt(address, reservation):
+    """A successful sign-in does not count against the limit: remove that sign-in's own reservation, never
+    another request's."""
+    with _attempts_lock:
+        attempts = _attempts.get(address, ())
+        for entry in attempts:
+            if entry[1] == reservation:
+                attempts.remove(entry)
+                break
 
 
 def credentials_match(settings, username, password):
