@@ -6,8 +6,19 @@ from uuid import NAMESPACE_URL, uuid5
 
 
 MONTHS = [(2025, 12), *((2026, month) for month in range(1, 12))]
-FIRST_NAMES = ("Asha", "Niall", "Jodie", "Imran", "Nora", "Ellis", "Mina", "Owen")
-LAST_NAMES = ("Hale", "Dawes", "Iqbal", "Perry", "Keane", "Ellwood")
+# Twelve learners per customer, in customer order. Every name is distinct, and no surname repeats one already in that
+# customer's snapshots. The list position fixes each learner's identifiers, so a name can change but never its place.
+LEARNER_NAMES = (
+    ("Amelia", "Barker"), ("Kieran", "Holt"), ("Priyanka", "Desai"), ("Stuart", "McLeod"),
+    ("Bethany", "Lord"), ("Tomasz", "Nowak"), ("Rebecca", "Hirst"), ("Adam", "Walsh"),
+    ("Natalie", "Cross"), ("Gurpreet", "Sandhu"), ("Craig", "Fletcher"), ("Lauren", "Pickering"),
+    ("Sarah", "Docherty"), ("Jamal", "Hussain"), ("Emma", "Stokes"), ("Rob", "Kendall"),
+    ("Charlotte", "Moss"), ("Aled", "Morgan"), ("Hayley", "Burton"), ("Matthew", "Lam"),
+    ("Joanne", "Fraser"), ("Ashok", "Patel"), ("Kate", "Sherwood"), ("Declan", "Murphy"),
+    ("Jessica", "Platt"), ("Mark", "Haworth"), ("Nadia", "Begum"), ("Ryan", "Tolley"),
+    ("Shona", "Reid"), ("Paul", "Garside"), ("Amira", "Khalil"), ("Lewis", "Booth"),
+    ("Claire", "Dempsey"), ("Sam", "Okonkwo"), ("Helen", "Marsh"), ("Connor", "Bright"),
+)
 COHORT_SIZES = (3, 6, 4, 5, 2, 6, 4, 5, 7, 4, 6, 5)
 
 
@@ -25,7 +36,7 @@ def populate_history(crm, learning):
         roles = list(dict.fromkeys(p["job_title"] for p in learners if p["job_title"]))
         for index in range(12):
             i = account_index * 12 + index
-            first, last = FIRST_NAMES[i % len(FIRST_NAMES)], LAST_NAMES[i // len(FIRST_NAMES)]
+            first, last = LEARNER_NAMES[i % len(LEARNER_NAMES)]
             learner = {
                 "learner_id": demo_id(account, "learner", i), "account_id": account,
                 "reference": f"PN-H{account_index + 1}{index + 1:03}",
