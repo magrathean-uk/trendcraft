@@ -73,18 +73,16 @@
       {%- endif %}
     </div>
     {%- set latest = programme.latest_completion %}
-    <p class="sheet-foot tabular">
-      <span id="overview-latest-{{ loop.index0 }}">Latest recorded completion</span>
-      {%- if latest %}
-      <span aria-hidden="true"> · </span><a class="text-link press overview-latest-link" href="{{ latest.href }}" aria-describedby="overview-latest-{{ loop.index0 }} {{ name_id }}">{{ latest.name }}</a><span aria-hidden="true"> · </span><time datetime="{{ latest.iso }}">{{ latest.date_text }}</time>
-      {%- else %}
-      <span aria-hidden="true"> · </span><span>None recorded</span>
+    <p class="sheet-foot tabular"><span class="sheet-note">
+      <span class="sheet-note-subject" id="overview-latest-{{ loop.index0 }}">Latest recorded completion.</span>
+      {%- if latest %} <a class="text-link press overview-latest-link" href="{{ latest.href }}" aria-describedby="overview-latest-{{ loop.index0 }} {{ name_id }}">{{ latest.name }}</a>, <time datetime="{{ latest.iso }}">{{ latest.date_text }}</time>
+      {%- else %} None recorded
       {%- endif %}
-    </p>
+    </span></p>
   {% endcall %}
   {%- else %}
   {% call sheet_section("Running programmes", "running-programmes-heading") %}
-    <p class="sheet-body sheet-quiet">No programmes are running. <a class="text-link press" href="/reports">View reports</a></p>
+    <p class="sheet-empty empty-text"><span>No programmes are running. <a class="text-link press" href="/reports">View reports</a></span></p>
   {% endcall %}
   {%- endfor %}
 
@@ -92,6 +90,10 @@
   {%- set period %}<span class="sheet-meta">{{ training.completions.period }}</span>{% endset %}
   {% call sheet_section("Completions across programmes", "overview-completions", end=period) %}
     <div class="sheet-body">{{ month_bars(training.completions, "overview-completions", "completion") }}</div>
+  {% endcall %}
+  {%- elif running_programmes %}
+  {% call sheet_section("Completions across programmes", "overview-completions") %}
+    <p class="sheet-empty empty-text"><span>No completions recorded in the last twelve months.</span></p>
   {% endcall %}
   {%- endif %}
 

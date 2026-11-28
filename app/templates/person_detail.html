@@ -44,7 +44,7 @@
       {%- endfor %}
     </ul>
     {%- else %}
-    <p class="sheet-body sheet-quiet empty-text">This learner has no enrolments.</p>
+    <p class="sheet-empty empty-text"><span>This learner has no enrolments.</span></p>
     {%- endif %}
   {% endcall %}
   {%- else %}
@@ -74,7 +74,7 @@
       </dl>
     </div>
     <div class="sheet-foot person-record-foot">
-      {{ learning_sync_status(learning_sync) }}
+      {{ learning_sync_status(learning_sync, note=true) }}
       {%- if programme_return and selected.status == "Completed" %}
       <a class="text-link press" href="{{ programme_return }}">Return to {{ person.name }} in Completed</a>
       {%- endif %}

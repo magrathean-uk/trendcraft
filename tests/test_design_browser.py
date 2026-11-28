@@ -19,8 +19,10 @@ Then, one at a time:
 - test_first_paint_follows_the_stored_theme: with the stylesheets held back, a stored dark choice paints dark at
   once, and with nothing stored the page is light even when the system is dark.
 - test_theme_control_switches_and_is_remembered: Light / Dark above the account button, aria-pressed, remembered.
-- test_skeleton_holds_every_page_on_one_grid and test_narrow_skeleton_stacks_the_same_zones: one band height, one
-  rule edge, one text edge 12px inside it, column tops level, the twelve-month chart in one row.
+- test_skeleton_holds_every_page_on_one_grid and test_narrow_skeleton_stacks_the_same_zones: the ruled sheet holds
+  (outer lines and column divider at one x on every page and reaching the foot, figures ending on the band's edge,
+  heading lines level, text 24px inside its line, the twelve-month chart in one row);
+  test_small_capitals_are_readable: the small-capital labels reach 4.5:1 in both themes.
 - test_page_transitions_run_both_ways: tab switches, record links and Back use the same cross-document fade.
   Firefox 142 has no cross-document view transitions, so it navigates plainly and is skipped.
 - test_account_menu: the account menu and account page support keyboard navigation and keep identifiers private.
@@ -1780,50 +1782,123 @@ def test_order_references_and_dates_share_columns(portal, browsers, width):
         context.close()
 
 
+# The lattice as drawn: the sheet (the wrap the band and the worksheet share), its two outer lines (drawn 1px outside
+# it), the column divider (the main cell's right border), and where the page ends.
+LATTICE = """
+(() => {
+  const box = node => node.getBoundingClientRect();
+  const band = document.querySelector('.band'), bandWrap = document.querySelector('.band > .wrap');
+  const sheet = document.querySelector('.worksheet > .wrap'), main = document.querySelector('.sheet-main');
+  const figures = document.querySelector('.figures');
+  const heads = ['.sheet-main', '.sheet-aside'].map(column => {
+    const head = document.querySelector(column + ' > .sheet-section .sheet-head');
+    return head ? [box(head).top, box(head).bottom] : null;
+  });
+  return {
+    pageBottom: document.documentElement.scrollHeight - scrollY,
+    bandTop: box(bandWrap).top, bandBottom: box(band).bottom, bandWrapBottom: box(bandWrap).bottom,
+    bandLeft: box(bandWrap).left, bandRight: box(bandWrap).right, bandLines: getComputedStyle(bandWrap).boxShadow,
+    sheetLeft: box(sheet).left, sheetRight: box(sheet).right, sheetTop: box(sheet).top, sheetBottom: box(sheet).bottom,
+    sheetLines: getComputedStyle(sheet).boxShadow,
+    divider: main ? box(main).right : null, dividerWidth: main ? parseFloat(getComputedStyle(main).borderRightWidth) : 0,
+    mainBottom: main ? box(main).bottom : null,
+    asideLeft: document.querySelector('.sheet-aside') ? box(document.querySelector('.sheet-aside')).left : null,
+    figuresLeft: box(figures).left, figuresRight: box(figures).right, figuresBottom: box(figures).bottom,
+    heads,
+  };
+})()
+"""
+
+# Contrast of the small capitals (parent line, column labels, group rows, month letters) on what is behind them.
+KICKER_CONTRAST = """
+(selector => {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  function composite(layers) {
+    context.clearRect(0, 0, 1, 1);
+    for (const layer of layers) { context.fillStyle = 'rgba(0,0,0,0)'; context.fillStyle = layer; context.fillRect(0, 0, 1, 1); }
+    return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  }
+  function luminance(rgb) {
+    const [r, g, b] = rgb.map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  return [...document.querySelectorAll(selector)].filter(node => node.getBoundingClientRect().width).map(node => {
+    const target = node.querySelector('a') || node;
+    const backgrounds = [getComputedStyle(document.documentElement).backgroundColor];
+    const chain = [];
+    for (let up = target; up && up !== document.documentElement; up = up.parentElement) chain.unshift(up);
+    for (const up of chain) backgrounds.push(getComputedStyle(up).backgroundColor);
+    const [light, dark] = [luminance(composite(backgrounds)), luminance(composite([...backgrounds, getComputedStyle(target).color]))]
+      .sort((a, b) => b - a);
+    const style = getComputedStyle(node);
+    return { text: node.textContent.trim().slice(0, 20), ratio: (light + 0.05) / (dark + 0.05),
+             caps: style.textTransform, size: parseFloat(style.fontSize), mono: /mono/i.test(style.fontFamily) };
+  });
+})
+"""
+
+
 @pytest.mark.parametrize("width", (1440, 1920))
 def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
-    """The band is one height on the five root pages and on every record page (order, programme, learner,
-    organisation contact); every section rule starts on the figures' left edge; every heading, figure label and head
-    line sits on one text edge 12px inside it; side-column headings sit 12px inside their own rule; main and side
-    columns start on the same y and their first heading hairlines share one y; every twelve-month chart is one row;
-    the worksheet is centred beside the rail."""
+    """The page is one ruled sheet. The band is one height on the five root pages and on every record page (order,
+    programme, learner, organisation contact). The two outer lines are at the same x on every page, run from the top
+    of the page through the band to its foot, and sit 12px outside the 1128px grid; the column divider is at the same
+    x on every page on the skeleton and reaches the foot; the four figures end on the band's edge with their rule
+    from line to line; main and side heading lines start directly under the band at one y; every text edge is 24px
+    inside its line; every twelve-month chart is one row; the sheet is centred beside the rail."""
     context, base = new_context(browsers("chromium"), portal, "a", width, reduced_motion="reduce")
     try:
         page = context.new_page()
         page.goto(base + portal["programme"])
         programme_learner = page.locator(".learning-roster-row").first.get_attribute("href")
-        bands, rule_edges, text_edges = set(), set(), set()
+        bands, lines, dividers = set(), set(), set()
         paths = ("/", "/orders", "/products", "/people", "/reports", portal["order"], portal["programme"],
                  programme_learner, portal["learner"], portal["contact"])
         skeleton_pages = ("/", "/orders", "/people", "/reports", portal["order"], portal["programme"],
                           programme_learner, portal["learner"], portal["contact"])
+        left_text = lambda selector: page.locator(selector).evaluate_all(
+            "nodes => nodes.map(node => node.getBoundingClientRect().left)")
         for path in paths:
             page.goto(base + path)
             assert page.evaluate(CLIPPED_TEXT) == [], path
             bands.add(round(page.locator(".band").bounding_box()["height"], 1))
             assert page.locator(".figures .figure").count() == 4, path
-            figures = page.locator(".figures").bounding_box()
-            rule_edges.add(round(figures["x"], 1))
+            sheet = page.evaluate(LATTICE)
+            # The outer lines: one x through band and worksheet, drawn from the top of the page to its foot.
+            assert abs(sheet["bandLeft"] - sheet["sheetLeft"]) < 1 and abs(sheet["bandRight"] - sheet["sheetRight"]) < 1, path
+            assert sheet["bandLines"] != "none" and sheet["sheetLines"] != "none", path
+            assert abs(sheet["bandTop"]) < 1 and abs(sheet["sheetBottom"] - sheet["pageBottom"]) < 1, (path, sheet)
+            lines.add((round(sheet["sheetLeft"], 1), round(sheet["sheetRight"], 1)))
+            # The figures: their rule runs from line to line and the row ends on the band's edge.
+            assert abs(sheet["figuresLeft"] - sheet["sheetLeft"]) < 1 and abs(sheet["figuresRight"] - sheet["sheetRight"]) < 1, path
+            assert abs(sheet["figuresBottom"] - sheet["bandWrapBottom"]) < 1, (path, sheet)
+            # Text 24px inside the line: page head and every figure's label.
             for selector in (".head-parent", ".head-title", ".figure:first-child .figure-label"):
-                text_edges.update(round(box, 1) for box in page.locator(selector).evaluate_all(
-                    "nodes => nodes.map(node => node.getBoundingClientRect().left)"))
+                assert all(abs(x - sheet["sheetLeft"] - 24) < 1 for x in left_text(selector)), (path, selector)
+            figure_labels = left_text(".figure .figure-label")
+            figure_cells = page.locator(".figure").evaluate_all("nodes => nodes.map(node => node.getBoundingClientRect().left)")
+            assert all(abs(label - cell - 24) < 1 for label, cell in zip(figure_labels, figure_cells)), path
             if path in skeleton_pages:
-                rule_edges.update(round(x, 1) for x in page.locator(".sheet-main > .sheet-section").evaluate_all(
-                    "nodes => nodes.map(node => node.getBoundingClientRect().left)"))
-                text_edges.update(round(x, 1) for x in page.locator(".sheet-main .sheet-title").evaluate_all(
-                    "nodes => nodes.map(node => node.getBoundingClientRect().left)"))
-                main_rule = page.locator(".sheet-main > .sheet-section").first.bounding_box()
-                aside_rule = page.locator(".sheet-aside > .sheet-section").first.bounding_box()
-                assert abs(main_rule["y"] - aside_rule["y"]) < 1, path
-                assert abs(aside_rule["x"] + aside_rule["width"] - (figures["x"] + figures["width"])) < 1, path
-                assert abs(main_rule["x"] - figures["x"]) < 1, path
-                aside_titles = page.locator(".sheet-aside > .sheet-section").evaluate_all(
-                    "sections => sections.map(section => section.querySelector('.sheet-title').getBoundingClientRect().left"
-                    " - section.getBoundingClientRect().left)")
-                assert aside_titles and all(abs(inset - 12) < 1 for inset in aside_titles), (path, aside_titles)
-                hairlines = [page.locator(f"{column} > .sheet-section .sheet-head").first.evaluate(
-                    "head => head.getBoundingClientRect().bottom") for column in (".sheet-main", ".sheet-aside")]
-                assert abs(hairlines[0] - hairlines[1]) < 1, (path, hairlines)
+                # The divider: one x, reaching the foot; the side column starts on its far side.
+                assert sheet["dividerWidth"] == 1 and abs(sheet["mainBottom"] - sheet["sheetBottom"]) < 1, path
+                dividers.add(round(sheet["divider"], 1))
+                assert abs(sheet["asideLeft"] - sheet["divider"]) < 1, path
+                # Heading lines start directly under the band, at one y in both columns.
+                (main_top, main_bottom), (aside_top, aside_bottom) = sheet["heads"]
+                assert abs(main_top - sheet["sheetTop"]) < 1 and abs(main_top - aside_top) < 1, (path, sheet["heads"])
+                assert abs(main_bottom - aside_bottom) < 1, (path, sheet["heads"])
+                # Section rules run from line to line; every heading is 24px inside its line.
+                assert all(abs(x - sheet["sheetLeft"]) < 1 for x in left_text(".sheet-main > .sheet-section")), path
+                assert all(abs(x - sheet["sheetLeft"] - 24) < 1 for x in left_text(".sheet-main .sheet-title")), path
+                aside_titles = left_text(".sheet-aside > .sheet-section .sheet-title")
+                assert aside_titles and all(abs(x - sheet["divider"] - 24) < 1 for x in aside_titles), (path, aside_titles)
+                # Register cells: the first column's text (inside the cell's own padding) is on the same edge.
+                cells = page.locator(".sheet-main :is(.register-head, .register a.register-row) > :first-child").evaluate_all(
+                    "nodes => nodes.filter(node => node.getBoundingClientRect().width)"
+                    ".map(node => node.getBoundingClientRect().left + parseFloat(getComputedStyle(node).paddingLeft))")
+                assert all(abs(x - sheet["sheetLeft"] - 24) < 1 for x in cells), (path, cells)
             for chart in page.locator(".activity-months").all():
                 assert chart.locator(".activity-month").count() == 12, path
                 assert len({round(y) for y in chart.locator(".activity-month").evaluate_all(
@@ -1838,23 +1913,47 @@ def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
                 expect(attendance).to_have_attribute("href", "/reports#attendance")
                 figure_box = page.locator(".figure-linked").bounding_box()
                 link_box = attendance.bounding_box()
-                # The link covers the whole figure below its 1px rule.
-                assert abs(figure_box["width"] - link_box["width"]) < 1 and abs(figure_box["height"] - 1 - link_box["height"]) < 1
+                # The link covers the whole figure inside the divider on its right.
+                assert abs(figure_box["width"] - 1 - link_box["width"]) < 1 and abs(figure_box["height"] - link_box["height"]) < 1
         assert len(bands) == 1, bands
-        assert len(rule_edges) == 1, rule_edges
-        assert len(text_edges) == 1, text_edges
-        assert abs(text_edges.pop() - rule_edges.pop() - 12) < 1
+        assert len(lines) == 1, lines
+        assert len(dividers) == 1, dividers
+        left, right = lines.pop()
+        # The grid's columns do not move: the main cell is eight columns plus half a gutter and the 12px to the line.
+        assert abs(dividers.pop() - left - (8 * 72 + 7 * 24 + 12 + 12)) < 1
         rail_right = page.locator(".sidebar").bounding_box()["width"]
-        wrap = page.locator(".band > .wrap").bounding_box()
-        assert abs((wrap["x"] - rail_right) - (width - wrap["x"] - wrap["width"])) < 1
-        assert wrap["width"] <= 1128
+        assert abs((left - rail_right) - (width - right)) < 1
+        assert right - left <= 1128 + 24
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_small_capitals_are_readable(portal, browsers, theme):
+    """The small capitals (parent line, register column labels, group rows, month letters) are the system monospace
+    at 12px, upper case, and reach 4.5:1 on their background in both themes."""
+    context, base = new_context(browsers("chromium"), portal, "a", 1440, theme, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        selector = ".head-parent, .register-head > span, .register-group, .month-bars .activity-month-name"
+        seen = set()
+        for path in ("/", "/orders", "/people", portal["order"], portal["programme"]):
+            page.goto(base + path)
+            for kicker in page.evaluate(KICKER_CONTRAST + f"({json.dumps(selector)})"):
+                if not kicker["text"]:
+                    continue
+                assert kicker["caps"] == "uppercase" and kicker["size"] == 12 and kicker["mono"], (path, kicker)
+                assert kicker["ratio"] >= 4.5, (path, theme, kicker)
+                seen.add(kicker["text"][:6])
+        assert len(seen) >= 6, seen
     finally:
         context.close()
 
 
 @pytest.mark.parametrize("width", (390, 820))
 def test_narrow_skeleton_stacks_the_same_zones(portal, browsers, width):
-    """Below 1024px one column; below 768px the figures go two by two and rules sit 4px from the screen edge."""
+    """Below 1024px one column, the side column opened by its own rule; below 768px the figures go two by two, there
+    are no outer lines (the screen edges are the lines) and text sits 16px in."""
     context, base = new_context(browsers("chromium"), portal, "a", width, reduced_motion="reduce")
     try:
         page = context.new_page()
@@ -1868,8 +1967,14 @@ def test_narrow_skeleton_stacks_the_same_zones(portal, browsers, width):
             main = page.locator(".sheet-main").bounding_box()
             aside = page.locator(".sheet-aside").bounding_box()
             assert abs(main["x"] - aside["x"]) < 1 and aside["y"] > main["y"], path
+            assert page.locator(".sheet-aside").evaluate("node => parseFloat(getComputedStyle(node).borderTopWidth)") == 1, path
+            sheet = page.evaluate(LATTICE)
             if width < 768:
-                assert abs(page.locator(".figures").bounding_box()["x"] - 4) < 1, path
+                assert abs(sheet["figuresLeft"]) < 1 and sheet["sheetLines"] == "none", path
+                assert abs(page.locator(".head-title").bounding_box()["x"] - 16) < 1, path
+            else:
+                assert sheet["sheetLines"] != "none" and abs(sheet["sheetBottom"] - sheet["pageBottom"]) < 1, path
+                assert abs(page.locator(".head-title").bounding_box()["x"] - sheet["sheetLeft"] - 24) < 1, path
             for chart in page.locator(".activity-months").all():
                 assert len({round(y) for y in chart.locator(".activity-month").evaluate_all(
                     "nodes => nodes.map(node => node.getBoundingClientRect().top)")}) == 1, path
@@ -2008,7 +2113,8 @@ def test_detail_values_follow_fixed_columns(portal, browsers, width):
 
 @pytest.mark.parametrize("theme", THEMES)
 def test_order_hover_has_space_and_soft_corners_without_moving_content(portal, browsers, theme):
-    """The hover tint is as wide as the row, never as narrow as the words, with the 10px corners, and moves nothing."""
+    """The hover tint stops 12px short of the lattice lines yet is wider than the words, with the 10px corners, and
+    moves nothing; the row's hairline still reaches the lines."""
     context, base = new_context(browsers("chromium"), portal, "a", 1440, theme, reduced_motion="reduce")
     try:
         page = context.new_page()
@@ -2026,8 +2132,13 @@ def test_order_hover_has_space_and_soft_corners_without_moving_content(portal, b
                      left: parseFloat(paint.left), right: parseFloat(paint.right), top: parseFloat(paint.top) };
         }""")
         assert hover["opacity"] == "1"
-        assert hover["radius"] == 10 and hover["left"] == hover["right"] == hover["top"] == 0
-        assert row.bounding_box()["width"] == page.locator(".register-orders").bounding_box()["width"]
+        # The tint stops 12px short of the lines on both sides, and is still 12px wider than the words.
+        assert hover["radius"] == 10 and hover["left"] == hover["right"] == 12 and hover["top"] == 0
+        row_box = row.bounding_box()
+        sheet = page.evaluate(LATTICE)
+        assert abs(row_box["x"] - sheet["sheetLeft"]) < 1 and abs(row_box["x"] + row_box["width"] - (sheet["divider"] - 1)) < 1
+        text_left = title.evaluate("cell => cell.getBoundingClientRect().left + parseFloat(getComputedStyle(cell).paddingLeft)")
+        assert abs(text_left - (row_box["x"] + 12) - 12) < 1
         assert title.bounding_box() == original_box
 
         page.mouse.move(0, 0)

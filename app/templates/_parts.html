@@ -84,6 +84,11 @@
 </section>
 {%- endmacro %}
 
+{#- Nothing recorded: a section's content cell, hatched, with one plain line (the caller's markup, or text) on it. -#}
+{% macro sheet_empty(text="") -%}
+<p class="sheet-empty empty-text"><span>{{ text }}{{ caller() if caller else "" }}</span></p>
+{%- endmacro %}
+
 {% macro account_avatar(user, size_class="avatar") -%}
 <span class="{{ size_class }} account-avatar" aria-hidden="true">
   <span class="account-avatar-fallback">{% if user.initial %}{{ user.initial }}{% else %}<svg class="icon icon-sm"><use href="#i-user"/></svg>{% endif %}</span>
@@ -161,7 +166,16 @@
 </nav>
 {%- endmacro %}
 
-{% macro learning_sync_status(sync, label="Portal last synced") -%}
+{#- note=true writes it as a section foot's note: the subject in ink, then the time and age in grey, one sentence. -#}
+{% macro learning_sync_status(sync, label="Portal last synced", note=false) -%}
+{%- if note %}
+<p class="learning-sync-status sheet-note">
+  <span class="learning-sync-label sheet-note-subject">{{ label }}.</span>
+  {%- if sync %} <time class="learning-sync-time tabular" datetime="{{ sync.iso }}">{{ sync.time_text }}</time>, <span class="learning-sync-age">{{ sync.age_text }}</span>
+  {%- else %} <span class="learning-sync-time">Not available</span>
+  {%- endif %}
+</p>
+{%- else %}
 <p class="learning-sync-status">
   <span class="learning-sync-label">{{ label }}</span>
   {%- if sync %}
@@ -171,6 +185,7 @@
   <span class="learning-sync-time">Not available</span>
   {%- endif %}
 </p>
+{%- endif %}
 {%- endmacro %}
 
 {% macro warehouse_walkthrough() -%}

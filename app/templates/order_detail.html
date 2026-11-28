@@ -35,7 +35,7 @@
       <li class="register-total"><span>Order total</span><span class="tabular catalogue-receipt-total-value"><span class="amount-sign">£</span><span data-roll>{{ order.amount }}</span></span></li>
     </ul>
     {%- else %}
-    <p class="sheet-body sheet-quiet empty-text">No course lines are recorded for this order.</p>
+    <p class="sheet-empty empty-text"><span>No course lines are recorded for this order.</span></p>
     {%- endif %}
   {% endcall %}
 </div>

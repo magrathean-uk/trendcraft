@@ -83,11 +83,9 @@
     {%- set latest = programme.latest_completion %}
     <div class="sheet-foot tabular report-foot">
       <p class="report-latest">
-        <span id="programme-latest-{{ loop.index0 }}"{% if is_priority %} data-report-displayed-completion{% endif %}>Latest recorded completion</span>
-        {%- if latest %}
-        <span aria-hidden="true"> · </span><a class="text-link press report-latest-link record-return-target" id="{{ return_id }}-latest-{{ latest.href.split('?')[0].rsplit('/', 1)[-1] }}" href="{{ latest.href }}" aria-describedby="programme-latest-{{ loop.index0 }} {{ name_id }}"><span>{{ latest.name }}</span><span aria-hidden="true">&nbsp;· </span><time datetime="{{ latest.iso }}">{{ latest.date_text }}</time></a>
-        {%- else %}
-        <span aria-hidden="true"> · </span><span>None recorded</span>
+        <span class="sheet-note-subject" id="programme-latest-{{ loop.index0 }}"{% if is_priority %} data-report-displayed-completion{% endif %}>Latest recorded completion.</span>
+        {%- if latest %} <a class="text-link press report-latest-link record-return-target" id="{{ return_id }}-latest-{{ latest.href.split('?')[0].rsplit('/', 1)[-1] }}" href="{{ latest.href }}" aria-describedby="programme-latest-{{ loop.index0 }} {{ name_id }}"><span>{{ latest.name }}</span>, <time datetime="{{ latest.iso }}">{{ latest.date_text }}</time></a>
+        {%- else %} None recorded
         {%- endif %}
       </p>
       {%- if is_priority %}
@@ -109,7 +107,7 @@
   {% endcall %}
   {%- else %}
   {% call sheet_section("Programmes", "programmes-heading") %}
-    <p class="sheet-body sheet-quiet empty-text">Reports appear here once your first programme has learners enrolled.</p>
+    <p class="sheet-empty empty-text"><span>Reports appear here once your first programme has learners enrolled.</span></p>
   {% endcall %}
   {%- endfor %}
 
@@ -197,6 +195,10 @@
       <p class="sheet-quiet">{{ training.completions.period }}</p>
       {{ month_bars(training.completions, "report-completions", "completion", short=true) }}
     </div>
+  {% endcall %}
+  {%- elif programmes %}
+  {% call sheet_section("Completions across programmes", "report-completions") %}
+    <p class="sheet-empty empty-text"><span>No completions recorded in the last twelve months.</span></p>
   {% endcall %}
   {%- endif %}
 

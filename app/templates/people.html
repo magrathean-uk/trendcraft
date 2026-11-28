@@ -42,7 +42,7 @@
     </div>
     <div data-people-results>
       {%- if view == "all" and query and not shown %}
-      <p class="sheet-body sheet-quiet empty-text">No organisation contacts or learners match your search.</p>
+      <p class="sheet-empty empty-text"><span>No organisation contacts or learners match your search.</span></p>
       {%- else %}
       <div class="register register-people">
         <div class="register-head" aria-hidden="true"><span>Name</span><span>Role</span><span></span></div>
@@ -62,11 +62,11 @@
             {%- endfor %}
           </ul>
           {%- elif role and not query %}
-          <p class="sheet-body sheet-quiet empty-text">No learners match this role.</p>
+          <p class="sheet-empty empty-text"><span>No learners match this role.</span></p>
           {%- elif query %}
-          <p class="sheet-body sheet-quiet empty-text">No {{ section.title | lower }} match your search.</p>
+          <p class="sheet-empty empty-text"><span>No {{ section.title | lower }} match your search.</span></p>
           {%- else %}
-          <p class="sheet-body sheet-quiet empty-text">No {{ section.title | lower }} are recorded.</p>
+          <p class="sheet-empty empty-text"><span>No {{ section.title | lower }} are recorded.</span></p>
           {%- endif %}
         </section>
         {%- endfor %}

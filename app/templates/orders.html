@@ -33,7 +33,7 @@
     {%- if all_orders %}
     {{ order_register(groups=sections, show_labels=true) }}
     {%- else %}
-    <p class="sheet-body sheet-quiet empty-text">No orders are available for this account.</p>
+    <p class="sheet-empty empty-text"><span>No orders are available for this account.</span></p>
     {%- endif %}
   {% endcall %}
 </div>
