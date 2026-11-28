@@ -408,7 +408,11 @@ def test_app_starts_with_website_site_name_when_there_is_no_shim(monkeypatch):
 def test_shim_is_ignored_entirely_outside_env_local(monkeypatch, env):
     client = client_for(monkeypatch, ENV=env, PORTAL_LOCAL_IDENTITY=TENANT_A + ":" + OBJECT_A + ":Alex")
     assert identity.shim_is_enabled() is False
-    assert client.get("/").status_code == 401
+    landing = client.get("/")
+    assert landing.status_code == 200
+    assert 'id="portal-sign-in"' in landing.text
+    assert "Alex" not in landing.text
+    assert client.get("/orders").status_code == 401
     assert client.get("/local/switch/user1", follow_redirects=False).status_code == 404
 
 
