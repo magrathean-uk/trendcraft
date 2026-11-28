@@ -29,15 +29,15 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: `portal_app` may read only the stamp and snapshot columns of `sync_status`; counts and the change summary are staff-only.
 - 25/11/26: The connection pool resets role and all settings when a connection is returned, and discards it if it is not back to the app login.
 - 25/11/26: The build-check allow-list is schema-qualified to `public`; the migration bookkeeping table is a separate, owner-only exception.
-- 25/11/26: One user-assigned managed identity per environment, each federated to its own GitHub environment, so the automatic test job cannot deploy to prod around the approval gate. No extra Entra app registration for the pipeline.
+- 25/11/26: One user-assigned managed identity per environment, each federated to its own GitHub environment, so the automatic test job cannot deploy to prod around the approval gate. No extra Entra app registration for the pipeline. (retired 27 November 2026)
 - 25/11/26: Each app's identity may read only two secrets in Key Vault, its own database address and its own sign-in client secret, never the owner or admin strings.
 - 25/11/26: Connection strings are generated once and kept in Key Vault, so every script is safe to re-run.
 - 25/11/26: The Azure database admin is not a superuser, so roles are created by `infra/azure_bootstrap.py` rather than `app/cli.py bootstrap`.
 - 25/11/26: The availability alert fires on one failed location within five minutes; retries damp blips.
-- 25/11/26: Resource names come from one masked secret, so workflow logs never show them.
-- 25/11/26: Prod migration and prod deployment stay separate jobs, as specified; each prod release therefore asks for two approvals. GitHub's Azure sign-in is tied to the environment, so both jobs must name it.
-- 25/11/26: Actions are pinned by commit hash; CI uses the `postgres:18` image, and Azure takes the newest major version offered, which was 18 on 25 November 2026.
-- 25/11/26: CI runs `./check.sh` as on a fresh clone, with only `ADMIN_DATABASE_URL` set, pointing at its database container.
+- 25/11/26: Resource names come from one masked secret, so workflow logs never show them. (retired 27 November 2026)
+- 25/11/26: Prod migration and prod deployment stay separate jobs, as specified; each prod release therefore asks for two approvals. GitHub's Azure sign-in is tied to the environment, so both jobs must name it. (retired 27 November 2026)
+- 25/11/26: Actions are pinned by commit hash; CI uses the `postgres:18` image, and Azure takes the newest major version offered, which was 18 on 25 November 2026. (retired 27 November 2026)
+- 25/11/26: CI runs `./check.sh` as on a fresh clone, with only `ADMIN_DATABASE_URL` set, pointing at its database container. (retired 27 November 2026)
 - 25/11/26: The sign-in experiment app is the bare identity app alone (`PORTAL_EXPERIMENT=1`), because it has no database; the real portal never contains the experiment routes.
 - 25/11/26: Refusal and "not yet assigned" pages are shown in place at whatever address was asked for (403 and 200), so there is nothing to redirect around.
 - 25/11/26: Staff routes check staff first (404 to everyone else), then the cross-site rule (403), so a non-staff caller learns nothing; 405 and validation errors also show the one not-found page.
@@ -59,11 +59,11 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: Templates take preformatted strings (dd/MM/yy dates, pounds, masked IDs), so the routes need no template filters.
 - 25/11/26: Icons are Lucide v0.460.0 (ISC), inlined as one sprite; the licence notice is in `app/static/icons-licence.txt`.
 - 25/11/26: No `corner-shape: squircle`: iPhone Safari lacks it, so corners would differ between test devices.
-- 25/11/26: `check.sh --quick` skips the seven-minute browser suite; the full run is the default and what CI runs.
-- 25/11/26: Deployment jobs run only once the repository variable `DEPLOY_ENABLED` is true, set by `infra/github-setup.sh` after the Azure identities and secrets exist; before that a push to main runs the tests only.
-- 25/11/26: Workflows run on `ubuntu-24.04`, not `ubuntu-latest`: the latest image moved to Ubuntu 26.04, which the pinned Playwright does not support. A fixed image also keeps CI reproducible.
+- 25/11/26: `check.sh --quick` skips the seven-minute browser suite; the full run is the default and what CI runs. (CI retired 27 November 2026)
+- 25/11/26: Deployment jobs run only once the repository variable `DEPLOY_ENABLED` is true, set by `infra/github-setup.sh` after the Azure identities and secrets exist; before that a push to main runs the tests only. (retired 27 November 2026)
+- 25/11/26: Workflows run on `ubuntu-24.04`, not `ubuntu-latest`: the latest image moved to Ubuntu 26.04, which the pinned Playwright does not support. A fixed image also keeps CI reproducible. (retired 27 November 2026)
 - 25/11/26: Interface work for the remaining pages starts before the Thursday design review rather than after it; the review's feedback is applied to every page afterwards. The owner's standing rule is that no project step an agent can do waits on his word.
-- 25/11/26: Prod keeps its GitHub required-reviewer gate as a demonstrated control; the only configured reviewer is the repository owner, who may approve their own run. The build lead asks for approval once the test deployment's smoke test has passed; there is no separate build-lead reviewer.
+- 25/11/26: Prod keeps its GitHub required-reviewer gate as a demonstrated control; the only configured reviewer is the repository owner, who may approve their own run. The build lead asks for approval once the test deployment's smoke test has passed; there is no separate build-lead reviewer. (retired 27 November 2026)
 - 25/11/26: The sign-in experiment and both environments are built on Wednesday evening rather than Thursday, so Thursday is for verification; about £2 more, inside the £15 budget.
 - 25/11/26: Allow-list: test holds the owner's tenant only; prod holds the owner's tenant plus the rehearsal tenant if one exists, which needs `environments.sh --only test` and `--only prod` run with different `PORTAL_ALLOWED_TENANTS`. App registration display names "Client Portal" (prod) and "Client Portal (Test)", with the portal's own icon as the logo.
 - 25/11/26: Azure region is UK West, not UK South: on 25 November 2026 this subscription was refused any App Service plan in UK South and North Europe (quota 0, even the free tier), while UK West allowed B1. List prices are identical. `PORTAL_LOCATION` overrides it.
@@ -94,14 +94,14 @@ One line per decision, newest last. Date, decision, reason.
 - 25/11/26: Hidden How It Works steps are transparent and inert rather than `visibility: hidden`, so the outgoing card fades out and only opacity animates.
 - 25/11/26: Overview lists the three newest orders under the tiles from 1024px, reusing the Orders row; on phones and tablets the tiles link to Orders instead.
 - 25/11/26: Staff page user rows show one fact per line (customer, tenant, first or last seen), so nothing wraps around a separator at phone width; side by side on desktop, Last Sync uses three columns so each change note stays on one line.
-- 25/11/26: Federated credentials use GitHub's subject with numeric IDs (`repo:<owner>@<id>/<repository>@<id>:environment:<env>`), which GitHub now presents; the plain form was refused at the first deploy.
+- 25/11/26: Federated credentials use GitHub's subject with numeric IDs (`repo:<owner>@<id>/<repository>@<id>:environment:<env>`), which GitHub now presents; the plain form was refused at the first deploy. (retired 27 November 2026)
 - 25/11/26: The deploy sets `APP_VERSION` only after the zip upload and polls `/healthz` until it reports the new commit, so a green deploy means the new code is answering.
-- 25/11/26: The first prod migration was run by hand as the agreed bootstrap step; `database-command.sh <prefix> prod migrate` now refuses once the schema exists, so later migrations go only through the approval-gated pipeline job.
+- 25/11/26: The first prod migration was run by hand as the agreed bootstrap step; `database-command.sh <prefix> prod migrate` now refuses once the schema exists, so later migrations go only through the approval-gated pipeline job. (pipeline retired 27 November 2026; later prod migrations go through `infra/deploy.sh prod`)
 - 25/11/26: New app registrations are created through one Microsoft Graph call carrying their tag, redirect, permissions and privacy address, so an interrupted run cannot leave an untagged registration that a retry would duplicate.
 - 25/11/26: Key Vault references are re-checked until Resolved (six checks, 30 s apart, rewriting the reference to force a refetch); the scripts stop if one never resolves.
 - 25/11/26: The database bootstrap revokes its own temporary grant on the owner role at the end of every run.
 - 25/11/26: Demo-account cleanup treats an already-deleted account as done, so it can be resumed.
-- 25/11/26: CI fails if any dry run calls `az`, `gh` or `curl`, if a monitoring dry run prints the alert address, or if a secret appears on a command line.
+- 25/11/26: CI fails if any dry run calls `az`, `gh` or `curl`, if a monitoring dry run prints the alert address, or if a secret appears on a command line. (CI retired 27 November 2026; the same checks run in `./check.sh`)
 - 25/11/26: Reset and sync take the advisory lock before locking the sync row and reading the snapshot. Reset waits for its turn, and a busy sync reports “already running”.
 - 25/11/26: Staff forms check the full origin when supplied. Non-staff staff-route visits and cross-site refusals use the existing staff audit event with explicit refusal outcomes and distinct display labels.
 - 25/11/26: Control characters in supplied IDs get the standard 404 before any request writes. The audit screen hides typed text and classifies order IDs only against the order route.
@@ -203,3 +203,4 @@ One line per decision, newest last. Date, decision, reason.
 - 28/11/26: A figure beside a name never wraps (`.sheet-split > strong` stays whole); the name wraps instead.
 - 28/11/26: Orders' meta line says what the page holds ("17 orders · 4 open"), and its side column ends with the same Point of contact section as Overview (name, role, email and phone) instead of "A question about an order?".
 - 28/11/26: A browser check opens Overview, Orders, Products and Reports with a year of records (its own app on a database reset with PORTAL_DEMO_HISTORY=1) at 1440 and 390px in Chromium: no sideways scroll, twelve-month charts in one row, no amount of money wraps, side and main heading lines level and one line each, stacked parts add up to their totals, one colour per course across the four pages.
+- 28/11/26: GitHub Actions retired on 27 November 2026 at the owner's instruction (GitHub refused every job for the repository, leaving red runs on a public repository). Both workflows and `infra/github-setup.sh` are deleted; a push to `main` starts nothing. Checks run from `./check.sh`, now also the infrastructure dry runs the CI job made, and deployments run by hand from the owner's Mac with `infra/deploy.sh test`, then `infra/deploy.sh prod`, which refuses unless test reports the same commit.
