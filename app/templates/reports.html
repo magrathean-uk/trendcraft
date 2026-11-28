@@ -4,10 +4,16 @@
     app.js adds their first-time draw-in and the report check (compare with a fresh read without changing the figures
     on screen). Without it a buyer could not see how their programmes are going. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, course_bars %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, status, meter, course_bars %}
 {% from "_activity.html" import month_bars %}
 
 {% block sheet_class %}{% endblock %}
+
+{#- What "Check for updates" reads from a freshly fetched Reports for one programme: its address, completed and
+    enrolled counts and, when known, learners in progress by role. Every programme carries them, running or finished,
+    so a programme that finishes while Reports is open can still be compared. -#}
+{% macro refresh_attrs(programme) %} data-report-programme="{{ programme.href.split('?')[0] }}" data-report-completed="{{ programme.completed | replace(',', '') }}" data-report-enrolled="{{ programme.enrolled | replace(',', '') }}"{% if programme.report_role_counts is not none %} data-report-in-progress="{{ programme.in_progress | replace(',', '') }}" data-report-role-counts="{{ programme.report_role_counts | tojson | forceescape }}"{% endif %}
+{%- endmacro %}
 
 {% block band %}
 {%- call page_head("Reports", parent=user.customer_name, stamp=stamp) -%}
@@ -34,7 +40,7 @@
   {%- set return_id = 'report-' ~ programme.href.split('?')[0].rsplit('/', 1)[-1] %}
   {%- set view_link %}<a class="sheet-link text-link press report-programme-link record-return-target" id="{{ return_id }}-programme" href="{{ programme.href }}" aria-describedby="{{ name_id }}">View programme</a>{% endset %}
   {%- set state_mark %}{{ status(programme.state.label, programme.state.tone) }}{% endset %}
-  {%- set attrs %} data-report-programme="{{ programme.href.split('?')[0] }}" data-report-completed="{{ programme.completed | replace(',', '') }}" data-report-enrolled="{{ programme.enrolled | replace(',', '') }}"{% if programme.report_role_counts is not none %} data-report-in-progress="{{ programme.in_progress | replace(',', '') }}" data-report-role-counts="{{ programme.report_role_counts | tojson | forceescape }}"{% endif %}{% endset %}
+  {%- set attrs %}{{ refresh_attrs(programme) }}{% endset %}
   {%- set title %}<span class="vt-title" data-vt-title>{{ programme.name }}</span>{% endset %}
   {% call sheet_section(title, name_id, end=view_link, mark=state_mark, section_id="programme-" ~ programme.reference,
                         extra_class="report-programme" ~ (" report-programme--priority" if is_priority else ""), attrs=attrs) %}
@@ -158,7 +164,8 @@
     <ul class="register register-finished" role="list" aria-labelledby="finished-heading" data-chart>
       <li class="register-head" aria-hidden="true"><span>Programme</span><span>Completed</span><span>Attendance</span><span class="num">Score</span><span></span></li>
       {%- for programme in finished %}
-      <li>
+      {%- set latest = programme.latest_completion %}
+      <li{{ refresh_attrs(programme) }}>
         <a class="register-row press record-return-target" id="programme-{{ programme.reference }}" href="{{ programme.href }}">
           <span class="finished-programme"><span class="sheet-row-title vt-title" data-vt-title>{{ programme.name }}</span><span class="sheet-row-sub tabular">{{ programme.dates_text | replace(" ", " ") }}</span></span>
           <span class="finished-completed tabular"><span class="visually-hidden">Completed </span>{{ programme.completion_text }}<span class="phone-word" aria-hidden="true"> completed</span></span>
@@ -169,6 +176,10 @@
           <span class="finished-score num tabular">{% if programme.score is not none %}<span class="visually-hidden">Average score </span><span class="phone-word" aria-hidden="true">Score </span>{{ programme.score }}%{% else %}<span class="visually-hidden">Score not recorded</span><span class="learning-no-data" aria-hidden="true">–</span>{% endif %}</span>
           <svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
         </a>
+        {%- if latest %}
+        {#- Never shown: the update check reads the latest completion from here once the programme has finished. #}
+        <a class="report-latest-link" href="{{ latest.href }}" hidden tabindex="-1"><span>{{ latest.name }}</span>, <time datetime="{{ latest.iso }}">{{ latest.date_text }}</time></a>
+        {%- endif %}
       </li>
       {%- endfor %}
     </ul>
@@ -191,14 +202,17 @@
   {% endcall %}
   {%- endif %}
 
-  {%- if training.attendance %}
+  {#- Always here, so Overview's attendance figure always has somewhere to land. -#}
   {% call sheet_section("Attendance by completion month", "report-attendance", section_id="attendance") %}
+    {%- if training.attendance %}
     <div class="sheet-body sheet-stack">
       <p class="sheet-quiet">{{ training.attendance.period }} · average recorded attendance, in percent, of learners who completed in each month</p>
       {{ month_bars(training.attendance, "report-attendance", "attendance", short=true, unitless=true) }}
     </div>
+    {%- else %}
+    {{ sheet_empty("No dated completions in the last twelve months, so no monthly attendance yet. Each running programme above shows its own average attendance.") }}
+    {%- endif %}
   {% endcall %}
-  {%- endif %}
 
 </aside>
 {%- endif %}

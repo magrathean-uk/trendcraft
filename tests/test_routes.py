@@ -1603,3 +1603,71 @@ def test_reports_latest_completion_is_scoped_and_uses_recorded_dates(client, cal
                                 "href": f"/programmes/{row['programme_id']}#learner-{row['person_id']}"}
     finally:
         cli.reset(urls["owner"])
+
+
+def frozen_at(monkeypatch, day):
+    """Makes the app's clock read noon on this day."""
+    class FixedDateTime(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(day.year, day.month, day.day, 12, tzinfo=tz)
+
+    monkeypatch.setattr("app.main.datetime.datetime", FixedDateTime)
+
+
+def refresh_target(html, path):
+    """What Reports' "Check for updates" finds for one programme in a fresh copy of the page: the one element whose
+    data-report-programme is the path, as (opening tag, the element's markup)."""
+    tags = [m for m in re.finditer(r'<(li|section)\b[^>]*\bdata-report-programme="([^"]+)"[^>]*>', html) if m[2] == path]
+    assert len(tags) == 1, f"{len(tags)} elements carry data-report-programme for {path}"
+    end = html.index(f"</{tags[0][1]}>", tags[0].end())
+    return tags[0][0], html[tags[0].start():end]
+
+
+def test_reports_can_check_a_programme_that_has_just_finished(client, callers, customers, owner_conn, monkeypatch):
+    with as_ops(owner_conn):
+        programme = owner_conn.execute(
+            """SELECT g.programme_id, g.ends_on FROM programmes g JOIN enrolments e USING (programme_id, customer_id)
+               WHERE g.customer_id = %s AND e.status = 'in progress' AND g.ends_on IS NOT NULL
+                 AND EXISTS (SELECT 1 FROM enrolments d WHERE d.programme_id = g.programme_id
+                             AND d.status = 'completed' AND d.completed_on IS NOT NULL)
+               ORDER BY g.ends_on DESC LIMIT 1""", [customers["A"]]).fetchone()
+    path = f"/programmes/{programme['programme_id']}"
+    opened = {}
+    for day, state in ((programme["ends_on"], "running"), (programme["ends_on"] + datetime.timedelta(days=1), "finished")):
+        frozen_at(monkeypatch, day)
+        page = client.get("/reports", headers=callers["A"])
+        assert page.status_code == 200
+        tag, markup = refresh_target(page.text, path)
+        counts = {name: re.search(rf'data-report-{name}="(\d+)"', tag) for name in ("completed", "enrolled", "in-progress")}
+        assert counts["completed"] and counts["enrolled"], f"{state}: no counts for the update check"
+        latest = re.search(r'class="[^"]*report-latest-link[^"]*"[^>]*\bhref="([^"]+)"[^>]*><span>[^<]+</span>, <time datetime="(\d{4}-\d{2}-\d{2})">', markup)
+        assert latest, f"{state}: no latest completion for the update check"
+        found = {name: m[1] for name, m in counts.items() if m} | {"latest": latest[1].split("#")[0]}
+        if state == "running":
+            assert tag.startswith("<section") and "report-programme" in tag
+            opened = found
+        else:
+            assert tag.startswith("<li") and 'class="register register-finished"' in page.text
+            assert found == opened, "the finished row gives the update check other figures than the running section"
+            assert latest[1].startswith(path + "#learner-")
+
+
+def test_reports_always_has_the_attendance_section_overview_links_to(client, callers, monkeypatch):
+    import app.main as main
+
+    for letter in ("A", "B"):
+        overview = client.get("/", headers=callers[letter])
+        if 'href="/reports#attendance"' in overview.text:
+            assert 'id="attendance"' in client.get("/reports", headers=callers[letter]).text
+    real = main.training_values
+
+    def no_monthly_attendance(page, today):
+        return {**real(page, today), "attendance": None}
+
+    monkeypatch.setattr(main, "training_values", no_monthly_attendance)
+    assert 'href="/reports#attendance"' in client.get("/", headers=callers["A"]).text
+    reports = client.get("/reports", headers=callers["A"]).text
+    section = reports.split('id="attendance"', 1)[1].split("</section>", 1)[0]
+    assert 'class="sheet-empty empty-text"' in section and "No dated completions" in section
+
