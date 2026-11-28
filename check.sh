@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # What it is for: one command that builds a fresh local database and runs every check and test suite, with no cloud resource.
-# What uses it: people before each commit, and the pipeline on every pull request.
+# What uses it: people before each commit and before each deployment with infra/deploy.sh; it is the project's only gate.
 # What would break without it: each suite would need its own setup steps, and a skipped one would go unnoticed.
 #
 # Settings it reads (all optional):
@@ -115,6 +115,52 @@ design_browser_suite() {
   "$PYTHON" -m pytest -q tests/test_design_browser.py
 }
 
+# Stand-in az, gh and curl come first on PATH and write down every call; a dry run must make none.
+# Needs jq and git; shellcheck is used when installed.
+infra_scripts() {
+  step "Infrastructure scripts: shellcheck, valid JSON, dry runs that call nothing, no secret on a command line"
+  if command -v shellcheck >/dev/null 2>&1; then
+    shellcheck -x --source-path=SCRIPTDIR infra/*.sh check.sh
+  else
+    printf 'shellcheck is not installed; that part is skipped (brew install shellcheck).\n'
+  fi
+  jq empty infra/monitoring.json infra/authsettings.json
+  local stubs calls tool
+  stubs="$(mktemp -d)"; calls="$stubs/calls.log"; : >"$calls"
+  for tool in az gh curl; do
+    printf '#!/bin/sh\necho "%s $*" >> "%s"\nexit 1\n' "$tool" "$calls" >"$stubs/$tool"
+    chmod +x "$stubs/$tool"
+  done
+  (
+    export PATH="$stubs:$PATH"
+    unset PORTAL_PREFIX
+    infra/environments.sh --dry-run cidry >/dev/null
+    infra/monitoring.sh --dry-run cidry >/dev/null
+    infra/sign-in.sh --dry-run cidry >/dev/null
+    infra/database-command.sh --dry-run cidry test migrate >/dev/null
+    infra/database-command.sh --dry-run cidry prod migrate >/dev/null
+    infra/teardown.sh --environments cidry >/dev/null
+    infra/demo-accounts-cleanup.sh one@example.invalid two@example.invalid >/dev/null
+    # deploy.sh refuses anything but a clean main, so its dry runs can only be checked there.
+    if [ "$(git symbolic-ref --quiet --short HEAD || true)" = main ] && [ -z "$(git status --porcelain)" ]; then
+      infra/deploy.sh --dry-run test >/dev/null
+      infra/deploy.sh --dry-run prod >/dev/null
+    else
+      printf 'deploy.sh dry runs skipped: they need a clean main checkout.\n'
+    fi
+  ) || { rm -rf "$stubs"; stop "an infrastructure dry run failed (output above)."; }
+  if [ -s "$calls" ]; then
+    cat "$calls" >&2; rm -rf "$stubs"; stop "an infrastructure dry run called a real tool (listed above)."
+  fi
+  rm -rf "$stubs"
+  if PORTAL_ALERT_EMAIL=real-address@example.invalid infra/monitoring.sh --dry-run cidry | grep -q real-address@example.invalid; then
+    stop "a monitoring dry run printed the real alert address."
+  fi
+  if grep -nE -- '--admin-password "\$|sys\.argv' infra/*.sh; then
+    stop "an infrastructure script puts a secret on a command line (above)."
+  fi
+}
+
 QUICK=0
 [ "${1:-}" = "--quick" ] && QUICK=1
 
@@ -126,6 +172,7 @@ trap drop_check_database EXIT
 database_checks
 design_lint
 explain_it_pointers
+infra_scripts
 test_suites
 design_browser_suite
 # Later suites: write a function like test_suites above and call it here.
