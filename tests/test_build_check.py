@@ -83,6 +83,19 @@ DEFECTS = [
      "ALTER TABLE app_users ADD FOREIGN KEY (user_id, chosen_customer_id) REFERENCES membership (user_id, customer_id) "
      "ON DELETE NO ACTION",
      "table public.app_users: missing foreign key (user_id, chosen_customer_id) -> public.membership"),
+    # MATCH FULL refuses a user row with a user ID and no choice, which is every first sign-in; so the users go first
+    # (in the rolled-back transaction), or adding it would fail on them.
+    ("chosen customer tied with MATCH FULL",
+     "ALTER TABLE app_users DROP CONSTRAINT app_users_chosen_customer_is_a_membership; TRUNCATE app_users CASCADE; "
+     "ALTER TABLE app_users ADD FOREIGN KEY (user_id, chosen_customer_id) REFERENCES membership (user_id, customer_id) "
+     "MATCH FULL ON DELETE SET NULL (chosen_customer_id)",
+     "table public.app_users: missing foreign key (user_id, chosen_customer_id) -> public.membership"),
+    # NOT VALID leaves rows written before it unchecked.
+    ("chosen customer foreign key not validated",
+     "ALTER TABLE app_users DROP CONSTRAINT app_users_chosen_customer_is_a_membership; "
+     "ALTER TABLE app_users ADD FOREIGN KEY (user_id, chosen_customer_id) REFERENCES membership (user_id, customer_id) "
+     "ON DELETE SET NULL (chosen_customer_id) NOT VALID",
+     "table public.app_users: missing foreign key (user_id, chosen_customer_id) -> public.membership"),
     ("app_users look-alike in another schema",
      "CREATE SCHEMA side; CREATE TABLE side.app_users (tenant_id uuid, object_id uuid); "
      "GRANT INSERT (tenant_id, object_id) ON side.app_users TO portal_app",

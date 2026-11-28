@@ -397,10 +397,12 @@ def required_composite_foreign_keys_exist(conn):
 
 def the_chosen_customer_is_always_one_of_the_users_memberships(conn):
     """portal_app may update app_users.chosen_customer_id, so the database itself must refuse any value that is not
-    one of the same user's memberships, and must clear the value when that membership is removed."""
+    one of the same user's memberships, and must clear the value when that membership is removed. The key must be
+    validated (no row escapes it) and MATCH SIMPLE: MATCH FULL would refuse a user ID with no choice, which every
+    first sign-in writes."""
     columns, parent, parent_columns = CHOICE_FOREIGN_KEY
     found = rows(conn, """
-        SELECT con.confdeltype,
+        SELECT con.confdeltype, con.confmatchtype, con.convalidated,
                (SELECT array_agg(a.attname ORDER BY a.attname) FROM unnest(con.confdelsetcols) AS k(num)
                 JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.num)
         FROM pg_constraint con
@@ -411,9 +413,10 @@ def the_chosen_customer_is_always_one_of_the_users_memberships(conn):
           AND (SELECT array_agg(a.attname ORDER BY k.i) FROM unnest(con.confkey) WITH ORDINALITY AS k(num, i)
                JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.num) = %s::name[]""",
         [parent, list(columns), list(parent_columns)])
-    if not any(delete == "n" and set_columns == ["chosen_customer_id"] for delete, set_columns in found):
+    if not any(delete == "n" and match == "s" and validated and set_columns == ["chosen_customer_id"]
+               for delete, match, validated, set_columns in found):
         return [f"table public.app_users: missing foreign key ({', '.join(columns)}) -> {parent} "
-                f"({', '.join(parent_columns)}) ON DELETE SET NULL (chosen_customer_id)"]
+                f"({', '.join(parent_columns)}) MATCH SIMPLE ON DELETE SET NULL (chosen_customer_id), validated"]
     return []
 
 
