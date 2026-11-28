@@ -1,5 +1,5 @@
 # What it is for: proves audit rows survive a rolled-back request, that portal_app can write but never read them, and that staff see each "not found" classified.
-# What uses it: pytest, through check.sh and the pipeline.
+# What uses it: pytest, through check.sh.
 # What would break without it: a 404 could silently erase its own audit row, or a customer could read other customers' audit trail.
 
 import uuid

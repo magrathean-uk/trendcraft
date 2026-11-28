@@ -74,7 +74,7 @@ Covered above. Only the tenant ID and object ID go any further. Names and email 
 
 ### Step 2: the tenant allow-list
 
-The setting `PORTAL_ALLOWED_TENANTS` lists the organisations whose people may use the portal at all. Empty means nobody. Someone from a tenant not on the list gets the refusal page (status 403), and an **audit** row records it (`app/main.py`, `signed_in_caller`). The list is set from the owner's own shell by the setup script as an app setting, never written in the pipeline, and never logged; the repository holds only invented values for local runs.
+The setting `PORTAL_ALLOWED_TENANTS` lists the organisations whose people may use the portal at all. Empty means nobody. Someone from a tenant not on the list gets the refusal page (status 403), and an **audit** row records it (`app/main.py`, `signed_in_caller`). The list is set from the owner's own shell by the setup script as an app setting, never set by a deployment, and never logged; the repository holds only invented values for local runs.
 
 ### Step 3: membership
 
@@ -157,33 +157,24 @@ No customer page changes customer data. Each customer request records the person
 
 ## 4. How a change reaches production
 
-There are two environments on Azure: `test` and `prod`. Both hold the same invented data; "prod" is simply the second, approved stage. The pipeline runs on **GitHub Actions**.
+There are two environments on Azure: `test` and `prod`. Both hold the same invented data; "prod" is simply the second stage, deployed only once test is healthy on the same commit. There is no automated pipeline: a push to `main` starts nothing. The owner runs the checks and the deployments by hand from their Mac.
 
 ```mermaid
 flowchart TD
-    PR["Pull request"] --> CI["CI: every check and test suite on a real PostgreSQL, plus dry runs of the infra scripts"]
-    CI -- "all green, then merge" --> M["Merge to main"]
-    M --> T2["Tests again, on the merged code"]
-    T2 --> MT["Migrate the test database"]
-    MT --> DT["Deploy to test, then smoke test"]
-    DT --> A1{"Owner approves in GitHub"}
-    A1 --> MP["Migrate the prod database"]
-    MP --> A2{"Owner approves in GitHub"}
-    A2 --> DP["Deploy to prod, then smoke test"]
+    C["./check.sh: every check and test suite on a fresh local PostgreSQL, plus dry runs of the infra scripts"] --> M["Commit on main"]
+    M --> T["infra/deploy.sh test: migrate, build check, sign-in check, upload, smoke test"]
+    T -- "test reports this commit" --> P["infra/deploy.sh prod: the same steps"]
 ```
-*Nothing reaches prod without passing every test on the merged code and two approvals by the owner.*
+*Prod gets only a commit that is already running and healthy on test.*
 
-1. **Pull request.** Every proposed change runs `.github/workflows/ci.yml`. It starts a real PostgreSQL database on GitHub's machine and runs `./check.sh`: a fresh database, the **build check** and every test suite, as on a laptop except that the admin login points at the CI database. A second job checks the infrastructure scripts for mistakes and runs each script that changes Azure, Entra or GitHub in "dry run" mode, which prints what it would do; the job fails if a dry run calls `az`, `gh` or `curl`.
-2. **Merge.** Once the checks are green, the change is merged into the `main` branch. This is the practice; no branch rule enforces it, so a direct push to `main` is tested only once, in step 3.
-3. **Test.** `.github/workflows/deploy.yml` runs the same tests again on the merged code, then, once the repository variable `DEPLOY_ENABLED` is true, updates `test`: first the database, then the app.
-4. **Approval.** The `prod` **environment** in GitHub requires the repository owner's approval. GitHub asks once per job, so a prod release needs two approvals: one for the database step, one for the app.
-5. **Prod.** The same two steps as for test.
+1. **Check.** `./check.sh` builds a fresh database and runs the **build check** and every test suite on it. It also checks the infrastructure scripts for mistakes and runs each script that changes Azure or Entra in "dry run" mode, which prints what it would do; it fails if a dry run calls `az`, `gh` or `curl`. It is the only gate, and nothing enforces running it: it is run before every commit and every deployment.
+2. **Commit.** The change is committed on `main`. Committing or pushing deploys nothing.
+3. **Test.** `infra/deploy.sh test` updates `test`: first the database, then the app. It refuses a checkout with uncommitted changes or any branch but `main`, so what it uploads is exactly the commit it reports.
+4. **Prod.** `infra/deploy.sh prod` runs the same steps, and refuses to start unless test already reports the same commit and says it is healthy.
 
-**Database changes are a separate job.** Schema changes live in numbered SQL files in `migrations/`. The **migration** job applies any file not yet applied, in order, forward only, as the `portal_owner` login. The owner's connection string is kept in Key Vault and copied into a secret of that GitHub environment, which only the migration job's steps receive; the operator's helper on the owner's Mac reads it from the vault; the running app never has it. Azure's database firewall is closed by default, so the job opens one rule for the address of the machine it is running on, migrates, and removes the rule again in a step that runs even if the migration failed.
+**Database first.** Schema changes live in numbered SQL files in `migrations/`. The **migration** step applies any file not yet applied, in order, forward only, as the `portal_owner` login. The owner's connection string is kept in Key Vault; the deployment script reads it on the owner's Mac at run time, never prints it, and hands it only to the migration and build-check commands; the running app never has it. Azure's database firewall is closed by default, so the script opens one rule for the Mac's address, migrates, runs the build check on the migrated database, and removes the rule again however the script ends, even if a step failed.
 
-**No stored Azure password.** GitHub proves who it is to Azure with **OIDC**: Azure trusts a specific GitHub environment, and each environment has its own **managed identity** that can deploy only to its own app and change only its own database firewall. The `test` job cannot touch prod.
-
-**Deploy and smoke test.** The app job uploads a zip of the committed files with the Python packages built on GitHub's machine (`infra/build-zip.sh`), so Azure installs nothing, then sets the version (the short **commit** ID) returned by the health check. Then a **smoke test**: the health check must answer "ok" with the right version, and the home page must send a visitor who has not signed in to the sign-in page. If either fails, the job fails.
+**Deploy and smoke test.** Before uploading anything the script checks that the site still sends a visitor who has not signed in to the sign-in page, so new code never runs on a site with sign-in off. It then uploads a zip of the committed files with the Python packages built on the Mac (`infra/build-zip.sh`), so Azure installs nothing, then sets the version (the short **commit** ID) returned by the health check. Then a **smoke test**: the health check must answer "ok" with the right version, and the home page must send a visitor who has not signed in to the sign-in page. If either fails, the script stops and says why. One deployment runs at a time.
 
 ---
 
@@ -302,13 +293,6 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 | `tests/fixtures/principal_synthetic.json` | An invented sign-in header in the platform's format, for the identity tests. |
 | `tests/fixtures/principal_captured.json` | A real sign-in header captured in the sign-in trial, with every ID, name and email swapped for invented ones. |
 
-**Pipeline (`.github/workflows/`)**
-
-| File | What it is |
-|---|---|
-| `.github/workflows/ci.yml` | Runs every check and test on each pull request, and dry-runs the infrastructure scripts. |
-| `.github/workflows/deploy.yml` | On each push to `main`: tests; then, once `DEPLOY_ENABLED` is true, migrate and deploy test, then, after approval, migrate and deploy prod. |
-
 **Infrastructure (`infra/`)**
 
 | File | What it is |
@@ -322,12 +306,12 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 | `infra/sign-in.sh` | Switches on Microsoft sign-in for the test and prod apps. |
 | `infra/monitoring.sh` | Sets up the availability tests, the alert rules and their action group, and the £15 budget. |
 | `infra/monitoring.json` | The Azure template `monitoring.sh` deploys for the tests and alerts. |
-| `infra/github-setup.sh` | Connects GitHub to Azure without a stored password and creates the two GitHub environments. |
 | `infra/database-command.sh` | Runs `migrate`, `reset` or `grant-staff` against test or prod from the owner's machine. |
-| `infra/build-zip.sh` | Builds the zip the pipeline uploads: the committed files plus the Python packages, built for Linux. |
+| `infra/deploy.sh` | Deploys the committed `main` to test or prod from the owner's Mac: migrate and build check, sign-in check, upload, version, smoke test. Prod only after test reports the same commit. |
+| `infra/build-zip.sh` | Builds the zip `deploy.sh` uploads: the committed files plus the Python packages, built for Linux. |
 | `infra/redact_principal.py` | Turns a real sign-in header into a test fixture: swaps IDs, names, emails and other values for invented ones, keeps claim types, dates and the sign-in method; read its output before committing. |
 | `infra/demo-accounts-cleanup.sh` | Revokes the two demo accounts' sign-in sessions and deletes them; tokens already issued can work for up to an hour. |
-| `infra/teardown.sh` | Deletes the Azure resources the scripts built, the Key Vault name, the custom role and the budget; GitHub's environments and the sign-in registrations stay until removed by hand. |
+| `infra/teardown.sh` | Deletes the Azure resources the scripts built, the Key Vault name, the custom role and the budget; the sign-in registrations stay until removed by hand. |
 
 **Documents (`docs/`)**
 
@@ -383,8 +367,6 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
 **Catalogue.** The database's own tables describing every table, policy, role and permission. The build check and the tests read it.
 
-**CI (continuous integration).** Running every check automatically on each proposed change.
-
 **Claim.** One fact about the signed-in person that Microsoft vouches for, such as their tenant ID or object ID.
 
 **CLI.** Command-line interface: commands typed in a terminal, such as `python -m app.cli reset`.
@@ -407,13 +389,13 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
 **Dependencies.** The ready-made Python packages the app is built on, listed in `requirements.txt`, which pins the eight the app names but not the packages they pull in.
 
-**Dry run.** Running a script so it prints what it would do without doing it. CI fails if a dry run calls `az`, `gh` or `curl`.
+**Dry run.** Running a script so it prints what it would do without doing it. `./check.sh` fails if a dry run calls `az`, `gh` or `curl`.
 
-**Environment (GitHub).** A named target in GitHub, here `test` and `prod`, with its own secrets and its own approval rule.
+**Environment.** One complete copy of the portal on Azure, here `test` and `prod`, each with its own web app, database and secrets.
 
 **Environment setting.** A named value the app reads when it starts, such as `ENV` or `DATABASE_URL`. Settings keep configuration and secrets out of the code.
 
-**Firewall rule.** An entry on the database's firewall allowing one internet address to connect. Apart from short-lived rules the pipeline and the operator's helper add and remove, everything else is shut out.
+**Firewall rule.** An entry on the database's firewall allowing one internet address to connect. Apart from short-lived rules the deployment script and the operator's helper add and remove, everything else is shut out.
 
 **Fixture.** A file of invented data used in place of a real system or a real sign-in.
 
@@ -423,13 +405,9 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
 **Git.** The tool that records every change to the files and who made it.
 
-**GitHub Actions.** GitHub's service for running automated jobs, such as tests and deployments.
-
 **Header.** A labelled line of information sent with a web request, alongside the page address.
 
 **Health check.** The `/healthz` address, which reports whether the portal and its database are working.
-
-**Job.** One block of steps in a GitHub Actions run, such as "migrate the test database".
 
 **JSON.** A plain-text format for structured data, used by the fixture files and the health check.
 
@@ -443,9 +421,9 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
 **Login.** A database role that can connect. The app's login is `portal_app`.
 
-**Main.** The branch that holds the accepted version of the code. Every push to it runs the tests, and starts a deployment once `DEPLOY_ENABLED` is set.
+**Main.** The branch that holds the accepted version of the code. Pushing to it starts nothing; deployments are run by hand from it.
 
-**Managed identity.** An identity Azure gives to a resource or a job, so it can prove who it is without a stored password.
+**Managed identity.** An identity Azure gives to a resource, such as a web app, so it can prove who it is without a stored password.
 
 **Membership.** The table saying which customer each person belongs to. It is the only way a customer user reaches customer data; staff use the staff role instead.
 
@@ -457,15 +435,9 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
 **Object ID.** The permanent ID of one account within its organisation's directory.
 
-**OIDC (OpenID Connect).** A standard way for one service to prove who it is to another using short-lived signed tokens instead of passwords. Here GitHub uses it to sign in to Azure.
-
-**Pipeline.** The automated sequence of checks and deployments that every change goes through.
-
 **Policy.** A rule attached to a table under row-level security, saying which rows a role may see or change.
 
 **PostgreSQL.** The database the portal uses.
-
-**Pull request.** A proposed change on GitHub, shown for checking before it is merged.
 
 **Python.** The programming language the portal is written in.
 
@@ -483,7 +455,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
 **Schema.** The structure of the database: its tables, columns and rules.
 
-**Secret.** A value that must not be shown, such as a password. GitHub hides secrets in its logs.
+**Secret.** A value that must not be shown, such as a password. The scripts never print one.
 
 **Server log.** The text record the app writes while running, visible to operators, not to visitors.
 

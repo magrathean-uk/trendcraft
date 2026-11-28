@@ -8,7 +8,7 @@ A role is a database login or permission set.
 
 | Role | What it is | What it may do |
 |---|---|---|
-| `portal_owner` | Owns the tables. Used by `migrate`, `reset` and `grant-staff` from an operator's machine, by the pipeline's migration and build-check steps, and by the tests and the build check locally. The running app never holds its password. | Change the schema. Even it sees no customer rows unless it deliberately switches to `portal_ops`; it can read the migration record. |
+| `portal_owner` | Owns the tables. Used by `migrate`, `reset` and `grant-staff` from an operator's machine, by the migration and build-check steps of `infra/deploy.sh`, and by the tests and the build check locally. The running app never holds its password. | Change the schema. Even it sees no customer rows unless it deliberately switches to `portal_ops`; it can read the migration record. |
 | `portal_app` | The web app's login. Owns nothing, is not a superuser and cannot bypass row-level security. | Read customer tables (only the current customer's rows), read the sync stamp (never the counts or the list of changes), add audit rows (never read them), record its own sign-in. It belongs to no role except `portal_ops`, and that one without its rights. |
 | `portal_ops` | Cannot log in. `portal_app` and `portal_owner` may switch to it for one transaction at a time, but never get its rights by default. | Read and write every customer's rows. Used by staff pages, the sync job and the reset. |
 

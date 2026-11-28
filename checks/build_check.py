@@ -1,5 +1,5 @@
 # What it is for: reads the migrated database's own catalogue and fails the build, naming the table or object, if any isolation safeguard is missing.
-# What uses it: check.sh and the pipeline run `python -m checks.build_check`; tests/test_build_check.py calls find_problems() directly.
+# What uses it: check.sh and infra/deploy.sh run `python -m checks.build_check`; tests/test_build_check.py calls find_problems() directly.
 # What would break without it: a migration could quietly switch off row-level security or open a write path, and nothing would notice before a customer did.
 
 import os

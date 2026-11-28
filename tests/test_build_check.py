@@ -1,5 +1,5 @@
 # What it is for: proves the build check passes on the real schema and fails, naming the object, on each defect it exists to catch (acceptance check 4).
-# What uses it: pytest, through check.sh and the pipeline.
+# What uses it: pytest, through check.sh.
 # What would break without it: the build check could silently stop checking something and still print "passed".
 
 import pytest

@@ -10,7 +10,7 @@ Start with [`docs/how-it-works.md`](docs/how-it-works.md) for a plain-English to
 2. **That can be proved, not just claimed.** Every isolation test first proves there is something to leak; the build check is shown to fail on each of 60 deliberate defects; a new table is checked and isolation-tested without anyone editing a list, and a new web route fails the build unless it is public or covered by an isolation case.
 3. **People from several organisations can sign in through one Microsoft sign-in, handled by the hosting platform.** The app never handles passwords or tokens, asks only for `openid`, `profile` and `email`, and uses only the tenant ID and object ID to decide anything.
 4. **An allow-list of organisations plus one staff-assigned membership per person is enough access control** for a read-only client portal.
-5. **One owner directing AI coding agents can build and run it safely and cheaply:** every change tested on a real database, prod gated on the owner's approval, an alert in Azure when it is down, for about £52 a month at list price.
+5. **One owner directing AI coding agents can build and run it safely and cheaply:** every change tested on a real database by `./check.sh`, prod deployed only after test is healthy on the same commit, an alert in Azure when it is down, for about £52 a month at list price.
 
 Assumptions 1 and 2 are exercised by the test suite on every change; assumption 4 is a design choice the tests illustrate rather than prove. Assumptions 3 and 5 depend on Azure: test and prod were built with the scripts on 25 and 26 November 2026, and [`infra/README.md`](infra/README.md) records what the live run showed and what is still open.
 
@@ -24,8 +24,8 @@ flowchart LR
     W -- "portal_app login, row-level security" --> D[("PostgreSQL Flexible Server")]
     K["Key Vault"] -- "portal_app database address and sign-in secret" --> W
     F["Fixture snapshots in the repository"] --> W
-    G["GitHub Actions"] -- "OIDC: migrate as portal_owner, then deploy" --> D
-    G -- "OIDC: deploy" --> W
+    G["Owner's Mac: infra/deploy.sh"] -- "temporary firewall rule: migrate as portal_owner" --> D
+    G -- "zip deploy" --> W
     A["Availability tests"] -- "/healthz every 15 minutes" --> W
     A -- "on failure" --> M["Alert rule: fires and resolves in Azure"]
 ```
@@ -75,6 +75,18 @@ Open [the client switch](http://127.0.0.1:8000/local/switch/client) first. Alex 
 
 In People, search for a contact or learner and open their profile. Learner enrolments link to programme rosters, which are also available from Reports and the running programmes on Overview. A course in Products opens its related orders and programmes. Order receipts link to the courses on their lines. Open My account from the account button to find help, privacy and your own Support details. The portal follows your device's light or dark appearance.
 
+## Deploy
+
+There is no pipeline: a push to `main` starts nothing, and `./check.sh` is the only gate. The owner deploys by hand from a clean `main`, test first and then prod:
+
+```bash
+./check.sh
+PORTAL_PREFIX=<prefix> infra/deploy.sh test
+PORTAL_PREFIX=<prefix> infra/deploy.sh prod
+```
+
+`infra/deploy.sh` migrates the database and runs the build check on it, checks sign-in is on, uploads the zip, sets the version and smoke tests the site. It refuses a dirty checkout or any branch but `main`, and prod refuses unless test already reports the same commit. [`infra/README.md`](infra/README.md) has the detail.
+
 ## Monthly running cost
 
 About £51.73 a month for both environments at list price: one Linux B1 App Service plan shared by the test and prod apps, two Burstable B1ms PostgreSQL servers, all in UK West, and the availability tests. A £15 monthly budget has thresholds at 50, 80 and 100 percent, so the plan is to tear everything down early rather than run a full month.
@@ -104,8 +116,8 @@ The budget has thresholds at 50, 80 and 100 percent of £15 a month, in the subs
 | Upstream data | Fixture snapshots in the repository stand in for the CRM and the learning platform | Real calls to those systems, with their credentials in Key Vault |
 | Where the sync runs | A background thread in the web app, every 30 minutes, guarded by a database advisory lock | Its own scheduled job, separate from the web process |
 | Region and resilience | One region (UK West); one small app plan shared by test and prod; one burstable database server per environment, no high availability | Zone-redundant database and app, separate plans for test and prod, a second region if the business needs it |
-| Database network | Public endpoint with one firewall rule per app outbound address; the pipeline opens a temporary rule for its runner | Private networking, no public database endpoint |
-| Deployment | Zip deploy with a restart (a short outage); two approvals per prod release; no automatic rollback | Deployment slots with a swap, one approval, a rollback step |
+| Database network | Public endpoint with one firewall rule per app outbound address; `infra/deploy.sh` and the operator's database helper open a temporary rule for the Mac they run on | Private networking, no public database endpoint |
+| Deployment | Zip deploy with a restart (a short outage), run by hand with `infra/deploy.sh`: test, then prod once test is healthy on the same commit; no automatic rollback | Deployment slots with a swap, an automated pipeline with one approval, a rollback step |
 | Access model | One customer per person; staff flag set by an operator command; tenant allow-list set by hand as an app setting | Staff from a directory group or app role; allow-list under change control; several memberships if needed |
 | Audit log | In the same database; the app and staff roles can add rows but not change or delete them, while the owner login used for migrations is not restricted; no retention rule | Also copied to a separate write-once store with a set retention |
 | Monitoring | Availability tests and an alert rule that fires and resolves in Azure; notifications are not delivered in this demo; no telemetry from inside the app | Application telemetry, log-based alerts and a dashboard |
@@ -126,7 +138,7 @@ The budget has thresholds at 50, 80 and 100 percent of £15 a month, in the subs
 - The audit row for a missing order keeps up to 200 characters of what was typed in the address, which could be anything a person types there.
 - The server log records the error type and the request path; the platform's own log may hold more.
 - `requirements.txt` pins the eight packages the app names; the packages they pull in are not pinned.
-- A push to `main` runs the full test suite once; a pull request run beforehand is the practice, not enforced by a branch rule. The owner approves prod and may approve their own change.
+- A push to `main` starts nothing. `./check.sh` is run by hand before each commit and each deployment; nothing enforces it. `infra/deploy.sh` refuses a dirty checkout, any branch but `main`, and prod unless test reports the same commit; the owner deploys and may deploy their own change.
 - `./check.sh` resets the local `portal_app` and `portal_owner` passwords (see "Run it locally").
 
 ## How it was built
@@ -140,4 +152,4 @@ The checks are built so they cannot pass vacuously:
 - the list of customer tables and the list of web routes are read from the live system at test time, so a new table is tested and a new route must be public or isolation-tested, or the build fails;
 - connection-reuse tests assert they really ran on the same database process, or fail.
 
-Red build: [a CI run on a branch whose only change drops the orders isolation policy](https://github.com/magrathean-uk/client-portal-slice/actions/runs/45652517011) fails at the build check with `table public.orders: has no portal_app policy reading the customer setting for every command`. The branch is never merged.
+Red build: on a branch whose only change dropped the orders isolation policy, the build check failed with `table public.orders: has no portal_app policy reading the customer setting for every command`, and the branch was never merged ([the run](https://github.com/magrathean-uk/client-portal-slice/actions/runs/45652517011), from the hosted checks retired on 27 November 2026; `./check.sh` stops the same way).

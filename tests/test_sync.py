@@ -1,5 +1,5 @@
 # What it is for: proves the reconcile applies exactly the snapshot 2 changes, moves the stamp, runs one at a time, and that reset restores snapshot 1 in under 30 seconds without touching users, memberships or audit.
-# What uses it: pytest, through check.sh and the pipeline.
+# What uses it: pytest, through check.sh.
 # What would break without it: "sync now", the timer and the demo reset could drift from what the admin page and the demo rely on.
 
 import threading

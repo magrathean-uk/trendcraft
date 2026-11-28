@@ -1,5 +1,5 @@
 # What it is for: proves, against a real database, that one customer can never read or change another customer's rows (acceptance check 2).
-# What uses it: pytest, through check.sh and the pipeline.
+# What uses it: pytest, through check.sh.
 # What would break without it: a policy mistake could leak one firm's orders to another and every other test would still pass.
 
 import os
