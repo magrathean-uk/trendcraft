@@ -1,6 +1,6 @@
-# What it is for: runs infra/deploy.sh for real against stand-in az, curl, python and sleep commands in a throwaway clone, to prove the gate to prod, the pinned commit, the firewall cleanup and the hiding of names and addresses.
+# What it is for: runs infra/deploy.sh for real against stand-in az, curl, python and sleep commands in a throwaway clone, to prove the gate to prod, the pinned commit, the version proof, the clean upload, the firewall cleanup and the hiding of names and addresses.
 # What uses it: pytest, through check.sh (no cloud resource and no network is touched).
-# What would break without it: prod could start after test failed its smoke check, a moving main could ship other files than the commit reported, or a failed cleanup could leave a firewall rule open unnoticed.
+# What would break without it: prod could start after test failed its smoke check, a moving main could ship other files than the commit reported, a site running old code could pass the smoke test, or a failed cleanup could leave a firewall rule open unnoticed.
 
 import os
 import shutil
@@ -15,8 +15,8 @@ PREFIX = "demo"
 TEST_APP = f"{PREFIX}-test"
 
 pytestmark = pytest.mark.skipif(
-    any(shutil.which(tool) is None for tool in ("bash", "git", "jq", "zip", "tar")),
-    reason="needs bash, git, jq, zip and tar",
+    any(shutil.which(tool) is None for tool in ("bash", "git", "jq", "zip", "unzip", "tar")),
+    reason="needs bash, git, jq, zip, unzip and tar",
 )
 
 # Every stand-in writes what it was asked to do into calls.log in the state folder.
@@ -53,7 +53,14 @@ case "$*" in
       exit 1
     fi
     rm -f "$state/rule"; exit 0 ;;
-  "webapp deploy"*) cp "$(value_of --src-path "$@")" "$state/uploaded.zip"; exit 0 ;;
+  "webapp deploy"*)
+    # The site runs what the zip holds: its /healthz then reports the zip's build-commit.txt.
+    cp "$(value_of --src-path "$@")" "$state/uploaded.zip"
+    unzip -p "$state/uploaded.zip" build-commit.txt >"$state/build-$(value_of --name "$@")" 2>/dev/null || true
+    exit 0 ;;
+  "webapp config appsettings list"*)
+    if [ -n "${STUB_BUILD_ON:-}" ]; then printf 'true\nfalse\n'; else printf 'false\nfalse\n'; fi
+    exit 0 ;;
   "webapp config appsettings set"*)
     v="$(value_of --settings "$@")"; echo "${v#APP_VERSION=}" >"$state/version-$(value_of --name "$@")"; exit 0 ;;
   "rest"*) printf 'True\tTrue\tRedirectToLoginPage\n'; exit 0 ;;
@@ -73,7 +80,11 @@ host="${url#https://}"; host="${host%%/*}"; app="${host%.azurewebsites.net}"
 case "$url" in
   https://api.ipify.org*) echo 203.0.113.7 ;;
   */healthz)
-    version="$(cat "$state/version-$app" 2>/dev/null || echo old1234)"
+    # Like the app: the running code's build-commit.txt wins; without one, the APP_VERSION setting.
+    # STUB_SERVED_BUILD is a site that ignores the upload and runs another build (an old oryx-manifest.toml).
+    if [ -n "${STUB_SERVED_BUILD:-}" ]; then version="${STUB_SERVED_BUILD:0:7}"
+    elif [ -s "$state/build-$app" ]; then version="$(cut -c1-7 "$state/build-$app")"
+    else version="$(cat "$state/version-$app" 2>/dev/null || echo old1234)"; fi
     printf '{"status":"ok","sync_age_s":%s,"version":"%s"}' "${STUB_SYNC_AGE:-12}" "$version" >"$out"
     printf 200 ;;
   */)
@@ -178,9 +189,8 @@ def test_deploy_says_check_sh_must_have_passed_first(clone, tmp_path):
 
 
 def test_prod_runs_only_after_test_passes_the_full_smoke_check(clone, tmp_path):
-    short = head(clone)[:7]
     (tmp_path / "state").mkdir()
-    (tmp_path / "state" / f"version-{TEST_APP}").write_text(short + "\n")
+    (tmp_path / "state" / f"build-{TEST_APP}").write_text(head(clone) + "\n")
 
     # Control: with test healthy on this commit and redirecting to sign-in, prod deploys.
     code, out, calls = deploy(clone, tmp_path, "prod")
@@ -213,7 +223,7 @@ def test_a_main_that_moves_during_the_run_does_not_change_what_ships(clone, tmp_
         assert shipped.read("marker.txt") == b"A\n"
         assert b"# changed on B" not in shipped.read("requirements.txt")
     assert not [name for name in names if "__pycache__" in name or name.endswith(".pyc")]
-    assert (state / f"version-{TEST_APP}").read_text().strip() == pinned[:7]
+    assert (state / f"build-{TEST_APP}").read_text() == pinned + "\n"
     assert f"Commit {pinned[:7]} is now live on test." in out
     # The migration ran in the exported copy, not in the clone whose main moved.
     assert all(f"(in {clone})" not in line for line in calls_of(calls, "app.cli"))
@@ -259,3 +269,56 @@ def test_an_interrupted_create_is_found_and_removed(clone, tmp_path):
     assert "MAY STILL BE OPEN" not in out
     for word in FORBIDDEN:
         assert word not in out, word
+
+
+def test_a_site_running_another_build_fails_even_with_the_right_app_version(clone, tmp_path):
+    short = head(clone)[:7]
+    (tmp_path / "state").mkdir()
+    # The setting says this commit, but the site ignores the upload and runs an older server-built copy.
+    (tmp_path / "state" / f"version-{TEST_APP}").write_text(short + "\n")
+    code, out, calls = deploy(clone, tmp_path, "test", served_build="0123456789abcdef0123456789abcdef01234567")
+    assert code != 0
+    assert f"/healthz never reported version {short}" in out and "last version 0123456" in out
+    assert "oryx-manifest.toml" in out and "is now live" not in out
+    assert calls_of(calls, "webapp deploy")
+    for word in FORBIDDEN:
+        assert word not in out, word
+
+
+def test_the_upload_empties_the_web_root_and_no_setting_supplies_the_version(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test")
+    assert code == 0, out
+    uploads = calls_of(calls, "webapp deploy")
+    assert len(uploads) == 1
+    words = uploads[0].split()
+    assert words[words.index("--type") + 1] == "zip" and words[words.index("--clean") + 1] == "true"
+    assert not [line for line in calls if "APP_VERSION" in line or "appsettings set" in line]
+
+
+def test_a_server_side_build_switched_on_stops_before_the_smoke_test(clone, tmp_path):
+    code, out, calls = deploy(clone, tmp_path, "test", build_on=1)
+    assert code != 0
+    assert "oryx-manifest.toml" in out and "ignores the uploaded files" in out
+    assert not calls_of(calls, "/healthz")
+
+
+def test_the_zip_holds_the_commit_its_packages_and_the_build_file_only(clone, tmp_path):
+    # A file that is in the history but deleted by the pinned commit must not ship.
+    git = ["git", "-C", str(clone)]
+    (clone / "gone.png").write_bytes(b"old picture")
+    subprocess.run([*git, "add", "gone.png"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "add"], check=True, env=git_env())
+    subprocess.run([*git, "rm", "-q", "gone.png"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "remove"], check=True, env=git_env())
+    pinned = head(clone)
+    code, out, _ = deploy(clone, tmp_path, "test")
+    assert code == 0, out
+    committed = set(subprocess.run([*git, "ls-tree", "-r", "--name-only", pinned],
+                                   check=True, capture_output=True, text=True).stdout.split())
+    with zipfile.ZipFile(tmp_path / "state" / "uploaded.zip") as shipped:
+        files = {name for name in shipped.namelist() if not name.endswith("/")}
+        assert shipped.read("build-commit.txt") == (pinned + "\n").encode()
+    assert committed <= files
+    extra = files - committed
+    assert extra and all(name == "build-commit.txt" or name.startswith(".python_packages/") for name in extra), extra
+    assert "gone.png" not in files

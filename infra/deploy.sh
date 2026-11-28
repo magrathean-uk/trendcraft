@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploys the commit at HEAD of a clean main to test or prod from this Mac: pins that commit, exports its files, migrates and build-checks the database from them, checks sign-in, uploads the zip, sets APP_VERSION and smoke tests.
+# Deploys the commit at HEAD of a clean main to test or prod from this Mac: pins that commit, exports its files, migrates and build-checks the database from them, checks sign-in, uploads the zip (which names its commit) so the web root holds only it, and smoke tests that commit.
 # Run by hand after ./check.sh passes on the commit: test first, then prod, which refuses unless test passes the full smoke check on the same commit. Usage: deploy.sh [--dry-run] <test|prod>
 # Without it a deployment would be a dozen hand-typed az commands, and a forgotten firewall rule or a site with sign-in off could go unnoticed.
 set -euo pipefail
@@ -30,10 +30,14 @@ runs cannot change what is shipped. For the environment named, in this order:
      run python -m checks.build_check on the migrated database, and close the rule (always, also on failure;
      if it cannot be confirmed closed, the last line printed says so and how to close it)
   2. check that platform sign-in is on and required; nothing is uploaded otherwise
-  3. build the zip with infra/build-zip.sh from the exported files and upload it with az webapp deploy
-  4. set APP_VERSION to the pinned commit's first 7 characters, only after the upload
-  5. smoke test: wait until /healthz reports this commit, then check status ok, a numeric sync_age_s, the
-     version, and that / redirects to sign-in
+  3. build the zip with infra/build-zip.sh from the exported files (plus the packages and build-commit.txt,
+     which holds the full commit) and upload it with az webapp deploy --clean true, which removes every file
+     in the web root that is not in the zip
+  4. check the server-side build is still off (SCM_DO_BUILD_DURING_DEPLOYMENT and ENABLE_ORYX_BUILD false);
+     a server-built copy (oryx-manifest.toml in the web root) makes App Service ignore the uploaded files
+  5. smoke test: wait until /healthz reports this commit, which the running code reads from its own
+     build-commit.txt (no setting can supply it), then check status ok, a numeric sync_age_s, the version,
+     and that / redirects to sign-in
 prod refuses to start unless the test site passes that same smoke check on the same commit.
 
   PORTAL_PREFIX  the prefix environments.sh was run with (required for a real run)
@@ -62,7 +66,7 @@ done
 check_environment_name "$ENVIRONMENT"
 note "Deploy to ${ENVIRONMENT}: ./check.sh must have passed on this commit. This script does not run it."
 
-# The commit is pinned here, once; everything later (files, migration, zip, APP_VERSION, smoke test) uses it.
+# The commit is pinned here, once; everything later (files, migration, zip, build-commit.txt, smoke test) uses it.
 need_tool git
 SHA="$(git -C "$ROOT" rev-parse --verify 'HEAD^{commit}')"
 COMMIT="${SHA:0:7}"
@@ -257,23 +261,36 @@ redirects_to_sign_in() {
 upload() {
   # The packages are installed here, for Linux and Python 3.13, and shipped inside the zip. The web app is set not to
   # build (SCM_DO_BUILD_DURING_DEPLOYMENT and ENABLE_ORYX_BUILD off), so the upload is quick and nothing is installed on the server.
-  note "3. Build the zip (the exported files of ${COMMIT} plus the Python packages) and upload it"
+  note "3. Build the zip (the exported files of ${COMMIT}, the Python packages and build-commit.txt) and upload it, emptying the web root first"
   if [ "$DRY_RUN" = 1 ]; then
-    printf 'DRY-RUN  %s\n' "<temporary folder>/tree/infra/build-zip.sh <temporary folder>/site.zip <temporary folder>/tree"
+    printf 'DRY-RUN  %s\n' "BUILD_COMMIT_SHA=${SHA} <temporary folder>/tree/infra/build-zip.sh <temporary folder>/site.zip <temporary folder>/tree"
   else
-    "$TREE/infra/build-zip.sh" "$WORKDIR/site.zip" "$TREE"
+    BUILD_COMMIT_SHA="$SHA" "$TREE/infra/build-zip.sh" "$WORKDIR/site.zip" "$TREE"
   fi
-  run az webapp deploy --resource-group "$PORTAL_RG" --name "$APP" --src-path "$WORKDIR/site.zip" --type zip --restart true --output none
-  # Set only after the new files are in place: changing a setting restarts the app, so any process that reports
-  # this version started after the upload and runs the new code. Set before, the old code could report it.
-  note "4. Set the version /healthz reports to ${COMMIT}"
-  run az webapp config appsettings set --resource-group "$PORTAL_RG" --name "$APP" --settings "APP_VERSION=${COMMIT}" --output none
+  # --clean true empties the web root first, so it holds exactly the zip: no file deleted from the repository,
+  # and no oryx-manifest.toml or output.tar.zst left by an old server-side build, survives the upload.
+  run az webapp deploy --resource-group "$PORTAL_RG" --name "$APP" --src-path "$WORKDIR/site.zip" --type zip --clean true --restart true --output none
+}
+
+# While oryx-manifest.toml sits in the web root, App Service unpacks the server-built output.tar.zst next to it
+# and runs that instead of the uploaded files. The clean upload removes both; a server-side build switched back
+# on would make them again on this upload, so stop here if either build setting is not false.
+check_no_server_build() {
+  note "4. Check the site does not build on the server (a server-built copy would run instead of the upload)"
+  local settings values=()
+  capture settings "false false" az webapp config appsettings list --resource-group "$PORTAL_RG" --name "$APP" \
+    --query "[?name=='SCM_DO_BUILD_DURING_DEPLOYMENT' || name=='ENABLE_ORYX_BUILD'].value" --output tsv
+  read -r -a values <<<"$(printf '%s' "$settings" | tr '[:upper:]\t\n' '[:lower:]  ')"
+  if [ "${#values[@]}" != 2 ] || [ "${values[0]}" != false ] || [ "${values[1]}" != false ]; then
+    fail "SCM_DO_BUILD_DURING_DEPLOYMENT and ENABLE_ORYX_BUILD must both be false on ${ENVIRONMENT}. With a server-side build on, App Service writes oryx-manifest.toml into the web root, and while that file is there it ignores the uploaded files and runs its own build. Run infra/environments.sh --only ${ENVIRONMENT} <prefix> to switch it off, then run this again (the clean upload removes the file)."
+  fi
+  note "   Server-side build is off."
 }
 
 smoke_test() {
   note "5. Smoke test"
   if [ "$DRY_RUN" = 1 ]; then
-    printf 'DRY-RUN  %s\n' "(poll /healthz on the ${ENVIRONMENT} site for up to ten minutes until it reports ${COMMIT}; then status ok, numeric sync_age_s, version, and / redirects to sign-in)"
+    printf 'DRY-RUN  %s\n' "(poll /healthz on the ${ENVIRONMENT} site for up to ten minutes until its running code reports ${COMMIT} from build-commit.txt; then status ok, numeric sync_age_s, version, and / redirects to sign-in)"
     return 0
   fi
   local code="000" seen="none" health="$WORKDIR/health.json"
@@ -287,10 +304,11 @@ smoke_test() {
     fi
     sleep 10
   done
+  # The version is read by the running code from its own build-commit.txt, so anything else means other code runs.
   [ "$code" = 200 ] && [ "$seen" = "$COMMIT" ] \
-    || fail "/healthz never reported version ${COMMIT} (last status ${code}, last version ${seen:-none})."
+    || fail "/healthz never reported version ${COMMIT} (last status ${code}, last version ${seen:-none}). The version comes from build-commit.txt in the code that is running, so the site is not running the uploaded files. Most likely cause: oryx-manifest.toml in the web root (/home/site/wwwroot) makes App Service ignore the uploaded files and run an older server-built copy (output.tar.zst). Remove both files there (Kudu or SSH), restart the app and run this again."
   site_passes_smoke_check "$HOST" || fail "Smoke test on ${ENVIRONMENT}: ${SMOKE_FAILURE}."
-  note "   /healthz: 200 from version ${COMMIT} with status ok and a numeric sync_age_s; / redirects to sign-in."
+  note "   /healthz: 200 from the code of ${COMMIT} with status ok and a numeric sync_age_s; / redirects to sign-in."
 }
 
 note "=== Deploy commit ${COMMIT} to ${ENVIRONMENT} ==="
@@ -300,6 +318,7 @@ check_test_passes_smoke_check
 migrate_and_check_database
 check_sign_in_is_on
 upload
+check_no_server_build
 smoke_test
 
 note ""

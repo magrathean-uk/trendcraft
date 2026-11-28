@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Makes the zip that is uploaded to a web app: the committed files plus the Python packages from requirements.txt, built here for Linux.
-# Run by infra/deploy.sh for test and prod on the files it exported from the pinned commit, so both ship the same thing; usable alone on HEAD. Usage: build-zip.sh <output.zip> [<exported folder>]
+# Makes the zip that is uploaded to a web app: the committed files, the Python packages from requirements.txt built here for Linux, and build-commit.txt naming the commit.
+# Run by infra/deploy.sh for test and prod on the files it exported from the pinned commit, so both ship the same thing; usable alone on HEAD. Usage: [BUILD_COMMIT_SHA=<full sha>] build-zip.sh <output.zip> [<exported folder>]
 # Without it the web app would have to download and build the packages itself, which takes about four minutes and made the upload time out.
 set -euo pipefail
 
 # With a folder (the files of one commit, exported by git archive) the zip holds exactly that folder and its
-# requirements.txt; without one it holds the committed files at HEAD of this clone.
+# requirements.txt; without one it holds the committed files at HEAD of this clone. Either way it adds the packages
+# and build-commit.txt, nothing else.
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
   echo "Usage: build-zip.sh <output.zip> [<exported folder>]" >&2
   exit 2
@@ -15,9 +16,16 @@ ROOT="$(cd "$HERE/.." && pwd)"
 OUTPUT="$1"
 case "$OUTPUT" in /*) ;; *) OUTPUT="$PWD/$OUTPUT" ;; esac
 SOURCE=""
+COMMIT_FILE="build-commit.txt"
 if [ "$#" -eq 2 ]; then
   [ -f "$2/requirements.txt" ] || { echo "$2 is not an exported copy of the repository (no requirements.txt); nothing was zipped." >&2; exit 1; }
   SOURCE="$(cd "$2" && pwd)"
+  # The exported folder has no .git, so the caller (deploy.sh) names the commit it exported.
+  SHA="${BUILD_COMMIT_SHA:-}"
+  [[ "$SHA" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || { echo "Set BUILD_COMMIT_SHA to the full commit the folder was exported from; nothing was zipped." >&2; exit 1; }
+  [ ! -e "$SOURCE/$COMMIT_FILE" ] || { echo "$2 already holds $COMMIT_FILE, which no commit should; nothing was zipped." >&2; exit 1; }
+else
+  SHA="$(git -C "$ROOT" rev-parse --verify 'HEAD^{commit}')"
 fi
 REQUIREMENTS="${SOURCE:-$ROOT}/requirements.txt"
 
@@ -50,6 +58,9 @@ for needed in gunicorn uvicorn_worker uvicorn fastapi psycopg; do
   [ -d "$STAGING/$PACKAGES_IN_ZIP/$needed" ] || { echo "The package folder has no $needed; nothing was zipped." >&2; exit 1; }
 done
 
-echo "Adding the packages to the zip"
-(cd "$STAGING" && zip -q -r "$OUTPUT" .python_packages)
+# The running app reads this file once at start and reports it at /healthz (app/main.py, BUILD_COMMIT), so the
+# deployment's smoke test proves which code runs. It exists only in the zip; git ignores it.
+printf '%s\n' "$SHA" >"$STAGING/$COMMIT_FILE"
+echo "Adding the packages and $COMMIT_FILE (commit ${SHA:0:7}) to the zip"
+(cd "$STAGING" && zip -q -r "$OUTPUT" .python_packages "$COMMIT_FILE")
 echo "Zip ready: $(du -h "$OUTPUT" | cut -f1)"
