@@ -360,3 +360,33 @@ def read_sync_age_seconds():
         return row["age"] if row else None
     except (psycopg.Error, OSError):
         return None
+
+
+# ---------------------------------------------------------------------------
+# A request that writes nothing: the not-found page's shell
+# ---------------------------------------------------------------------------
+
+@contextmanager
+def existing_user_request(tenant_id, object_id):
+    """Like customer_request, but read only: no first-visit row and no last_seen. Yields (connection, PortalUser),
+    or (connection, None) for someone who has never signed in. For the not-found page's shell, which must not record
+    a visit that the page itself did not make."""
+    tenant_id = uuid.UUID(str(tenant_id))
+    object_id = uuid.UUID(str(object_id))
+    with get_pool().connection() as conn:
+        with conn.transaction():
+            conn.execute("SET TRANSACTION READ ONLY")
+            conn.execute("SELECT set_config('app.user_key', %s, true)", [user_key_for(tenant_id, object_id)])
+            row = conn.execute("""SELECT user_id, is_staff, chosen_customer_id, kind FROM app_users
+                                  WHERE tenant_id = %s AND object_id = %s""", [tenant_id, object_id]).fetchone()
+            user = None
+            if row is not None:
+                memberships = [r["customer_id"] for r in conn.execute(
+                    "SELECT customer_id FROM membership WHERE user_id = %s ORDER BY assigned_at, customer_id",
+                    [row["user_id"]])]
+                customer_id = choose_customer(row["chosen_customer_id"], memberships)
+                if customer_id is not None:
+                    conn.execute("SELECT set_config('app.customer_id', %s, true)", [str(customer_id)])
+                user = PortalUser(row["user_id"], tenant_id, object_id, row["is_staff"], customer_id,
+                                  tuple(memberships), row["kind"] == "contractor")
+            yield conn, user

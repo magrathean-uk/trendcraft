@@ -65,6 +65,8 @@
         }
         const nextRegions = regions.map(selector => html.querySelector(selector));
         if (nextRegions.some(region => !region)) throw new Error("Directory search returned an unexpected page");
+        // Counted before the swap below moves the rows out of the fetched page.
+        const count = html.querySelectorAll(".learning-person-row").length;
 
         regions.forEach((selector, index) => {
           const current = document.querySelector(selector);
@@ -75,7 +77,6 @@
           current.toggleAttribute("hidden", next.hasAttribute("hidden"));
         });
         history.replaceState(history.state, "", url);
-        const count = html.querySelectorAll(".learning-person-row").length;
         status.classList.add("visually-hidden");
         status.textContent = count === 1 ? "1 result" : count + " results";
       } catch (error) {
@@ -778,9 +779,27 @@
     });
   }
 
-  // Bring this page up to date from a freshly fetched copy of it, region by region, keeping unchanged rows.
-  /** @param {Document} nextDocument */
-  function updatePageFrom(nextDocument) {
+  /** @param {Element} row */
+  function hasUnsavedChoices(row) {
+    // A tick box or a choice the person changed and has not saved yet.
+    return Array.from(row.querySelectorAll("input[type='checkbox'], option")).some(function (choice) {
+      if (choice instanceof HTMLInputElement) return choice.checked !== choice.defaultChecked;
+      return choice instanceof HTMLOptionElement && choice.selected !== choice.defaultSelected;
+    });
+  }
+
+  /** @param {Element} row */
+  function markChoicesSaved(row) {
+    row.querySelectorAll("input[type='checkbox']").forEach(function (box) {
+      if (box instanceof HTMLInputElement) box.defaultChecked = box.checked;
+    });
+  }
+
+  // Bring this page up to date from a freshly fetched copy of it, region by region, keeping unchanged rows. A row
+  // with choices not yet saved is kept as it is, so saving one row never throws away ticks in another; the row
+  // just saved (savedKey) is brought up to date like any other.
+  /** @param {Document} nextDocument @param {string | null} [savedKey] */
+  function updatePageFrom(nextDocument, savedKey) {
     var before = positionsNow();
     nextDocument.querySelectorAll("[data-live]").forEach(function (nextRegion) {
       var regionName = nextRegion.getAttribute("data-live");
@@ -791,6 +810,8 @@
       var children = Array.from(nextRegion.children, function (nextChild) {
         var key = nextChild.getAttribute("data-key");
         var kept = key && currentRegion.querySelector(":scope > [data-key='" + CSS.escape(key) + "']");
+        if (kept && key === savedKey) markChoicesSaved(kept);
+        if (kept && key !== savedKey && hasUnsavedChoices(kept)) return kept;
         if (kept && textOf(kept) === textOf(nextChild)) return kept;
         var fresh = document.importNode(nextChild, true);
         if (kept && (regionName === "pending" || regionName === "members")) {
@@ -838,6 +859,45 @@
 
   var adminSavePending = false;
 
+  /** @typedef {{element: HTMLElement, key: string | null, region: string | null, action: string | null, index: number}} FocusPlace */
+
+  var focusableInForm = "summary, input, select, button";
+
+  // Where the keyboard focus is, kept in a form that survives the row being drawn again.
+  /** @returns {FocusPlace | null} */
+  function focusPlace() {
+    var active = document.activeElement;
+    if (!(active instanceof HTMLElement) || active === document.body) return null;
+    var row = active.closest("[data-live] > [data-key]");
+    var form = active.closest("form[data-live-form]");
+    var scope = row || form;
+    return {
+      element: active,
+      key: row ? row.getAttribute("data-key") : null,
+      region: row && row.parentElement ? row.parentElement.getAttribute("data-live") : null,
+      action: form ? form.getAttribute("action") : null,
+      index: scope ? Array.from(scope.querySelectorAll(focusableInForm)).indexOf(active) : -1
+    };
+  }
+
+  // Put the focus back where it was after the page brought itself up to date: on the same control, or, when its row
+  // was drawn again, on the same control of the new row (its Save button when the row moved to another list).
+  /** @param {FocusPlace | null} place */
+  function restoreFocus(place) {
+    if (!place) return;
+    /** @type {Element | null | undefined} */
+    var target = place.element.isConnected ? place.element : null;
+    if (!target && place.key) {
+      var row = document.querySelector("[data-live] > [data-key='" + CSS.escape(place.key) + "']");
+      var sameList = row && row.parentElement && row.parentElement.getAttribute("data-live") === place.region;
+      if (row) target = (sameList ? row.querySelectorAll(focusableInForm)[place.index] : null) || row.querySelector("button[type='submit']");
+    } else if (!target && place.action) {
+      var form = document.querySelector("form[data-live-form][action='" + CSS.escape(place.action) + "']");
+      if (form) target = form.querySelectorAll(focusableInForm)[place.index] || form.querySelector("button[type='submit']");
+    }
+    if (target instanceof HTMLElement && document.activeElement !== target) target.focus({ preventScroll: true });
+  }
+
   /** @param {HTMLFormElement} form */
   function sendInBackground(form) {
     var buttonCandidate = form.querySelector("button[type='submit']");
@@ -850,8 +910,16 @@
     var controls = Array.from(document.querySelectorAll("form[data-live-form] :enabled")).filter(function (control) {
       return control instanceof HTMLButtonElement || control instanceof HTMLInputElement || control instanceof HTMLSelectElement;
     });
+    var savedRow = form.closest("[data-live] > [data-key]");
+    var savedKey = savedRow ? savedRow.getAttribute("data-key") : null;
+    // The focused control is only marked unavailable, not disabled, so the keyboard focus stays where it was;
+    // adminSavePending stops it acting meanwhile.
+    var place = focusPlace();
     adminSavePending = true;
-    controls.forEach(function (control) { control.disabled = true; });
+    controls.forEach(function (control) {
+      if (place && control === place.element) control.setAttribute("aria-disabled", "true");
+      else control.disabled = true;
+    });
     setBusy(button, true);
     fetch(form.action, {
       method: "POST",
@@ -869,9 +937,13 @@
       var wait = tokenMilliseconds("--busy-min") - (performance.now() - started);
       return pause(Math.max(0, wait)).then(function () {
         setBusy(button, false);
-        updatePageFrom(new DOMParser().parseFromString(html, "text/html"));
-        controls.forEach(function (control) { control.disabled = false; });
+        updatePageFrom(new DOMParser().parseFromString(html, "text/html"), savedKey);
+        controls.forEach(function (control) {
+          control.disabled = false;
+          control.removeAttribute("aria-disabled");
+        });
         adminSavePending = false;
+        restoreFocus(place);
       });
     }).catch(function () {
       // The outcome is unknown: the save may have committed and only the answer been lost. Sending it again could
@@ -894,29 +966,13 @@
     } catch (_) { /* Without storage the page still shows the saved state, without the note. */ }
   }
 
-  /** @param {HTMLFormElement | null} except */
-  function disarmAll(except) {
-    document.querySelectorAll("form[data-confirm].is-armed").forEach(function (form) {
-      if (form !== except) form.classList.remove("is-armed");
-    });
-  }
-
   document.addEventListener("submit", function (event) {
     if (!(event.target instanceof HTMLFormElement)) return;
     var form = event.target;
     if (!form.matches("form[data-live-form]")) return;
     event.preventDefault();
     if (adminSavePending) return;
-    if (form.matches("[data-confirm]") && !form.classList.contains("is-armed")) {
-      disarmAll(form);
-      form.classList.add("is-armed");
-      return;
-    }
-    form.classList.remove("is-armed");
     sendInBackground(form);
-  });
-  document.addEventListener("click", function (event) {
-    if (!(event.target instanceof Element) || !event.target.closest("form[data-confirm]")) disarmAll(null);
   });
 
   // The audit list: ask for new rows while the page is visible; new ones slide in at the top.

@@ -9,17 +9,11 @@
       contact_email_href mailto: address, with the subject when there is a question
       question_context   None, or the learner's completion record the question is about
       draft_body, draft_href  the prepared completion enquiry, when there is a question and an email address
-      learning_sync      when the portal last synced, for the question's record -#}
+      learning_sync      when the records were last updated, for the question's record -#}
 {% extends "base.html" %}
 {% from "_parts.html" import page_head, sheet_section, sheet_empty, learning_sync_status, id_text, icon %}
 {%- set phone_href = contact.phone_href if contact and contact.phone_href != 'tel:' else none %}
 {%- set first_name = contact.name.split(' ', 1)[0] if contact else none %}
-{%- set guide = [
-  ("An order", "Find its reference in Orders", "/orders"),
-  ("A programme", "Open it in Reports to find Programme details", "/reports"),
-  ("A learner", "Open their profile in People to find Learner details", "/people?view=learners"),
-  ("Your sign-in", "Open Support details in My account", "/me"),
-] -%}
 
 {% block band %}
 {{ page_head(contact.name if contact else "Point of contact", crumbs=crumbs, transition=contact is not none,
@@ -46,11 +40,11 @@
   {% endcall %}
   {%- endif %}
 
-  {%- set reach_title = "How to reach " ~ first_name if contact else "Point of contact" %}
+  {%- set reach_title = "Get in touch" if contact else "Point of contact" %}
   {% call sheet_section(reach_title, "reach-heading", extra_class="contact-reach") %}
     {%- if contact_email_href or phone_href %}
     <div class="sheet-prose">
-      <p>{% if question_context %}Include the programme reference when you contact {{ first_name }}, so they can check the source record.{% else %}{{ first_name }} handles orders, programmes and learner records for your organisation. Share the matching reference when you ask about one.{% endif %}</p>
+      <p>{% if question_context %}Include the programme reference when you contact {{ first_name }}, so they can check the source record.{% else %}{{ first_name }} handles orders, programmes and learner records for your organisation.{% endif %}</p>
     </div>
     <ul class="sheet-list sheet-actions" role="list" aria-label="Direct contact methods">
       {%- if contact_email_href %}
@@ -71,33 +65,20 @@
     </details>
     {%- endif %}
     {%- elif contact %}
-    {{ sheet_empty("No contact details yet") }}
+    {{ sheet_empty("No contact details yet.") }}
     {%- else %}
-    {{ sheet_empty("No contact yet. Your account manager appears here once one is assigned to your organisation.") }}
+    {{ sheet_empty("No account manager yet.") }}
     {%- endif %}
   {% endcall %}
 
-  {% call sheet_section("What to share", "guide-heading", count=guide | length, extra_class="contact-guide") %}
-    <div class="sheet-prose">
-      <p>Share the relevant reference when you ask your training provider about an order, programme or learner.</p>
-    </div>
-    <ul class="sheet-list sheet-actions" role="list" aria-label="What to share">
-      {%- for about, where, href in guide %}
-      <li><a class="sheet-list-link press" href="{{ href }}"><span><span class="sheet-row-title">{{ about }}</span><span class="sheet-row-sub">{{ where }}</span></span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></li>
-      {%- endfor %}
-    </ul>
-  {% endcall %}
 </div>
 
 <aside class="sheet-aside">
-  {%- if contact %}
-  {% call sheet_section("Contact details", "contact-details-heading") %}
-    <dl class="sheet-facts" aria-label="Contact details">
-      <div><dt>{{ icon("user", "sm") }}<span>Name</span></dt><dd>{{ contact.name }}</dd></div>
-      {%- if contact.role %}<div><dt>{{ icon("briefcase", "sm") }}<span>Role</span></dt><dd>{{ contact.role }}</dd></div>{% endif %}
-      {%- if contact_email_href %}<div><dt>{{ icon("mail", "sm") }}<span>Email</span></dt><dd>{{ email_text(contact.email) }}</dd></div>{% endif %}
-      {%- if phone_href %}<div><dt>{{ icon("phone", "sm") }}<span>Phone</span></dt><dd class="tabular">{{ contact.phone }}</dd></div>{% endif %}
-    </dl>
+  {%- if not question_context %}
+  {% call sheet_section("What to share", "guide-heading", extra_class="contact-guide") %}
+    <div class="sheet-prose">
+      <p>Quote the reference of the order, programme or learner you are asking about. You will find it in Orders, Reports or People.</p>
+    </div>
   {% endcall %}
   {%- endif %}
   {%- if contact and question_context %}

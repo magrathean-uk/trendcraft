@@ -274,11 +274,21 @@ def sync_now(user, route="/admin/sync"):
 
 def run_scheduled_sync():
     """The body of the 30-minute timer in app/main.py. Safe to call from
-    several processes at once: only one reconcile runs at a time."""
+    several processes at once: only one reconcile runs at a time. A completed
+    run that changed nothing writes no audit row (the timer's log line and the
+    sync stamp still record it), so a quiet night does not push real events
+    out of the staff page's audit list; a run that changed something, or did
+    not complete, is audited."""
     with db.ops_transaction() as conn:
         result = reconcile(conn)
-    db.write_audit("sync", summarise(result), "timer")
+    if result["status"] != "done" or changed_anything(result):
+        db.write_audit("sync", summarise(result), "timer")
     return result
+
+
+def changed_anything(result):
+    """True when a reconcile inserted, updated or deleted at least one row."""
+    return any(count[kind] for count in result["counts"].values() for kind in ("inserted", "updated", "deleted"))
 
 
 def reset_to_first_snapshot(conn):

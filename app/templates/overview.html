@@ -1,17 +1,17 @@
-{#- The account overview: the running programme, completions by month, recent orders, follow-up by role and contact.
+{#- The account overview: the running programmes, recent orders, follow-up by role and contact.
     Rendered by overview_page in app/main.py with values already limited to the signed-in customer.
     Without it a customer would have no landing page and no single view of what needs following up.
 
     Context it expects, on top of base.html's:
-      figures, head_meta  the four figures and the page head's meta line (see app/main.py)
-      running_programmes  list of dicts: name, href, enrolled, completed, in_progress, withdrawn, register,
-                          role_coverage, latest_completion, handover (dates and elapsed share, or None), attendance
-      training          completions and attendance month series (app/activity.py)
+      figures, head_meta  the four figures (across the running programmes) and the head's meta line (see app/main.py)
+      running_programmes  rows from overview_programmes, in programme_end_order: name, href, counts, role_coverage,
+                          latest_completion, handover (dates and elapsed share, or None), dates_text, attendance, score
+      lead              the programme whose roles are followed up (lead_programme in app/main.py), or None
       recent_orders     three order dicts (order_row in app/main.py)
       next_session      None, or dict: title and optional when_text
       contact           None, or dict: name, role, email, phone, phone_href and href -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, course_bars, icon %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, programme_progress, latest_completion, icon %}
 {% from "_record_rows.html" import order_register %}
 
 {% block sheet_class %}{% endblock %}
@@ -25,76 +25,20 @@
 <div class="sheet-grid">
 <div class="sheet-main">
   {%- for programme in running_programmes %}
-  {%- set slug = programme.href.split('?')[0].rsplit('/', 1)[-1] %}
   {%- set name_id = "overview-programme-name-" ~ loop.index0 %}
   {%- set view_link %}<a class="sheet-link text-link press" href="{{ programme.href }}"><span>View programme</span>{{ icon("arrow-right") }}</a>{% endset %}
-  {%- set running_mark %} {{ status("Running", "accent") }}{% endset %}
-  {% call sheet_section(programme.name, name_id, end=view_link, extra_class="overview-programme", heading_extra=running_mark) %}
-    <div class="sheet-body sheet-stack">
-      {%- if programme.enrolled > 0 %}
-      <div class="sheet-split sheet-quiet tabular">
-        {%- if programme.completed > 0 %}
-        <a class="text-link press" href="{{ programme.href }}#roster-completed" aria-label="{{ programme.completed }} completed in {{ programme.name }}"><strong>{{ programme.completed }}</strong> completed</a>
-        {%- else %}<span><strong>0</strong> completed</span>{% endif %}
-        {%- if programme.in_progress > 0 %}
-        <a class="text-link press" href="{{ programme.href }}#roster-in-progress" aria-label="Review {{ programme.in_progress }} {{ 'learner' if programme.in_progress == 1 else 'learners' }} in progress in {{ programme.name }}"><strong>{{ programme.in_progress }}</strong> in progress</a>
-        {%- else %}<span><strong>0</strong> in progress</span>{% endif %}
-      </div>
-      {%- set total = programme.enrolled %}
-      <div class="seg-marks" role="img" aria-label="{{ total }} {{ 'learner' if total == 1 else 'learners' }}: {{ programme.completed }} completed, {{ programme.in_progress }} in progress{% if programme.withdrawn %}, {{ programme.withdrawn }} withdrawn{% endif %}">
-        {%- if total <= 48 %}
-        {%- for mark in range(programme.completed) %}<span class="seg-mark seg-mark-done"></span>{% endfor %}
-        {%- for mark in range(programme.in_progress) %}<span class="seg-mark"></span>{% endfor %}
-        {%- for mark in range(programme.withdrawn) %}<span class="seg-mark seg-mark-out"></span>{% endfor %}
-        {%- else %}
-        <span class="seg-mark seg-mark-done" style="flex-grow: {{ programme.completed }}"></span><span class="seg-mark" style="flex-grow: {{ programme.in_progress }}"></span><span class="seg-mark seg-mark-out" style="flex-grow: {{ programme.withdrawn }}"></span>
-        {%- endif %}
-      </div>
-      {%- if programme.withdrawn > 0 %}
-      <a class="text-link press sheet-quiet" href="{{ programme.href }}#roster-withdrawn" aria-label="{{ programme.withdrawn }} withdrawn in {{ programme.name }}">{{ programme.withdrawn }} withdrawn</a>
-      {%- endif %}
-      {%- else %}
-      <p class="sheet-quiet">No learners enrolled</p>
-      {%- endif %}
-      {%- if programme.handover %}
-      {%- set dates = programme.handover %}
-      <div class="sheet-thirds sheet-quiet tabular programme-dates">
-        <time datetime="{{ dates.start.iso }}">{{ dates.start.label }}</time>
-        <strong>{% if dates.remaining_days == 0 %}Ends today{% else %}{{ dates.remaining_days }} {{ 'day' if dates.remaining_days == 1 else 'days' }} left{% endif %}</strong>
-        <time datetime="{{ dates.end.iso }}">{{ dates.end.label }}</time>
-      </div>
-      {{ meter(dates.elapsed_share, "Programme dates: " ~ dates.elapsed_days ~ " of " ~ dates.total_days ~ " days elapsed", "text-2") }}
-      {%- else %}
-      <p class="sheet-quiet tabular">Programme ends {{ programme.end_text }}</p>
-      {%- endif %}
-      {%- if programme.attendance is not none %}
-      <a class="text-link press sheet-quiet" href="{{ programme.href }}#attendance"><strong class="tabular">{{ programme.attendance }}%</strong> average attendance</a>
-      {%- endif %}
+  {%- set running_mark %}{{ status("Running", "accent") }}{% endset %}
+  {% call sheet_section(programme.name, name_id, end=view_link, extra_class="overview-programme", mark=running_mark) %}
+    {{ programme_progress(programme) }}
+    <div class="sheet-foot tabular programme-foot">
+      <p class="programme-latest">{{ latest_completion(programme.latest_completion, "overview-latest-" ~ loop.index0, name_id, "overview-latest-link") }}</p>
     </div>
-    {%- set latest = programme.latest_completion %}
-    <p class="sheet-foot tabular"><span class="sheet-note">
-      <span class="sheet-note-subject" id="overview-latest-{{ loop.index0 }}">Latest recorded completion.</span>
-      {%- if latest %} <a class="text-link press overview-latest-link" href="{{ latest.href }}" aria-describedby="overview-latest-{{ loop.index0 }} {{ name_id }}">{{ latest.name }}</a>, <time datetime="{{ latest.iso }}">{{ latest.date_text }}</time>
-      {%- else %} None recorded
-      {%- endif %}
-    </span></p>
   {% endcall %}
   {%- else %}
   {% call sheet_section("Running programmes", "running-programmes-heading") %}
-    <p class="sheet-empty empty-text"><span>No programmes are running. <a class="text-link press" href="/reports">View reports</a></span></p>
+    <p class="sheet-empty empty-text"><span>No programmes running. <a class="text-link press" href="/reports">View reports</a></span></p>
   {% endcall %}
   {%- endfor %}
-
-  {%- if training.completions %}
-  {%- set period %}<span class="sheet-meta">{{ training.completions.period }}</span>{% endset %}
-  {% call sheet_section("Completions across programmes", "overview-completions", end=period) %}
-    <div class="sheet-body">{{ course_bars(training.completions, "overview-completions") }}</div>
-  {% endcall %}
-  {%- elif running_programmes %}
-  {% call sheet_section("Completions across programmes", "overview-completions") %}
-    <p class="sheet-empty empty-text"><span>No completions recorded in the last twelve months.</span></p>
-  {% endcall %}
-  {%- endif %}
 
   {%- if recent_orders %}
   {%- set all_orders %}<a class="sheet-link text-link press" href="/orders"><span>All orders</span>{{ icon("arrow-right") }}</a>{% endset %}
@@ -105,12 +49,11 @@
 </div>
 
 <aside class="sheet-aside">
-  {%- set lead = running_programmes[0] if running_programmes else none %}
   {%- if lead and lead.role_coverage and lead.role_coverage.groups %}
   {%- set coverage = lead.role_coverage %}
   {%- set return_id = 'overview-' ~ lead.href.split('?')[0].rsplit('/', 1)[-1] %}
-  {%- set key %}<span class="sheet-meta">In progress / enrolled</span>{% endset %}
-  {% call sheet_section("Follow up by role", "overview-roles", end=key, extra_class="overview-roles") %}
+  {%- set roles_title %}In progress by role <span class="sheet-scope">{{ lead.name }}</span>{% endset %}
+  {% call sheet_section(roles_title, "overview-roles", extra_class="overview-roles") %}
     <ul class="sheet-list" aria-label="Roles with learners in progress for {{ lead.name }}">
       {%- for group in coverage.groups[:4] %}
       <li>

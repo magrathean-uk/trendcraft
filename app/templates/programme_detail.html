@@ -1,15 +1,18 @@
-{#- One programme: its learner roster as one register grouped by status or by role, attendance by role and the
-    programme's details. Rendered by programme_page in app/main.py inside the customer's own transaction.
+{#- One programme: its learner roster as one register grouped by status or by role, with attendance by role beside it.
+    The head carries the programme's details once: its course (a link, unless Back already leads there), dates,
+    reference and status. Rendered by programme_page in app/main.py inside the customer's own transaction.
     Without it Reports, Overview and course pages would have nowhere to show who is on a programme and how they did. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, id_text, icon %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, status, meter %}
 
 {% block sheet_class %}{% endblock %}
 
 {% block band %}
 {%- set start_date, end_date = programme.dates_text.split(' to ') %}
+{%- set back_is_course = crumbs and crumbs[-1][1] == programme.product_name %}
 {%- call page_head(programme.name, crumbs=crumbs, transition=true) -%}
-{{ programme.product_name }}<span aria-hidden="true"> · </span><span class="tabular">{{ start_date }} to {{ end_date }}</span><span aria-hidden="true"> · </span><span class="visually-hidden">Reference </span>{{ programme.reference }}
+{% if not back_is_course %}<span class="visually-hidden">Course </span><a class="text-link press head-meta-link" href="{{ programme.product_href }}">{{ programme.product_name }}</a><span aria-hidden="true"> · </span>{% endif -%}
+<span class="tabular">{{ start_date }} to {{ end_date }}</span><span aria-hidden="true"> · </span><span class="visually-hidden">Reference </span>{{ programme.reference }}<span aria-hidden="true"> · </span>{{ status(programme.state.label, programme.state.tone) }}
 {%- endcall %}
 {{ figures_strip(figures) }}
 {% endblock %}
@@ -44,7 +47,7 @@
   </nav>
   {%- endif %}
   {%- endset %}
-  {% call sheet_section("Learner roster", "roster-heading", count=programme.roster_count, end=roster_views,
+  {% call sheet_section("Learner roster", "roster-heading", end=roster_views,
                         section_id="roles" if programme.role_view else "roster", extra_class="roster") %}
     {%- if programme.roster_groups %}
     <div class="register register-roster{% if programme.role_view and programme.roles %} register-roster-roles{% endif %}">
@@ -77,7 +80,7 @@
       {%- endif %}
     </div>
     {%- else %}
-    <p class="sheet-empty empty-text"><span>No learners are enrolled on this programme.</span></p>
+    <p class="sheet-empty empty-text"><span>No learners enrolled yet.</span></p>
     {%- endif %}
   {% endcall %}
 </div>
@@ -94,17 +97,11 @@
       {%- endfor %}
     </ul>
   {% endcall %}
-  {%- endif %}
-
-  {% call sheet_section("Programme details", "programme-details-title") %}
-    {%- set start_date, end_date = programme.dates_text.split(' to ') %}
-    <dl class="sheet-facts" aria-label="Programme details">
-      <div><dt>{{ icon("graduation-cap", "sm") }}<span>Course</span></dt><dd><a class="text-link press" href="{{ programme.product_href }}">{{ programme.product_name }}</a></dd></div>
-      <div><dt>{{ icon("calendar", "sm") }}<span>Dates</span></dt><dd class="tabular"><span>{{ start_date }}</span> to <span>{{ end_date }}</span></dd></div>
-      <div><dt>{{ icon("hash", "sm") }}<span>Reference</span></dt><dd>{{ id_text(programme.reference) }}</dd></div>
-      <div><dt>{{ icon("flag", "sm") }}<span>Status</span></dt><dd>{{ status(programme.state.label, programme.state.tone) }}</dd></div>
-    </dl>
+  {%- else %}
+  {% call sheet_section("Average attendance by role", "programme-attendance-title", section_id="attendance") %}
+    {{ sheet_empty("No attendance recorded yet.") }}
   {% endcall %}
+  {%- endif %}
 </aside>
 </div>
 {% endblock %}

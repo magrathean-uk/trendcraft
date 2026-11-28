@@ -217,14 +217,11 @@ def test_an_access_change_whose_audit_row_fails_changes_nothing(client, staff_he
     assert [r for r in audit_rows_for(owner_conn, staff_object) if r["target_id"] == str(person)] == []
 
 
-@pytest.mark.parametrize(("route", "outcome"), [("/admin/assign", "membership assigned"),
-                                                ("/admin/remove", "membership removed")])
+@pytest.mark.parametrize(("route", "outcome"), [("/admin/assign", "membership assigned")])
 def test_single_grants_and_removals_commit_with_their_audit_row(route, outcome, client, staff_headers, new_caller,
                                                                 owner_conn, admin_conn, customers):
     headers, _staff_object = staff_headers
     _person, person_object = new_caller()
-    if route == "/admin/remove":
-        make_member(owner_conn, person_object, customers["A"])
     person = user_id_of(owner_conn, person_object)
     before = memberships_of(owner_conn, person)
     with audit_refuses(admin_conn, outcome):
@@ -259,19 +256,19 @@ def test_a_refused_staff_form_is_still_audited_on_its_own(client, new_caller, ow
 
 
 # ---------------------------------------------------------------------------
-# Admin note: the legacy remove endpoint refuses unknown IDs, as the README says
+# Admin note: the access form refuses unknown IDs, and writes no row
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("which", ["user", "customer"])
-def test_removing_with_an_unknown_id_gets_the_not_found_page_and_no_row(which, client, staff_headers, new_caller,
-                                                                       owner_conn, customers):
+def test_saving_access_with_an_unknown_id_gets_the_not_found_page_and_no_row(which, client, staff_headers, new_caller,
+                                                                             owner_conn, customers):
     headers, staff_object = staff_headers
     _person, person_object = new_caller()
     make_member(owner_conn, person_object, customers["A"])
     person = user_id_of(owner_conn, person_object)
-    form = {"user_id": str(person), "customer_id": str(customers["A"])}
+    form = {"user_id": str(person), "customer_id": str(customers["B"])}
     form["user_id" if which == "user" else "customer_id"] = str(uuid.uuid4())
-    reply = client.post("/admin/remove", data=form, headers={**headers, **SAME_SITE}, follow_redirects=False)
+    reply = client.post("/admin/access", data=form, headers={**headers, **SAME_SITE}, follow_redirects=False)
     assert reply.status_code == 404
     assert memberships_of(owner_conn, person) == {customers["A"]}
     assert [r for r in audit_rows_for(owner_conn, staff_object) if r["event"] == "staff assign"] == []

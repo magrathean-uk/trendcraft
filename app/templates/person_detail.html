@@ -1,16 +1,18 @@
 {#- One person: a learner's enrolments as one register, with the programme they were opened from, their details and
-    who to ask; or an organisation contact's details and the records they look after.
+    who to ask; or an organisation contact's details and who to ask, under a head alone (a contact has no figures).
     Rendered by person_page in app/main.py inside the customer's own transaction.
     Without it a roster row or a People row would lead nowhere. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, id_text, icon %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, id_text, icon, point_of_contact %}
 
 {% block sheet_class %}{% endblock %}
 
 {% block band %}
-{{ page_head(person.name, crumbs=crumbs, transition=true,
+{{ page_head(person.name, crumbs=crumbs, transition=true, alone=not figures,
              meta=[person.role, employer if employer != user.customer_name else none] | select | join(" · ")) }}
+{%- if figures %}
 {{ figures_strip(figures) }}
+{%- endif %}
 {% endblock %}
 
 {%- macro email_text(email) -%}
@@ -18,12 +20,26 @@
 {{ local }}{% if at %}<wbr>{{ at }}{% for part in domain.split(".") %}{% if not loop.first %}<wbr>.{% endif %}{{ part }}{% endfor %}{% endif %}
 {%- endmacro %}
 
+{#- The person's details: organisation, reference and email (the role is the head's line). A learner's sit in the side
+    column under their completion record; an organisation contact's are the main column. -#}
+{%- macro details() %}
+  {% call sheet_section(person.kind ~ " details", "person-details-title") %}
+    <dl class="sheet-facts" aria-label="{{ person.kind }} details">
+      <div><dt>{{ icon("building-2", "sm") }}<span>Organisation</span></dt><dd>{{ employer }}</dd></div>
+      <div><dt>{{ icon("hash", "sm") }}<span>Reference</span></dt><dd>{{ id_text(person.reference) }}</dd></div>
+      {%- if person.email %}
+      <div><dt>{{ icon("mail", "sm") }}<span>Email</span></dt><dd>{% if person.email_href %}<a class="text-link press" href="{{ person.email_href }}">{{ email_text(person.email) }}</a>{% else %}{{ email_text(person.email) }}{% endif %}</dd></div>
+      {%- endif %}
+    </dl>
+  {% endcall %}
+{%- endmacro %}
+
 {% block content %}
 {%- set selected = person.enrolments | selectattr("selected") | first | default(none) %}
 <div class="sheet-grid">
 <div class="sheet-main">
   {%- if person.kind == "Learner" %}
-  {% call sheet_section("Enrolments", "enrolments-heading", count=person.enrolments | length, extra_class="person-enrolments") %}
+  {% call sheet_section("Enrolments", "enrolments-heading", extra_class="person-enrolments") %}
     {%- if person.enrolments %}
     <ul class="register register-enrolments" role="list">
       <li class="register-head" aria-hidden="true"><span>Programme</span><span>Status</span><span>Attendance</span><span class="num">Score</span><span>Completed</span><span></span></li>
@@ -32,63 +48,24 @@
         <a class="register-row enrolment-row press" href="{{ enrolment.href }}"{% if enrolment.selected %} aria-current="true"{% endif %}>
           <span class="enrolment-programme"><span class="sheet-row-title">{{ enrolment.name }}</span><span class="sheet-row-sub tabular">{{ enrolment.dates_text }}</span></span>
           <span class="enrolment-status"><span class="visually-hidden">Status </span>{{ status(enrolment.status, enrolment.tone, "record-status" if enrolment.selected else "") }}</span>
-          <span class="roster-attendance tabular">
+          <span class="roster-attendance tabular"><span class="visually-hidden enrolment-label">Attendance </span>
             {%- if enrolment.attendance is not none %}{{ meter(enrolment.attendance, enrolment.attendance ~ "% attendance", "series-attendance") }}{% endif -%}
-            <span class="roster-figure"><span class="visually-hidden">Attendance </span>{% if enrolment.attendance is not none %}{{ enrolment.attendance }}%{% else %}<span class="learning-no-data">Not recorded</span>{% endif %}</span>
+            <span class="roster-figure">{% if enrolment.attendance is not none %}{{ enrolment.attendance }}%{% else %}<span class="learning-no-data">Not recorded</span>{% endif %}</span>
           </span>
-          <span class="roster-score tabular">{% if enrolment.score is not none %}<span class="visually-hidden">Score </span>{{ enrolment.score }}%{% else %}<span class="visually-hidden">Score not recorded</span><span class="learning-no-data" aria-hidden="true">–</span>{% endif %}</span>
-          <span class="enrolment-completed tabular">{% if enrolment.completed_on_iso %}<span class="visually-hidden">Completed </span><time datetime="{{ enrolment.completed_on_iso }}">{{ enrolment.completed_on }}</time>{% else %}<span class="visually-hidden">Not completed</span>{% endif %}</span>
+          <span class="roster-score tabular">{% if enrolment.score is not none %}<span class="visually-hidden enrolment-label">Score </span>{{ enrolment.score }}%{% else %}<span class="visually-hidden">Score not recorded</span><span class="learning-no-data" aria-hidden="true">–</span>{% endif %}</span>
+          <span class="enrolment-completed tabular">{% if enrolment.completed_on_iso %}<span class="visually-hidden">Completed </span><span class="enrolment-on" aria-hidden="true">on </span><time datetime="{{ enrolment.completed_on_iso }}">{{ enrolment.completed_on }}</time>{% else %}<span class="visually-hidden">Not completed</span>{% endif %}</span>
           <svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
         </a>
       </li>
       {%- endfor %}
     </ul>
     {%- else %}
-    <p class="sheet-empty empty-text"><span>This learner has no enrolments.</span></p>
+    <p class="sheet-empty empty-text"><span>No enrolments yet.</span></p>
     {%- endif %}
   {% endcall %}
 
-  {%- set attendance_records = person.enrolments | selectattr("attendance", "ne", none) | list %}
-  {% call sheet_section("Attendance by programme", "person-attendance-heading", heading_extra=icon("user-check", "sm")) %}
-    {%- if attendance_records %}
-    <div class="sheet-body person-progress-chart" role="group" aria-label="Attendance by programme">
-      {%- for enrolment in attendance_records %}
-      <div class="person-progress-item">
-        <div class="person-progress-label"><span>{{ enrolment.name }}</span><strong class="tabular">{{ enrolment.attendance }}%</strong></div>
-        {{ meter(enrolment.attendance, enrolment.name ~ ": " ~ enrolment.attendance ~ "% attendance", "series-attendance") }}
-        <span class="person-progress-date">{{ enrolment.dates_text }}</span>
-      </div>
-      {%- endfor %}
-    </div>
-    {%- else %}
-    <p class="sheet-empty empty-text"><span>No attendance recorded.</span></p>
-    {%- endif %}
-  {% endcall %}
-
-  {%- set score_records = person.enrolments | selectattr("score", "ne", none) | list %}
-  {% call sheet_section("Assessment results", "person-assessments-heading", heading_extra=icon("award", "sm")) %}
-    {%- if score_records %}
-    <ul class="sheet-list person-assessments" role="list">
-      {%- for enrolment in score_records %}
-      <li><a class="sheet-list-link press" href="{{ enrolment.href }}">
-        <span><span class="sheet-row-title">{{ enrolment.name }}</span>
-          <span class="sheet-row-sub">{% if enrolment.completed_on_iso %}<time datetime="{{ enrolment.completed_on_iso }}">{{ enrolment.completed_on }}</time>{% else %}{{ enrolment.dates_text }}{% endif %}</span></span>
-        <strong class="tabular">{{ enrolment.score }}%</strong>
-      </a></li>
-      {%- endfor %}
-    </ul>
-    {%- else %}
-    <p class="sheet-empty empty-text"><span>No assessment scores recorded.</span></p>
-    {%- endif %}
-  {% endcall %}
   {%- else %}
-  {% call sheet_section("Organisation records", "person-records-heading") %}
-    <ul class="sheet-list person-records">
-      {%- for href, label, note in (("/orders", "Orders", "Training ordered for " ~ employer), ("/reports", "Training reports", "Programmes, completion and attendance"), ("/people?view=learners", "Learners", "Everyone enrolled in training")) %}
-      <li><a class="sheet-list-link person-record-link press" href="{{ href }}"><span class="sheet-split"><span class="sheet-row-title">{{ label }}</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></span><span class="sheet-row-sub">{{ note }}</span></a></li>
-      {%- endfor %}
-    </ul>
-  {% endcall %}
+  {{ details() }}
   {%- endif %}
 </div>
 
@@ -123,24 +100,12 @@
   {% endcall %}
   {%- endif %}
 
-  {% call sheet_section(person.kind ~ " details", "person-details-title") %}
-    <dl class="sheet-facts" aria-label="{{ person.kind }} details">
-      {%- if person.role %}<div><dt>{{ icon("briefcase", "sm") }}<span>Role</span></dt><dd>{{ person.role }}</dd></div>{% endif %}
-      <div><dt>{{ icon("building-2", "sm") }}<span>Employer</span></dt><dd>{{ employer }}</dd></div>
-      <div><dt>{{ icon("hash", "sm") }}<span>Reference</span></dt><dd>{{ id_text(person.reference) }}</dd></div>
-      {%- if person.email %}
-      <div><dt>{{ icon("mail", "sm") }}<span>Email</span></dt><dd>{% if person.email_href %}<a class="text-link press" href="{{ person.email_href }}">{{ email_text(person.email) }}</a>{% else %}{{ email_text(person.email) }}{% endif %}</dd></div>
-      {%- endif %}
-    </dl>
-  {% endcall %}
+  {%- if person.kind == "Learner" %}
+  {{ details() }}
+  {%- endif %}
 
   {%- if provider_href and provider %}
-  {% call sheet_section("Point of contact", "person-contact-title") %}
-    <a id="provider-contact" class="sheet-list-link press record-return-target" href="{{ provider_href }}" aria-label="Contact {{ provider.name }}">
-      <span class="sheet-row-title">{{ provider.name }}</span>
-      <span class="sheet-row-sub">Training provider{% if provider.role %} · {{ provider.role }}{% endif %}</span>
-    </a>
-  {% endcall %}
+  {{ point_of_contact(dict(provider, href=provider_href), "person-contact-title", link_id="provider-contact", link_label="Contact " ~ provider.name) }}
   {%- endif %}
 </aside>
 </div>

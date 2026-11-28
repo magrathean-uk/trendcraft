@@ -18,6 +18,8 @@
   --accent: light-dark(#038008, #5BD88A); /* the training provider's green: links, the lit nav item, completed and paid */
   --nav-accent: var(--accent);
   --on-accent: light-dark(#FFFFFF, #000000);
+  --brand-mark: var(--accent); /* the TrendCraft mark's tile, in the rail, the phone band and on the sign-in page */
+  --brand-mark-ink: var(--on-accent); /* its three lines */
   --success: var(--accent);
   --info: light-dark(#1F6F86, #7CC7DC); /* confirmed, delivered and running */
   --warning: light-dark(#8C5200, #FFB847);
@@ -91,6 +93,7 @@
   /* Browser chrome colour (theme-color meta). Must equal the top of the page background. */
   --chrome-light: #F2F8FA;
   --chrome-dark: #0E151A;
+  --chrome-sign-in: #070B16; /* the sign-in page's ground */
 
   /* Shape */
   --radius: 0px;
@@ -148,6 +151,7 @@
   --measure: 34rem;   /* prose in a cell: about 72 characters to a line */
   --col-when: 88px;   /* the audit register's time and date */
   --col-account: 296px; /* an identifier whole on one line in a staff register */
+  --col-audit-event: 12rem; /* an audit row's event and outcome: room for the longest word, never broken inside one */
   --col-audit-details: 420px; /* an audit row's labelled details: a label and an identifier whole on one line */
   --detail-max: 680px;
   --roster-max: 880px;
@@ -224,20 +228,21 @@
   --o-quiet: .4; /* the graph paper of an empty month */
 }
 
-/* Anonymous sign-in page (sign-in.css only): a fixed dark scene whatever the theme, so these are plain values. */
+/* Anonymous sign-in page (sign-in.css only): a fixed dark scene whatever the theme, so these are plain values, except
+   the focus ring, which is the accent (the page is always dark, so its dark value) like the TrendCraft mark beside it. */
 :root {
-  --sign-in-ground: #070B16; /* near-black midnight blue */
+  --sign-in-ground: var(--chrome-sign-in); /* near-black midnight blue */
   --sign-in-glow: radial-gradient(ellipse 70% 55% at 50% 0%, #101C3A 0%, transparent 100%);
   --sign-in-ink: #F3F5FA;
   --sign-in-ink-2: #A9B4CB;
   --sign-in-ink-3: #8F9BB5;
-  --sign-in-focus: #9DBBFF;
+  --sign-in-focus: var(--accent);
   --sign-in-button: #F3F5FA;
   --sign-in-button-ink: #0A1022;
   --sign-in-button-hover: #DCE3F2;
   --sign-in-radius: 6px;
   --sign-in-measure: 22rem;
-  --sign-in-mark: 20px; /* the favicon beside the wordmark */
+  --sign-in-mark: 20px; /* the TrendCraft mark beside the wordmark */
   --sign-in-gap: 40px; /* between the headline block and the button's top */
   --sign-in-focus-offset: 3px;
   --sign-in-wordmark-track: .01em;

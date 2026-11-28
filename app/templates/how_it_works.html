@@ -12,7 +12,7 @@
 {%- endmacro %}
 
 {% block band %}
-{{ page_head("FAQ", back=help_back or ("/", "Back to portal"), meta="Help with your account and portal records", alone=true) }}
+{{ page_head("FAQ", back=help_back, alone=true) }}
 {% endblock %}
 
 {% block content %}
@@ -24,13 +24,13 @@
         <p>Use your Microsoft work account. If sign-in fails, try again and ask your organisation’s IT helpdesk if the problem continues.</p>
       {% endcall %}
       {% call question("Why is my account not yet assigned?", id="access-assigned") %}
-        <p>Portal staff need to link your account to a client organisation. Share the Tenant ID and Object ID shown on the page if staff ask for them, then select Check again after they have confirmed access.</p>
+        <p>Staff need to link your account to a client organisation. If they ask, share the Organisation ID and Account ID shown on the page, then select Check again once they have confirmed access.</p>
       {% endcall %}
       {% call question("Can I access more than one organisation?") %}
         <p>Staff can assign you to one or more client organisations. You work in one at a time and can use the organisation switcher to move between those you can access.</p>
       {% endcall %}
-      {% call question("Why is the portal unavailable to my organisation?", id="access-refused") %}
-        <p>Check which work account you used. If needed, sign out and try the account your organisation uses for the portal.</p>
+      {% call question("Why is " ~ product_name ~ " unavailable to my organisation?", id="access-refused") %}
+        <p>Check which work account you used. If needed, sign out and try the account your organisation uses for {{ product_name }}.</p>
       {% endcall %}
     </div>
   {% endcall %}
@@ -41,43 +41,34 @@
         <p>A link opens only when its record is available to the organisation you are working in. Check the organisation switcher, then find the record again in Orders, People or Reports. Ask your training provider for the correct link if it is still missing.</p>
       {% endcall %}
       {% call question("Where can I find a programme or learner?") %}
-        <p>Reports contains programmes and their rosters. Use People to find a learner and see their enrolments.</p>
+        <p>Reports lists programmes and their rosters. Use People to find a learner and see their enrolments.</p>
       {% endcall %}
       {% call question("When was the information last updated?") %}
-        <p>Open My account to see when the portal last synced. If a completion needs checking, open the learner’s completion record and select Check for updates.</p>
+        <p>Open My account to see when the records were last updated. If a completion needs checking, open the learner’s completion record and select Check for updates.</p>
       {% endcall %}
     </div>
-    <ul class="sheet-list sheet-actions" role="list">{{ sheet_action("/reports", "Open Reports", id="training-link-open-reports", extra_class="record-return-target") }}</ul>
   {% endcall %}
 
   {% call sheet_section("Privacy and security", "faq-privacy-heading", section_id="hiw-audit-section", extra_class="faq-section", heading_extra=icon("shield", "sm")) %}
     <div class="faq-questions">
       {% call question("Who can see my organisation’s information?") %}
-        <p>Each page shows records for the organisation you are working in. Access is assigned to your account and the database filters each request to that organisation.</p>
-        <p>Read the <a class="text-link press" href="/privacy{{ public_help_query }}">privacy page</a> for details of what the portal stores.</p>
+        <p>Each page shows only the records of the organisation you are working in. Staff assign that access to your account, and every request is limited to that organisation’s records.</p>
+        <p>Read the <a class="text-link press" href="/privacy{{ public_help_query }}">privacy page</a> for what {{ product_name }} stores.</p>
       {% endcall %}
     </div>
   {% endcall %}
 
+</div>
+<aside class="sheet-aside">
   {% call sheet_section("Need more help?", "faq-helpdesk-heading", section_id="helpdesk", extra_class="faq-section", heading_extra=icon("mail", "sm")) %}
     <div class="sheet-prose">
       {%- if helpdesk_email %}
-      <p>Email the IT helpdesk if you need help with sign-in or access.</p>
+      <p>Email the IT helpdesk for help with sign-in or access.</p>
       {%- else %}
-      <p>Email your organisation’s IT helpdesk if you need help with sign-in or access. Add its address when your email application opens.</p>
+      <p>Email your organisation’s IT helpdesk for help with sign-in or access. Your email app opens with the subject filled in, ready for their address.</p>
       {%- endif %}
     </div>
     <ul class="sheet-list sheet-actions" role="list">{{ sheet_action(helpdesk_href, "Email IT helpdesk") }}</ul>
-  {% endcall %}
-</div>
-<aside class="sheet-aside">
-  {% call sheet_section("On this page", "faq-contents-heading") %}
-    <ul class="sheet-list" role="list">
-      <li><a class="sheet-list-link press" href="#access-help"><span class="sheet-row-title">Signing in and access</span></a></li>
-      <li><a class="sheet-list-link press" href="#shared-links"><span class="sheet-row-title">Finding records</span></a></li>
-      <li><a class="sheet-list-link press" href="#hiw-audit-section"><span class="sheet-row-title">Privacy and security</span></a></li>
-      <li><a class="sheet-list-link press" href="#helpdesk"><span class="sheet-row-title">Need more help?</span></a></li>
-    </ul>
   {% endcall %}
 </aside>
 </div>

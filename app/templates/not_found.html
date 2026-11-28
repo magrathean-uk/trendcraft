@@ -3,27 +3,28 @@
     Rendered by show_not_found in app/main.py.
     Without it a wrong address would show the framework's bare error text in a different style.
 
-    Context it expects: only base.html's, with no user. It must not show anything about the address asked for
-    or about who asked, so the page is byte for byte the same whatever was requested and by whom. -#}
+    Context it expects: base.html's. A signed-in person with a customer keeps their own shell (built only from who
+    asks); anyone else gets no user. Nothing on it depends on the address asked for, so for one person the page is
+    byte for byte the same whatever they requested. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_section, sheet_action %}
+{% from "_parts.html" import page_head, sheet_action %}
 
 {% block band %}
 {{ page_head("Page not found", meta="This address does not match a page you can open", alone=true) }}
 {% endblock %}
 
 {% block content %}
-<div class="sheet-grid">
+<div class="sheet-grid sheet-grid-single">
 <div class="sheet-main">
-  {% call sheet_section("What to do", "next-heading") %}
+  <section class="sheet-section" aria-label="Next steps">
     <div class="sheet-prose">
-      <p>Go to the overview and find the record again. If it is still missing, ask your training provider for the correct link.</p>
+      <p>Find the record again from the overview. If it is still missing, ask your training provider for the correct link.</p>
     </div>
     <ul class="sheet-list sheet-actions" role="list">
       {{ sheet_action("/", "Go to overview") }}
-      {{ sheet_action("/faq#shared-links", "Help opening a portal link", id="not-found-link-help", extra_class="record-return-target") }}
+      {{ sheet_action("/faq#shared-links", "Help opening a link", id="not-found-link-help", extra_class="record-return-target") }}
     </ul>
-  {% endcall %}
+  </section>
 </div>
 </div>
 {% endblock %}

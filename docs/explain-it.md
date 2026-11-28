@@ -57,7 +57,7 @@ There is a third role, `portal_ops`, which cannot log in and has its own named p
 Open:
 - `app/cli.py` lines 40-50 (`NOSUPERUSER NOBYPASSRLS`, how the roles are created) and lines 64-66 (`INHERIT FALSE, SET TRUE`, the grant).
 - `migrations/0002_isolation.sql` lines 35-39 (`customers_ops_all`, beside the customer policy).
-- `app/db.py` lines 170-191 (`switch_to_ops_role`, `staff_transaction`, `ops_transaction`).
+- `app/db.py` lines 196-221 (`switch_to_ops_role`, `staff_transaction`, `ops_transaction`).
 - `checks/build_check.py` lines 197-236 (`portal_memberships_are_only_the_explicit_switch_to_ops` and the role settings) and lines 291-299 (`no_portal_role_is_superuser_or_bypasses_row_level_security`).
 
 ## 7. What does the audit log record, and why not names or IP addresses?
@@ -67,7 +67,7 @@ Each row holds the time, one of eight events (listed in `docs/database.md`, "The
 Open:
 - `docs/database.md`, section "The audit log".
 - `migrations/0001_tables.sql` lines 137-148 (`CREATE TABLE audit`: no name, email or address column).
-- `app/db.py` lines 207-227 (`write_audit` and `insert_audit`) and lines 239-248 (`classify_not_found`, for staff).
+- `app/db.py` lines 228-248 (`write_audit` and `insert_audit`) and lines 260-269 (`classify_not_found`, for staff).
 - `tests/test_audit.py` lines 28-55 (`test_audit_row_survives_a_rolled_back_request_transaction`, then the control case that loses it) and lines 76-80 (`test_audit_keeps_no_names_emails_or_addresses`).
 
 ## 8. How are secrets handled?
@@ -78,7 +78,7 @@ Open:
 - `check.sh` line 59 (`new_password`, random passwords per run) and lines 77-78 (`new_password`, used for both logins).
 - `infra/deploy.sh` (usage and `migrate_and_check_database`: `OWNER_DATABASE_URL` is held only by the subshell that waits, migrates and runs the build check).
 - `infra/README.md`, section "Owner access".
-- `app/main.py` lines 2350-2359 (`generic_server_error` logs the error type and page path, then serves a generic error page).
+- `app/main.py` lines 2434-2444 (`generic_server_error` logs the error type and page path, then serves a generic error page).
 
 ## 9. What would you change for production?
 
@@ -86,7 +86,7 @@ First, the app would reach the database with a managed identity instead of a pas
 
 Open:
 - `README.md`, section "Prototype today, production target".
-- `app/db.py` lines 170-191 (`switch_to_ops_role`: today's shared login and the per-transaction role switch).
+- `app/db.py` lines 196-221 (`switch_to_ops_role`: today's shared login and the per-transaction role switch).
 - `docs/database.md`, section "Known limit: a session-wide switch is possible".
 
 ## 10. What did the AI coding agents get wrong?

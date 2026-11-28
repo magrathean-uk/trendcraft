@@ -1,0 +1,15 @@
+{#- The head tags every page shares: its title, the product's description, the browser's colour and the icons.
+    Included by base.html (every app page) and landing.html (the sign-in page); chrome names the colour to use.
+    Without it the two heads would drift apart, and search results and phones would show no description or colour. -#}
+<meta name="description" content="{{ product_name }} shows your organisation’s training orders, programmes and results in one place.">
+{%- if chrome == "sign-in" %}
+<meta name="theme-color" content="#070B16">
+{%- elif chrome == "dark" %}
+<meta name="theme-color" content="#0E151A">
+{%- else %}
+<meta name="theme-color" content="#F2F8FA">
+{%- endif %}
+<title>{% if page_title %}{{ page_title }} · {% endif %}{{ product_name }}</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/static/favicon.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">

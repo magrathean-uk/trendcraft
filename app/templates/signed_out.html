@@ -2,24 +2,24 @@
     Rendered by signed_out_page in app/main.py, with no user.
     Without it signing out would end on the platform's bare page, with no way back in. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_section, sheet_action %}
+{% from "_parts.html" import page_head, sheet_action %}
 
 {% block band %}
 {{ page_head("Signed out", meta="You can sign in again with your work account", alone=true) }}
 {% endblock %}
 
 {% block content %}
-<div class="sheet-grid">
+<div class="sheet-grid sheet-grid-single">
 <div class="sheet-main">
-  {% call sheet_section("After signing out", "next-heading") %}
+  <section class="sheet-section" aria-label="Next steps">
     <div class="sheet-prose">
-      <p>On a shared computer, close the browser as well. If a message stops you signing in again, the FAQ explains what to do next.</p>
+      <p>On a shared computer, close the browser as well.</p>
     </div>
     <ul class="sheet-list sheet-actions" role="list">
       {{ sheet_action("/", "Sign in") }}
       {{ sheet_action("/faq#access-help", "Get help signing in") }}
     </ul>
-  {% endcall %}
+  </section>
 </div>
 </div>
 {% endblock %}

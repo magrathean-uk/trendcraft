@@ -3,6 +3,13 @@
     Imported by base.html and the page templates; never rendered on its own. Without it each page would compose
     its own head and sections and the pages would drift apart, which is the problem the skeleton exists to solve. -#}
 
+{#- The TrendCraft mark: a rounded tile with three lines, coloured by --brand-mark and --brand-mark-ink, so it follows
+    the accent in both themes. Drawn inline (not the favicon file) so the tokens reach it; the name beside it says
+    what it is, so the drawing itself is hidden from assistive technology. -#}
+{% macro brand_mark() -%}
+<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="brand-mark-tile" d="M7.5 0h17A7.5 7.5 0 0 1 32 7.5v17a7.5 7.5 0 0 1-7.5 7.5h-17A7.5 7.5 0 0 1 0 24.5v-17A7.5 7.5 0 0 1 7.5 0Z"/><path class="brand-mark-lines" d="M8 10.7h16M8 16h11.3M8 21.3h6.7" fill="none" stroke-width="2.6" stroke-linecap="round"/></svg>
+{%- endmacro %}
+
 {#- The theme switch appears in My account. app.js stores the choice in a cookie. -#}
 {% macro theme_control(theme) -%}
 <div class="theme-control" data-theme-control>
@@ -87,10 +94,10 @@
     "In progress": "clock", "Completed": "circle-check", "Completion": "circle-check", "Paid": "circle-check",
     "Average attendance": "user-check", "Days left": "calendar", "Ordered": "calendar", "Waiting": "clock",
     "Orders": "receipt-text", "Open": "receipt-text", "Order items": "receipt-text",
-    "Order total": "wallet", "Total value": "wallet", "List price": "tag",
+    "Order total": "wallet", "Status": "flag", "Total value": "wallet", "List price": "tag", "List prices": "tag",
     "People": "users", "Contacts": "users", "Learners": "users", "Enrolled": "users", "Enrolments": "users",
     "Booked units": "users", "With access": "users", "Roles": "briefcase",
-    "Programmes": "graduation-cap", "Products": "graduation-cap", "Booked": "graduation-cap", "Formats": "layers",
+    "Programmes": "graduation-cap", "Courses": "graduation-cap",
     "Average score": "award", "Customers": "building-2", "Changed": "refresh-cw"
 } -%}
 <dl class="figures" aria-label="{{ label }}">
@@ -136,10 +143,11 @@
 
 {#- Point of contact: the side section that names the provider's contact the same way on every page (Overview,
     Orders, a course): name (opening Point of contact), role, then email and phone as the foot. contact is the dict
-    contact_values in app/main.py makes; id names the heading; link_id makes the name a return target. -#}
-{% macro point_of_contact(contact, id, link_id=none, extra_class="") -%}
+    contact_values in app/main.py makes; id names the heading; link_id makes the name a return target; link_label names
+    the link for assistive technology where the name alone would not say where it goes. -#}
+{% macro point_of_contact(contact, id, link_id=none, extra_class="", link_label=none) -%}
 {% call sheet_section("Point of contact", id, extra_class="overview-contact" ~ (" " ~ extra_class if extra_class else "")) %}
-    <a{% if link_id %} id="{{ link_id }}"{% endif %} class="sheet-list-link sheet-contact press{% if link_id %} record-return-target{% endif %}" href="{{ contact.href }}">
+    <a{% if link_id %} id="{{ link_id }}"{% endif %} class="sheet-list-link sheet-contact press{% if link_id %} record-return-target{% endif %}" href="{{ contact.href }}"{% if link_label %} aria-label="{{ link_label }}"{% endif %}>
       <span class="sheet-row-title">{{ contact.name }}</span>
       {%- if contact.role %}<span class="sheet-row-sub">{{ contact.role }}</span>{% endif %}
     </a>
@@ -150,6 +158,75 @@
     </p>
     {%- endif %}
 {% endcall %}
+{%- endmacro %}
+
+{#- A programme's progress, drawn the same way on Overview and Reports: completed and in progress (each opening the
+    roster), one mark per learner, the dates with the days left, then average attendance and score. programme is a
+    row from overview_programmes or reports_values in app/main.py; return_id, when given, makes each link a return
+    target whose ID starts with it. -#}
+{% macro programme_progress(programme, return_id=none) -%}
+{%- set completed = programme.completed | string | replace(',', '') | int %}
+{%- set in_progress = programme.in_progress | string | replace(',', '') | int %}
+{%- set withdrawn = programme.withdrawn | string | replace(',', '') | int %}
+{%- set total = programme.enrolled | string | replace(',', '') | int %}
+{%- set target = " record-return-target" if return_id else "" %}
+<div class="sheet-body sheet-stack">
+  {{- caller() if caller else "" }}
+  {%- if total > 0 %}
+  <div class="sheet-split sheet-quiet tabular">
+    {%- if completed > 0 %}
+    <a class="text-link press{{ target }}"{% if return_id %} id="{{ return_id }}-completed"{% endif %} href="{{ programme.href }}#roster-completed" aria-label="{{ programme.completed }} completed in {{ programme.name }}"><strong>{{ programme.completed }}</strong> completed</a>
+    {%- else %}<span><strong>0</strong> completed</span>{% endif %}
+    {%- if in_progress > 0 %}
+    <a class="text-link press{{ target }}"{% if return_id %} id="{{ return_id }}-in-progress"{% endif %} href="{{ programme.href }}#roster-in-progress" aria-label="Review {{ programme.follow_up_text }} in {{ programme.name }}"><strong>{{ programme.in_progress }}</strong> in progress</a>
+    {%- else %}<span><strong>0</strong> in progress</span>{% endif %}
+  </div>
+  <div class="seg-marks" role="img" aria-label="{{ total }} {{ 'learner' if total == 1 else 'learners' }}: {{ programme.completed }} completed, {{ programme.in_progress }} in progress{% if withdrawn %}, {{ programme.withdrawn }} withdrawn{% endif %}">
+    {%- if total <= 48 %}
+    {%- for mark in range(completed) %}<span class="seg-mark seg-mark-done"></span>{% endfor %}
+    {%- for mark in range(in_progress) %}<span class="seg-mark"></span>{% endfor %}
+    {%- for mark in range(withdrawn) %}<span class="seg-mark seg-mark-out"></span>{% endfor %}
+    {%- else %}
+    <span class="seg-mark seg-mark-done" style="flex-grow: {{ completed }}"></span><span class="seg-mark" style="flex-grow: {{ in_progress }}"></span><span class="seg-mark seg-mark-out" style="flex-grow: {{ withdrawn }}"></span>
+    {%- endif %}
+  </div>
+  {%- if withdrawn > 0 %}
+  <a class="text-link press sheet-quiet{{ target }}"{% if return_id %} id="{{ return_id }}-withdrawn"{% endif %} href="{{ programme.href }}#roster-withdrawn" aria-label="{{ programme.withdrawn }} withdrawn in {{ programme.name }}">{{ programme.withdrawn }} withdrawn</a>
+  {%- endif %}
+  {%- else %}
+  <p class="sheet-quiet">No learners enrolled</p>
+  {%- endif %}
+  {%- if programme.handover %}
+  {%- set dates = programme.handover %}
+  <div class="sheet-thirds sheet-quiet tabular programme-dates">
+    <time datetime="{{ dates.start.iso }}">{{ dates.start.label }}</time>
+    <strong>{% if dates.remaining_days == 0 %}Ends today{% else %}{{ dates.remaining_days }} {{ 'day' if dates.remaining_days == 1 else 'days' }} left{% endif %}</strong>
+    <time datetime="{{ dates.end.iso }}">{{ dates.end.label }}</time>
+  </div>
+  {{ meter(dates.elapsed_share, "Programme dates: " ~ dates.elapsed_days ~ " of " ~ dates.total_days ~ " days elapsed", "text-2") }}
+  {%- else %}
+  <p class="sheet-quiet tabular">{{ programme.dates_text }}</p>
+  {%- endif %}
+  {%- if programme.attendance is not none or programme.score is not none %}
+  <p class="sheet-split sheet-quiet tabular report-results">
+    {%- if programme.attendance is not none %}
+    <a class="text-link press{{ target }}"{% if return_id %} id="{{ return_id }}-attendance"{% endif %} href="{{ programme.href }}#attendance"><strong>{{ programme.attendance }}%</strong> average attendance</a>
+    {%- else %}<span>Attendance not recorded</span>{% endif %}
+    <span>{% if programme.score is not none %}<strong>{{ programme.score }}%</strong> average score{% else %}Score not recorded{% endif %}</span>
+  </p>
+  {%- endif %}
+</div>
+{%- endmacro %}
+
+{#- A programme's latest recorded completion, as a note: the subject in ink, then the learner (in bold) and the date.
+    note_id names the subject and name_id the programme's heading, so the link reads as "latest completion in X";
+    link_class tells the page's script which link it is, link_id makes it a return target, flag marks the subject
+    for Reports' update check. -#}
+{% macro latest_completion(latest, note_id, name_id, link_class, link_id=none, flag=false) -%}
+<span class="sheet-note-subject" id="{{ note_id }}"{% if flag %} data-report-displayed-completion{% endif %}>Latest recorded completion.</span>
+{%- if latest %} <a class="text-link press latest-completion-link {{ link_class }}{% if link_id %} record-return-target" id="{{ link_id }}{% endif %}" href="{{ latest.href }}" aria-describedby="{{ note_id }} {{ name_id }}"><span>{{ latest.name }}</span>, <time datetime="{{ latest.iso }}">{{ latest.date_text }}</time></a>
+{%- else %} None recorded
+{%- endif %}
 {%- endmacro %}
 
 {#- One row of the audit register (Admin's audit log, and the example on Privacy): when, what happened with its
@@ -163,8 +240,8 @@
     <span class="audit-outcome" data-field="outcome">{{ row.outcome }}</span>
     <span class="audit-class tone-{{ row.classification_tone }}" data-field="classification" data-field-tone="classification_tone"{% if not row.classification %} hidden{% endif %}>{{ row.classification }}</span>
   </span>
-  <details class="audit-details-wrap">
-    <summary>View details</summary>
+  <details class="sheet-disclosure row-disclosure audit-details-wrap">
+    <summary class="press"><span>Details</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
     <span class="def-compact audit-details" data-details="details"{% if not row.details %} hidden{% endif %}>
       {%- for item in row.details %}<span class="def-k">{{ item.label }}</span><span class="def-v">{% if item.is_id %}{{ id_text(item.value) }}{% else %}{{ item.value }}{% endif %}</span>{% endfor -%}
     </span>
@@ -202,12 +279,12 @@
 {#- Records may be stale: one plain line at the top of the worksheet, shown only when the last sync is more than two
     hours old (overdue_values in app/main.py). Not in the page head, which carries no sync status. -#}
 {% macro sync_overdue_line(sync) -%}
-<p class="sync-overdue sheet-note"><span class="sheet-note-subject">Sync overdue.</span> Records last synced <time class="tabular" datetime="{{ sync.iso }}">{{ sync.time_text }}</time>, <time class="age" datetime="{{ sync.iso }}">{{ sync.age_text }}</time>.</p>
+<p class="sync-overdue sheet-note"><span class="sheet-note-subject">Records may be out of date.</span> Last updated <time class="tabular" datetime="{{ sync.iso }}">{{ sync.time_text }}</time>, <time class="age" datetime="{{ sync.iso }}">{{ sync.age_text }}</time>.</p>
 {%- endmacro %}
 
-{#- When the portal last synced, as a section foot's note: the subject in ink, then the time and age in grey, one
+{#- When the records were last updated, as a section foot's note: the subject in ink, then the time and age in grey, one
     sentence. note=true is kept for the callers' sake; it is the only form. -#}
-{% macro learning_sync_status(sync, label="Portal last synced", note=true) -%}
+{% macro learning_sync_status(sync, label="Records last updated", note=true) -%}
 <p class="learning-sync-status sheet-note">
   <span class="learning-sync-label sheet-note-subject">{{ label }}.</span>
   {%- if sync %} <time class="learning-sync-time tabular" datetime="{{ sync.iso }}">{{ sync.time_text }}</time>, <span class="learning-sync-age">{{ sync.age_text }}</span>

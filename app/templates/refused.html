@@ -1,22 +1,24 @@
-{#- The refusal page for someone who signed in from an organisation that is not set up for the portal.
+{#- The refusal page for someone who signed in from an organisation that is not set up for TrendCraft.
     Rendered by show_refusal in app/main.py (status 403); the visit is written to the audit log.
     Without it a refused person would see an error instead of a plain explanation. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_section, sheet_action %}
+{% from "_parts.html" import page_head, sheet_action %}
 
 {% block band %}
-{{ page_head("Not available", meta="This portal is not set up for your organisation", alone=true) }}
+{{ page_head("Not available", meta=product_name ~ " is not available to your organisation", alone=true) }}
 {% endblock %}
 
 {% block content %}
-<div class="sheet-grid">
+<div class="sheet-grid sheet-grid-single">
 <div class="sheet-main">
-  {% call sheet_section("What to do", "next-heading") %}
+  <section class="sheet-section" aria-label="Next steps">
     <div class="sheet-prose">
-      <p>You are signed in, but this portal is not available to your organisation. If you used the wrong work account, sign out and sign in again with the right one. Otherwise, ask your training provider to check your organisation’s access.</p>
+      <p>If you used the wrong work account, sign out and sign in with the right one. Otherwise, ask your training provider to check your organisation’s access.</p>
     </div>
-    <ul class="sheet-list sheet-actions" role="list">{{ sheet_action(sign_out_url, "Sign out") }}</ul>
-  {% endcall %}
+    <ul class="sheet-list sheet-actions" role="list">
+      {{ sheet_action(sign_out_url, "Sign out") }}
+    </ul>
+  </section>
 </div>
 </div>
 {% endblock %}

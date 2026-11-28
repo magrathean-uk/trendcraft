@@ -1,8 +1,8 @@
-{#- One order in full: its order items as a register with the total, the order summary and who to ask about it.
-    Rendered by order_page in app/main.py; the order is read inside the customer's own transaction.
-    Without it an order reference in the register would lead nowhere. -#}
+{#- One order in full: its course lines with the order document, the programmes run on those courses, and who to
+    ask about it. Rendered by order_page in app/main.py; the order is read inside the customer's own transaction.
+    The figures carry the total, date, status and units, so the page below states each of them nowhere else. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_action, status, id_text, pounds, icon %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_action, sheet_empty, id_text, pounds, point_of_contact, status %}
 
 {% block sheet_class %}{% endblock %}
 
@@ -15,10 +15,10 @@
 {% block content %}
 <div class="sheet-grid">
 <div class="sheet-main">
-  {% call sheet_section("Order items", "lines-heading", count=order.line_count, extra_class="catalogue-receipt-section") %}
+  {% call sheet_section("Order items", "lines-heading", extra_class="catalogue-receipt-section") %}
     {%- if order.lines %}
     <ul class="register register-lines catalogue-receipt-lines" role="list">
-      <li class="register-head" aria-hidden="true"><span>Course</span><span>Quantity and unit price</span><span class="num">Amount</span><span></span></li>
+      <li class="register-head" aria-hidden="true"><span>Course</span><span>Units and unit price</span><span class="num">Amount</span><span></span></li>
       {%- for line in order.lines %}
       <li>
         <a class="row register-row catalogue-receipt-line press record-return-target" href="{{ line.href }}" id="{{ line.target }}">
@@ -32,34 +32,44 @@
         {%- endif %}
       </li>
       {%- endfor %}
-      <li class="register-total"><span>Order total</span><span class="tabular catalogue-receipt-total-value"><span class="amount-sign">£</span><span data-roll>{{ order.amount }}</span></span></li>
     </ul>
     {%- else %}
-    <p class="sheet-empty empty-text"><span>No course lines are recorded for this order.</span></p>
+    <p class="sheet-empty empty-text"><span>No course lines.</span></p>
+    {%- endif %}
+    <ul class="sheet-list sheet-actions order-document" role="list">{{ sheet_action(order.document_href, order.document_label) }}</ul>
+  {% endcall %}
+
+  {%- if order.lines %}
+  {% call sheet_section("Programmes on " ~ order.course_scope, "order-programmes", section_id="order-programme-list") %}
+    {%- if order.programmes %}
+    <ul class="register register-course-programmes" role="list">
+      <li class="register-head" aria-hidden="true"><span>Programme</span><span>Status</span><span class="num">Completed</span><span></span></li>
+      {%- for programme in order.programmes %}
+      <li>
+        <a class="register-row press record-return-target" href="{{ programme.href }}" id="{{ programme.target }}">
+          <span class="course-programme-name"><span class="sheet-row-title vt-title" data-vt-title>{{ programme.name }}</span><span class="sheet-row-sub tabular">{{ programme.dates_text }}</span></span>
+          <span class="course-programme-status">{{ status(programme.state.label, programme.state.tone) }}</span>
+          <span class="course-programme-completed num tabular">
+            {%- if programme.has_enrolments %}<span class="visually-hidden">Completed </span>{{ programme.completed }} of {{ programme.enrolled }}{% else %}<span class="sheet-quiet">No learners enrolled</span>{% endif %}
+            {%- if programme.in_progress %}<span class="sheet-row-sub">{{ "{:,}".format(programme.in_progress) }} in progress</span>{% endif %}
+            {%- if programme.withdrawn %}<span class="sheet-row-sub">{{ "{:,}".format(programme.withdrawn) }} withdrawn</span>{% endif -%}
+          </span>
+          <svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        </a>
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- else %}
+    {{ sheet_empty("No programmes yet.") }}
     {%- endif %}
   {% endcall %}
+  {%- endif %}
 </div>
 
+{%- if order_contact %}
 <aside class="sheet-aside">
-  {% call sheet_section("Order summary", "receipt-summary", extra_class="order-summary") %}
-    <dl class="sheet-facts" aria-label="Order summary">
-      <div><dt>{{ icon("hash", "sm") }}<span>Reference</span></dt><dd class="tabular">{{ id_text(order.title) }}</dd></div>
-      {%- if order.purchase_order %}<div><dt>{{ icon("file-text", "sm") }}<span>Purchase order</span></dt><dd class="tabular">{{ order.purchase_order }}</dd></div>{% endif %}
-      <div><dt>{{ icon("calendar", "sm") }}<span>Ordered</span></dt><dd class="tabular">{{ order.date_text }}</dd></div>
-      <div><dt>{{ icon("users", "sm") }}<span>Quantity</span></dt><dd class="tabular">{{ order.quantity }}</dd></div>
-      <div><dt>{{ icon("flag", "sm") }}<span>Status</span></dt><dd>{{ status(order.status, order.tone) }}</dd></div>
-    </dl>
-    <ul class="sheet-list sheet-actions" role="list">{{ sheet_action(order.document_href, order.document_label) }}</ul>
-  {% endcall %}
-
-  {%- if order_contact %}
-  {% call sheet_section("A question about this order?", "order-contact-title") %}
-    <a class="sheet-list-link press" href="{{ order_contact.href }}">
-      <span class="sheet-row-title">{{ order_contact.name }}</span>
-      {%- if order_contact.role %}<span class="sheet-row-sub">{{ order_contact.role }}</span>{% endif %}
-    </a>
-  {% endcall %}
-  {%- endif %}
+  {{ point_of_contact(order_contact, "order-contact-title") }}
 </aside>
+{%- endif %}
 </div>
 {% endblock %}

@@ -22,7 +22,7 @@ CUSTOMER_PAGES = ("/", "/orders", "/products", "/people", "/reports", "/contact"
 SAME_SITE = {"Origin": "http://testserver"}
 
 
-@pytest.mark.parametrize("path", ["/switch", "/admin/assign", "/admin/remove", "/admin/access"])
+@pytest.mark.parametrize("path", ["/switch", "/admin/assign", "/admin/access"])
 @pytest.mark.parametrize("root", ["", "/portal"])
 @pytest.mark.parametrize("content_type", ["application/x-www-form-urlencoded", "multipart/form-data; boundary=example"])
 @pytest.mark.parametrize("extra", [0, 1])
@@ -121,10 +121,13 @@ def test_public_landing_shows_only_microsoft_sign_in_without_opening_customer_da
     assert reply.status_code == 200
     assert reply.headers["cache-control"] == "private, no-store"
     assert 'id="portal-sign-in"' in reply.text
-    assert "<title>Sign in · Client Portal</title>" in reply.text
+    assert "<title>Sign in · TrendCraft</title>" in reply.text
+    assert '<meta name="description" content="TrendCraft shows' in reply.text
+    assert '<meta name="theme-color" content="#070B16">' in reply.text
     assert ">Sign in</h1>" in reply.text
     assert reply.text.count('href="/.auth/login/aad?post_login_redirect_uri=%2F"') == 1
-    assert "Sign in with Microsoft" in reply.text
+    assert "Continue with Microsoft" in reply.text
+    assert "<span>TrendCraft</span>" in reply.text and "'s portal" not in reply.text
     assert 'href="/faq"' in reply.text and 'href="/privacy"' in reply.text
     for hidden in ("<form", "<input", 'href="/owner/sign-in"'):
         assert hidden not in reply.text
@@ -235,7 +238,7 @@ def test_control_characters_after_a_real_order_id_are_rejected(client, new_calle
 
 
 @pytest.mark.parametrize("path, form", [
-    ("/admin/remove", {"user_id": "bad\x00id"}),
+    ("/admin/access", {"user_id": "bad\x00id"}),
     ("/admin/assign", {"user_id": "valid text", "customer_id": "bad\x7fid"}),
 ])
 def test_staff_forms_reject_control_characters_before_writes(client, owner_conn, path, form):
@@ -311,17 +314,17 @@ def test_staff_assigns_a_pending_user_then_removes_them(client, new_caller, owne
     overview = client.get("/", headers=pending)
     assert overview.status_code == 200 and "Larkspur" in overview.text
 
-    reply = client.post("/admin/remove", data={"user_id": str(user_id)}, headers={**staff, **SAME_SITE},
+    # Saving the row with no customer ticked takes the access away; saving it again changes and logs nothing.
+    reply = client.post("/admin/access", data={"user_id": str(user_id)}, headers={**staff, **SAME_SITE},
                         follow_redirects=False)
     assert reply.status_code == 303
     assert "not yet assigned" in client.get("/", headers=pending).text
-    reply = client.post("/admin/remove", data={"user_id": str(user_id)}, headers={**staff, **SAME_SITE},
+    reply = client.post("/admin/access", data={"user_id": str(user_id)}, headers={**staff, **SAME_SITE},
                         follow_redirects=False)
     assert reply.status_code == 303
     outcomes = [(r["outcome"], r["customer_id"]) for r in audit_rows_for(owner_conn, staff_object)
                 if r["event"] == "staff assign"]
-    assert outcomes == [("membership assigned", customers["A"]), ("membership removed", customers["A"]),
-                        ("no membership to remove", None)]
+    assert outcomes == [("membership assigned", customers["A"]), ("membership removed", customers["A"])]
 
 
 def test_non_staff_probe_writes_an_audit_row(client, new_caller, owner_conn, customers):
@@ -349,18 +352,18 @@ def test_staff_posts_require_a_matching_origin(client, new_caller, owner_conn, o
     headers = {**staff, "Origin": origin}
     if fetch_site:
         headers["Sec-Fetch-Site"] = fetch_site
-    reply = client.post("/admin/remove", data={"user_id": str(uuid.uuid4())},
+    reply = client.post("/admin/access", data={"user_id": str(uuid.uuid4())},
                         headers=headers, follow_redirects=False)
     assert reply.status_code == 403
-    rows = [r for r in audit_rows_for(owner_conn, staff_object) if r["route"] == "/admin/remove"]
+    rows = [r for r in audit_rows_for(owner_conn, staff_object) if r["route"] == "/admin/access"]
     assert [r["outcome"] for r in rows] == ["cross-site form refused"]
 
 
 def test_staff_origin_normalises_the_default_port(client, new_caller, owner_conn):
     staff, staff_object = new_caller()
     make_staff(owner_conn, staff_object)
-    # A real person with nothing to remove: an unknown one now gets the not-found page, which is not the point here.
-    reply = client.post("/admin/remove", data={"user_id": str(user_id_of(owner_conn, staff_object))},
+    # A real person whose access stays as it is: an unknown one gets the not-found page, which is not the point here.
+    reply = client.post("/admin/access", data={"user_id": str(user_id_of(owner_conn, staff_object))},
                         headers={**staff, "Origin": "http://TESTSERVER:80"}, follow_redirects=False)
     assert reply.status_code == 303
 
@@ -512,5 +515,5 @@ def test_direct_sign_out_page_describes_what_to_do_after_signing_out(client, new
     headers, _ = new_caller()
     reply = client.get("/signed-out", headers=headers)
     assert reply.status_code == 200
-    assert "After signing out" in reply.text
+    assert "Signed out" in reply.text and "close the browser" in reply.text
     assert "Your session has ended" not in reply.text

@@ -252,6 +252,15 @@ a.row:focus-visible::after,
   font-weight: var(--fw-semibold);
 }
 .nav-item[aria-current="page"] .icon { color: var(--nav-accent); }
+/* The product's name heads the rail: one rail row, its mark in the icons' column, linking to Overview. */
+.rail-brand {
+  margin-bottom: var(--s4);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-section);
+}
+.brand-mark { display: block; flex: none; width: var(--icon); height: var(--icon); }
+.brand-mark-tile { fill: var(--brand-mark); }
+.brand-mark-lines { stroke: var(--brand-mark-ink); }
 /* The foot of the rail holds the organisation and account controls. */
 .rail-foot {
   display: flex;
@@ -343,8 +352,36 @@ a.row:focus-visible::after,
   height: var(--hit);
   border-radius: var(--radius);
 }
+/* Phones: the mark mirrors the account button at the top left of the band, and the head starts below them both. */
+.brand-compact {
+  position: absolute;
+  top: max(var(--s1), env(safe-area-inset-top));
+  left: max(var(--s1), env(safe-area-inset-left));
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+}
+@media (max-width: 767px) {
+  .has-nav .band > .wrap { padding-top: calc(max(var(--s1), env(safe-area-inset-top)) + var(--hit)); }
+}
 @media (min-width: 768px) {
-  .account-button-compact { display: none; }
+  .account-button-compact, .brand-compact { display: none; }
+}
+/* Pages without the rail (public, waiting and refusal pages) carry the rail's brand row at the top of the band
+   instead, at every width: the mark on the head's text edge, the name beside it, linking to the start. */
+.band-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: fit-content;
+  min-height: var(--hit);
+  margin: 0 var(--pad) var(--s2);
+  font-size: var(--fs-nav);
+  line-height: var(--lh-nav);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-section);
 }
 /* ---------- Organisation switcher ----------
    Only for a person with two or more customers, directly above the account button and built like it: one rail row,
@@ -565,7 +602,7 @@ a.row:focus-visible::after,
 }
 .head-meta { color: var(--text-2); overflow-wrap: anywhere; }
 @media (max-width: 767px) {
-  .head { flex-direction: column; align-items: flex-start; padding-inline-end: calc(var(--hit) + var(--s1)); }
+  .head { flex-direction: column; align-items: flex-start; }
   .head:not(:has(.head-parent)) { justify-content: center; }
 }
 /* ---------- Figures: four equal cells in one row that share their dividers ----------
@@ -659,12 +696,23 @@ a.row:focus-visible::after,
 }
 .sheet-main, .sheet-aside { display: flex; flex-direction: column; min-width: 0; padding-bottom: var(--s6); }
 .sheet-aside { border-top: var(--rule-w) solid var(--rule); }
+/* Stacked, the cells sit at the top and the white space gathers under the side column, never inside a section. */
+@media (max-width: 1023px) {
+  .sheet-grid { align-content: start; }
+}
 @media (min-width: 1024px) {
   .sheet-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
   .sheet-main, .sheet-aside { padding-bottom: var(--s10); }
   .sheet-main { grid-column: 1; border-right: var(--rule-w) solid var(--lattice); }
   .sheet-aside { grid-column: 2; border-top: 0; }
+  /* A status page (signed out, not found, refused, an error) has one short cell and no side column, so the cell takes
+     the whole width and no divider runs down beside empty space. */
+  .sheet-grid-single { grid-template-columns: minmax(0, 1fr); }
+  .sheet-grid-single > .sheet-main { border-right: 0; }
 }
+/* A status page's sheet, band included, is as narrow as its prose and centred, so each action row ends beside its
+   label and the text, rather than across an empty full-width frame. */
+.page:has(.sheet-grid-single) > :is(.band, .worksheet) > .wrap { max-width: calc(var(--measure) + var(--pad) * 2); }
 /* ---------- Section: a rule on the grid, a 48px heading line, a hairline, then content. No box. ---------- */
 /* Sections stack with no gap between them: the white space belongs to the section, under its content. The first
    section of each column is opened by the band's edge (or, stacked, by the side column's own rule). */
@@ -701,6 +749,9 @@ a.row:focus-visible::after,
 }
 .sheet-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-width: 0; }
 .sheet-count { color: var(--text-2); font-weight: var(--fw-regular); }
+/* What a section covers, after its title in the same quiet weight as a count: "In progress by role  Valuation". */
+.sheet-scope { color: var(--text-2); font-weight: var(--fw-regular); letter-spacing: 0; }
+.sheet-head:has(.sheet-scope) { padding-block: var(--s2); }
 .sheet-meta { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
 .sheet-link { display: inline-flex; align-items: center; flex: none; min-height: var(--hit); }
 .sheet-control {
@@ -1017,8 +1068,7 @@ input[type="checkbox"]:checked::before { visibility: visible; }
 .register > li:last-child { border-bottom: 0; }
 .register > li + li { border-top: 0; }
 .register-head,
-.register a.register-row,
-.register-total {
+.register a.register-row {
   display: grid;
   grid-template-columns: var(--register-columns);
   column-gap: 0;
@@ -1055,9 +1105,6 @@ input[type="checkbox"]:checked::before { visibility: visible; }
   background: var(--frame);
 }
 .register-group .sheet-count { color: inherit; }
-.register-total > span { padding: var(--s3) var(--inset); }
-.register-total > :first-child { grid-column: 1; font-size: var(--fs-label); color: var(--text-2); }
-.register-total > :nth-child(2) { grid-column: 2 / 4; text-align: right; font-weight: var(--fw-semibold); white-space: nowrap; }
 /* Cells of the order register */
 .catalogue-order-course { color: var(--text); }
 .catalogue-purchase-lines { display: grid; gap: var(--s2); }
@@ -1067,6 +1114,7 @@ input[type="checkbox"]:checked::before { visibility: visible; }
 .sheet-section:has(.catalogue-price-toggle:checked) .catalogue-purchase-lines:has(.catalogue-purchase-unit-price) .catalogue-purchase-more { display: none; }
 .sheet-section:has(.catalogue-price-toggle:checked) .catalogue-purchase-lines:has(.catalogue-purchase-unit-price) .catalogue-purchase-format { display: inline; }
 .catalogue-purchase-name { display: block; font-weight: var(--fw-semibold); }
+.catalogue-purchase-quantity { white-space: nowrap; }
 .catalogue-purchase-details, .catalogue-order-po { display: block; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); font-weight: var(--fw-regular); }
 .catalogue-order-amount { text-align: right; font-weight: var(--fw-semibold); }
 .catalogue-order-reference, .catalogue-order-date { color: var(--text); }
@@ -1074,24 +1122,36 @@ input[type="checkbox"]:checked::before { visibility: visible; }
 /* Order items */
 .register a.register-row > .catalogue-line-amount { grid-column: 3; text-align: right; font-weight: var(--fw-semibold); }
 .catalogue-paid-return { margin: 0 0 var(--s2) var(--pad); }
-/* Products: course (with its format as the second line), reference, list price, booked units. */
-.register-products { --register-columns: minmax(0, 1fr) var(--col-ref) var(--col-count) var(--col-count) var(--col-go); }
+/* Courses: course (with its format as the second line), reference, list price. Booked units are the side column's,
+   by course. */
+.register-products { --register-columns: minmax(0, 1fr) var(--col-ref) var(--col-count) var(--col-go); }
 .register-products .product-reference { color: var(--text); }
 .register-products .product-price { font-weight: var(--fw-semibold); }
-@media (min-width: 1024px) {
-  .product-units-word { display: none; }
-}
 @media (max-width: 1023px) {
   .register-products { --register-columns: minmax(0, 1fr) auto var(--col-go); }
   .register-products a.register-row > .product-course { grid-column: 1; grid-row: 1; padding-bottom: var(--s1); }
   .register-products a.register-row > .product-reference { grid-column: 1; grid-row: 2; padding-block: 0 var(--s3); font-size: var(--fs-label); color: var(--text-2); }
-  .register-products a.register-row > .product-price { grid-column: 2; grid-row: 1; }
-  .register-products a.register-row > .product-units { grid-column: 2; grid-row: 2; padding-block: 0 var(--s3); font-size: var(--fs-label); color: var(--text-2); }
-  .register-products a.register-row > .record-chevron { grid-column: 3; grid-row: 1; }
+  .register-products a.register-row > .product-price { grid-column: 2; grid-row: 1; }  .register-products a.register-row > .record-chevron { grid-column: 3; grid-row: 1; }
 }
-/* The course page: its programmes and orders as registers, the example exercise as prose on the grid. */
+/* The course and order pages: programmes as a register on an order, orders as a register on a course, the example
+   exercise as prose on the grid. On the course page the programmes are a short list in the side column. */
 .register-course-programmes { --register-columns: minmax(0, 1fr) var(--col-status) var(--col-count) var(--col-go); }
-.register-course-orders { --register-columns: minmax(0, 1fr) var(--col-date) var(--col-count) var(--col-status) var(--col-go); }
+.register-course-orders { --register-columns: minmax(0, 1fr) var(--col-date) var(--col-count) var(--col-status) var(--col-go) var(--col-go); }
+/* Each order row keeps its order document as an icon in its own column before the chevron: a link of its own, laid
+   over the row on the same columns (the row leaves that cell empty). */
+.register-course-orders > li:not(.register-head) { display: grid; grid-template-columns: var(--cell-edge) var(--register-columns) var(--cell-edge); }
+.register-course-orders > li > a.register-row { grid-column: 1 / -1; grid-row: 1; }
+.course-order-document {
+  position: relative;
+  z-index: 1;
+  grid-column: -4 / -3;
+  grid-row: 1;
+  display: flex;
+  justify-content: center;
+  padding-top: calc(var(--s3) + (var(--lh-body) - var(--icon-sm)) / 2);
+  color: var(--accent);
+}
+.course-programme-list .status { flex: none; }
 .course-programme-completed { display: flex; flex-direction: column; align-items: flex-end; }
 @media (max-width: 1023px) {
   .register-course-programmes { --register-columns: minmax(0, 1fr) auto var(--col-go); }
@@ -1099,12 +1159,13 @@ input[type="checkbox"]:checked::before { visibility: visible; }
   .register-course-programmes a.register-row > .course-programme-status { grid-column: 1; grid-row: 2; padding-top: 0; }
   .register-course-programmes a.register-row > .course-programme-completed { grid-column: 2; grid-row: 2; padding-top: 0; }
   .register-course-programmes a.register-row > .record-chevron { grid-column: 3; grid-row: 1; }
-  .register-course-orders { --register-columns: minmax(0, 1fr) auto var(--col-go); }
+  .register-course-orders { --register-columns: minmax(0, 1fr) auto var(--col-go) var(--col-go); }
   .register-course-orders a.register-row > .course-order-reference { grid-column: 1; grid-row: 1; padding-bottom: 0; }
   .register-course-orders a.register-row > .course-order-date { grid-column: 1; grid-row: 2; padding-block: 0 var(--s3); font-size: var(--fs-label); color: var(--text-2); }
   .register-course-orders a.register-row > .course-order-quantity { grid-column: 2; grid-row: 1; padding-bottom: 0; }
   .register-course-orders a.register-row > .course-order-status { grid-column: 2; grid-row: 2; padding-block: 0 var(--s3); justify-self: end; }
-  .register-course-orders a.register-row > .record-chevron { grid-column: 3; grid-row: 1; }
+  .register-course-orders a.register-row > .course-order-document-slot { grid-column: 3; grid-row: 1; }
+  .register-course-orders a.register-row > .record-chevron { grid-column: 4; grid-row: 1; }
 }
 .course-exercise-title { font-weight: var(--fw-semibold); }
 /* The exercise's evidence: equal cells under a hairline, sharing their dividers like the band's figures. */
@@ -1155,7 +1216,8 @@ input[type="checkbox"]:checked::before { visibility: visible; }
 /* A register of rows that open nothing (How it works' outcomes and messages, the audit log): the same columns and
    hairlines, no tint. */
 .register-outcomes, .register-messages { --register-columns: minmax(0, 2fr) minmax(0, 3fr); }
-.register-audit, .register-audit-wrap { --register-columns: var(--col-when) minmax(0, 1fr) var(--col-audit-details); }
+/* The event keeps room for its words (it never breaks inside one); the details take what is left, up to their width. */
+.register-audit, .register-audit-wrap { --register-columns: var(--col-when) minmax(var(--col-audit-event), 1fr) minmax(0, var(--col-audit-details)); }
 /* The audit log's column labels sit outside the live list, so rows that arrive are added under them. */
 .register-audit-head { border-bottom: var(--hairline-w) solid var(--hairline); }
 /* Waiting for access and With access: the account (its two identifiers whole), when it was seen, the one action. */
@@ -1168,18 +1230,23 @@ input[type="checkbox"]:checked::before { visibility: visible; }
 }
 .register > li.access-row > * { min-width: 0; padding: var(--s3) var(--inset); }
 .access-account { display: flex; flex-direction: column; gap: var(--s1); }
+/* Who the row is (a name, or the account's short reference) and, under it, the role on every row. */
+.access-name { color: var(--text); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.access-role { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text); }
 .access-account .def-compact { grid-template-columns: var(--def-compact-label-w) minmax(0, var(--col-account)); }
 .admin-section .sheet-title { display: flex; align-items: center; gap: var(--s2); }
-.access-details { border-top: 0; min-width: 0; }
-.sheet-disclosure.access-details > summary { justify-content: flex-start; gap: var(--s1); padding: 0; color: var(--accent); }
-.sheet-disclosure.access-details > summary::after {
+/* Details inside a staff row (a person's IDs, an audit entry's facts): the same small disclosure in both lists, its
+   label in the accent colour and a chevron that turns when it opens. */
+.row-disclosure { border-top: 0; min-width: 0; }
+.sheet-disclosure.row-disclosure > summary { justify-content: flex-start; gap: var(--s1); padding: 0; color: var(--accent); }
+.sheet-disclosure.row-disclosure > summary::after {
   inset: var(--s2) 0;
   border-radius: calc(var(--radius-hover) - var(--s2));
   outline: var(--s2) solid var(--tint-hover);
 }
-.sheet-disclosure.access-details > summary > .record-chevron { color: currentColor; }
+.sheet-disclosure.row-disclosure > summary > .record-chevron { color: currentColor; }
 .admin-account-ids { padding-bottom: var(--s2); }
-.access-staff { font-size: var(--fs-label); }
+.sheet-foot[data-swap="changes-cut"][hidden] { display: none; }
 /* The contractor mark: the plain word, no mark, no colour. It labels the person and grants nothing. */
 .access-kind { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text); }
 .access-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); }
@@ -1193,6 +1260,15 @@ input[type="checkbox"]:checked::before { visibility: visible; }
 /* Beside the account, the account cell's own padding is the gap, so the identifiers keep their full column. */
 .register > li.access-row > .access-form { padding-left: 0; }
 .access-set { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 0; border: 0; }
+/* Each group of tick boxes is labelled (Role, Customers) in small capitals, so the two columns read apart. */
+.access-legend {
+  padding: var(--s1) 0 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  letter-spacing: var(--track-kicker);
+  text-transform: uppercase;
+  color: var(--text-2);
+}
 .access-choice { color: var(--text); font-size: var(--fs-body); line-height: var(--lh-body); }
 .access-choice > span { overflow-wrap: anywhere; }
 /* Below 1400px the action goes under the account, which then has the row's width to itself: beside it, the two
@@ -1208,6 +1284,10 @@ input[type="checkbox"]:checked::before { visibility: visible; }
 }
 /* The data sync: its state, three facts, then the two actions. */
 .sync-note { display: flex; flex-direction: column; gap: var(--s1); }
+/* What the last update changed sits under the sync facts; an update that changed nothing leaves no list (the Changed
+   figure already says 0), and rows arriving live show it again. */
+.admin-changes { border-top: var(--hairline-w) solid var(--hairline); }
+.admin-changes:not(:has(> li)) { display: none; }
 .sync-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s2); padding: var(--s1) var(--pad); border-top: var(--hairline-w) solid var(--hairline); }
 .sheet-button-danger { color: var(--danger); }
 .sheet-button[hidden] { display: none; }
@@ -1233,14 +1313,13 @@ input[type="checkbox"]:checked::before { visibility: visible; }
 .audit-when { display: flex; flex-direction: column; }
 .audit-time { font-weight: var(--fw-semibold); }
 .audit-date { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
-.audit-what { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); }
+.register > li.audit-row > .audit-what { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); overflow-wrap: break-word; }
 .audit-title, .audit-class { display: inline-flex; align-items: center; gap: var(--s2); }
 .audit-event { color: var(--text); font-weight: var(--fw-semibold); }
 .audit-outcome, .audit-class { font-size: var(--fs-label); line-height: var(--lh-label); }
 .audit-outcome { color: var(--text-2); }
 .audit-outcome:empty, .audit-class[hidden] { display: none; }
 .audit-details .id { font-size: inherit; line-height: inherit; }
-.audit-details-wrap summary { min-height: var(--hit); align-content: center; color: var(--accent); cursor: pointer; }
 .audit-details-wrap .audit-details { margin-top: var(--s2); }
 .audit-details-wrap:has(.audit-details[hidden]) { visibility: hidden; }
 /* Phones and the 768px rail: the same cells, stacked into two lines so nothing is squeezed. Course first, then
@@ -1259,9 +1338,6 @@ input[type="checkbox"]:checked::before { visibility: visible; }
   .register-lines a.register-row > .order-line-qty { grid-column: 1; grid-row: 2; padding-top: 0; font-size: var(--fs-label); color: var(--text-2); }
   .register-lines a.register-row > .catalogue-line-amount { grid-column: 2; grid-row: 2; padding-top: 0; }
   .register-lines a.register-row > .record-chevron { grid-column: 3; grid-row: 1; }
-  .register-lines .register-total > :first-child { grid-column: 1; }
-  .register-lines .register-total > :nth-child(2) { grid-column: 2; }
-  .register-lines .register-total { grid-template-columns: minmax(0, 1fr) auto var(--col-go); }
 }
 /* Hover: a soft tint as wide as the row, never as narrow as the words. Pointer devices only. */
 @media (hover: hover) and (pointer: fine) {
@@ -1489,13 +1565,6 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
 .button-busy.is-busy > .button-label { opacity: 0; }
 .button-busy.is-busy > .activity { opacity: 1; }
 .button-busy.is-busy { pointer-events: none; }
-/* Remove asks once more before it acts: the label swaps to Confirm in place. */
-.remove .button-label { display: inline-grid; }
-.button-label > .confirm-idle,
-.button-label > .confirm-armed { grid-area: 1 / 1; }
-.confirm-armed { opacity: 0; }
-.is-armed .confirm-idle { opacity: 0; }
-.is-armed .confirm-armed { opacity: 1; }
 /* Native select, drawn as a control of the same height as the button beside it */
 .select {
   min-height: var(--hit);
@@ -1784,12 +1853,6 @@ a.catalogue-receipt-line {
   padding: var(--s4) var(--s3);
 }
 .catalogue-line-amount { grid-column: 3; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.catalogue-receipt-total-value {
-  display: block;
-  font-weight: var(--fw-semibold);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
 .record-chevron { color: var(--text-3); flex: none; }
 a.row > .record-chevron { grid-row: 1; grid-column: -2; align-self: center; }
 a.catalogue-receipt-line > .record-chevron { grid-row: 1 / span 2; }
@@ -1853,13 +1916,13 @@ details.learning-role.catalogue-paid-spend-sources { background: transparent; }
    An outline adds visual room on the sides without increasing scroll width. */
 :where(.roster-views a, .people-views a, .sheet-link, .back-link, .sheet-control,
        .catalogue-paid-spend-source, .catalogue-paid-spend-sources summary,
-       .audit-details-wrap summary, .people-search-submit, .learning-search-clear) {
+       .people-search-submit, .learning-search-clear) {
   position: relative;
   isolation: isolate;
 }
 :where(.roster-views a, .people-views a, .sheet-link, .back-link, .sheet-control,
        .catalogue-paid-spend-source, .catalogue-paid-spend-sources summary,
-       .audit-details-wrap summary, .people-search-submit, .learning-search-clear)::after {
+       .people-search-submit, .learning-search-clear)::after {
   content: "";
   position: absolute;
   inset: var(--s3) 0;
@@ -1876,7 +1939,7 @@ details.learning-role.catalogue-paid-spend-sources { background: transparent; }
 @media (prefers-reduced-motion: no-preference) {
   :where(.roster-views a, .people-views a, .sheet-link, .back-link, .sheet-control,
          .catalogue-paid-spend-source, .catalogue-paid-spend-sources summary,
-         .audit-details-wrap summary, .people-search-submit, .learning-search-clear)::after {
+         .people-search-submit, .learning-search-clear)::after {
     transition: opacity var(--dur-ack) var(--ease-out);
   }
 }
@@ -1886,8 +1949,8 @@ details.learning-role.catalogue-paid-spend-sources { background: transparent; }
   .course-decision-choice:hover::after,
   :where(.roster-views a, .people-views a, .sheet-link, .back-link, .sheet-control:not(:has(:disabled)),
          .catalogue-paid-spend-source, .catalogue-paid-spend-sources summary,
-         .audit-details-wrap summary, .people-search-submit, .learning-search-clear):not(:disabled):hover::after {
+         .people-search-submit, .learning-search-clear):not(:disabled):hover::after {
     opacity: 1;
   }
-  :is(.report-latest-link, .landing-owner a):hover { text-decoration: underline; }
+  :is(.latest-completion-link, .landing-owner a):hover { text-decoration: underline; }
 }

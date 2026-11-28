@@ -164,11 +164,9 @@
   .live-arrive { animation: live-arrive var(--dur-value) var(--ease-snappy) backwards; }
   .live-flash::before { animation: flash var(--dur-value) var(--ease-out) both; }
   .swap-in { animation: fade-in var(--dur-reduce) var(--ease-out) backwards; }
-  /* A busy button swaps its label for the activity bar; Remove swaps to Confirm. */
+  /* A busy button swaps its label for the activity bar. */
   .button-busy > .button-label,
-  .button-busy > .activity,
-  .confirm-idle,
-  .confirm-armed { transition: opacity var(--dur-ack) var(--ease-out); }
+  .button-busy > .activity { transition: opacity var(--dur-ack) var(--ease-out); }
   .is-busy .activity-fill { animation: activity-sweep var(--dur-activity) var(--ease-out); }
   .is-busy .activity-fill.is-again { animation-name: activity-sweep-again; }
 }
@@ -176,8 +174,6 @@
   .live-arrive, .swap-in { animation: fade-in var(--dur-reduce) var(--ease-out) backwards; }
   .live-flash::before { animation: flash var(--dur-reduce) var(--ease-out) both; }
   .button-busy > .button-label,
-  .button-busy > .activity,
-  .confirm-idle,
-  .confirm-armed { transition: opacity var(--dur-reduce) var(--ease-out); }
+  .button-busy > .activity { transition: opacity var(--dur-reduce) var(--ease-out); }
   .activity-fill { width: var(--activity-still-w); }
 }

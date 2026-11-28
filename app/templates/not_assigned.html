@@ -3,33 +3,35 @@
     Without it a new user would get an error instead of being told to wait for staff.
 
     Context it expects, on top of base.html's (with no user):
-      tenant_id  the tenant ID, whole
-      object_id  the object ID, whole (staff match the two against the Admin page's waiting list)
+      tenant_id  the tenant ID, whole, shown as the Organisation ID
+      object_id  the object ID, whole, shown as the Account ID (staff match it against the Admin page's waiting list)
       is_staff   True adds a way into the staff page -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_section, sheet_action, id_text %}
+{% from "_parts.html" import page_head, sheet_action, sheet_section, id_text %}
 
 {% block band %}
-{{ page_head("Not yet assigned", meta="Your account is waiting for staff to link it", alone=true) }}
+{{ page_head("Not yet assigned", meta="Staff have not yet assigned your account to a client organisation", alone=true) }}
 {% endblock %}
 
 {% block content %}
-<div class="sheet-grid">
+<div class="sheet-grid sheet-grid-single">
 <div class="sheet-main">
-  {% call sheet_section("What to do", "next-heading") %}
+  <section class="sheet-section" aria-label="Next steps">
     <div class="sheet-prose">
-      <p>Staff have not yet assigned your account to a client organisation; quote these details if they ask which one is yours. Check again once they have linked it.</p>
+      <p>If staff ask which account is yours, quote the details under Your account. Check again once they have linked it.</p>
     </div>
     <ul class="sheet-list sheet-actions" role="list">
       {{ sheet_action("/", "Check again") }}
       {{ sheet_action("/me", "My account") }}
       {%- if is_staff %}{{ sheet_action("/admin", "Go to admin") }}{% endif %}
+      {{ sheet_action(sign_out_url, "Sign out") }}
     </ul>
-  {% endcall %}
+  </section>
+
   {% call sheet_section("Your account", "account-heading") %}
     <dl class="sheet-facts" aria-label="Your account">
-      <div><dt>Tenant ID</dt><dd>{{ id_text(tenant_id) }}</dd></div>
-      <div><dt>Object ID</dt><dd>{{ id_text(object_id) }}</dd></div>
+      <div><dt>Organisation ID</dt><dd>{{ id_text(tenant_id) }}</dd></div>
+      <div><dt>Account ID</dt><dd>{{ id_text(object_id) }}</dd></div>
     </dl>
   {% endcall %}
 </div>
