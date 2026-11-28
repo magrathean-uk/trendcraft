@@ -1,73 +1,120 @@
-{#- Point of contact: the customer's account manager (or the PORTAL_CONTACT_OVERRIDE person), opened from Overview or People.
+{#- Point of contact: the customer's account manager (or the PORTAL_CONTACT_OVERRIDE person), opened from Overview or
+    People, or from a learner's completion record with that record as the question.
     Rendered by contact_page in app/main.py.
-    Without it the Overview's contact card would lead nowhere.
+    Without it the Overview's contact link would lead nowhere.
 
     Context it expects, on top of base.html's:
-      crumbs identify the return path to Overview, People or the learner
-      contact    None, or dict: name (travels in from Overview), role, email, phone, phone_href ("tel:…") -#}
+      crumbs             the return path to Overview, People or the learner (the head's parent line links back)
+      contact            None, or dict: name (travels in from Overview), role, email, phone, phone_href ("tel:…")
+      contact_email_href mailto: address, with the subject when there is a question
+      question_context   None, or the learner's completion record the question is about
+      draft_body, draft_href  the prepared completion enquiry, when there is a question and an email address
+      learning_sync      when the portal last synced, for the question's record -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_header, learning_sync_status %}
-{% block content %}
-<div class="{% if contact and question_context %}service-page service-contact service-contact--context{% else %}narrow service-page service-contact{% endif %}"{% if contact and question_context %} role="region" aria-label="Your question"{% endif %}>
-{% call page_header(contact.name if contact else "Point of contact", crumbs=crumbs, class_name="service-contact-context-head" if contact and question_context else "", transition=contact is not none) %}
-  {%- if contact and contact.role %}<p class="page-sub">{{ contact.role }}</p>{% endif %}
-{% endcall %}
-
-{%- if contact and question_context %}
-<section class="service-contact-context-question">
-<div class="service-question rise" style="--i: 0">
-  <section class="learning-completion-record" aria-label="Completion record">
-  <h2 class="learning-statement-title">{{ question_context.programme }}</h2>
-  <p class="service-question-learner">Learner: {{ question_context.learner }}</p>
-  <p class="learning-statement-reference"><span>Programme reference</span> {{ question_context.reference }}</p>
-  <dl class="learning-statement-outcome tabular" aria-label="Recorded result" data-vt-result>
-    <div><dt>Learner status</dt><dd class="record-status tone-{{ question_context.tone }}">{{ question_context.status }}</dd></div>
-    <div class="service-result-date"><dt>Recorded completion date</dt><dd>{% if question_context.completed_on_iso %}<time class="learning-result-time" datetime="{{ question_context.completed_on_iso }}">{{ question_context.completed_on }}</time>{% else %}Not recorded{% endif %}</dd></div>
-  </dl>
-  {{ learning_sync_status(learning_sync) }}
-  </section>
-</div>
-</section>
-{%- endif %}
-
+{% from "_parts.html" import page_head, sheet_section, sheet_empty, learning_sync_status, id_text %}
 {%- set phone_href = contact.phone_href if contact and contact.phone_href != 'tel:' else none %}
-{%- if contact_email_href or phone_href %}
-<section class="card service-contact-card{% if contact and question_context %} service-contact-context-actions{% endif %} rise" style="--i: 0" aria-label="Point of contact">
-  <ul class="service-contact-methods" aria-label="Direct contact methods">
-    {%- if contact_email_href %}
-    <li><a class="service-contact-method press" href="{{ contact_email_href }}"><svg class="icon icon-sm tone-accent" aria-hidden="true"><use href="#i-mail"/></svg><span class="service-contact-copy"><span class="service-contact-label">Email</span><span class="service-contact-value">{{ contact.email.split("@")[0] }}<wbr>{% if "@" in contact.email %}@{{ contact.email.split("@", 1)[1] }}{% endif %}</span></span><svg class="icon icon-xs chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></li>
-    {%- endif %}
-    {%- if phone_href %}
-    <li><a class="service-contact-method press" href="{{ phone_href }}"><svg class="icon icon-sm tone-accent" aria-hidden="true"><use href="#i-phone"/></svg><span class="service-contact-copy"><span class="service-contact-label">Call</span><span class="service-contact-value tabular">{{ contact.phone }}</span></span><svg class="icon icon-xs chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></li>
-    {%- endif %}
-  </ul>
-  {%- if draft_href %}
-  <details class="service-enquiry-draft">
-    <summary class="press"><span>Prepare a completion enquiry</span><svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
-    <p>Review these details before opening your email app. You can edit the message there.</p>
-    <p class="service-enquiry-preview">{{ draft_body }}</p>
-    <a class="text-link press service-enquiry-open" href="{{ draft_href }}">Open email draft</a>
-  </details>
+{%- set first_name = contact.name.split(' ', 1)[0] if contact else none %}
+{%- set guide = [
+  ("An order", "In Orders, the reference beneath the course name", "SO-73EQ97", "/orders"),
+  ("A programme", "In Reports, the reference beneath the programme name", "PG-VNMAQR", "/reports"),
+  ("A learner", "In People, choose Learners and open the name", "PN-JPVMW7", "/people?view=learners"),
+  ("Your sign-in", "In My account, under Support details", "Tenant ID and Object ID", "/me"),
+] -%}
+
+{% block band %}
+{{ page_head(contact.name if contact else "Point of contact", crumbs=crumbs, transition=contact is not none,
+             meta=(contact.role if contact and contact.role else "Your account manager"), alone=true) }}
+{% endblock %}
+
+{% macro email_text(email) -%}
+{{ email.split("@")[0] }}<wbr>{% if "@" in email %}@{{ email.split("@", 1)[1] }}{% endif %}
+{%- endmacro %}
+
+{% block content %}
+<div class="sheet-grid">
+<div class="sheet-main">
+  {%- if contact and question_context %}
+  {% call sheet_section("Your question", "question-heading", extra_class="contact-question", attrs=' role="region" aria-label="Your question"' | safe) %}
+    <dl class="sheet-facts" aria-label="Recorded result" data-vt-result>
+      <div><dt>Programme</dt><dd>{{ question_context.programme }}</dd></div>
+      <div><dt>Learner</dt><dd>{{ question_context.learner }}</dd></div>
+      <div><dt>Reference</dt><dd>{{ id_text(question_context.reference) }}</dd></div>
+      <div><dt>Learner status</dt><dd class="status status-{{ question_context.tone }}">{{ question_context.status }}</dd></div>
+      <div><dt>Recorded completion date</dt><dd>{% if question_context.completed_on_iso %}<time class="learning-result-time" datetime="{{ question_context.completed_on_iso }}">{{ question_context.completed_on }}</time>{% else %}Not recorded{% endif %}</dd></div>
+    </dl>
+    <div class="sheet-foot">{{ learning_sync_status(learning_sync, note=true) }}</div>
+  {% endcall %}
   {%- endif %}
-</section>
-{%- elif contact %}
-<section class="empty{% if question_context %} service-contact-context-actions{% endif %} rise" style="--i: 0">
-  <p class="empty-title">No contact details yet</p>
-</section>
-{%- else %}
-<section class="empty rise" style="--i: 0">
-  <p class="empty-title">No contact yet</p>
-  <p class="empty-text">Your account manager appears here once one is assigned to your organisation.</p>
-</section>
-{%- endif %}
 
-{%- if contact and question_context %}
-<div class="service-question-details service-contact-context-details">
-  <dl class="learning-record-checkpoint tabular" aria-label="Programme record"><div><dt>Programme dates</dt><dd>{{ question_context.dates }}</dd></div></dl>
-  <p class="learning-result-source">This is the portal record. Include the programme reference above when you contact {{ contact.name.split(' ', 1)[0] }} so they can check the source.</p>
+  {%- set reach_title = "How to reach " ~ first_name if contact else "Point of contact" %}
+  {% call sheet_section(reach_title, "reach-heading", extra_class="contact-reach") %}
+    {%- if contact_email_href or phone_href %}
+    <div class="sheet-prose">
+      <p>{% if question_context %}Include the programme reference when you contact {{ first_name }}, so they can check the source record.{% else %}{{ first_name }} handles orders, programmes and learner records for your organisation. Share the matching reference when you ask about one.{% endif %}</p>
+    </div>
+    <ul class="sheet-list sheet-actions" role="list" aria-label="Direct contact methods">
+      {%- if contact_email_href %}
+      <li><a class="sheet-list-link sheet-action contact-method press" href="{{ contact_email_href }}"><span><span class="sheet-row-title">Email</span><span class="sheet-row-sub">{{ email_text(contact.email) }}</span></span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></li>
+      {%- endif %}
+      {%- if phone_href %}
+      <li><a class="sheet-list-link sheet-action contact-method press" href="{{ phone_href }}"><span><span class="sheet-row-title">Call</span><span class="sheet-row-sub tabular">{{ contact.phone }}</span></span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></li>
+      {%- endif %}
+    </ul>
+    {%- if draft_href %}
+    <details class="sheet-disclosure contact-draft">
+      <summary class="press"><span>Prepare a completion enquiry</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
+      <div class="sheet-prose">
+        <p>Review these details before opening your email app. You can edit the message there.</p>
+        <p class="contact-draft-preview">{{ draft_body }}</p>
+      </div>
+      <ul class="sheet-list sheet-actions" role="list"><li><a class="sheet-list-link sheet-action press" href="{{ draft_href }}"><span>Open email draft</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></li></ul>
+    </details>
+    {%- endif %}
+    {%- elif contact %}
+    {{ sheet_empty("No contact details yet") }}
+    {%- else %}
+    {{ sheet_empty("No contact yet. Your account manager appears here once one is assigned to your organisation.") }}
+    {%- endif %}
+  {% endcall %}
+
+  {% call sheet_section("What to share", "guide-heading", count=guide | length, extra_class="contact-guide") %}
+    <div class="sheet-prose">
+      <p>Share the matching reference when you ask your training provider about an order, programme or learner. The references below are examples.</p>
+    </div>
+    <ul class="register register-guide" role="list" aria-label="What to share">
+      <li class="register-head" aria-hidden="true"><span>About</span><span>Where to find it</span><span>Example</span><span></span></li>
+      {%- for about, where, example, href in guide %}
+      <li>
+        <a class="register-row press" href="{{ href }}">
+          <span class="sheet-row-title">{{ about }}</span>
+          <span class="guide-where">{{ where }}</span>
+          <span class="guide-example"><span class="visually-hidden">Example: </span>{{ example }}</span>
+          <svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        </a>
+      </li>
+      {%- endfor %}
+    </ul>
+  {% endcall %}
 </div>
-{%- endif %}
 
-{% include "_support_examples.html" %}
+<aside class="sheet-aside">
+  {%- if contact %}
+  {% call sheet_section("Contact details", "contact-details-heading") %}
+    <dl class="sheet-facts" aria-label="Contact details">
+      <div><dt>Name</dt><dd>{{ contact.name }}</dd></div>
+      {%- if contact.role %}<div><dt>Role</dt><dd>{{ contact.role }}</dd></div>{% endif %}
+      {%- if contact_email_href %}<div><dt>Email</dt><dd>{{ email_text(contact.email) }}</dd></div>{% endif %}
+      {%- if phone_href %}<div><dt>Phone</dt><dd class="tabular">{{ contact.phone }}</dd></div>{% endif %}
+    </dl>
+  {% endcall %}
+  {%- endif %}
+  {%- if contact and question_context %}
+  {% call sheet_section("Programme record", "programme-record-heading") %}
+    <dl class="sheet-facts" aria-label="Programme record">
+      <div><dt>Programme dates</dt><dd class="tabular">{{ question_context.dates }}</dd></div>
+    </dl>
+  {% endcall %}
+  {%- endif %}
+</aside>
 </div>
 {% endblock %}

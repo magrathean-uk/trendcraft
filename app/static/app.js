@@ -603,29 +603,6 @@
     return /ms$/.test(value) ? number : number * 1000;
   }
 
-  // Connect each screenshot to its explanation when someone comes to the examples.
-  // Sign-out has a short return guide. Long guides leave initially visible examples still.
-  function cueEvidenceWhenSeen() {
-    if (reduceMotion.matches || location.hash || !("IntersectionObserver" in window)) return;
-    var examples = document.querySelectorAll(".service-privacy-example-grid figure, .service-access-example-grid figure, .service-sign-out-examples figure");
-    if (!examples.length) return;
-    var signOutGuide = document.querySelector(".service-sign-out-examples");
-    var navigation = performance.getEntriesByType("navigation")[0];
-    if (navigation && "type" in navigation && navigation.type === "back_forward") return;
-    var hasScrolled = false;
-    window.addEventListener("scroll", function () { hasScrolled = true; }, { once: true, passive: true });
-    var observer = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (!entry.isIntersecting || (!hasScrolled && !signOutGuide) || location.hash) return;
-        observer.unobserve(entry.target);
-        entry.target.classList.add("is-evidence-seen");
-      });
-    }, { threshold: 0.1 });
-    examples.forEach(function (example) {
-      if (signOutGuide || example.getBoundingClientRect().top >= window.innerHeight) observer.observe(example);
-    });
-  }
-
   /* ---------- Charts: draw in once when first seen, and a readout that follows the pointer ---------- */
 
   function drawChartsWhenSeen() {
@@ -1044,7 +1021,6 @@
 
   rollMetricsWhenSeen();
   drawChartsWhenSeen();
-  cueEvidenceWhenSeen();
   document.querySelectorAll("[data-chart-plot]").forEach(function (candidate) {
     if (candidate instanceof HTMLElement) followPointer(candidate);
   });

@@ -23,6 +23,14 @@
   {%- if item.key == navigation_source_key -%}{%- set navigation_source.value = item -%}{%- endif -%}
 {%- endfor -%}
 {%- set help_from = navigation_source.value.key if navigation_source.value else none -%}
+{#- On How it works and Privacy, the head's parent line links back to where the visitor came from, if anywhere. -#}
+{%- if not user and account_return -%}
+  {%- set help_back = ("/me" ~ ("?from=" ~ account_section if account_section else ""), "My account") -%}
+{%- elif not user and navigation_source.value and is_public_help -%}
+  {%- set help_back = (navigation_source.value.href, navigation_source.value.label) -%}
+{%- else -%}
+  {%- set help_back = none -%}
+{%- endif -%}
 {%- from "_parts.html" import account_avatar, theme_control -%}
 <!doctype html>
 <html lang="en-GB" class="skip-entrance" data-theme="{{ theme }}">
@@ -46,7 +54,6 @@
 <link rel="stylesheet" href="{{ static_url('app.css') }}">
 <link rel="stylesheet" href="{{ static_url('catalogue.css') }}">
 <link rel="stylesheet" href="{{ static_url('learning.css') }}">
-<link rel="stylesheet" href="{{ static_url('service.css') }}">
 <link rel="stylesheet" href="{{ static_url('motion.css') }}">
 <script src="{{ static_url('transitions.js') }}"></script>
 <script src="{{ static_url('app.js') }}" defer></script>
@@ -85,26 +92,16 @@
   {%- endif %}
 
   <main class="page" id="content">
-    {%- if not user %}
-    <header class="public-bar">
-      <a class="public-brand press" href="/"><span class="brand-name">{{ portal_name }}</span></a>
-    </header>
-    {%- endif %}
     {%- if user %}
     <button class="account-button account-button-compact press" type="button" aria-label="Account" aria-haspopup="dialog" aria-expanded="false" aria-controls="account-popover" data-popover-for="account-popover">
       {{ account_avatar(user) }}
     </button>
     {%- endif %}
-    {%- if not user and account_return %}
-    <a class="back-link press" href="/me{% if account_section %}?from={{ account_section }}{% endif %}"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>My account</span></a>
-    {%- elif not user and navigation_source.value and is_public_help %}
-    <a class="back-link press" href="{{ navigation_source.value.href }}"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>{{ navigation_source.value.label }}</span></a>
-    {%- endif %}
     {%- set band = self.band() %}
     {%- if band | trim %}
     <div class="band"><div class="wrap">{{ band }}</div></div>
     {%- endif %}
-    <div class="worksheet{% block sheet_class %} worksheet-legacy{% endblock %}"><div class="wrap portal-content">
+    <div class="worksheet{% block sheet_class %}{% endblock %}"><div class="wrap portal-content">
     {% block content %}{% endblock %}
     </div></div>
 

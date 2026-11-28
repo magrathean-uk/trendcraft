@@ -1,67 +1,65 @@
-{#- Course catalogue: each linked course pairs a sample exercise with its format, reference and list price.
+{#- Products: the customer's course catalogue as one register (course and format, reference, list price, booked units),
+    with booked units by course and the formats in the side column.
     Rendered by products_page in app/main.py. Without it a customer could not see what they can book. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, facts_line, id_text, pounds, section_head %}
-{% from "_activity.html" import ranked_chart %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, meter, id_text, pounds %}
+
+{% block sheet_class %}{% endblock %}
+
 {% block band %}
 {{ page_head("Products", parent=user.customer_name, stamp=stamp, meta=summary | join(" · ") if summary else "No products yet") }}
 {{ figures_strip(figures) }}
 {% endblock %}
-{% block content %}
 
-<div class="page-columns">
-<div class="page-primary">
-{%- if products %}
-{{ section_head("Course catalogue", "catalogue-heading") }}
-<ul class="catalogue-product-grid" aria-labelledby="catalogue-heading">
-  {%- for product in products %}
-  <li class="rise" style="--i: {{ loop.index0 }}">
-    <a class="card catalogue-product-card catalogue-product-row record-return-target press"
-       href="{{ product.href }}" id="{{ product.target }}">
-      <div class="catalogue-product-body{% if product.exercise_image and product.sample %} catalogue-product-body--exercise{% endif %}">
-        <span class="catalogue-product-title vt-title" data-vt-title>{{ product.title }}</span>
-        <svg class="icon icon-xs catalogue-product-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-        {%- if product.sample or product.cover %}
-        <div class="catalogue-product-example{% if product.cover %} has-illustration{% endif %}">
-          {%- if product.sample %}
-          <span class="catalogue-product-sample">
-            <span class="catalogue-product-sample-label">Sample exercise</span>
-            <span class="catalogue-product-sample-text">{{ product.sample.teaser }}</span>
-          </span>
-          {%- endif %}
-          {%- if product.cover %}
-          <figure class="catalogue-product-illustration" data-vt-cover>
-            <img src="/static/{{ product.cover }}" alt="" width="768" height="512" decoding="async">
-            <figcaption>Workplace illustration</figcaption>
-          </figure>
-          {%- endif %}
-          {%- if product.exercise_image and product.sample %}
-          <figure class="catalogue-product-illustration catalogue-product-exercise-image">
-            <img src="/static/{{ product.exercise_image }}" alt="" width="768" height="576" loading="lazy" decoding="async">
-            <figcaption>Exercise illustration</figcaption>
-          </figure>
-          {%- endif %}
-        </div>
-        {%- endif %}
-        <div class="catalogue-product-facts">
-          <span class="catalogue-product-format"><span class="catalogue-product-label">Format</span> {{ product.format }}</span>
-          <span class="catalogue-product-reference"><span class="catalogue-product-label">Reference</span> {{ id_text(product.reference) }}</span>
-          <span class="catalogue-product-price"><span class="catalogue-product-label">List price</span> <strong class="tabular">{{ pounds(product.amount) }}</strong></span>
-        </div>
-      </div>
-    </a>
-  </li>
-  {%- endfor %}
-</ul>
-{%- else %}
-<section class="empty rise" style="--i: 0">
-  <p class="empty-text">No products are available for this account.</p>
-</section>
-{%- endif %}
+{% block content %}
+<div class="sheet-grid">
+<div class="sheet-main">
+  {% call sheet_section("Course catalogue", "catalogue-heading", count=products | length, section_id="catalogue") %}
+    {%- if products %}
+    <ul class="register register-products" role="list" aria-labelledby="catalogue-heading">
+      <li class="register-head" aria-hidden="true"><span>Course</span><span>Reference</span><span class="num">List price</span><span class="num">Booked units</span><span></span></li>
+      {%- for product in products %}
+      <li>
+        <a class="register-row press record-return-target" href="{{ product.href }}" id="{{ product.target }}">
+          <span class="product-course"><span class="sheet-row-title vt-title" data-vt-title>{{ product.title }}</span><span class="sheet-row-sub">{{ product.format }}</span></span>
+          <span class="product-reference"><span class="visually-hidden">Reference </span>{{ id_text(product.reference) }}</span>
+          <span class="product-price num tabular"><span class="visually-hidden">List price </span>{{ pounds(product.amount) }}</span>
+          <span class="product-units num tabular"><span class="visually-hidden">Booked units </span>{{ product.units }}<span class="product-units-word" aria-hidden="true"> booked</span></span>
+          <svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        </a>
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- else %}
+    {{ sheet_empty("No products are available for this account.") }}
+    {%- endif %}
+  {% endcall %}
 </div>
-{%- if course_usage %}
-<aside class="page-rail">
-  {{ ranked_chart("Booked units by course", "booked-units", course_usage, "bookings") }}
+
+{%- if course_usage or formats %}
+<aside class="sheet-aside">
+  {%- if course_usage %}
+  {%- set units_total %}<span class="sheet-meta tabular">{{ "{:,}".format(booked_units) }} in total</span>{% endset %}
+  {% call sheet_section("Booked units by course", "booked-units", end=units_total) %}
+    <ul class="sheet-list sheet-list-static" role="list" aria-label="Booked units by course">
+      {%- for item in course_usage["items"] %}
+      <li>
+        <span class="sheet-split"><span class="sheet-row-title">{{ item.label }}</span><strong class="tabular">{{ item.text }}</strong></span>
+        {{ meter((item.value * 100 / course_usage.peak) | round(1), item.text ~ " booked units", "series-bookings") }}
+      </li>
+      {%- endfor %}
+    </ul>
+  {% endcall %}
+  {%- endif %}
+  {%- if formats %}
+  {% call sheet_section("Formats", "formats-heading", count=formats | length) %}
+    <ul class="sheet-list sheet-list-static" role="list" aria-label="Courses by format">
+      {%- for name, count in formats %}
+      <li><span class="sheet-split"><span>{{ name }}</span><span class="tabular sheet-quiet">{{ count }} {{ "course" if count == 1 else "courses" }}</span></span></li>
+      {%- endfor %}
+    </ul>
+  {% endcall %}
+  {%- endif %}
 </aside>
 {%- endif %}
 </div>

@@ -1,4 +1,5 @@
-{#- The staff page: the data sync with its two actions, what the portal holds, people waiting for access, people with access, and the live audit log.
+{#- The staff page: people waiting for access, people with access and the live audit log in the main column; the data
+    sync with its two actions, what the portal holds and what the last sync changed in the side column.
     Rendered by admin_page in app/main.py, for staff only (everyone else gets not_found.html).
     Without it staff could not assign people, run a sync or watch the audit log.
 
@@ -8,6 +9,8 @@
     /admin/audit-rows while the page is visible, and fills new rows from the template at the bottom of this file.
 
     Context it expects, on top of base.html's:
+      stamp      the head's data stamp, from the last sync
+      figures    the four figures: customers, with access, waiting, changed by the last sync
       sync       dict: upstream and applied ("snapshot 2"), pending (upstream not yet applied), updated (None, or iso,
                  time_text, age_text), counts (list: key, label, total, changes_text, changed),
                  changes (list, one per record: key, kind "new", "changed" or "removed", subject ("Order SO-UEMPW3"),
@@ -16,175 +19,138 @@
       members    list of user dicts as pending, plus customer (name)
       customers  list of dicts: id, name (choices for Assign)
       audit_limit how many audit rows the list keeps (the newest), the same number /admin/audit-rows sends
-      audit      list of audit row dicts, newest first: key, event (title), icon, tone, outcome ("" when it only
-                 repeats the title), time_text, date_text, details (list: label, value, is_id for an identifier),
-                 classification (for "detail not found": another customer's record, unknown ID or own record),
-                 classification_tone -#}
+      audit      list of audit row dicts, newest first (see audit_row in _parts.html) -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_header, id_text, section_head %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, status, id_text, audit_row %}
 
-{#- The labelled facts of an audit row. app.js builds the same pairs for rows that arrive later. -#}
-{% macro details(items) -%}
-{%- for item in items %}<span class="def-k">{{ item.label }}</span><span class="def-v">{% if item.is_id %}{{ id_text(item.value) }}{% else %}{{ item.value }}{% endif %}</span>{% endfor -%}
+{% macro busy_button(label, extra_class="") -%}
+<button class="sheet-button button-busy press{% if extra_class %} {{ extra_class }}{% endif %}" type="submit"><span class="button-label">{{ label }}</span><span class="activity" aria-hidden="true"><span class="activity-fill"></span></span></button>
 {%- endmacro %}
 
-{% macro audit_row(row) -%}
-<li class="row audit-row" data-key="{{ row.key }}">
-  <span class="audit-when"><span class="audit-time" data-field="time_text">{{ row.time_text }}</span><span class="audit-date" data-field="date_text">{{ row.date_text }}</span></span>
-  <span class="audit-what">
-    <span class="audit-title tone-{{ row.tone }}" data-field-tone="tone">
-      <svg class="icon icon-sm" aria-hidden="true"><use data-field-icon="icon" href="#i-{{ row.icon }}"/></svg>
-      <span class="audit-event" data-field="event">{{ row.event }}</span>
-      <span class="badge tone-{{ row.classification_tone }}" data-field="classification" data-field-tone="classification_tone"{% if not row.classification %} hidden{% endif %}>{{ row.classification }}</span>
-    </span>
-    <span class="audit-outcome" data-field="outcome">{{ row.outcome }}</span>
-  </span>
-  <span class="def-compact audit-details" data-details="details">{{ details(row.details) }}</span>
-</li>
+{% macro account_ids(person, seen_label, seen) -%}
+<span class="def-compact admin-account">
+  <span class="def-k">Object ID</span><span class="def-v">{{ id_text(person.object_id) }}</span>
+  <span class="def-k">Tenant ID</span><span class="def-v">{{ id_text(person.tenant_id) }}</span>
+  <span class="def-k">{{ seen_label }}</span><span class="def-v">{{ seen }}</span>
+</span>
 {%- endmacro %}
 
-{% macro busy_button(label, style) -%}
-<button class="button {{ style }} button-busy press" type="submit"><span class="button-label">{{ label }}</span><span class="activity" aria-hidden="true"><span class="activity-fill"></span></span></button>
-{%- endmacro %}
+{% block band %}
+{%- call page_head("Admin", parent="Staff", stamp=stamp) -%}
+<span class="facts-line tabular" data-swap="admin-summary"><span>{{ members | length }} with access</span><span>{{ pending | length }} waiting</span></span>
+{%- endcall %}
+{{ figures_strip(figures) }}
+{% endblock %}
 
 {% block content %}
-<div class="service-page service-admin">
-{% call page_header("Admin") %}
-  <p class="page-sub tabular"><span class="facts-line" data-swap="admin-summary"><span>{{ members | length }} with access</span><span>{{ pending | length }} waiting</span></span></p>
-{% endcall %}
-
-<section class="section rise" style="--i: 0" aria-labelledby="sync-heading">
-  {{ section_head("Data sync", "sync-heading") }}
-  <div class="card sync-card">
-    <div class="sync-status">
-      <div class="sync-note" data-swap="sync-note">
-        {%- if sync.pending %}
-        <p class="sync-state"><svg class="icon icon-sm tone-warning" aria-hidden="true"><use href="#i-clock-alert"/></svg><span>Changes waiting</span></p>
-        <p class="sync-sentence">Upstream has changes that are not in the portal yet.</p>
-        {%- else %}
-        <p class="sync-state"><svg class="icon icon-sm tone-success" aria-hidden="true"><use href="#i-circle-check"/></svg><span>Up to date</span></p>
-        <p class="sync-sentence">The portal matches the upstream systems{% if sync.updated %} as of {{ sync.updated.time_text }}{% endif %}.</p>
-        {%- endif %}
-      </div>
-      <p class="sync-facts facts-line">
-        <span>Upstream <strong data-swap="sync-upstream">{{ sync.upstream }}</strong></span>
-        <span>Portal <strong data-swap="sync-applied">{{ sync.applied }}</strong></span>
-        <span>Synced <strong data-swap="sync-updated">{% if sync.updated %}<time class="age" datetime="{{ sync.updated.iso }}">{{ sync.updated.age_text }}</time>{% else %}never{% endif %}</strong></span>
-      </p>
-    </div>
-    <div class="button-row">
-      <form method="post" action="/admin/simulate-change" data-live-form>{{ busy_button("Simulate upstream change", "button-secondary") }}</form>
-      <form method="post" action="/admin/sync" data-live-form>{{ busy_button("Sync now", "button-primary") }}</form>
-    </div>
-  </div>
-</section>
-
-<section class="section rise" style="--i: 1" aria-labelledby="pending-heading">
-  {{ section_head("Waiting for access", "pending-heading", pending | length if pending else "", "pending-count") }}
-  <ul class="card list quiet-when-empty" data-live="pending">
-    {%- for person in pending %}
-    <li class="row user-row" data-key="{{ person.key }}">
-      <div class="user-main">
-        {%- if person.is_staff %}<span class="user-title"><span class="badge tone-accent">Staff</span></span>{% endif %}
-        <span class="def-compact">
-          <span class="def-k">Object ID</span><span class="def-v">{{ id_text(person.object_id) }}</span>
-          <span class="def-k">Tenant ID</span><span class="def-v">{{ id_text(person.tenant_id) }}</span>
-          <span class="def-k">First seen</span><span class="def-v">{{ person.first_seen }}</span>
-        </span>
-      </div>
-      <form class="assign" method="post" action="/admin/assign" data-live-form>
-        <input type="hidden" name="user_id" value="{{ person.user_id }}">
-        <select class="select" name="customer_id" aria-label="Customer for object ID {{ person.object_id }}">
-          {%- for customer in customers %}<option value="{{ customer.id }}">{{ customer.name }}</option>{% endfor %}
-        </select>
-        {{ busy_button("Assign", "button-secondary") }}
-      </form>
-    </li>
-    {%- else %}
-    <li class="empty">
-      <p class="empty-title">Nobody is waiting</p>
-      <p class="empty-text">People appear here after their first sign-in, until staff assign them.</p>
-    </li>
-    {%- endfor %}
-  </ul>
-</section>
-
-<div class="admin-pair">
-<section class="section rise" style="--i: 2" aria-labelledby="counts-heading">
-  {{ section_head("Records in the portal", "counts-heading") }}
-  <ul class="card list quiet-when-empty" data-live="sync-counts">
-    {%- for count in sync.counts %}
-    <li class="row count-row" data-key="{{ count.key }}"><span class="count-label"><span>{{ count.label }}</span><span class="count-note">{{ count.changes_text }}</span></span><span class="count-total"><span data-roll>{{ count.total }}</span></span></li>
-    {%- else %}
-    <li class="empty-text">No sync has run yet.</li>
-    {%- endfor %}
-  </ul>
-</section>
-
-<section class="section rise" style="--i: 3" aria-labelledby="changes-heading">
-  {{ section_head("Changed by the last sync", "changes-heading", sync.changes | length if sync.changes else "", "changes-count") }}
-  <ul class="card list quiet-when-empty" data-live="sync-changes">
-    {%- for change in sync.changes %}
-    <li class="row change-row" data-key="{{ change.key }}">
-      <span class="cell-title">{{ change.subject }}</span>
-      {%- if change.kind == "changed" %}
-      {%- for field in change.fields %}
-      <span class="change-line change-values">{{ field.label }}<span class="change-old">{{ field.old }}</span><svg class="icon icon-xs" role="img" aria-label="to"><use href="#i-arrow-right"/></svg><span class="change-new">{{ field.new }}</span></span>
-      {%- endfor %}
+<div class="sheet-grid">
+<div class="sheet-main">
+  {% call sheet_section("Waiting for access", "pending-heading", count=pending | length, count_swap="pending-count", section_id="waiting") %}
+    <ul class="register register-access" role="list" data-live="pending">
+      {%- for person in pending %}
+      <li class="access-row" data-key="{{ person.key }}">
+        <span class="access-account">{% if person.is_staff %}{{ status("Staff", "accent", "access-staff") }}{% endif %}{{ account_ids(person, "First seen", person.first_seen) }}</span>
+        <form class="assign access-action" method="post" action="/admin/assign" data-live-form>
+          <input type="hidden" name="user_id" value="{{ person.user_id }}">
+          <select class="select" name="customer_id" aria-label="Customer for object ID {{ person.object_id }}">
+            {%- for customer in customers %}<option value="{{ customer.id }}">{{ customer.name }}</option>{% endfor %}
+          </select>
+          {{ busy_button("Assign") }}
+        </form>
+      </li>
       {%- else %}
-      <span class="change-line {{ 'tone-success' if change.kind == 'new' else 'tone-danger' }}">{{ change.detail }}</span>
-      {%- endif %}
-    </li>
-    {%- else %}
-    <li class="empty-text">Nothing. The portal already matched upstream.</li>
-    {%- endfor %}
-  </ul>
-</section>
+      <li class="empty">{{ sheet_empty("Nobody is waiting. People appear here after their first sign-in, until staff assign them.") }}</li>
+      {%- endfor %}
+    </ul>
+  {% endcall %}
+
+  {% call sheet_section("With access", "users-heading", count=members | length, count_swap="members-count", section_id="members") %}
+    <ul class="register register-access" role="list" data-live="members">
+      {%- for person in members %}
+      <li class="access-row" data-key="{{ person.key }}">
+        <span class="access-account"><span class="sheet-row-title">{{ person.customer }}{% if person.is_staff %} {{ status("Staff", "accent", "access-staff") }}{% endif %}</span>{{ account_ids(person, "Last seen", person.last_seen) }}</span>
+        <form class="remove access-action" method="post" action="/admin/remove" data-live-form data-confirm>
+          <input type="hidden" name="user_id" value="{{ person.user_id }}">
+          <button class="sheet-button sheet-button-danger button-busy press" type="submit" aria-label="Remove access for object ID {{ person.object_id }}"><span class="button-label"><span class="confirm-idle">Remove</span><span class="confirm-armed">Confirm</span></span><span class="activity" aria-hidden="true"><span class="activity-fill"></span></span></button>
+        </form>
+      </li>
+      {%- else %}
+      <li class="empty">{{ sheet_empty("Nobody has access. Assign someone who is waiting to give them access to one client organisation.") }}</li>
+      {%- endfor %}
+    </ul>
+  {% endcall %}
+
+  {% call sheet_section("Audit log", "audit-heading", section_id="audit") %}
+    <div class="register-audit-wrap">
+      <div class="register-head register-audit-head" aria-hidden="true"><span>When</span><span>Action</span><span>Details</span></div>
+      <ul class="register register-audit" role="list" data-live="audit" data-audit-list data-audit-limit="{{ audit_limit }}">
+        {%- for row in audit %}
+        {{ audit_row(row) }}
+        {%- else %}
+        <li class="empty">{{ sheet_empty("Nothing logged yet. This log records access refusals, unassigned visits, missing order details, membership actions and sync activity.") }}</li>
+        {%- endfor %}
+      </ul>
+    </div>
+  {% endcall %}
 </div>
 
-<section class="section rise" style="--i: 4" aria-labelledby="users-heading">
-  {{ section_head("With access", "users-heading", members | length if members else "", "members-count") }}
-  <ul class="card list quiet-when-empty" data-live="members">
-    {%- for person in members %}
-    <li class="row user-row" data-key="{{ person.key }}">
-      <div class="user-main">
-        <span class="user-title"><span>{{ person.customer }}</span>{% if person.is_staff %}<span class="badge tone-accent">Staff</span>{% endif %}</span>
-        <span class="def-compact">
-          <span class="def-k">Object ID</span><span class="def-v">{{ id_text(person.object_id) }}</span>
-          <span class="def-k">Tenant ID</span><span class="def-v">{{ id_text(person.tenant_id) }}</span>
-          <span class="def-k">Last seen</span><span class="def-v">{{ person.last_seen }}</span>
-        </span>
-      </div>
-      <form class="remove" method="post" action="/admin/remove" data-live-form data-confirm>
-        <input type="hidden" name="user_id" value="{{ person.user_id }}">
-        <button class="button button-danger button-busy press" type="submit" aria-label="Remove access for object ID {{ person.object_id }}"><span class="button-label"><span class="confirm-idle">Remove</span><span class="confirm-armed">Confirm</span></span><span class="activity" aria-hidden="true"><span class="activity-fill"></span></span></button>
-      </form>
-    </li>
-    {%- else %}
-    <li class="empty">
-      <p class="empty-title">Nobody has access</p>
-      <p class="empty-text">Assign someone who is waiting to give them access to one client organisation.</p>
-    </li>
-    {%- endfor %}
-  </ul>
-</section>
+<aside class="sheet-aside">
+  {%- set sync_actions %}
+  <div class="sync-actions">
+    <form method="post" action="/admin/simulate-change" data-live-form>{{ busy_button("Simulate upstream change", "sheet-inline-button") }}</form>
+    <form method="post" action="/admin/sync" data-live-form>{{ busy_button("Sync now") }}</form>
+  </div>
+  {%- endset %}
+  {% call sheet_section("Data sync", "sync-heading", section_id="sync") %}
+    <div class="sheet-body sync-note" data-swap="sync-note">
+      {%- if sync.pending %}
+      {{ status("Changes waiting", "warning") }}
+      <p class="sheet-quiet">Upstream has changes that are not in the portal yet.</p>
+      {%- else %}
+      {{ status("Up to date", "success") }}
+      <p class="sheet-quiet">The portal matches the upstream systems{% if sync.updated %} as of {{ sync.updated.time_text }}{% endif %}.</p>
+      {%- endif %}
+    </div>
+    <dl class="sheet-facts sync-facts" aria-label="Sync">
+      <div><dt>Upstream</dt><dd data-swap="sync-upstream">{{ sync.upstream }}</dd></div>
+      <div><dt>Portal</dt><dd data-swap="sync-applied">{{ sync.applied }}</dd></div>
+      <div><dt>Synced</dt><dd data-swap="sync-updated">{% if sync.updated %}<time class="age" datetime="{{ sync.updated.iso }}">{{ sync.updated.age_text }}</time>{% else %}never{% endif %}</dd></div>
+    </dl>
+    {{ sync_actions }}
+  {% endcall %}
 
-<section class="section rise" style="--i: 5" aria-labelledby="audit-heading">
-  {{ section_head("Audit log", "audit-heading") }}
-  <ul class="card list quiet-when-empty" data-live="audit" data-audit-list data-audit-limit="{{ audit_limit }}">
-    {%- for row in audit %}
-    {{ audit_row(row) }}
-    {%- else %}
-    <li class="empty">
-      <p class="empty-title">Nothing logged yet</p>
-      <p class="empty-text">This log records access refusals, unassigned visits, missing order details, membership actions and sync activity.</p>
-    </li>
-    {%- endfor %}
-  </ul>
-</section>
+  {% call sheet_section("Records in the portal", "counts-heading", section_id="records") %}
+    <ul class="sheet-list sheet-list-static admin-counts" role="list" data-live="sync-counts">
+      {%- for count in sync.counts %}
+      <li data-key="{{ count.key }}"><span class="sheet-split"><span>{{ count.label }}</span><strong class="tabular"><span data-roll>{{ count.total }}</span></strong></span>{% if count.changes_text %}<span class="sheet-row-sub tone-accent">{{ count.changes_text }}</span>{% endif %}</li>
+      {%- else %}
+      <li class="empty">{{ sheet_empty("No sync has run yet.") }}</li>
+      {%- endfor %}
+    </ul>
+  {% endcall %}
+
+  {% call sheet_section("Changed by the last sync", "changes-heading", count=sync.changes | length, count_swap="changes-count", section_id="changes") %}
+    <ul class="sheet-list sheet-list-static admin-changes" role="list" data-live="sync-changes">
+      {%- for change in sync.changes %}
+      <li data-key="{{ change.key }}">
+        <span class="sheet-row-title">{{ change.subject }}</span>
+        {%- if change.kind == "changed" %}
+        {%- for field in change.fields %}
+        <span class="sheet-row-sub change-values">{{ field.label }} <span class="change-old">{{ field.old }}</span> <svg class="icon icon-xs" role="img" aria-label="to"><use href="#i-arrow-right"/></svg> <span class="change-new">{{ field.new }}</span></span>
+        {%- endfor %}
+        {%- else %}
+        <span class="sheet-row-sub">{{ status(change.detail, "success" if change.kind == "new" else "danger") }}</span>
+        {%- endif %}
+      </li>
+      {%- else %}
+      <li class="empty">{{ sheet_empty("Nothing. The portal already matched upstream.") }}</li>
+      {%- endfor %}
+    </ul>
+  {% endcall %}
+</aside>
+</div>
 
 <template id="audit-row-template">
-{{ audit_row({"key": "", "event": "", "icon": "shield", "tone": "neutral", "outcome": "", "details": [], "classification": "", "classification_tone": "neutral", "time_text": "", "date_text": ""}) }}
+{{ audit_row({"key": "", "event": "", "tone": "neutral", "outcome": "", "details": [], "classification": "", "classification_tone": "neutral", "time_text": "", "date_text": ""}) }}
 </template>
-</div>
 {% endblock %}

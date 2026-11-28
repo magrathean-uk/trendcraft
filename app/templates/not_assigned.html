@@ -7,19 +7,30 @@
       object_id  the object ID, whole (staff match the two against the Admin page's waiting list)
       is_staff   True adds a way into the staff page -#}
 {% extends "base.html" %}
-{% from "_parts.html" import state, id_text %}
+{% from "_parts.html" import page_head, sheet_section, sheet_action, id_text %}
+
+{% block band %}
+{{ page_head("Not yet assigned", parent=portal_name, meta="Your account is waiting for staff to link it", alone=true) }}
+{% endblock %}
+
 {% block content %}
-<div class="service-page service-state-page">
-{% call state("user-round-x", "Not yet assigned", "Staff have not yet assigned your account to a client organisation; quote these details if they ask which one is yours.", "warning") %}
-  <dl class="card def state-card rise" style="--i: 3" aria-label="Your account">
-    <div><dt>Tenant ID</dt><dd>{{ id_text(tenant_id) }}</dd></div>
-    <div><dt>Object ID</dt><dd>{{ id_text(object_id) }}</dd></div>
-  </dl>
-  <div class="button-row rise" style="--i: 4">
-    <a class="button button-primary press" href="/">Check again</a>
-    <a class="button button-secondary press" href="/me">My account</a>
-    {%- if is_staff %}<a class="button button-secondary press" href="/admin">Go to admin</a>{% endif %}
-  </div>
-{% endcall %}
+<div class="sheet-grid">
+<div class="sheet-main">
+  {% call sheet_section("What to do", "next-heading") %}
+    <div class="sheet-prose">
+      <p>Staff have not yet assigned your account to a client organisation; quote these details if they ask which one is yours. Check again once they have linked it.</p>
+    </div>
+    <ul class="sheet-list sheet-actions" role="list">
+      {{ sheet_action("/", "Check again") }}
+      {%- if is_staff %}{{ sheet_action("/admin", "Go to admin") }}{% endif %}
+    </ul>
+  {% endcall %}
+  {% call sheet_section("Your account", "account-heading") %}
+    <dl class="sheet-facts" aria-label="Your account">
+      <div><dt>Tenant ID</dt><dd>{{ id_text(tenant_id) }}</dd></div>
+      <div><dt>Object ID</dt><dd>{{ id_text(object_id) }}</dd></div>
+    </dl>
+  {% endcall %}
+</div>
 </div>
 {% endblock %}

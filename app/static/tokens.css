@@ -127,6 +127,10 @@
   --col-role: 200px;  /* a job title beside a name (roster, People) */
   --col-meter: 136px; /* a small meter and its percentage (attendance) */
   --col-score: 72px;  /* a percentage on its own (score) */
+  --measure: 34rem;   /* prose in a cell: about 72 characters to a line */
+  --col-when: 88px;   /* the audit register's time and date */
+  --col-account: 296px; /* an identifier whole on one line in a staff register */
+  --col-audit-details: 420px; /* an audit row's labelled details: a label and an identifier whole on one line */
   --detail-max: 680px;
   --roster-max: 880px;
   --roster-metric-min: 5rem;

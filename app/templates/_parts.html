@@ -1,5 +1,5 @@
 {#- The skeleton's shared pieces (page head, figures strip, section, status word, meter, theme control) and the
-    small parts several pages share: an identifier shown whole, a line of facts, a pound amount, a back link.
+    small parts several pages share: an identifier shown whole, a pound amount, a back link, an audit row.
     Imported by base.html and the page templates; never rendered on its own. Without it each page would compose
     its own head and sections and the pages would drift apart, which is the problem the skeleton exists to solve. -#}
 
@@ -23,11 +23,14 @@
 <span class="meter" role="img" aria-label="{{ label }}" style="--meter-ink: var(--{{ series }})"><span class="meter-fill" style="--meter: {{ ((share or 0) / 100) | round(4) }}"></span></span>
 {%- endmacro %}
 
-{#- The page head: always three lines (parent, h1, one line of meta) with the data stamp on the right, so the band
+{#- The page head: always three lines (parent, h1, one line of meta) with the data stamp on the right, so the head
     is one height on every page. parent is the customer's name on a root page; on a record page pass back=(href,
-    label) or crumbs, and the parent line is the link back. The caller, if any, is the meta line. -#}
-{% macro page_head(title, parent=none, back=none, crumbs=none, stamp=none, transition=false, meta=none) -%}
-<header class="head" data-page-header>
+    label) or crumbs, and the parent line is the link back. The caller, if any, is the meta line.
+    The band has two forms and only two: a data page follows the head with the four figures; a service page (My
+    account, Point of contact, How it works, Privacy, the signed-out and refusal pages) passes alone=true, and the
+    band ends on its edge directly under the head. -#}
+{% macro page_head(title, parent=none, back=none, crumbs=none, stamp=none, transition=false, meta=none, alone=false) -%}
+<header class="head{% if alone %} head-alone{% endif %}" data-page-header>
   <div class="head-text">
     <p class="head-parent">
       {%- if crumbs %}{{ back_link(crumbs[-1][0], crumbs[-1][1]) }}
@@ -48,13 +51,14 @@
 
 {#- The figures strip: exactly four figures, three grid columns each, each opened by a rule. Each item: label,
     value, optional unit (drawn smaller), then either note (one caption line) or meter (share, label, series).
-    An item with href is a link as large as the whole figure (link_label names it for assistive technology). -#}
+    An item with href is a link as large as the whole figure (link_label names it for assistive technology); an item
+    with swap names its value for the live staff page, which replaces it when the page brings itself up to date. -#}
 {% macro figures(items, label="Key figures") -%}
 <dl class="figures" aria-label="{{ label }}">
   {%- for item in items %}
   <div class="figure{% if item.href %} figure-linked{% endif %}">
     <dt class="figure-label">{{ item.label }}</dt>
-    <dd class="figure-value tabular">{% if item.sign %}<span class="figure-sign">{{ item.sign }}</span>{% endif %}<span data-roll>{{ item.value }}</span>{% if item.unit %}<span class="figure-unit">{{ item.unit }}</span>{% endif %}</dd>
+    <dd class="figure-value tabular"{% if item.swap %} data-swap="{{ item.swap }}"{% endif %}>{% if item.sign %}<span class="figure-sign">{{ item.sign }}</span>{% endif %}<span data-roll>{{ item.value }}</span>{% if item.unit %}<span class="figure-unit">{{ item.unit }}</span>{% endif %}</dd>
     {%- if item.meter %}
     <dd class="figure-meter">{{ meter(item.meter.share, item.meter.label, item.meter.series or "series-progress") }}</dd>
     {%- elif item.note %}
@@ -71,17 +75,41 @@
 {#- A worksheet section: a rule on the grid, a 48px heading line (title and count on the left, one action or meta on
     the right, given as end), a hairline, then the caller's content. section_id makes the section a link target that
     can take focus; attrs is extra markup for the section tag (data attributes read by app.js); mark (a status) follows
-    the heading on its line without becoming part of the heading's name. -#}
-{% macro sheet_section(title, id, count=none, end=none, extra_class="", heading_extra="", section_id=none, attrs="", mark="") -%}
+    the heading on its line without becoming part of the heading's name; count_swap names the count for the live
+    staff page. -#}
+{% macro sheet_section(title, id, count=none, end=none, extra_class="", heading_extra="", section_id=none, attrs="", mark="", count_swap="") -%}
 <section class="sheet-section{% if extra_class %} {{ extra_class }}{% endif %}"{% if section_id %} id="{{ section_id }}" tabindex="-1"{% endif %} aria-labelledby="{{ id }}"{{ attrs }}>
   <div class="sheet-head">
     {%- if mark %}<div class="sheet-title-line">{% endif %}
-    <h2 class="sheet-title" id="{{ id }}">{{ title }}{% if count is not none %} <span class="sheet-count tabular">{{ count }}</span>{% endif %}{{ heading_extra }}</h2>
+    <h2 class="sheet-title" id="{{ id }}">{{ title }}{% if count is not none %} <span class="sheet-count tabular"{% if count_swap %} data-swap="{{ count_swap }}"{% endif %}>{{ count }}</span>{% endif %}{{ heading_extra }}</h2>
     {%- if mark %}{{ mark }}</div>{% endif %}
     {%- if end %}{{ end }}{% endif %}
   </div>
   {{ caller() if caller else "" }}
 </section>
+{%- endmacro %}
+
+{#- The one action a section offers below its text, as a row: its label in the accent colour, a chevron at the end,
+    the row's hover tint stopping short of the lines like a register row's. Several go in one ul.sheet-actions. -#}
+{% macro sheet_action(href, label, id=none, extra_class="") -%}
+<li><a class="sheet-list-link sheet-action press{% if extra_class %} {{ extra_class }}{% endif %}"{% if id %} id="{{ id }}"{% endif %} href="{{ href }}"><span>{{ label }}</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></li>
+{%- endmacro %}
+
+{#- One row of the audit register (Admin's audit log, and the example on Privacy): when, what happened with its
+    outcome and classification, then the labelled details, every identifier whole. app.js fills the same markup, from
+    the template at the foot of the Admin page, for rows that arrive while the page is open. -#}
+{% macro audit_row(row) -%}
+<li class="audit-row" data-key="{{ row.key }}">
+  <span class="audit-when tabular"><span class="audit-time" data-field="time_text">{{ row.time_text }}</span><span class="audit-date" data-field="date_text">{{ row.date_text }}</span></span>
+  <span class="audit-what">
+    <span class="audit-title tone-{{ row.tone }}" data-field-tone="tone"><span class="audit-event" data-field="event">{{ row.event }}</span></span>
+    <span class="audit-outcome" data-field="outcome">{{ row.outcome }}</span>
+    <span class="audit-class tone-{{ row.classification_tone }}" data-field="classification" data-field-tone="classification_tone"{% if not row.classification %} hidden{% endif %}>{{ row.classification }}</span>
+  </span>
+  <span class="def-compact audit-details" data-details="details"{% if not row.details %} hidden{% endif %}>
+    {%- for item in row.details %}<span class="def-k">{{ item.label }}</span><span class="def-v">{% if item.is_id %}{{ id_text(item.value) }}{% else %}{{ item.value }}{% endif %}</span>{% endfor -%}
+  </span>
+</li>
 {%- endmacro %}
 
 {#- Nothing recorded: a section's content cell, hatched, with one plain line (the caller's markup, or text) on it. -#}
@@ -101,46 +129,9 @@
 <span class="id">{% for part in (value | string).split("-") %}{{ part }}{% if not loop.last %}-<wbr>{% endif %}{% endfor %}</span>
 {%- endmacro %}
 
-{#- A line of short facts, "5 orders · £13,994 in total". The dots are drawn by the stylesheet, which also keeps
-    one from starting a line. Empty items are skipped. -#}
-{% macro facts_line(items, extra_class="") -%}
-<span class="facts-line {{ extra_class }}">{% for item in items if item %}<span>{{ item }}</span>{% endfor %}</span>
-{%- endmacro %}
-
-{#- A section heading with an optional count beside it, "Open 4". swap names the count for the live staff page. -#}
-{% macro section_head(title, id, count=None, swap="") -%}
-<div class="section-head">
-  <h2 class="section-title" id="{{ id }}">{{ title }}{% if count is not none %} <span class="section-count"{% if swap %} data-swap="{{ swap }}"{% endif %}>{{ count }}</span>{% endif %}</h2>
-  {{- caller() if caller else "" }}
-</div>
-{%- endmacro %}
-
 {#- Pounds: the sign quieter than the figure, "£2,426". -#}
 {% macro pounds(amount) -%}
 <span class="amount-sign">£</span>{{ amount }}
-{%- endmacro %}
-
-{#- A system page (not found, refused, signed out and the rest): icon, title, one sentence, then the caller's
-    actions. tone colours the icon: "accent", "warning", "danger", "success" or "neutral". -#}
-{% macro page_header(title, crumbs=none, back=none, status=none, class_name="", transition=false, rise=false) -%}
-<header class="page-head{% if crumbs or back %} page-head-detail{% endif %}{% if class_name %} {{ class_name }}{% endif %}{% if rise %} rise{% endif %}" data-page-header{% if rise %} style="--i: 0"{% endif %}>
-  {%- if crumbs %}{{ record_crumbs(crumbs) }}{% elif back %}{{ back_link(back[0], back[1]) }}{% endif %}
-  <div class="page-title-line">
-    <h1 class="page-title">{% if transition %}<span class="vt-title" data-vt-title>{{ title }}</span>{% else %}{{ title }}{% endif %}</h1>
-    {%- if status %}<span class="badge tone-{{ status[1] }}">{{ status[0] }}</span>{% endif %}
-  </div>
-  {{- caller() if caller else "" }}
-</header>
-{%- endmacro %}
-
-{% macro state(icon, title, text, tone="accent") -%}
-<section class="state">
-  <svg class="icon icon-lg tone-{{ tone }} rise" style="--i: 0" aria-hidden="true"><use href="#i-{{ icon }}"/></svg>
-  {% call page_header(title, rise=true) %}
-    <p class="page-sub">{{ text }}</p>
-  {% endcall %}
-  {{ caller() if caller else "" }}
-</section>
 {%- endmacro %}
 
 {#- The back link at the top of a detail page; its label names the page it returns to. -#}
@@ -148,52 +139,13 @@
 <a class="back-link press" href="{{ href }}"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>{{ label }}</span></a>
 {%- endmacro %}
 
-{#- The detail title is the current page. Show its ancestors, with the immediate return link on phones. -#}
-{% macro record_crumbs(ancestors) -%}
-<nav class="record-crumbs" aria-label="Breadcrumb">
-  <ol role="list">
-    {%- for href, label in ancestors %}
-    {%- if loop.last %}
-    <li{% if not loop.first %} class="record-crumb-parent"{% endif %}>{{ back_link(href, label) }}</li>
-    {%- else %}
-    <li class="record-crumb-ancestor">
-      <a class="text-link press" href="{{ href }}">{{ label }}</a>
-      <svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-    </li>
-    {%- endif %}
-    {%- endfor %}
-  </ol>
-</nav>
-{%- endmacro %}
-
-{#- note=true writes it as a section foot's note: the subject in ink, then the time and age in grey, one sentence. -#}
-{% macro learning_sync_status(sync, label="Portal last synced", note=false) -%}
-{%- if note %}
+{#- When the portal last synced, as a section foot's note: the subject in ink, then the time and age in grey, one
+    sentence. note=true is kept for the callers' sake; it is the only form. -#}
+{% macro learning_sync_status(sync, label="Portal last synced", note=true) -%}
 <p class="learning-sync-status sheet-note">
   <span class="learning-sync-label sheet-note-subject">{{ label }}.</span>
   {%- if sync %} <time class="learning-sync-time tabular" datetime="{{ sync.iso }}">{{ sync.time_text }}</time>, <span class="learning-sync-age">{{ sync.age_text }}</span>
   {%- else %} <span class="learning-sync-time">Not available</span>
   {%- endif %}
 </p>
-{%- else %}
-<p class="learning-sync-status">
-  <span class="learning-sync-label">{{ label }}</span>
-  {%- if sync %}
-  <time class="learning-sync-time tabular" datetime="{{ sync.iso }}">{{ sync.time_text }}</time>
-  <span class="learning-sync-age">{{ sync.age_text }}</span>
-  {%- else %}
-  <span class="learning-sync-time">Not available</span>
-  {%- endif %}
-</p>
-{%- endif %}
-{%- endmacro %}
-
-{% macro warehouse_walkthrough() -%}
-<details class="warehouse-walkthrough">
-  <summary class="text-link press">Watch a warehouse walk-through</summary>
-  <video controls playsinline preload="none" aria-label="Warehouse walk-through" width="768" height="432">
-    <source src="/static/warehouse-walkthrough.mp4" type="video/mp4">
-  </video>
-  <p>Colleagues walk through a warehouse aisle with an inventory tablet. Footage by Tiger Lily.</p>
-</details>
 {%- endmacro %}

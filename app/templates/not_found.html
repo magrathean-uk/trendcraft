@@ -6,12 +6,24 @@
     Context it expects: only base.html's, with no user. It must not show anything about the address asked for
     or about who asked, so the page is byte for byte the same whatever was requested and by whom. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import state %}
+{% from "_parts.html" import page_head, sheet_section, sheet_action %}
+
+{% block band %}
+{{ page_head("Page not found", parent=portal_name, meta="This address does not match a page you can open", alone=true) }}
+{% endblock %}
+
 {% block content %}
-<div class="service-page service-state-page">
-{% call state("search-x", "Page not found", "This address does not match a page you can open.") %}
-  <a class="button button-primary press rise" style="--i: 3" href="/">Go to overview</a>
-  <a class="button button-secondary press record-return-target" id="not-found-link-help" href="/how-it-works#training-link-example">Help opening a portal link</a>
-{% endcall %}
+<div class="sheet-grid">
+<div class="sheet-main">
+  {% call sheet_section("What to do", "next-heading") %}
+    <div class="sheet-prose">
+      <p>Go to the overview and find the record again. If it is still missing, ask your training provider for the correct link.</p>
+    </div>
+    <ul class="sheet-list sheet-actions" role="list">
+      {{ sheet_action("/", "Go to overview") }}
+      {{ sheet_action("/how-it-works#training-link-example", "Help opening a portal link", id="not-found-link-help", extra_class="record-return-target") }}
+    </ul>
+  {% endcall %}
+</div>
 </div>
 {% endblock %}

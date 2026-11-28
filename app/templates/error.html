@@ -4,11 +4,21 @@
 
     Context it expects: only base.html's, with no user. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import state %}
+{% from "_parts.html" import page_head, sheet_section, sheet_action %}
+
+{% block band %}
+{{ page_head("Page unavailable", parent=portal_name, meta="The portal could not finish this request", alone=true) }}
+{% endblock %}
+
 {% block content %}
-<div class="service-page service-state-page">
-{% call state("triangle-alert", "Page unavailable", "The portal could not finish this request, so try again in a moment.", "danger") %}
-  <a class="button button-primary press rise" style="--i: 3" href="/">Go to overview</a>
-{% endcall %}
+<div class="sheet-grid">
+<div class="sheet-main">
+  {% call sheet_section("What to do", "next-heading") %}
+    <div class="sheet-prose">
+      <p>The portal could not finish this request, so try again in a moment. If it keeps happening, tell your training provider which page you tried and when.</p>
+    </div>
+    <ul class="sheet-list sheet-actions" role="list">{{ sheet_action("/", "Go to overview") }}</ul>
+  {% endcall %}
+</div>
 </div>
 {% endblock %}

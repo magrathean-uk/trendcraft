@@ -1,50 +1,25 @@
-{# Public handoff after sign-out; this address can also be visited directly. #}
+{#- The page after sign-out; the address can also be visited directly.
+    Rendered by signed_out_page in app/main.py, with no user.
+    Without it signing out would end on the platform's bare page, with no way back in. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import state %}
-{% set return_messages = [
-  ("sign-in", "Sign-in problem"),
-  ("refused", "Not available"),
-  ("assigned", "Not yet assigned"),
-] %}
-{% set training_steps = [
-  ("Open Reports", "Choose Review in progress for your programme."),
-  ("Find a learner", "Open the in-progress roster and select a learner."),
-  ("Check their record", "See the recorded status and completion date."),
-] %}
+{% from "_parts.html" import page_head, sheet_section, sheet_action %}
+
+{% block band %}
+{{ page_head("Signed out", parent=portal_name, meta="You can sign in again with your work account", alone=true) }}
+{% endblock %}
+
 {% block content %}
-<div class="service-page service-sign-out">
-  <div class="service-sign-out-intro">
-    <div class="service-state-page">
-      {% call state("log-out", "After signing out", "You can sign in again with your work account.", "neutral") %}
-        <a class="button button-primary press rise" style="--i: 3" href="/">Sign in</a>
-        <a class="text-link press" href="/how-it-works#access-help">Get help signing in</a>
-      {% endcall %}
+<div class="sheet-grid">
+<div class="sheet-main">
+  {% call sheet_section("After signing out", "next-heading") %}
+    <div class="sheet-prose">
+      <p>On a shared computer, close the browser as well. If a message stops you signing in again, How it works says what each one means and what to do next.</p>
     </div>
-  </div>
-  <section class="service-sign-out-help" aria-labelledby="return-help-title">
-    <h2 class="section-title" id="return-help-title">Which sign-in message did you see?</h2>
-    <div class="service-sign-out-help-links">
-      {%- for key, link_text in return_messages %}
-      <a class="text-link press" href="/how-it-works#access-{{ key }}">{{ link_text }}</a>
-      {%- endfor %}
-    </div>
-  </section>
-  <section class="service-sign-out-training" aria-labelledby="return-training-title">
-    <h2 class="section-title" id="return-training-title">Find learner progress again</h2>
-    <p>After signing in, follow these steps.</p>
-    <ol class="service-sign-out-training-steps service-sign-out-examples">
-      {%- for title, instruction in training_steps %}
-      <li>
-        <figure>
-          <figcaption><h3>{{ title }}</h3><p>{{ instruction }}</p></figcaption>
-        </figure>
-      </li>
-      {%- endfor %}
-    </ol>
-  </section>
-  <figure class="service-sign-out-picture">
-    <figcaption>On a shared computer</figcaption>
-    <p>Open the account menu and choose <strong>Sign out</strong>, then close the browser.</p>
-  </figure>
+    <ul class="sheet-list sheet-actions" role="list">
+      {{ sheet_action("/", "Sign in") }}
+      {{ sheet_action("/how-it-works#access-help", "Get help signing in") }}
+    </ul>
+  {% endcall %}
+</div>
 </div>
 {% endblock %}

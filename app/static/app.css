@@ -184,32 +184,30 @@ a.row:focus-visible::after,
   flex-direction: column;
   min-width: 0;
   min-height: 100dvh;
-  padding: max(var(--s4), env(safe-area-inset-top)) max(var(--s4), env(safe-area-inset-right)) calc(var(--tabbar-h) + var(--s3) + var(--s5) + env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left));
-}
-.has-nav .page {
-  padding: 0 0 calc(var(--tabbar-h) + env(safe-area-inset-bottom));
   background: var(--worksheet);
 }
-.wrap { width: 100%; max-width: var(--content-max); margin: 0 auto; }
-.has-nav .wrap { max-width: var(--sheet-max); }
+.has-nav .page { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
+.no-nav .page { padding-bottom: env(safe-area-inset-bottom); }
+.wrap { width: 100%; max-width: var(--sheet-max); margin: 0 auto; }
 
+/* Every page, with the rail or without it (public and refusal pages), is the same ruled sheet: the band, then the
+   worksheet. */
 .band {
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
   background: var(--frame);
   border-bottom: var(--rule-w) solid var(--edge);
 }
 .band > .wrap { padding-top: max(var(--s4), env(safe-area-inset-top)); }
-.has-nav .worksheet {
+/* The service form of the band: the head alone, the band's edge directly under it, as far below the head as the
+   figures' rule is on a data page. */
+.band > .wrap:has(> .head-alone) { padding-bottom: var(--s5); }
+.worksheet {
   flex: 1;
   display: flex;
   flex-direction: column;
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
-.has-nav .worksheet > .wrap { flex: 1; display: flex; flex-direction: column; }
-/* Pages not yet moved onto the skeleton keep their own layout inside the sheet, with their text on the page's text
-   edge (16px in on phones, on the grid's edge from 768px). */
-.has-nav .worksheet-legacy > .wrap { display: block; padding: var(--s4) var(--pad) var(--s8); }
-.has-nav .page:not(:has(.band)) > .worksheet-legacy > .wrap { padding-top: max(var(--s4), env(safe-area-inset-top)); }
+.worksheet > .wrap { flex: 1; display: flex; flex-direction: column; }
 
 .sidebar { display: none; }
 
@@ -223,11 +221,9 @@ a.row:focus-visible::after,
   .has-nav .page { padding: 0; box-shadow: calc(var(--rule-w) * -1) 0 0 var(--edge); }
   /* The two outer lines are drawn just outside the sheet, so they take no room from its cells and nothing inside a
      cell (a group row's frame colour, a frosted label) can paint over them. */
-  .has-nav .band, .has-nav .worksheet { padding-inline: calc(var(--gutter) - var(--inset)); }
-  .has-nav .wrap { box-shadow: calc(var(--rule-w) * -1) 0 0 var(--lattice), var(--rule-w) 0 0 var(--lattice); }
+  .band, .worksheet { padding-inline: calc(var(--gutter) - var(--inset)); }
+  .wrap { box-shadow: calc(var(--rule-w) * -1) 0 0 var(--lattice), var(--rule-w) 0 0 var(--lattice); }
   .band > .wrap { padding-top: var(--s5); }
-  .has-nav .worksheet-legacy > .wrap { padding: var(--s6) var(--inset) var(--s10); }
-  .has-nav .page:not(:has(.band)) > .worksheet-legacy > .wrap { padding-top: var(--s5); }
   .sidebar {
     position: sticky;
     top: 0;
@@ -240,18 +236,6 @@ a.row:focus-visible::after,
     border-right: var(--rule-w) solid var(--edge);
     overflow-y: auto;
   }
-}
-
-/* Pages with no navigation (public and system pages): one centred column, text left-aligned inside it. */
-.no-nav .page {
-  width: 100%;
-  max-width: calc(var(--public-max) + var(--s4) * 2);
-  margin: 0 auto;
-  padding-bottom: var(--s4);
-}
-.no-nav .page:has(.journey) { max-width: calc(var(--public-wide-max) + var(--s4) * 2); }
-@media (min-width: 768px) {
-  .no-nav .page { padding: var(--s6) var(--s4) var(--s4); }
 }
 
 /* Rail */
@@ -323,7 +307,6 @@ a.row:focus-visible::after,
 }
 .theme-button[aria-pressed="true"] { background: var(--tint-hover); color: var(--text); }
 /* On a phone the control lives on My account instead of the rail. */
-.account-theme { margin-top: var(--s4); }
 .account-theme .theme-button { min-height: var(--hit); }
 @media (min-width: 768px) {
   .account-theme { display: none; }
@@ -768,6 +751,91 @@ a.row:focus-visible::after,
 .sheet-row-title { display: block; color: var(--text); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
 .sheet-row-sub { display: block; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); overflow-wrap: anywhere; }
 
+/* Prose in a cell: paragraphs at a readable measure, 24px inside the lines. */
+.sheet-prose { padding: var(--s4) var(--pad); }
+.sheet-prose > * { max-width: var(--measure); text-wrap: pretty; }
+.sheet-prose > * + * { margin-top: var(--s3); }
+.sheet-prose strong { font-weight: var(--fw-semibold); }
+.sheet-prose-after { border-top: var(--hairline-w) solid var(--hairline); }
+/* A list of statements (a title, then one sentence): the sentence keeps the prose measure. */
+.sheet-statements .sheet-row-sub { max-width: var(--measure); }
+/* A section's actions below its text: rows with a hairline above, the label in the accent colour. */
+.sheet-actions { border-top: var(--hairline-w) solid var(--hairline); }
+.sheet-list-link.sheet-action { flex-direction: row; align-items: center; justify-content: space-between; color: var(--accent); font-weight: var(--fw-semibold); }
+.sheet-action > .record-chevron { flex: none; color: var(--text-3); }
+/* A plain button on the heading line (How it works' Back and Next): no edge, a 44px target, the row's tint. */
+.sheet-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: var(--hit);
+  padding: 0 var(--s3);
+  border-radius: var(--radius-hover);
+  color: var(--accent);
+  font-weight: var(--fw-semibold);
+}
+.sheet-button:focus-visible { background: var(--tint-hover); }
+
+/* A disclosure inside a section (My account's support details, the prepared enquiry on Point of contact): a row with
+   a hairline above, its label in the accent colour and a chevron that turns when it opens. */
+.sheet-disclosure { border-top: var(--hairline-w) solid var(--hairline); }
+.sheet-disclosure > summary {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: var(--hit);
+  padding: var(--s3) var(--pad);
+  color: var(--accent);
+  font-weight: var(--fw-semibold);
+  list-style: none;
+  cursor: pointer;
+}
+.sheet-disclosure > summary::-webkit-details-marker { display: none; }
+.sheet-disclosure > summary::after {
+  content: "";
+  position: absolute;
+  inset: 0 var(--cell-edge);
+  z-index: -1;
+  border-radius: var(--radius-hover);
+  background: var(--tint-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.sheet-disclosure > summary:focus-visible::after { opacity: 1; }
+.sheet-disclosure > summary > .record-chevron { flex: none; color: var(--text-3); }
+.sheet-disclosure[open] > summary > .record-chevron { transform: rotate(90deg); }
+.sheet-disclosure > .sheet-facts, .sheet-disclosure > .sheet-actions, .sheet-disclosure > .sheet-prose { border-top: var(--hairline-w) solid var(--hairline); }
+/* A plain button inside a cell keeps its label on the text edge; its padding reaches into the cell. */
+.sheet-inline-button { margin-inline-start: calc(var(--s3) * -1); }
+
+/* My account */
+.account-name { display: flex; align-items: center; gap: var(--s2); }
+.account-name > .account-photo { width: var(--icon-lg); height: var(--icon-lg); }
+.account-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s3); padding: 0 var(--pad) var(--s3); }
+.account-copy > [data-copy-support-status]:empty { display: none; }
+@media (min-width: 768px) {
+  .account-appearance { display: none; }
+}
+
+/* Point of contact */
+.contact-method .sheet-row-title { color: var(--accent); }
+.contact-method .sheet-row-sub { font-weight: var(--fw-medium); }
+.contact-draft-preview { white-space: pre-line; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
+.register-guide { --register-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr) var(--col-go); }
+.register-guide .guide-where { color: var(--text-2); }
+.register-guide .guide-example { font-size: var(--fs-label); line-height: var(--lh-body); }
+@media (max-width: 767px) {
+  .register-guide { --register-columns: minmax(0, 1fr) var(--col-go); }
+  .register-guide a.register-row > .sheet-row-title { grid-column: 1; grid-row: 1; padding-bottom: var(--s1); }
+  .register-guide a.register-row > .guide-where { grid-column: 1; grid-row: 2; padding-block: 0; font-size: var(--fs-label); line-height: var(--lh-label); }
+  .register-guide a.register-row > .guide-example { grid-column: 1; grid-row: 3; padding-top: var(--s1); }
+  .register-guide a.register-row > .record-chevron { grid-column: 2; grid-row: 1; }
+}
+
 /* Small lists in the side column. A linked row is tinted as wide as the column on hover. */
 .sheet-list > li { border-bottom: var(--hairline-w) solid var(--hairline); }
 .sheet-list > li:last-child { border-bottom: 0; }
@@ -933,6 +1001,199 @@ a.row:focus-visible::after,
 /* Order items */
 .register a.register-row > .catalogue-line-amount { grid-column: 3; text-align: right; font-weight: var(--fw-semibold); }
 .catalogue-paid-return { margin: 0 0 var(--s2) var(--pad); }
+
+/* Products: course (with its format as the second line), reference, list price, booked units. */
+.register-products { --register-columns: minmax(0, 1fr) var(--col-ref) var(--col-count) var(--col-count) var(--col-go); }
+.register-products .product-reference { color: var(--text); }
+.register-products .product-price { font-weight: var(--fw-semibold); }
+@media (min-width: 1024px) {
+  .product-units-word { display: none; }
+}
+@media (max-width: 1023px) {
+  .register-products { --register-columns: minmax(0, 1fr) auto var(--col-go); }
+  .register-products a.register-row > .product-course { grid-column: 1 / 3; grid-row: 1; padding-bottom: var(--s1); }
+  .register-products a.register-row > .product-reference { grid-column: 1; grid-row: 2; padding-block: 0 var(--s3); font-size: var(--fs-label); color: var(--text-2); }
+  .register-products a.register-row > .product-price { grid-column: 2; grid-row: 2; padding-block: 0; }
+  .register-products a.register-row > .product-units { grid-column: 2; grid-row: 3; padding-block: 0 var(--s3); font-size: var(--fs-label); color: var(--text-2); }
+  .register-products a.register-row > .record-chevron { grid-column: 3; grid-row: 1; }
+}
+
+/* The course page: its programmes and orders as registers, the example exercise as prose on the grid. */
+.register-course-programmes { --register-columns: minmax(0, 1fr) var(--col-status) var(--col-count) var(--col-go); }
+.register-course-orders { --register-columns: minmax(0, 1fr) var(--col-date) var(--col-count) var(--col-status) var(--col-go); }
+.course-programme-completed { display: flex; flex-direction: column; align-items: flex-end; }
+@media (max-width: 1023px) {
+  .register-course-programmes { --register-columns: minmax(0, 1fr) auto var(--col-go); }
+  .register-course-programmes a.register-row > .course-programme-name { grid-column: 1 / 3; grid-row: 1; padding-bottom: var(--s1); }
+  .register-course-programmes a.register-row > .course-programme-status { grid-column: 1; grid-row: 2; padding-top: 0; }
+  .register-course-programmes a.register-row > .course-programme-completed { grid-column: 2; grid-row: 2; padding-top: 0; }
+  .register-course-programmes a.register-row > .record-chevron { grid-column: 3; grid-row: 1; }
+  .register-course-orders { --register-columns: minmax(0, 1fr) auto var(--col-go); }
+  .register-course-orders a.register-row > .course-order-reference { grid-column: 1; grid-row: 1; padding-bottom: 0; }
+  .register-course-orders a.register-row > .course-order-date { grid-column: 1; grid-row: 2; padding-block: 0 var(--s3); font-size: var(--fs-label); color: var(--text-2); }
+  .register-course-orders a.register-row > .course-order-quantity { grid-column: 2; grid-row: 1; padding-bottom: 0; }
+  .register-course-orders a.register-row > .course-order-status { grid-column: 2; grid-row: 2; padding-block: 0 var(--s3); justify-self: end; }
+  .register-course-orders a.register-row > .record-chevron { grid-column: 3; grid-row: 1; }
+}
+.course-exercise-title { font-weight: var(--fw-semibold); }
+/* The exercise's evidence: equal cells under a hairline, sharing their dividers like the band's figures. */
+.course-evidence { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); border-top: var(--hairline-w) solid var(--hairline); }
+.course-evidence > div { min-width: 0; padding: var(--s3) var(--pad); }
+.course-evidence > div:not(:last-child) { border-right: var(--hairline-w) solid var(--hairline); }
+.course-evidence dt { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
+.course-evidence dd { font-size: var(--fs-metric); line-height: var(--lh-metric); font-weight: var(--fw-semibold); letter-spacing: var(--track-title); }
+.course-evidence-quote { border-top: var(--hairline-w) solid var(--hairline); }
+/* The decision: two choices as rows with a radio, the chosen one's result under them (shown in full without :has). */
+.course-decision { min-width: 0; margin: 0; padding: 0; border: 0; border-top: var(--hairline-w) solid var(--hairline); }
+.course-decision > legend { float: left; width: 100%; padding-bottom: 0; font-weight: var(--fw-semibold); }
+.course-decision-choice {
+  position: relative;
+  isolation: isolate;
+  clear: both;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: var(--hit);
+  padding: var(--s3) var(--pad);
+  border-top: var(--hairline-w) solid var(--hairline);
+  color: var(--accent);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+.course-decision-choice input { flex: none; margin: 0; accent-color: var(--accent); }
+.course-decision-choice::after {
+  content: "";
+  position: absolute;
+  inset: 0 var(--cell-edge);
+  z-index: -1;
+  border-radius: var(--radius-hover);
+  background: var(--tint-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.course-decision-choice:has(input:checked)::after, .course-decision-choice:has(input:focus-visible)::after { opacity: 1; }
+.course-decision-result { border-top: var(--hairline-w) solid var(--hairline); }
+.course-decision-result h4 { font-weight: var(--fw-semibold); }
+.course-decision-change { margin-left: var(--s2); color: var(--accent); }
+@supports selector(:has(*)) {
+  .course-decision-result { display: none; }
+  .course-decision:has(.course-decision-choice:nth-of-type(1) input:checked) #handoff-result-1,
+  .course-decision:has(.course-decision-choice:nth-of-type(2) input:checked) #handoff-result-2 { display: block; }
+}
+
+/* A register of rows that open nothing (How it works' outcomes and messages, the audit log): the same columns and
+   hairlines, no tint. */
+.register-outcomes, .register-messages { --register-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.register-audit, .register-audit-wrap { --register-columns: var(--col-when) minmax(0, 1fr) var(--col-audit-details); }
+/* The audit log's column labels sit outside the live list, so rows that arrive are added under them. */
+.register-audit-head { border-bottom: var(--hairline-w) solid var(--hairline); }
+/* Waiting for access and With access: the account (its two identifiers whole), when it was seen, the one action. */
+.register-access { --register-columns: minmax(0, 1fr) auto; }
+.register > li.access-row {
+  display: grid;
+  grid-template-columns: var(--register-columns);
+  align-items: start;
+  padding: 0 var(--cell-edge);
+}
+.register > li.access-row > * { min-width: 0; padding: var(--s3) var(--inset); }
+.access-account { display: flex; flex-direction: column; gap: var(--s1); }
+.access-account .def-compact { grid-template-columns: var(--def-compact-label-w) var(--col-account); }
+.access-staff { font-size: var(--fs-label); }
+.access-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); }
+.register > li.access-row > .access-action { padding-block: var(--s1); }
+.register > li.empty, .sheet-list > li.empty { padding: 0; }
+@media (max-width: 767px) {
+  .register-access { --register-columns: minmax(0, 1fr); }
+  .register > li.access-row > * + * { padding-top: 0; }
+  .access-action { justify-content: flex-start; }
+  .access-account .def-compact { grid-template-columns: minmax(0, 1fr); }
+}
+/* The data sync: its state, three facts, then the two actions. */
+.sync-note { display: flex; flex-direction: column; gap: var(--s1); }
+.sync-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s2); padding: var(--s1) var(--pad); border-top: var(--hairline-w) solid var(--hairline); }
+.sheet-button-danger { color: var(--danger); }
+.sheet-button[hidden] { display: none; }
+.change-values { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s1); }
+.change-old { text-decoration: line-through; }
+.change-new { color: var(--text); }
+.register > li.register-line,
+.register > li.audit-row {
+  display: grid;
+  grid-template-columns: var(--register-columns);
+  align-items: start;
+  padding: 0 var(--cell-edge);
+}
+.register > li.register-line > *,
+.register > li.audit-row > * { min-width: 0; padding: var(--s3) var(--inset); overflow-wrap: anywhere; }
+.register > li.register-line:target { background: var(--tint-accent); }
+.register-messages .register-line > :last-child, .register-outcomes .register-line > :last-child { color: var(--text-2); }
+@media (max-width: 767px) {
+  .register-outcomes, .register-messages, .register-audit { --register-columns: minmax(0, 1fr); }
+  .register > li.register-line > * + *, .register > li.audit-row > * + * { padding-top: 0; }
+}
+/* The audit row: time over date, the event with its outcome and classification, then the labelled details. */
+.audit-when { display: flex; flex-direction: column; }
+.audit-time { font-weight: var(--fw-semibold); }
+.audit-date { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
+.audit-what { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); }
+.audit-title, .audit-class { display: inline-flex; align-items: center; gap: var(--s2); }
+.audit-title::before, .audit-class::before {
+  content: "";
+  flex: none;
+  width: var(--status-dot);
+  height: var(--status-dot);
+  border-radius: var(--radius-dot);
+  background: currentColor;
+}
+.audit-event { color: var(--text); font-weight: var(--fw-semibold); }
+.audit-outcome, .audit-class { font-size: var(--fs-label); line-height: var(--lh-label); }
+.audit-outcome { color: var(--text-2); }
+.audit-outcome:empty, .audit-class[hidden] { display: none; }
+.audit-details .id { font-size: inherit; line-height: inherit; }
+
+/* ---------- How it works: five steps, one at a time ----------
+   A track of five marks joined by a line, each lit as its step is reached; under it the current step. Without
+   JavaScript every step is listed in full. */
+.journey-track {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: var(--s4) var(--pad) 0;
+}
+.journey-stop { position: relative; display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.journey-node { position: relative; width: var(--status-dot); height: var(--status-dot); margin-top: var(--s1); border-radius: var(--radius-dot); background: var(--track); }
+.journey-node-fill { position: absolute; inset: 0; border-radius: inherit; background: var(--accent); }
+.journey-line {
+  position: absolute;
+  top: calc(var(--s1) + (var(--status-dot) - var(--rule-w)) / 2);
+  right: calc(100% - var(--s2));
+  left: calc(-100% + var(--status-dot) + var(--s2));
+  height: var(--rule-w);
+  background: var(--track);
+}
+.journey-line-fill { position: absolute; inset: 0; background: var(--accent); transform-origin: left center; }
+.journey-name { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); overflow-wrap: anywhere; padding-right: var(--s2); }
+.journey-stop.is-lit .journey-name { color: var(--text); }
+.journey-steps > li { padding: var(--s4) var(--pad); }
+.journey-steps > li + li { border-top: var(--hairline-w) solid var(--hairline); }
+.journey-step > * { max-width: var(--measure); }
+.journey-count { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
+.journey-title { margin: var(--s1) 0 var(--s2); font-weight: var(--fw-semibold); }
+.journey-lead { text-wrap: pretty; }
+.journey-detail { margin-top: var(--s2); color: var(--text-2); text-wrap: pretty; }
+.journey-fails { margin-top: var(--s3); font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); text-wrap: pretty; }
+.journey-fails-label { color: var(--text); font-weight: var(--fw-semibold); }
+.journey-controls { display: flex; gap: var(--s1); margin-inline-end: calc(var(--s3) * -1); }
+.journey-controls[hidden], html:not(.js) .journey-controls { display: none; }
+.journey[data-at="0"] [data-journey-back] { visibility: hidden; }
+.js .journey-steps { display: grid; }
+.js .journey-steps > li { grid-area: 1 / 1; }
+.js .journey-steps > li + li { border-top: 0; }
+.js .journey-step:not(.is-current) { opacity: 0; pointer-events: none; }
+.js .journey-stop:not(.is-lit) .journey-node-fill { opacity: 0; }
+.js .journey-stop:not(.is-lit) .journey-line-fill { transform: scaleX(0); }
+@media (max-width: 767px) {
+  .journey-name { font-size: var(--fs-caption); line-height: var(--lh-caption); }
+}
 
 /* Phones and the 768px rail: the same cells, stacked into two lines so nothing is squeezed. Course first, then
    reference and date on the left, status and total on the right. */
@@ -1971,190 +2232,8 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
   stroke-width: var(--stack-gap);
 }
 
-/* ---------- How it works: the journey ---------- */
-.journey { display: flex; flex-direction: column; gap: var(--s4); }
-.journey-track {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--s2);
-}
-.journey-stop {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s2);
-  min-width: 0;
-  text-align: center;
-}
-.journey-node {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: var(--journey-node);
-  height: var(--journey-node);
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--accent);
-}
-.journey-node .icon { position: relative; }
-.journey-node-fill {
-  position: absolute;
-  inset: calc(var(--hairline-w) * -1);
-  border: 0;
-  border-radius: inherit;
-  background: transparent;
-}
-.journey-name {
-  display: none;
-  max-width: 100%;
-  font-size: var(--fs-caption);
-  line-height: var(--lh-caption);
-  color: var(--text-2);
-  text-wrap: balance;
-  overflow-wrap: anywhere;
-}
-@media (min-width: 560px) {
-  .journey-name { display: block; }
-}
-/* The connector from the previous node to this one, drawn between the two node edges. */
-.journey-line {
-  position: absolute;
-  top: calc((var(--journey-node) - var(--journey-line-w)) / 2);
-  right: calc(50% + var(--journey-node) / 2 + var(--s1));
-  left: calc(-50% + var(--journey-node) / 2 + var(--s1) - var(--s2));
-  height: var(--journey-line-w);
-  border-radius: var(--radius-bar);
-  background: var(--track);
-  overflow: hidden;
-}
-.journey-line-fill {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-  transform-origin: 0 50%;
-}
-.journey-steps { display: flex; flex-direction: column; gap: var(--s3); }
-.journey-step {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-  padding: var(--s4);
-}
-.journey-count {
-  font-size: var(--fs-label);
-  line-height: var(--lh-label);
-  color: var(--text-2);
-}
-.journey-title {
-  font-size: var(--fs-section);
-  line-height: var(--lh-section);
-  font-weight: var(--fw-bold);
-}
-.journey-lead { font-weight: var(--fw-semibold); text-wrap: pretty; }
-.journey-detail { color: var(--text-2); text-wrap: pretty; }
-.journey-fails {
-  margin-top: var(--s1);
-  padding-top: var(--s3);
-  border-top: var(--hairline-w) solid var(--hairline);
-  font-size: var(--fs-label);
-  line-height: var(--lh-label);
-  color: var(--text-2);
-  text-wrap: pretty;
-}
-.journey-fails-label { color: var(--danger); font-weight: var(--fw-semibold); }
 
-/* With JavaScript: one step at a time. Every step sits in the same grid cell, so the card never changes height. */
-.js .journey-steps { display: grid; }
-.js .journey-step { grid-area: 1 / 1; }
-/* Hidden steps fade out rather than vanish: opacity only (visibility would switch off on the first frame).
-   app.js marks them inert, so they are out of the keyboard order and the accessibility tree. */
-.js .journey-step:not(.is-current) { opacity: 0; pointer-events: none; }
-.js .journey-stop:not(.is-lit) .journey-node-fill { opacity: 0; }
-.js .journey-stop:not(.is-lit) .journey-line-fill { transform: scaleX(0); }
-.journey-controls { display: flex; justify-content: flex-end; gap: var(--s2); }
-.journey-controls .button { min-width: var(--button-min-w); }
-.journey-controls[hidden],
-html:not(.js) .journey-controls { display: none; }
-.journey[data-at="0"] [data-journey-back] { visibility: hidden; }
-
-/* ---------- Admin ---------- */
-/* The sync card: what state the data is in, the two actions beside it, and one line of facts. */
-.sync-card {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--s4);
-  padding-block: var(--s4);
-}
-.sync-card > .button-row { margin-inline-start: auto; justify-content: flex-end; }
-.sync-status { display: flex; flex-direction: column; gap: var(--s1); flex: 1 1 var(--aside-w); min-width: 0; }
-.sync-note { display: flex; flex-direction: column; gap: var(--s1); }
-.sync-state { display: flex; align-items: center; gap: var(--s2); font-weight: var(--fw-semibold); }
-.sync-sentence { color: var(--text-2); text-wrap: pretty; }
-.sync-facts { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); font-variant-numeric: tabular-nums; }
-.sync-facts strong { color: var(--text); font-weight: var(--fw-medium); }
-
-/* What the portal holds, beside what the last sync changed. */
-.admin-pair { margin-top: var(--s8); }
-@media (min-width: 1024px) {
-  .admin-pair {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    column-gap: var(--s6);
-    align-items: start;
-  }
-  .admin-pair > .section { margin-top: 0; }
-}
-.count-row {
-  align-items: baseline;
-  min-height: 0;
-  padding: var(--s2) 0;
-}
-.count-label { display: flex; flex-direction: column; min-width: 0; }
-.count-note { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--accent); }
-.count-note:empty { display: none; }
-.count-total { justify-self: end; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
-
-.change-row { padding-inline: 0; display: flex; flex-direction: column; gap: var(--s1); }
-.change-line { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
-.change-values { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: var(--s1); }
-.change-old { margin-left: var(--s2); }
-.change-new { color: var(--text); }
-
-/* People who have signed in: their identifiers in full on the left, the one action on the right. */
-.user-row { padding-inline: 0; align-items: center; row-gap: var(--s3); }
-.user-main { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
-.user-title { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s2); row-gap: var(--s1); font-weight: var(--fw-semibold); }
-.assign { display: flex; gap: var(--s2); min-width: 0; }
-.assign .select { flex: 1 1 auto; }
-/* Below 1024px the action sits under the identifiers, which then have the row's full width to themselves. */
-@media (max-width: 1023px) {
-  .user-row { grid-template-columns: minmax(0, 1fr); }
-  .assign, .remove { justify-self: end; max-width: 100%; }
-}
-
-/* The audit log: when, what happened, and the identifiers involved, in full. */
-.audit-row { padding-inline: 0; row-gap: var(--s2); }
-.audit-when { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
-.audit-time { font-weight: var(--fw-semibold); }
-.audit-date { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text-2); }
-.audit-what { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
-.audit-title { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s2); row-gap: var(--s1); }
-.audit-title .icon { align-self: flex-start; margin-top: calc((var(--lh-row) - var(--icon-sm)) / 2); }
-.audit-event { color: var(--text); font-weight: var(--fw-semibold); }
-.audit-outcome { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
-.audit-outcome:empty { display: none; }
-.audit-details { grid-column: 1 / -1; grid-row: 2; }
-@media (min-width: 1024px) {
-  .audit-row { grid-template-columns: 5rem minmax(0, 1fr) minmax(0, 28rem); column-gap: var(--s6); }
-  .audit-when { grid-column: 1; align-items: flex-start; }
-  .audit-what { grid-column: 2; }
-  .audit-details { grid-column: 3; grid-row: 1; }
-}
-
+/* ---------- Admin: live rows ---------- */
 /* Live rows: a changed row flashes a 10% tint over itself, then the tint fades. */
 [data-live] > [data-key] { position: relative; }
 .live-flash::before {
@@ -2166,9 +2245,6 @@ html:not(.js) .journey-controls { display: none; }
   opacity: 0;
   pointer-events: none;
 }
-
-/* Avatars on account pages carry identity through text, without a tile. */
-body .service-avatar, body .service-state-page .state > .icon { background: transparent; }
 
 /* On phones the tab bar already provides the frosted surface. */
 @media (width < 768px), (prefers-reduced-transparency: reduce), (prefers-contrast: more) {

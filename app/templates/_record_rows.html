@@ -1,5 +1,5 @@
-{#- Link rows for records: the order register shared by Overview and Orders, and rows for related records.
-    Imported by overview.html, orders.html and the learning pages. Without it the order lists would each lay out
+{#- The order register shared by Overview and Orders.
+    Imported by overview.html and orders.html. Without it the order lists would each lay out
     their own columns and stop lining up with one another. -#}
 {% from "_parts.html" import pounds, status %}
 
@@ -52,16 +52,3 @@
   {%- endif %}
 </ul>
 {%- endmacro %}
-
-{% macro related_row(title, href, subtitle, status, tone, target=none) -%}
-<a class="row record-row{% if target %} record-return-target{% endif %} press" href="{{ href }}"{% if target %} id="{{ target }}"{% endif %}>
-  <span class="record-identity">
-    <span class="record-name vt-title" data-vt-title>{{ title }}</span>
-    {%- if subtitle %}<span class="record-subtitle">{{ subtitle }}</span>{% endif %}
-  </span>
-  <span class="badge tone-{{ tone }} record-status">{{ status }}</span>
-  <svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-  {{- caller() if caller else "" }}
-</a>
-{%- endmacro %}
-

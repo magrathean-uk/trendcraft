@@ -368,9 +368,9 @@ def test_who_am_i_returns_to_the_allowed_source_and_unknown_sources_use_overview
     for query, back_href, back_label, active_href in cases:
         reply = client.get("/me" + query, headers=callers["A"])
         assert reply.status_code == 200
-        back_link = reply.text.split('<a class="back-link press"', 1)[1].split("</a>", 1)[0]
-        assert f'href="{back_href}"' in back_link
-        assert f"<span>{back_label}</span>" in back_link
+        # My account is reached from the account menu; the tab it came from stays lit, and the help links carry it.
+        section = back_href.strip("/") or "overview"
+        assert f'/privacy?from=account&amp;section={section}"' in reply.text
         for nav_class in ("nav-item", "tab"):
             for href in nav_hrefs:
                 marker = f'class="{nav_class} press" href="{href}" aria-current="page"'
@@ -1040,7 +1040,7 @@ def test_contextual_provider_draft_uses_selected_learner_record(client, callers,
     def draft(*, changed_names=False, has_sync=True):
         page = client.get(route, headers=callers["A"])
         assert page.status_code == 200
-        match = re.search(r'<a[^>]+href="([^"]+)"[^>]*>\s*Open email draft\s*</a>', page.text)
+        match = re.search(r'<a[^>]+href="([^"]+)"[^>]*>\s*(?:<span>)?Open email draft', page.text)
         assert match, "A contextual learner record should offer an email draft"
         link = urlsplit(unescape(match.group(1)))
         assert link.scheme == "mailto" and link.path == "provider@example.invalid"
@@ -1197,9 +1197,9 @@ def test_course_programme_counts_include_empty_programmes_and_are_customer_scope
         response = client.get(f"/products/{product_a}", headers=callers["A"])
         assert response.status_code == 200
         row = re.search(rf'<a\b[^>]*id="course-programme-{empty}"[^>]*>(.*?)</a>', response.text, re.S)
-        assert row and "<dt>Completed</dt><dd>No learners enrolled</dd>" in row[1]
-        assert "<dt>In progress</dt>" not in row[1]
-        assert "<dt>Withdrawn</dt>" not in row[1]
+        assert row and "No learners enrolled" in row[1]
+        assert "in progress" not in row[1]
+        assert "withdrawn" not in row[1]
         assert client.get(f"/products/{product_a}", headers=callers["B"]).status_code == 404
         assert client.get(f"/products/{product_b}", headers=callers["A"]).status_code == 404
         other = client.get(f"/products/{product_b}", headers=callers["B"])
@@ -1245,9 +1245,9 @@ def test_customer_can_follow_course_and_order_records(client, callers, customers
     match = re.search(rf'<a\b[^>]*id="course-programme-{min(programmes)}"[^>]*>(.*?)</a>', course.text, re.S)
     assert match
     row = match[1]
-    assert f'<dt>Completed</dt><dd>{counts["completed"]:,} of {counts["enrolled"]:,}</dd>' in row
-    for label, key in (("In progress", "in_progress"), ("Withdrawn", "withdrawn")):
-        assert (f"<dt>{label}</dt><dd>{counts[key]:,}</dd>" in row) == (counts[key] > 0)
+    assert f'{counts["completed"]:,} of {counts["enrolled"]:,}' in row
+    for label, key in (("in progress", "in_progress"), ("withdrawn", "withdrawn")):
+        assert (f"{counts[key]:,} {label}" in row) == (counts[key] > 0)
     assert "Portal last synced" in course.text
     assert 'id="booking-heading"' not in course.text
     assert set(re.findall(r'href="/orders/([a-f0-9-]+)"', course.text)) == orders.keys()
@@ -1273,11 +1273,8 @@ def test_customer_can_follow_course_and_order_records(client, callers, customers
         from_receipt = client.get(contextual_course, headers=headers)
         assert f'class="back-link press" href="{receipt_href}#{target}"' in from_receipt.text
         assert f'<span>{escape(line["reference"])}</span></a>' in from_receipt.text
-        if len(programmes) == 1:
-            booking = from_receipt.text.split('<section class="catalogue-booking', 1)[1].split('</section>', 1)[0]
-            assert f'{counts["completed"]:,} of {counts["enrolled"]:,} learners completed' in booking
-            for label, key in (("in progress", "in_progress"), ("withdrawn", "withdrawn")):
-                assert (f'{counts[key]:,} {label}' in booking) == (counts[key] > 0)
+        booking = from_receipt.text.split('<section class="sheet-section course-booking', 1)[1].split('</section>', 1)[0]
+        assert ('id="course-related-programme"' in booking) == (len(programmes) == 1)
         section = "/" if from_overview else "/orders"
         assert f'class="tab press" href="{section}" aria-current="page"' in from_receipt.text
 
@@ -1360,14 +1357,13 @@ def test_course_returns_to_the_exact_line_when_the_receipt_repeats_it(client, ca
             assert f'href="{escape(url)}" id="{anchor}"' in rendered.text
             detail = client.get(url, headers=headers)
             assert f'class="back-link press" href="{receipt}#{anchor}"' in detail.text
-            header = detail.text.split('<header class="page-head page-head-detail" data-page-header>', 1)[1].split('</header>', 1)[0]
+            header = detail.text.split('<header class="head" data-page-header>', 1)[1].split('</header>', 1)[0]
             assert header.count(f'href="{receipt}#{anchor}"') == 1
             if line_id == second:
-                booking = detail.text.split('<section class="catalogue-booking', 1)[1].split('</section>', 1)[0]
+                booking = detail.text.split('<section class="sheet-section course-booking', 1)[1].split('</section>', 1)[0]
                 assert '<dt>Quantity</dt><dd>2</dd>' in booking
-                operator = '<span class="catalogue-booking-operator" aria-hidden="true">'
-                assert f'<dt>Unit price</dt><dd>{operator}×</span><span class="amount-sign">£</span>1</dd>' in booking
-                assert f'<dt>Amount</dt><dd>{operator}=</span><span class="amount-sign">£</span>2</dd>' in booking
+                assert '<dt>Unit price</dt><dd><span class="amount-sign">£</span>1</dd>' in booking
+                assert '<dt>Amount</dt><dd><span class="amount-sign">£</span>2</dd>' in booking
     finally:
         with as_ops(owner_conn):
             owner_conn.execute("DELETE FROM order_lines WHERE line_id = %s", [second])

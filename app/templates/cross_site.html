@@ -2,11 +2,21 @@
     Rendered by show_cross_site_refusal in app/main.py (status 403).
     Without it a refused cross-site post would show an error instead of a plain message. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import state %}
+{% from "_parts.html" import page_head, sheet_section, sheet_action %}
+
+{% block band %}
+{{ page_head("Request refused", parent=portal_name, meta="Nothing was changed", alone=true) }}
+{% endblock %}
+
 {% block content %}
-<div class="service-page service-state-page">
-{% call state("shield-alert", "Request refused", "That form came from another website, so nothing was changed.", "danger") %}
-  <a class="button button-primary press rise" style="--i: 3" href="/admin">Go to admin</a>
-{% endcall %}
+<div class="sheet-grid">
+<div class="sheet-main">
+  {% call sheet_section("What to do", "next-heading") %}
+    <div class="sheet-prose">
+      <p>That form came from another website, so nothing was changed. Open the staff page in the portal and try again from there.</p>
+    </div>
+    <ul class="sheet-list sheet-actions" role="list">{{ sheet_action("/admin", "Go to admin") }}</ul>
+  {% endcall %}
+</div>
 </div>
 {% endblock %}

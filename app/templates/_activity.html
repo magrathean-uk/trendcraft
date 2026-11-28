@@ -1,5 +1,5 @@
-{#- Shared record-based charts: twelve months in one row that never wraps, and ranked bars. Every value is also text
-    for assistive technology. Imported by the Overview, Orders, Reports, People, Products and programme templates.
+{#- The shared twelve-month chart: twelve months in one row that never wraps. Every value is also text for assistive
+    technology. Imported by the Overview, Orders and Reports templates.
     Without it each page would draw its own chart and the month columns would stop lining up. -#}
 {% macro monthly_chart(heading, id, series, colour, description="", extra_class="", caption=true, unitless=false) -%}
 {%- if series %}
@@ -36,23 +36,4 @@
     keep their values apart; the full value stays in the text for assistive technology. -#}
 {% macro month_bars(series, id, colour, short=false, unitless=false) -%}
 {{ monthly_chart("", id, series, colour, extra_class="month-bars" ~ (" month-bars-short" if short else ""), caption=false, unitless=unitless) }}
-{%- endmacro %}
-
-{% macro ranked_chart(heading, id, series, colour, description="") -%}
-{%- if series %}
-<figure class="activity-figure activity-{{ colour }}" aria-labelledby="{{ id }}">
-  <figcaption class="activity-caption">
-    <span class="section-title" id="{{ id }}">{{ heading }}</span>
-    {% if description %}<span class="activity-description">{{ description }}</span>{% endif %}
-  </figcaption>
-  <ul class="activity-ranked" style="--activity-peak: {{ series.peak }}">
-    {%- for item in series["items"] %}
-    <li>
-      <span>{{ item.label }}</span><strong class="tabular">{{ item.text }}</strong>
-      <span class="activity-track" aria-hidden="true"><span style="--activity-value: {{ item.value }}"></span></span>
-    </li>
-    {%- endfor %}
-  </ul>
-</figure>
-{%- endif %}
 {%- endmacro %}

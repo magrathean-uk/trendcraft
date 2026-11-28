@@ -20,7 +20,6 @@ import sys
 import threading
 import zoneinfo
 from contextlib import asynccontextmanager
-from itertools import zip_longest
 from pathlib import Path
 from urllib.parse import quote, urlencode, urlsplit
 
@@ -39,7 +38,7 @@ NO_STORE = {"Cache-Control": "private, no-store"}
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
 TEMPLATES = Jinja2Templates(directory=str(APP_DIR / "templates"))
-# Demo-authored practice is separate from course records; unknown courses have no invented sample.
+# Example exercises are written separately from course records; a course without one shows none.
 _COURSE_SAMPLE_EXERCISES = {
     sample["product_id"]: sample
     for sample in json.loads((APP_DIR / "course-sample-exercises.json").read_text(encoding="utf-8"))["samples"]
@@ -514,19 +513,15 @@ def order_detail_values(order, from_overview):
     parent = {"order": order["order_id"], "from": "overview" if from_overview else None}
     lines = [{"title": line["product_name"], "target": f"line-{line['line_id']}",
               "href": learning_href(f"/products/{line['product_id']}", {**parent, "line": line["line_id"]}),
-              "reference": line["product_reference"], "cover": _COURSE_COVERS.get(str(line["product_id"])),
+              "reference": line["product_reference"],
               "quantity": number_text(line["quantity"]),
               "unit_price": pounds_text(line["unit_price_pence"]),
               "amount": pounds_text(line["line_pence"])} for line in order["lines"]]
-    course_ids = dict.fromkeys(str(line["product_id"]) for line in order["lines"])
-    scenes_by_course = (_RECEIPT_IMAGES.get(product_id, ()) for product_id in course_ids)
-    scene_rounds = zip_longest(*scenes_by_course)
-    artwork = [image for images in scene_rounds for image in images if tenant_illustration(image)][:4]
     return {"title": order["reference"], "target": f"order-{order['order_id']}", **look, "purchase_order": order["purchase_order"],
             "quantity": number_text(sum(line["quantity"] for line in order["lines"])),
             "line_count": number_text(len(lines)),
             "amount": pounds_text(order["total_pence"]), "date_text": short_date(order["ordered_on"]),
-            "lines": lines, "artwork": artwork}
+            "lines": lines}
 
 
 def order_figures(order):
@@ -566,139 +561,17 @@ def course_order_params(context, source_key):
             "line": context["line"]}
 
 
-_COURSE_COVERS = {
-    "fc0d7a05-f1e6-4f71-9312-131c529e2f07": "ferncastle-regulatory-cover.webp",
-    "e98e3ffb-8aff-4ae7-a599-446f66f8c44d": "ferncastle-underwriting-cover.webp",
-    "73590516-6738-478f-8b8c-7fc8015fe41a": "ferncastle-hybrid-cover.webp",
-    "125b9ca4-6890-48ae-bc0c-8791ad999946": "ferncastle-data-cover.webp",
-    "04a27267-e1bd-4be6-9e34-2f13e354d7b8": "brindlemoor-food-cover.webp",
-    "79c9acc8-55d5-4926-a62c-b1f024c150f0": "brindlemoor-lean-cover.webp",
-    "17715c14-d1c9-4601-84c7-cc611605ff75": "brindlemoor-supervisory-cover.webp",
-}
-_RECEIPT_IMAGES = {
-    "ea5f0981-aa4f-44a9-ace6-12540143ee17": (
-        "receipt-coaching-materials.webp", "receipt-coaching-exercise.webp",
-        "receipt-coaching-observation.webp", "receipt-coaching-review.webp",
-    ),
-    "b5fb77ef-c508-45b3-ab07-4368a0104466": (
-        "receipt-safety-materials.webp", "receipt-safety-exercise.webp",
-        "receipt-safety-practice.webp", "receipt-safety-assessment.webp",
-    ),
-    "6b68624c-69b4-4c88-8eda-a119456382e3": (
-        "receipt-leadership-materials.webp", "receipt-leadership-exercise.webp",
-        "receipt-leadership-practice.webp", "receipt-leadership-review.webp",
-    ),
-    "b402093e-c086-4ed0-bb78-91b0737586c2": (
-        "receipt-operations-materials.webp", "receipt-operations-exercise.webp",
-        "receipt-operations-practice.webp", "receipt-operations-review.webp",
-    ),
-    "fc0d7a05-f1e6-4f71-9312-131c529e2f07": (
-        "ferncastle-regulatory-reading.webp", "ferncastle-regulatory-case.webp",
-        "ferncastle-regulatory-evidence.webp", "ferncastle-regulatory-recap.webp",
-    ),
-    "79c9acc8-55d5-4926-a62c-b1f024c150f0": (
-        "brindlemoor-lean-mapping.webp", "brindlemoor-lean-timing.webp",
-        "brindlemoor-lean-changeover.webp", "brindlemoor-lean-improvement.webp",
-    ),
-    "e98e3ffb-8aff-4ae7-a599-446f66f8c44d": (
-        "ferncastle-underwriting-brief.webp", "ferncastle-underwriting-comparison.webp",
-        "ferncastle-underwriting-questions.webp", "ferncastle-underwriting-recap.webp",
-    ),
-    "73590516-6738-478f-8b8c-7fc8015fe41a": (
-        "ferncastle-hybrid-planning.webp", "ferncastle-hybrid-handover.webp",
-        "ferncastle-hybrid-meeting.webp", "ferncastle-hybrid-recap.webp",
-    ),
-    "125b9ca4-6890-48ae-bc0c-8791ad999946": (
-        "ferncastle-data-records.webp", "ferncastle-data-access.webp",
-        "ferncastle-data-minimum.webp", "ferncastle-data-recap.webp",
-    ),
-    "04a27267-e1bd-4be6-9e34-2f13e354d7b8": (
-        "brindlemoor-food-workbook.webp", "brindlemoor-food-observation.webp",
-    ),
-    "17715c14-d1c9-4601-84c7-cc611605ff75": (
-        "brindlemoor-supervisory-planning.webp", "brindlemoor-supervisory-feedback.webp",
-    ),
-}
-
-
-
-
-_CATALOGUE_EXERCISE_IMAGES = {
-    "04a27267-e1bd-4be6-9e34-2f13e354d7b8": "brindlemoor-catalogue-food-log.webp",
-    "79c9acc8-55d5-4926-a62c-b1f024c150f0": "brindlemoor-catalogue-lean-counts.webp",
-    "17715c14-d1c9-4601-84c7-cc611605ff75": "brindlemoor-catalogue-shift-cover.webp",
-}
-
-
-# These illustration families were created for specific fictional customer fixtures.
-_WAREHOUSE_WALKTHROUGH_COURSES = {
-    "b5fb77ef-c508-45b3-ab07-4368a0104466", "b402093e-c086-4ed0-bb78-91b0737586c2",
-}
-
-
-def tenant_illustration(image):
-    return bool(image and image.startswith(("brindlemoor-", "ferncastle-", "learner-brindle-", "learner-fern-")))
-
-
 def product_row(product):
     return {"href": f"/products/{product['product_id']}", "target": f"product-{product['product_id']}",
             "title": product["name"],
             "format": product["format"] or "Format not specified",
-            "cover": _COURSE_COVERS.get(str(product["product_id"])),
             "sample": _COURSE_SAMPLE_EXERCISES.get(str(product["product_id"])),
-            "exercise_image": _CATALOGUE_EXERCISE_IMAGES.get(str(product["product_id"])),
             "reference": product["reference"], "amount": pounds_text(product["price_pence"])}
-
-
-_COURSE_DETAIL_SCENES = {
-    "ea5f0981-aa4f-44a9-ace6-12540143ee17": (
-        "course-coaching.webp", "course-coaching-listening.webp", "course-coaching-practice.webp",
-    ),
-    "b5fb77ef-c508-45b3-ab07-4368a0104466": (
-        "course-safety.webp", "safety-bench.webp", "safety-briefing.webp",
-    ),
-    "6b68624c-69b4-4c88-8eda-a119456382e3": (
-        "course-leadership.webp", "course-leadership-delegation.webp", "course-leadership-decisions.webp",
-    ),
-    "b402093e-c086-4ed0-bb78-91b0737586c2": (
-        "course-operations.webp", "teamlead-practice.webp", "teamlead-process.webp",
-    ),
-    "fc0d7a05-f1e6-4f71-9312-131c529e2f07": (
-        "ferncastle-regulatory-course-versions.webp", "ferncastle-regulatory-course-check.webp",
-        "ferncastle-regulatory-course-debrief.webp",
-    ),
-    "79c9acc8-55d5-4926-a62c-b1f024c150f0": (
-        "brindlemoor-lean-course-queue.webp", "brindlemoor-lean-course-observation.webp",
-        "brindlemoor-lean-course-measure.webp",
-    ),
-    "e98e3ffb-8aff-4ae7-a599-446f66f8c44d": (
-        "ferncastle-underwriting-course-compare.webp", "ferncastle-underwriting-course-review.webp",
-        "ferncastle-underwriting-course-draft.webp",
-    ),
-    "04a27267-e1bd-4be6-9e34-2f13e354d7b8": (
-        "brindlemoor-food-course-read.webp", "brindlemoor-food-course-record.webp",
-        "brindlemoor-food-course-escalate.webp",
-    ),
-    "73590516-6738-478f-8b8c-7fc8015fe41a": (
-        "ferncastle-hybrid-course-thread.webp", "ferncastle-hybrid-course-write.webp",
-        "ferncastle-hybrid-course-review.webp",
-    ),
-    "125b9ca4-6890-48ae-bc0c-8791ad999946": (
-        "ferncastle-data-course-draft.webp", "ferncastle-data-course-count.webp",
-        "ferncastle-data-course-recipient.webp",
-    ),
-    "17715c14-d1c9-4601-84c7-cc611605ff75": (
-        "brindlemoor-supervisory-course-conflict.webp", "brindlemoor-supervisory-course-check.webp",
-        "brindlemoor-supervisory-course-update.webp",
-    ),
-}
 
 
 def product_detail_values(product, origin):
     today = datetime.datetime.now(UK_TIME).date()
-    product_id = str(product["product_id"])
-    return {**product_row(product), "artwork": tuple(filter(tenant_illustration, _COURSE_DETAIL_SCENES.get(product_id, ()))),
-            "warehouse_walkthrough": product_id in _WAREHOUSE_WALKTHROUGH_COURSES, "orders": [
+    return {**product_row(product), "orders": [
         {"href": origin["href"] if origin and origin["order"] == str(order["order_id"]) else f"/orders/{order['order_id']}",
          "title": order["reference"],
          "date_text": short_date(order["ordered_on"]),
@@ -709,6 +582,18 @@ def product_detail_values(product, origin):
                        "has_enrolments": bool(g["enrolled"]),
                        "in_progress": g["in_progress"], "withdrawn": g["withdrawn"],
                        "target": f"course-programme-{g['programme_id']}"} for g in product["programmes"]]}
+
+
+def product_figures(product):
+    """The course page's four figures: its list price, the units booked on orders not cancelled, and how many
+    orders and programmes use it."""
+    units = sum(order["quantity"] or 0 for order in product["orders"] if order["status"] != "cancelled")
+    return [
+        figure("List price", pounds_text(product["price_pence"]), sign="£", note="Per learner"),
+        figure("Booked units", number_text(units), note="Across orders not cancelled"),
+        figure("Orders", number_text(len(product["orders"])), note="Orders that include this course"),
+        figure("Programmes", number_text(len(product["programmes"])), note="Programmes run on this course"),
+    ]
 
 
 def learning_href(path, context):
@@ -1513,9 +1398,9 @@ def order_page(request: Request, order_id: str):
                        order_contact=contact_values(contact_override() or page["contact"]))
 
 
-def figure(label, value, unit=None, note=None, meter=None):
+def figure(label, value, unit=None, note=None, meter=None, sign=None):
     """One figure for the strip under a page head (see figures in _parts.html)."""
-    return {"label": label, "value": value, "unit": unit, "note": note, "meter": meter}
+    return {"label": label, "value": value, "unit": unit, "note": note, "meter": meter, "sign": sign}
 
 
 def products_page(request: Request):
@@ -1532,12 +1417,19 @@ def products_page(request: Request):
         figure("Booked units", number_text(units), note="Across all orders not cancelled"),
         figure("Formats", number_text(len(formats)), note="Ways the courses are delivered"),
     ]
+    rows = [{**product_row(product), "units": number_text(page["bookings"].get(product["product_id"]) or 0)}
+            for product in products]
+    format_counts = {}
+    for product in products:
+        name = product["format"] or "Format not specified"
+        format_counts[name] = format_counts.get(name, 0) + 1
     return render_page(request, "products.html",
                        **signed_in_values(caller, user, page["customer"], "products", "Products"),
-                       stamp=stamp_values(stamp), figures=figures,
-                       products=[product_row(product) for product in products],
+                       stamp=stamp_values(stamp), figures=figures, products=rows,
                        course_usage=activity.ranked_series((product["name"], page["bookings"][product["product_id"]])
                            for product in products if product["product_id"] in page["bookings"]),
+                       booked_units=units,
+                       formats=sorted(format_counts.items(), key=lambda item: (-item[1], item[0])),
                        summary=[plural(len(products), "product", "products")] if products else None)
 
 
@@ -1547,9 +1439,10 @@ def product_page(request: Request, product_id: str):
     def read(conn):
         page = data.read_product_page(conn, wanted)
         origin = read_course_order_context(conn, request, wanted, "from") if page["product"] else None
-        return page, origin
+        contact = data.read_point_of_contact(conn) if page["product"] else None
+        return page, origin, contact
 
-    caller, user, ((page, origin), stamp) = run_customer_request(
+    caller, user, ((page, origin, contact), stamp) = run_customer_request(
         request, lambda conn: read_consistent_learning(conn, read))
     product = page["product"]
     if product is None:
@@ -1563,6 +1456,8 @@ def product_page(request: Request, product_id: str):
     return render_page(request, "product_detail.html",
                        **signed_in_values(caller, user, page["customer"], active_nav, product["name"]),
                        crumbs=crumbs, product=product_view, booking=origin,
+                       stamp=stamp_values(stamp), figures=product_figures(product),
+                       course_contact=contact_values(contact_override() or contact),
                        learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"]))
 
 
@@ -1860,8 +1755,19 @@ def admin_page(request: Request):
         audit = db.read_audit_for_staff(conn)
         report = sync.read_sync_report_for_staff(conn)
     own_customer = next((row for row in customers if row["customer_id"] == user.customer_id), None)
+    values = admin_values(users, customers, audit, report)
+    age = None
+    if report["synced_at"] is not None:
+        age = int((datetime.datetime.now(datetime.timezone.utc) - report["synced_at"]).total_seconds())
+    figures = [
+        figure("Customers", number_text(len(customers)), note="Client organisations in the portal"),
+        {**figure("With access", number_text(len(values["members"])), note="Linked to one customer"), "swap": "figure-members"},
+        {**figure("Waiting", number_text(len(values["pending"])), note="Signed in, not yet assigned"), "swap": "figure-pending"},
+        {**figure("Changed", number_text(len(values["sync"]["changes"])), note="Records the last sync changed"), "swap": "figure-changes"},
+    ]
     return render_page(request, "admin.html", **signed_in_values(caller, user, own_customer, "admin", "Admin"),
-                       **admin_values(users, customers, audit, report))
+                       stamp=stamp_values({"synced_at": report["synced_at"], "age_seconds": age}), figures=figures,
+                       **values)
 
 
 def audit_rows(request: Request):

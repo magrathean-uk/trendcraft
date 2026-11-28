@@ -2,68 +2,55 @@
     Rendered by who_am_i_page in app/main.py (/me). Shows the two identifiers whole, never raw sign-in claims.
     Without it there would be no plain address to show which identity and customer the portal sees.
 
-    Context it expects: only base.html's (user carries every value shown) and back_href ("/"). -#}
+    Context it expects: only base.html's (user carries every value shown; active_nav is the page it was opened from,
+    which the help links carry so How it works and Privacy can link back here). -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_header, account_avatar, id_text, theme_control %}
+{% from "_parts.html" import page_head, sheet_section, sheet_action, account_avatar, id_text, theme_control %}
+
+{% block band %}
+{{ page_head(user.display_name or "My account", parent=user.customer_name, meta=user.role_label, alone=true) }}
+{% endblock %}
+
 {% block content %}
-<div class="narrow service-page service-account">
-{{ page_header("My account", back=(back_href or "/", back_label or "Overview")) }}
-<section class="service-identity rise" style="--i: 0" aria-label="Account details">
-  {{ account_avatar(user, "service-avatar") }}
-  <div class="service-identity-copy">
-    <p class="service-identity-name">{{ user.display_name or "My account" }}</p>
-    <p class="service-identity-role">{{ user.role_label }} <span aria-hidden="true">·</span> {{ user.customer_name }}</p>
-  </div>
-</section>
-<details class="section service-account-identifiers rise" style="--i: 1">
-  <summary class="press"><span>Support details</span><svg class="icon icon-xs record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
-  <dl class="card def">
-    <div><dt>Tenant ID</dt><dd>{{ id_text(user.tenant_id) }}</dd></div>
-    <div><dt>Object ID</dt><dd>{{ id_text(user.object_id) }}</dd></div>
-  </dl>
-  <button class="button button-secondary press" type="button" data-copy-support hidden>Copy support details</button>
-  <p role="status" aria-live="polite" data-copy-support-status></p>
-</details>
-{{ theme_control(theme, "account-theme") }}
-<nav class="section service-account-links" aria-label="Help and privacy">
-  <a class="text-link press" href="/how-it-works?from=account{% if active_nav %}&amp;section={{ active_nav }}{% endif %}">How it works</a>
-  <a class="text-link press" href="/privacy?from=account{% if active_nav %}&amp;section={{ active_nav }}{% endif %}">Privacy</a>
-</nav>
-<section class="service-guide service-access-guide" aria-labelledby="access-guide-title">
-  <div class="service-guide-intro">
-    <h2 class="section-title rise" style="--i: 2" id="access-guide-title">Access problems</h2>
-    <p class="rise" style="--i: 3">Match the message on your screen to the next step.</p>
-  </div>
-  <ul class="service-guide-list">
-    <li class="service-guide-item">
-      <div><h3 class="rise" style="--i: 3">Sign-in problem</h3><p class="rise" style="--i: 4">Choose “Sign in again”. If the problem continues, ask your organisation’s IT team to check your sign-in.</p></div>
-      <figure class="service-guide-example rise" style="--i: 5">
-        <figcaption>Example message</figcaption>
-        <p>Your sign-in could not be read, so the portal cannot tell who you are.</p>
-      </figure>
-    </li>
-    <li class="service-guide-item">
-      <div><h3 class="rise" style="--i: 6">Not yet assigned</h3><p class="rise" style="--i: 7">Ask your training provider to arrange access, sharing the identifiers on that page only if they ask. Choose “Check again” after they have checked.</p></div>
-      <figure class="service-guide-example rise" style="--i: 8">
-        <figcaption>Example message</figcaption>
-        <p>Staff have not yet assigned your account to a client organisation; quote these details if they ask which one is yours.</p>
-      </figure>
-    </li>
-    <li class="service-guide-item">
-      <div><h3 class="rise" style="--i: 9">Not available</h3><p class="rise" style="--i: 10">If you used the wrong work account, choose “Sign out” and try again. Otherwise, ask your training provider to check your organisation’s access.</p></div>
-      <figure class="service-guide-example rise" style="--i: 11">
-        <figcaption>Example message</figcaption>
-        <p>You are signed in, but this portal is not available to your organisation.</p>
-      </figure>
-    </li>
-    <li class="service-guide-item">
-      <div><h3 class="rise" style="--i: 12">Page unavailable</h3><p class="rise" style="--i: 13">Choose “Go to overview” to return to the portal home. If the problem continues, tell your training provider which page you tried and when it happened.</p></div>
-      <figure class="service-guide-example rise" style="--i: 14">
-        <figcaption>Example message</figcaption>
-        <p>The portal could not finish this request, so try again in a moment.</p>
-      </figure>
-    </li>
-  </ul>
-</section>
+{%- set help_query = "?from=account" ~ ("&section=" ~ active_nav if active_nav else "") %}
+<div class="sheet-grid">
+<div class="sheet-main">
+  {% call sheet_section("Account details", "account-heading") %}
+    <dl class="sheet-facts" aria-label="Account">
+      <div><dt>Name</dt><dd class="account-name">{{ account_avatar(user, "avatar account-photo") }}<span>{{ user.display_name or "Signed in" }}</span></dd></div>
+      <div><dt>Organisation</dt><dd>{{ user.customer_name }}</dd></div>
+      <div><dt>Access</dt><dd>{{ user.role_label }}</dd></div>
+    </dl>
+    <details class="sheet-disclosure service-account-identifiers">
+      <summary class="press"><span>Support details</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
+      <dl class="sheet-facts">
+        <div><dt>Tenant ID</dt><dd>{{ id_text(user.tenant_id) }}</dd></div>
+        <div><dt>Object ID</dt><dd>{{ id_text(user.object_id) }}</dd></div>
+      </dl>
+      <div class="account-copy">
+        <button class="sheet-button sheet-inline-button press" type="button" data-copy-support hidden>Copy support details</button>
+        <p class="sheet-quiet" role="status" aria-live="polite" data-copy-support-status></p>
+      </div>
+    </details>
+  {% endcall %}
+  {% call sheet_section("Appearance", "appearance-heading", extra_class="account-appearance") %}
+    <div class="sheet-body">{{ theme_control(theme, "account-theme") }}</div>
+  {% endcall %}
+  {% call sheet_section("Session", "session-heading") %}
+    <div class="sheet-prose">
+      <p>Signing out ends your session on this device. On a shared computer, close the browser as well.</p>
+    </div>
+    <ul class="sheet-list sheet-actions" role="list">{{ sheet_action(sign_out_url, "Sign out") }}</ul>
+  {% endcall %}
+</div>
+
+<aside class="sheet-aside">
+  {% call sheet_section("Help and privacy", "help-heading") %}
+    <ul class="sheet-list" role="list" aria-label="Help and privacy">
+      <li><a class="sheet-list-link press" href="/how-it-works{{ help_query }}"><span class="sheet-row-title">How it works</span><span class="sheet-row-sub">How your organisation’s data is kept apart</span></a></li>
+      <li><a class="sheet-list-link press" href="/privacy{{ help_query }}"><span class="sheet-row-title">Privacy</span><span class="sheet-row-sub">What the portal stores about you</span></a></li>
+    </ul>
+  {% endcall %}
+</aside>
 </div>
 {% endblock %}
