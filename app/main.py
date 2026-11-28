@@ -135,12 +135,15 @@ def create_app():
     web.add_api_route("/programmes/{programme_id}", programme_page, methods=["GET"])
     web.add_api_route("/contact", contact_page, methods=["GET"])
     web.add_api_route("/me", who_am_i_page, methods=["GET"])
+    # Signed in with two or more customers: choose which one the next pages show.
+    web.add_api_route("/switch", switch_customer, methods=["POST"])
 
     # Staff only. Everyone else gets the not-found page.
     web.add_api_route("/admin", admin_page, methods=["GET"])
     web.add_api_route("/admin/audit-rows", audit_rows, methods=["GET"])
     web.add_api_route("/admin/assign", assign_user, methods=["POST"])
     web.add_api_route("/admin/remove", remove_user, methods=["POST"])
+    web.add_api_route("/admin/access", set_access, methods=["POST"])
     web.add_api_route("/admin/simulate-change", simulate_change, methods=["POST"])
     web.add_api_route("/admin/sync", sync_now, methods=["POST"])
 
@@ -1976,7 +1979,7 @@ def switch_customer(request: Request, customer_id: str = Form(""), return_to: st
         stored = False  # the membership went between the check and the update; the database refused the choice
     if not stored:
         db.write_audit("switch customer", SWITCH_REFUSED, route_of(request),
-                       caller.tenant_id, caller.object_id, user.customer_id, customer_id)
+                       caller.tenant_id, caller.object_id, user.customer_id, customer_id or None)
         raise NotFound()
     db.write_audit("switch customer", "customer switched", route_of(request),
                    caller.tenant_id, caller.object_id, wanted)

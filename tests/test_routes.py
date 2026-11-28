@@ -193,7 +193,12 @@ ID_ROUTES = {
 }
 
 # Staff routes: everyone who is not staff gets the not-found page.
-STAFF_ROUTES = {"/admin", "/admin/audit-rows", "/admin/assign", "/admin/remove", "/admin/simulate-change", "/admin/sync"}
+STAFF_ROUTES = {"/admin", "/admin/audit-rows", "/admin/assign", "/admin/remove", "/admin/access",
+                "/admin/simulate-change", "/admin/sync"}
+
+# Customer forms that name a customer: naming one the caller holds no membership for must change nothing and get
+# exactly the not-found page.
+SWITCH_ROUTES = {"/switch"}
 
 # The column that carries the canary in each customer table. Numbers for order lines, which have no text.
 CANARY_COLUMNS = {
@@ -310,7 +315,7 @@ def test_every_customer_table_carries_a_canary_or_is_explained(owner_conn):
 def test_every_listed_route_still_exists():
     """A stale entry would make the lists look more complete than they are."""
     paths = {path for _method, path in live_routes()}
-    listed = (PUBLIC_ROUTES - {"/static"}) | set(LIST_ROUTES) | set(ID_ROUTES) | STAFF_ROUTES
+    listed = (PUBLIC_ROUTES - {"/static"}) | set(LIST_ROUTES) | set(ID_ROUTES) | STAFF_ROUTES | SWITCH_ROUTES
     assert listed - paths == set()
 
 
@@ -389,6 +394,9 @@ def test_route_is_public_or_isolated(method, path, client, callers, canaries, cu
         check_id_route(client, path, callers, canaries, customers, not_found_page)
     elif path in STAFF_ROUTES:
         check_staff_route(client, method, path, callers, not_found_page, customers)
+    elif path in SWITCH_ROUTES:
+        assert method == "POST", f"{method} {path} has no switch route test"
+        check_switch_route(client, path, callers, canaries, customers, not_found_page)
     else:
         pytest.fail(f"{method} {path} is neither public nor covered by an isolation case")
 
@@ -448,8 +456,22 @@ def first_id(table, key, customer_id):
                             [customer_id]).fetchone()[key]
 
 
+def check_switch_route(client, path, callers, canaries, customers, not_found_page):
+    """Each member names the other customer, a random ID and a malformed one: the not-found page every time, and
+    their next page still shows only their own customer's canaries."""
+    same_site = {"Origin": "http://testserver"}
+    for me, other in (("A", "B"), ("B", "A")):
+        for value in (str(customers[other]), str(uuid.uuid4()), "not-an-id"):
+            reply = client.post(path, data={"customer_id": value, "return_to": "/orders"},
+                                headers={**callers[me], **same_site}, follow_redirects=False)
+            assert (reply.status_code, reply.content) == (404, not_found_page), f"{me} switching to {value}"
+        page = client.get("/orders", headers=callers[me]).text
+        assert any(c in page for c in canaries[customers[me]]["orders"]), f"{me} lost its own orders"
+        assert not any(c in page for c in canaries[customers[other]]["orders"]), f"{me} sees {other}'s orders"
+
+
 def membership_form(path, callers, customers):
-    if path not in ("/admin/assign", "/admin/remove"):
+    if path not in ("/admin/assign", "/admin/remove", "/admin/access"):
         return {}
     target = callers["unassigned" if path.endswith("/assign") else "B"]
     with connect(os.environ["OWNER_DATABASE_URL"]) as conn, as_ops(conn):
