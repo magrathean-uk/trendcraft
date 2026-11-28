@@ -2,7 +2,7 @@
     Rendered by orders_page in app/main.py with the customer's own orders only.
     Without it a customer could not find an order, its status or what has been paid.
 
-    Context it expects, on top of base.html's: stamp, figures, summary, sections (Open and Closed, each with orders),
+    Context it expects, on top of base.html's: figures, summary, sections (Open and Closed, each with orders),
     has_course_formats, order_activity, paid_spend, paid_spend_total, paid_source and order_contact. -#}
 {% extends "base.html" %}
 {% from "_parts.html" import page_head, figures as figures_strip, sheet_section, meter, pounds, course_bars %}
@@ -11,7 +11,7 @@
 {% block sheet_class %}{% endblock %}
 
 {% block band %}
-{{ page_head("Orders", parent=user.customer_name, stamp=stamp,
+{{ page_head("Orders", parent=user.customer_name,
              meta=summary | join(" · ") if summary else "No orders yet") }}
 {{ figures_strip(figures) }}
 {% endblock %}

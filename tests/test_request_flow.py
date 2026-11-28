@@ -330,15 +330,18 @@ def test_simulate_then_sync_changes_the_order_and_stamp_and_reset_puts_them_back
     order_id = order_by_reference(owner_conn, CHANGED_ORDER)["order_id"]
     with as_ops(owner_conn):
         owner_conn.execute("UPDATE sync_status SET synced_at = now() - interval '1 hour'")
+        product = owner_conn.execute("SELECT product_id FROM products WHERE customer_id = %s LIMIT 1",
+                                     [customers["B"]]).fetchone()["product_id"]
+    course = f"/products/{product}"  # its foot says when the portal last synced, as the customer sees it
     assert "confirmed" in client.get(f"/orders/{order_id}", headers=member).text.lower()
-    assert "60 minutes ago" in client.get("/", headers=member).text
+    assert "60 minutes ago" in client.get(course, headers=member).text
     try:
         for action in ("/admin/simulate-change", "/admin/sync"):
             reply = client.post(action, headers={**staff, "Sec-Fetch-Site": "same-origin"}, follow_redirects=False)
             assert reply.status_code == 303, action
         assert "delivered" in client.get(f"/orders/{order_id}", headers=member).text.lower()
         assert order_by_reference(owner_conn, CHANGED_ORDER)["status"] == "delivered"
-        assert "just now" in client.get("/", headers=member).text
+        assert "just now" in client.get(course, headers=member).text
         events = [r["event"] for r in audit_rows_for(owner_conn, staff_object) if r["event"] != "unassigned visit"]
         assert events == ["simulate change", "sync"]
     finally:

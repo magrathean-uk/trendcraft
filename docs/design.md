@@ -54,9 +54,9 @@ Every signed-in page is the same four zones, filled differently:
 - **Band.** The same `--frame`, so rail and band read as one L. It holds the page head (`page_head`) and the figures
   strip (`figures`). The head is always three lines: the parent line in small capitals and the accent colour (the
   customer's name on the five root pages, the link back on a record page), the 28/34 semibold `h1`, and one line of
-  meta. The data stamp sits on the right: "Connected ·
-  updated 14:05 · 3 minutes ago" with the success mark after a recent sync, "Sync overdue" or "Not synced yet" in the
-  warning colour when not. No greeting and no status badge beside the title. Because the head always has three
+  meta. Nothing sits on its right: there is no data stamp in any head (the owner withdrew it, 28/11/26). When the
+  last sync is more than two hours old, one plain line, "Sync overdue. Records last synced 14:05, 3 hours ago.", runs
+  across the top of the worksheet instead. No greeting and no status badge beside the title. Because the head always has three
   lines and every page has exactly four figures, the band is one height everywhere and both worksheet columns start
   at the same y on every page.
 - **Figures.** Four equal cells in one row that share their dividers, under one rule from line to line, ending on the
@@ -170,7 +170,7 @@ figures begin. `page_head(..., alone=true)` draws it; no page invents figures to
 **Products and the course page.** Products is one register, "Course catalogue": Course (with the format as its 13px
 second line), Reference, List price, Booked units, chevron; the whole row opens the course with the row-title
 transition and returns to the row. The side column has Booked units by course (meters) and Formats (courses per
-format). The course page's band has the back link, the course as `h1`, format and reference as meta, the stamp and
+format). The course page's band has the back link, the course as `h1`, format and reference as meta, and
 four figures. Its main column is Your booking (only when opened from an order line: quantity, unit price, amount,
 and View programme when one programme uses the course), Example exercise (the scenario or evidence, the task, then
 the decision, the worked response or Check your approach), Programmes and Orders as registers. The side column is
@@ -189,7 +189,7 @@ My account: the customer as parent line, the person's name as `h1`, the access a
 the account photo, and Support details as a disclosure with Copy), Appearance (phones only), Session with Sign out.
 Side: How it works and Privacy, each carrying where the person came from.
 
-**Admin.** The staff page has the data band (stamp from the last sync). Main: Waiting for access and With access as
+**Admin.** The staff page has the data band; its sync time is in the side column's Data sync section. Main: Waiting for access and With access as
 registers (the account's two identifiers whole, when it was seen, the one action), then the Audit log as one
 register: When, Action (event, outcome, classification), Details (page or starter, record, tenant, object, customer,
 each labelled, identifiers whole). Side: Data sync (state, upstream, portal, synced, the two actions), Records in the
@@ -312,10 +312,10 @@ Where things move:
   crossfade (the outgoing card fades out rather than vanishing); Back and the arrow keys reverse it. Without JavaScript every step is listed in full.
 - **Staff page.** Forms are sent in the background. The pressed button swaps its label for an activity bar; when the
   work is done the page updates in place: rows that stay travel to their new places (an assigned person's row leaves
-  "Waiting for access" and arrives in "With access"), new rows slide in at the top, changed rows flash a 10% tint, and the "Updated"
-  stamp is replaced with a short fade. The audit list keeps the newest 12 rows; it asks for new ones every five
+  "Waiting for access" and arrives in "With access"), new rows slide in at the top, changed rows flash a 10% tint, and the sync
+  time is replaced with a short fade. The audit list keeps the newest 12 rows; it asks for new ones every five
   seconds while the page is visible, and they slide in at the top on their own. Under reduced motion a row that
-  changes place fades in where it now is. Every "Updated" age (here and on Overview) is replaced with the same short
+  changes place fades in where it now is. Every sync age (here, and on the "Sync overdue" line) is replaced with the same short
   fade when it ticks over, never rewritten in place. The record counts roll like every other stat value. Without JavaScript the same forms post and the page reloads.
 
 Motion uses `transform` and `opacity` apart from the short native Support details fold and browser-managed title

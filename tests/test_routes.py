@@ -1541,6 +1541,18 @@ def test_learning_read_returns_no_store_503_after_three_changing_generations(cli
     assert "Page unavailable" in response.text
 
 
+def test_page_head_has_no_sync_stamp_and_an_overdue_sync_is_one_plain_line(client, callers, monkeypatch):
+    import app.main as main
+    fresh = client.get("/orders", headers=callers["A"]).text
+    assert "head-stamp" not in fresh and "Sync overdue" not in fresh and "Connected" not in fresh
+    original = data.read_sync_stamp
+    monkeypatch.setattr(data, "read_sync_stamp",
+                        lambda conn: {**original(conn), "age_seconds": main.SYNC_OVERDUE_SECONDS + 60})
+    stale = client.get("/orders", headers=callers["A"]).text
+    assert stale.count("Sync overdue.") == 1
+    assert stale.index('class="sync-overdue') > stale.index("</header>"), "the overdue line is in the page head"
+
+
 def test_reports_latest_completion_is_scoped_and_uses_recorded_dates(client, callers, customers, owner_conn, urls, monkeypatch):
     import app.main as main
 

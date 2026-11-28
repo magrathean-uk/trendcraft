@@ -9,7 +9,6 @@
     /admin/audit-rows while the page is visible, and fills new rows from the template at the bottom of this file.
 
     Context it expects, on top of base.html's:
-      stamp      the head's data stamp, from the last sync
       figures    the four figures: customers, with access, waiting, changed by the last sync
       sync       dict: upstream and applied ("snapshot 2"), pending (upstream not yet applied), updated (None, or iso,
                  time_text, age_text), counts (list: key, label, total, changes_text, changed),
@@ -36,7 +35,7 @@
 {%- endmacro %}
 
 {% block band %}
-{%- call page_head("Admin", parent="Staff", stamp=stamp) -%}
+{%- call page_head("Admin", parent="Staff") -%}
 <span class="facts-line tabular" data-swap="admin-summary"><span>{{ members | length }} with access</span><span>{{ pending | length }} waiting</span></span>
 {%- endcall %}
 {{ figures_strip(figures) }}

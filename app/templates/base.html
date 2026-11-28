@@ -31,7 +31,7 @@
 {%- else -%}
   {%- set help_back = none -%}
 {%- endif -%}
-{%- from "_parts.html" import account_avatar, theme_control -%}
+{%- from "_parts.html" import account_avatar, theme_control, sync_overdue_line -%}
 <!doctype html>
 <html lang="en-GB" class="skip-entrance" data-theme="{{ theme }}">
 <head>
@@ -101,6 +101,7 @@
     <div class="band"><div class="wrap">{{ band }}</div></div>
     {%- endif %}
     <div class="worksheet{% block sheet_class %}{% endblock %}"><div class="wrap portal-content">
+    {%- if sync_overdue %}{{ sync_overdue_line(sync_overdue) }}{% endif %}
     {% block content %}{% endblock %}
     </div></div>
 

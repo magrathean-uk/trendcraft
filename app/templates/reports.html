@@ -16,7 +16,7 @@
 {%- endmacro %}
 
 {% block band %}
-{%- call page_head("Reports", parent=user.customer_name, stamp=stamp) -%}
+{%- call page_head("Reports", parent=user.customer_name) -%}
 {%- set finished_count = programmes | selectattr("state.label", "equalto", "Finished") | list | length %}
 {%- if summary %}{{ summary | join(" · ") }}{% if finished_count %}<span aria-hidden="true"> · </span><a class="text-link press head-meta-link" href="#compare-results">{{ "View results" if finished_count == 1 else "Compare results" }}</a>{% endif %}
 {%- else %}No programmes yet{% endif -%}

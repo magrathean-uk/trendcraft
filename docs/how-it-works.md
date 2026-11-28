@@ -140,13 +140,13 @@ flowchart LR
     R -- "insert, update, delete rows" --> C["Customer tables"]
     R -- "time, counts, list of changes" --> U
 ```
-*The reconcile makes the customer tables match whichever snapshot is current, and moves the "last updated" stamp.*
+*The reconcile makes the customer tables match whichever snapshot is current, and moves the "last synced" time.*
 
 - **The fixtures.** `fixtures/crm-snapshot-1.json` and `fixtures/learning-snapshot-1.json` hold three invented firms (two active, one dormant), their account managers, contacts, products, orders, learners, programmes and enrolments. Snapshot 2 differs in three ways: a new order appears, one order changes status, and one learner's completion changes. Every record has a fixed ID, so a saved link still works after a reset.
 - **The reconcile** (`app/sync.py`, `reconcile`) reads one snapshot and makes the customer tables match it. It adds missing rows and updates changed ones parents first, and removes rows that are gone children first, so nothing ever points at a missing row. It records how many rows changed in each table, a short list of the changes, and the time. It runs as `portal_ops`, because it writes every customer's rows.
-- **The stamp.** A one-row table called `sync_status` remembers which snapshot the "upstream" systems hold, which one was last applied, and when. Customers see only "last updated" and how long ago. The counts and the list of changes name records from every customer, so the app's login is not allowed to read those columns at all; only the staff page shows them.
+- **The sync time.** A one-row table called `sync_status` remembers which snapshot the "upstream" systems hold, which one was last applied, and when. Customers see only when the portal last synced and how long ago (in the foot of course, programme, learner and contact pages), and a plain "Sync overdue" line at the top of the page when the last sync is more than two hours old. The counts and the list of changes name records from every customer, so the app's login is not allowed to read those columns at all; only the staff page shows them.
 - **Simulate upstream change** (a staff button) tells the portal the upstream systems now hold snapshot 2. Customers see no change yet; the staff page says upstream has changes not yet applied, and an audit row is written.
-- **Sync now** (a staff button) runs the reconcile at once: the changed order and the stamp both move.
+- **Sync now** (a staff button) runs the reconcile at once: the changed order and the sync time both move.
 - **The timer.** The app also runs the reconcile once when it starts and then every 30 minutes, in the background.
 - **One at a time.** Every reconcile first takes a database **advisory lock**: a named lock that only one transaction can hold. If the timer or the button starts a reconcile while one is running, it reports "already running" and does nothing; the reset command waits its turn instead. That keeps the timer and the button from tripping over each other, even with several copies of the app.
 - **Reset.** The operator command `python -m app.cli reset` puts snapshot 1 back and prints how long it took (the test allows up to 30 seconds; on a local database it is far quicker). Users, memberships and the audit log are left alone, so the demo users still see their customers afterwards.
@@ -231,7 +231,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 | `app/templates/base.html` | The shell every page shares: device appearance, sidebar, phone tab bar and account menu. The menu links to My account, Sign out and Admin for staff. |
 | `app/templates/_parts.html` | Small shared pieces: a line of facts joined by dots, the system-page layout, the back link. |
 | `app/templates/_icons.html` | Every icon as one inline drawing set (Lucide, ISC licence). |
-| `app/templates/overview.html` | The customer's home page with an update stamp, running programmes, recent orders and a point of contact. |
+| `app/templates/overview.html` | The customer's home page with running programmes, recent orders and a point of contact. |
 | `app/templates/orders.html` | The customer's orders in open and closed groups, each linked to its receipt. |
 | `app/templates/order_detail.html` | One order receipt with links from its lines to their courses. |
 | `app/templates/products.html`, `product_detail.html` | The course catalogue and each course's orders and programmes. |

@@ -403,7 +403,7 @@ a.row:focus-visible::after,
 .narrow { width: 100%; max-width: var(--detail-max); }
 .vt-title { display: inline-block; max-width: 100%; }
 .text-link { color: var(--accent); overflow-wrap: anywhere; }
-/* ---------- The page head: always three lines, with the data stamp on the right ----------
+/* ---------- The page head: always three lines ----------
    Parent (customer name, or the link back), the h1, one line of meta. The band is therefore one height on every
    page, and the figures and both worksheet columns start at the same y everywhere. */
 .head {
@@ -439,22 +439,8 @@ a.row:focus-visible::after,
   letter-spacing: var(--track-title);
 }
 .head-meta { color: var(--text-2); overflow-wrap: anywhere; }
-.head-stamp {
-  display: flex;
-  flex: none;
-  align-items: center;
-  font-size: var(--fs-label);
-  line-height: var(--lh-label);
-  color: var(--text-2);
-  white-space: nowrap;
-}
-.head-stamp time { color: var(--text); font-weight: var(--fw-semibold); }
-.head-stamp .head-stamp-age { color: var(--text-2); font-weight: var(--fw-medium); }
 @media (max-width: 767px) {
   .head { flex-direction: column; align-items: flex-start; padding-inline-end: calc(var(--hit) + var(--s1)); }
-  /* The age ("12 minutes ago") grows while the page is open, so on a phone the stamp may take a second line. */
-  .head-stamp { flex-wrap: wrap; max-width: 100%; white-space: normal; }
-  .head-stamp-time { white-space: normal; }
 }
 /* ---------- Figures: four equal cells in one row that share their dividers ----------
    One rule above the row runs from line to line; the row ends on the band's bottom edge. Each divider belongs to the
@@ -1184,6 +1170,8 @@ a.row:focus-visible::after,
   width: 100%;
 }
 .portal-content > .narrow { max-width: none; }
+/* Sync overdue: one plain line across the top of the worksheet, a row of the sheet with a hairline under it. */
+.sync-overdue { margin: 0; padding: var(--s3) var(--pad); border-bottom: var(--hairline-w) solid var(--hairline); color: var(--text-2); }
 .contact {
   display: grid;
   min-height: var(--hit);

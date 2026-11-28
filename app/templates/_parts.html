@@ -23,13 +23,13 @@
 <span class="meter" role="img" aria-label="{{ label }}" style="--meter-ink: var(--{{ series }})"><span class="meter-fill" style="--meter: {{ ((share or 0) / 100) | round(4) }}"></span></span>
 {%- endmacro %}
 
-{#- The page head: always three lines (parent, h1, one line of meta) with the data stamp on the right, so the head
-    is one height on every page. parent is the customer's name on a root page; on a record page pass back=(href,
-    label) or crumbs, and the parent line is the link back. The caller, if any, is the meta line.
+{#- The page head: always three lines (parent, h1, one line of meta), so the head is one height on every page.
+    parent is the customer's name on a root page; on a record page pass back=(href, label) or crumbs, and the parent
+    line is the link back. The caller, if any, is the meta line.
     The band has two forms and only two: a data page follows the head with the four figures; a service page (My
     account, Point of contact, How it works, Privacy, the signed-out and refusal pages) passes alone=true, and the
     band ends on its edge directly under the head. -#}
-{% macro page_head(title, parent=none, back=none, crumbs=none, stamp=none, transition=false, meta=none, alone=false) -%}
+{% macro page_head(title, parent=none, back=none, crumbs=none, transition=false, meta=none, alone=false) -%}
 <header class="head{% if alone %} head-alone{% endif %}" data-page-header>
   <div class="head-text">
     <p class="head-parent">
@@ -40,13 +40,6 @@
     <h1 class="page-title head-title">{% if transition %}<span class="vt-title" data-vt-title>{{ title }}</span>{% else %}{{ title }}{% endif %}</h1>
     <p class="head-meta">{% if caller %}{{ caller() }}{% elif meta %}{{ meta }}{% else %}&nbsp;{% endif %}</p>
   </div>
-  {%- if stamp %}
-  {#- data-swap: the live staff page replaces it with the side panel's sync time, so the two never disagree. #}
-  <p class="head-stamp" data-swap="head-stamp">
-    {{- status(stamp.label, "success" if stamp.ok else "warning") }}
-    {%- if stamp.time_text %}<span class="head-stamp-time">&nbsp;· {{ "updated" if stamp.ok else "last updated" }} <time class="tabular" datetime="{{ stamp.iso }}">{{ stamp.time_text }}</time> · <time class="age head-stamp-age" datetime="{{ stamp.iso }}">{{ stamp.age_text }}</time></span>{% endif -%}
-  </p>
-  {%- endif %}
 </header>
 {%- endmacro %}
 
@@ -156,6 +149,12 @@
 {#- The back link at the top of a detail page; its label names the page it returns to. -#}
 {% macro back_link(href, label) -%}
 <a class="back-link press" href="{{ href }}"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>{{ label }}</span></a>
+{%- endmacro %}
+
+{#- Records may be stale: one plain line at the top of the worksheet, shown only when the last sync is more than two
+    hours old (overdue_values in app/main.py). Not in the page head, which carries no sync status. -#}
+{% macro sync_overdue_line(sync) -%}
+<p class="sync-overdue sheet-note"><span class="sheet-note-subject">Sync overdue.</span> Records last synced <time class="tabular" datetime="{{ sync.iso }}">{{ sync.time_text }}</time>, <time class="age" datetime="{{ sync.iso }}">{{ sync.age_text }}</time>.</p>
 {%- endmacro %}
 
 {#- When the portal last synced, as a section foot's note: the subject in ink, then the time and age in grey, one

@@ -8,7 +8,7 @@
 {% block sheet_class %}{% endblock %}
 
 {% block band %}
-{%- call page_head(product.title, crumbs=crumbs, stamp=stamp, transition=true) -%}
+{%- call page_head(product.title, crumbs=crumbs, transition=true) -%}
 {{ product.format }}<span aria-hidden="true"> · </span><span class="visually-hidden">Reference </span>{{ product.reference }}
 {%- endcall %}
 {{ figures_strip(figures) }}

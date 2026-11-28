@@ -7,7 +7,7 @@
 {% block sheet_class %}{% endblock %}
 
 {% block band %}
-{{ page_head(order.title, crumbs=crumbs, stamp=stamp, transition=true,
+{{ page_head(order.title, crumbs=crumbs, transition=true,
              meta="Purchase order " ~ order.purchase_order if order.purchase_order else "No purchase order recorded") }}
 {{ figures_strip(figures) }}
 {% endblock %}

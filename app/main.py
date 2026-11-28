@@ -340,7 +340,7 @@ def contact_override():
 # ---------- formatting values for screens ----------
 
 def describe_age(seconds):
-    """"12 minutes ago" and so on, for the "Updated" stamp. app.js uses the same wording as it ages."""
+    """"12 minutes ago" and so on, for the "last synced" lines. app.js uses the same wording as it ages."""
     if seconds is None:
         return "never"
     if seconds < 90:
@@ -384,26 +384,22 @@ def time_or_date_text(value):
 
 
 def updated_values(synced_at, age_seconds):
-    """The "Updated 14:05 · 12 minutes ago" stamp, or None before the first sync."""
+    """When the portal last synced, "14:05" and "12 minutes ago", or None before the first sync."""
     if synced_at is None:
         return None
     return {"iso": synced_at.isoformat(timespec="seconds"), "time_text": time_or_date_text(synced_at),
             "age_text": describe_age(age_seconds)}
 
 
-SYNC_OVERDUE_SECONDS = 2 * 3600  # syncs run every half hour; four missed in a row is no longer "connected"
+SYNC_OVERDUE_SECONDS = 2 * 3600  # syncs run every half hour; four missed in a row means the records may be stale
 
 
-def stamp_values(stamp):
-    """The data stamp at the right of every page head: "Connected · updated 14:05" after a recent sync,
-    otherwise the plain truth (never synced, or the last sync is overdue)."""
-    if not stamp or stamp["synced_at"] is None:
-        return {"ok": False, "label": "Not synced yet", "time_text": None, "iso": None}
-    when = {"time_text": time_or_date_text(stamp["synced_at"]), "iso": stamp["synced_at"].isoformat(timespec="seconds"),
-            "age_text": describe_age(stamp["age_seconds"])}
-    if (stamp["age_seconds"] or 0) > SYNC_OVERDUE_SECONDS:
-        return {"ok": False, "label": "Sync overdue", **when}
-    return {"ok": True, "label": "Connected", **when}
+def overdue_values(stamp):
+    """When the last sync is overdue, its time and age for the plain line at the top of the worksheet; otherwise None.
+    Before the first sync the pages are simply empty, so that is not reported as overdue."""
+    if not stamp or stamp["synced_at"] is None or (stamp["age_seconds"] or 0) <= SYNC_OVERDUE_SECONDS:
+        return None
+    return updated_values(stamp["synced_at"], stamp["age_seconds"])
 
 
 def plural(count, one, many):
@@ -1479,7 +1475,7 @@ def overview_page(request: Request):
     running = overview_programmes(page["programmes"])
     return render_page(
         request, "overview.html", **signed_in_values(caller, user, page["customer"], "overview", "Overview"),
-        updated=updated_values(stamp["synced_at"], stamp["age_seconds"]), stamp=stamp_values(stamp),
+        sync_overdue=overdue_values(stamp),
         figures=overview_figures(running), head_meta=overview_meta(running),
         recent_orders=[order_row(o) for o in page["recent_orders"]],
         running_programmes=running,
@@ -1520,7 +1516,7 @@ def orders_page(request: Request):
     override = contact_override()
     contact = contact_values(override or page["contact"])
     return render_page(request, "orders.html", **signed_in_values(caller, user, page["customer"], "orders", "Orders"),
-                       order_contact=contact, paid_source=paid_source, stamp=stamp_values(stamp),
+                       order_contact=contact, paid_source=paid_source, sync_overdue=overdue_values(stamp),
                        figures=orders_figures(page["orders"]),
                        order_activity=course_months(orders_by_course(page["orders"], products, today), today, products),
                        **values)
@@ -1567,7 +1563,7 @@ def order_page(request: Request, order_id: str):
     return render_page(request, "order_detail.html",
                        **signed_in_values(caller, user, page["customer"], section, order["title"]),
                        crumbs=crumbs, order=order, paid_line=page["paid_line"], paid_return_href=paid_return_href,
-                       stamp=stamp_values(page["stamp"]), figures=order_figures(order),
+                       sync_overdue=overdue_values(page["stamp"]), figures=order_figures(order),
                        order_contact=contact_values(contact_override() or page["contact"]))
 
 
@@ -1607,7 +1603,7 @@ def products_page(request: Request):
         format_counts[name] = format_counts.get(name, 0) + 1
     return render_page(request, "products.html",
                        **signed_in_values(caller, user, page["customer"], "products", "Products"),
-                       stamp=stamp_values(stamp), figures=figures, products=rows,
+                       sync_overdue=overdue_values(stamp), figures=figures, products=rows,
                        course_usage=course_usage(products, page["bookings"]),
                        booked_units=units,
                        formats=sorted(format_counts.items(), key=lambda item: (-item[1], item[0])),
@@ -1637,7 +1633,7 @@ def product_page(request: Request, product_id: str):
     return render_page(request, "product_detail.html",
                        **signed_in_values(caller, user, page["customer"], active_nav, product["name"]),
                        crumbs=crumbs, product=product_view, booking=origin,
-                       stamp=stamp_values(stamp), figures=product_figures(product),
+                       sync_overdue=overdue_values(stamp), figures=product_figures(product),
                        course_contact=contact_values(contact_override() or contact),
                        learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"]))
 
@@ -1690,7 +1686,7 @@ def people_page(request: Request):
         for name, count in sorted(role_counts.items(), key=lambda item: (-item[1], item[0].casefold()))
     ]
     return render_page(request, "people.html", **signed_in_values(caller, user, page["customer"], "people", "People"),
-                       stamp=stamp_values(stamp), figures=people_figures,
+                       sync_overdue=overdue_values(stamp), figures=people_figures,
                        query=query, view=view, views=views, sections=sections,
                        role=context["role"], role_count=plural(len(role_people), "learner", "learners"),
                        learners_by_role=learners_by_role,
@@ -1757,7 +1753,7 @@ def person_page(request: Request, person_id: str):
     return render_page(request, "person_detail.html",
                        **signed_in_values(caller, user, page["customer"], active_nav, person["full_name"]),
                        employer=page["customer"]["name"], person=person_values, figures=person_figures(person_values),
-                       stamp=stamp_values(stamp) if stamp else None,
+                       sync_overdue=overdue_values(stamp),
                        crumbs=crumbs, provider_href=provider_href, provider=provider, review=review,
                        programme_return=programme_return,
                        learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"]) if programme and stamp else None,
@@ -1789,7 +1785,7 @@ def programme_page(request: Request, programme_id: str):
     return render_page(request, "programme_detail.html",
                        **signed_in_values(caller, user, page["customer"], active_nav, programme["name"]),
                        crumbs=programme_crumbs(programme, source, origin, course_entry),
-                       stamp=stamp_values(stamp), figures=programme_figures(programme, programme["roster"], today),
+                       sync_overdue=overdue_values(stamp), figures=programme_figures(programme, programme["roster"], today),
                        attendance_by_role=activity.attendance_by_role(programme["roster"]),
                        programme=programme_detail_values(programme, source, origin,
                                                          role_view=request.query_params.get("view") == "roles",
@@ -1832,7 +1828,7 @@ def reports_page(request: Request):
                        training=training_values(page, today),
                        **signed_in_values(caller, user, page["customer"], "reports", "Reports"),
                        learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"]),
-                       stamp=stamp_values(stamp), figures=reports_figures(values["totals"], page["learners"], values["completion_detail"]),
+                       sync_overdue=overdue_values(stamp), figures=reports_figures(values["totals"], page["learners"], values["completion_detail"]),
                        **values)
 
 
@@ -1946,9 +1942,6 @@ def admin_page(request: Request):
         report = sync.read_sync_report_for_staff(conn)
     own_customer = next((row for row in customers if row["customer_id"] == user.customer_id), None)
     values = admin_values(users, customers, audit, report)
-    age = None
-    if report["synced_at"] is not None:
-        age = int((datetime.datetime.now(datetime.timezone.utc) - report["synced_at"]).total_seconds())
     figures = [
         figure("Customers", number_text(len(customers)), note="Client organisations in the portal"),
         {**figure("With access", number_text(len(values["members"])), note="Linked to one customer"), "swap": "figure-members"},
@@ -1956,7 +1949,7 @@ def admin_page(request: Request):
         {**figure("Changed", number_text(len(values["sync"]["changes"])), note="Records the last sync changed"), "swap": "figure-changes"},
     ]
     return render_page(request, "admin.html", **signed_in_values(caller, user, own_customer, "admin", "Admin"),
-                       stamp=stamp_values({"synced_at": report["synced_at"], "age_seconds": age}), figures=figures,
+                       figures=figures,
                        **values)
 
 

@@ -1,4 +1,4 @@
-// Small page behaviours: digit roll, account menu, theme control, "Updated" age, chart draw-in,
+// Small page behaviours: digit roll, account menu, theme control, "last synced" age, chart draw-in,
 // the How It Works steps, and the live staff page (background forms, rows that move in place, the polled audit list).
 // Loaded by base.html with defer, so it runs once the page is parsed and before anyone can click.
 // Without it every page still works as plain HTML and forms, but nothing rolls, draws, steps or updates in place.
@@ -560,7 +560,7 @@
     });
   });
 
-  /* ---------- "Updated" age ---------- */
+  /* ---------- "Last synced" age ---------- */
 
   // The same wording as describe_age in app/main.py, so the age never changes style when it ticks over.
   /** @param {string | null} isoTime @returns {string | null} */
@@ -574,7 +574,7 @@
     return Math.round(seconds / 86400) + " days ago";
   }
 
-  // A changed age is replaced with a short fade, the same way a sync replaces the whole stamp.
+  // A changed age is replaced with a short fade, the same way a sync replaces Admin's sync time.
   function refreshAges() {
     if (document.hidden) return;
     document.querySelectorAll("time.age[datetime]").forEach(function (candidate) {

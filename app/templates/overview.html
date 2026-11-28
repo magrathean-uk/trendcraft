@@ -3,7 +3,7 @@
     Without it a customer would have no landing page and no single view of what needs following up.
 
     Context it expects, on top of base.html's:
-      stamp, figures, head_meta  the page head's data stamp, the four figures and the meta line (see app/main.py)
+      figures, head_meta  the four figures and the page head's meta line (see app/main.py)
       running_programmes  list of dicts: name, href, enrolled, completed, in_progress, withdrawn, register,
                           role_coverage, latest_completion, handover (dates and elapsed share, or None), attendance
       training          completions and attendance month series (app/activity.py)
@@ -17,7 +17,7 @@
 {% block sheet_class %}{% endblock %}
 
 {% block band %}
-{{ page_head("Overview", parent=user.customer_name, stamp=stamp, meta=head_meta) }}
+{{ page_head("Overview", parent=user.customer_name, meta=head_meta) }}
 {{ figures_strip(figures) }}
 {% endblock %}
 

@@ -8,7 +8,7 @@
 
 {% block band %}
 {%- set start_date, end_date = programme.dates_text.split(' to ') %}
-{%- call page_head(programme.name, crumbs=crumbs, stamp=stamp, transition=true) -%}
+{%- call page_head(programme.name, crumbs=crumbs, transition=true) -%}
 {{ programme.product_name }}<span aria-hidden="true"> · </span><span class="tabular">{{ start_date }} to {{ end_date }}</span><span aria-hidden="true"> · </span><span class="visually-hidden">Reference </span>{{ programme.reference }}
 {%- endcall %}
 {{ figures_strip(figures) }}

@@ -43,7 +43,7 @@ Then, one at a time:
   Chromium at 320px without).
 - test_admin_live_updates (last, because it changes data and resets it): assigning moves a row from "Waiting for
   access" to "With access", "Simulate upstream change" and "Sync now" swap to the activity bar and bring the page up
-  to date in place (the head's sync stamp and the side panel's together), a new audit row slides in at the top
+  to date in place (the side panel's sync time with them), a new audit row slides in at the top
   on its own while the page is open, and the page after a sync (snapshot 2) still has no clipped or shortened text.
 
 Browser-managed view-transition groups can interpolate their snapshot geometry. The short native Support details
@@ -1381,8 +1381,8 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
         expect(page.locator(".overview-programme .sheet-foot time").first).to_have_attribute("datetime", "2026-10-16")
         page.screenshot(path=captures / "overview-before.png", animations="disabled")
         page.goto(base + "/reports")
-        first_sync = page.locator(".head-stamp time.tabular").get_attribute("datetime")
-        assert first_sync
+        with connect(urls["owner"]) as conn, as_ops(conn):
+            first_sync = conn.execute("SELECT synced_at FROM sync_status").fetchone()["synced_at"].isoformat(timespec="seconds")
         latest = page.locator(".report-programme--priority .report-latest-link")
         expect(latest).to_contain_text("Isla Cole")
         expect(latest.locator("time")).to_have_attribute("datetime", "2026-10-16")
@@ -1761,10 +1761,8 @@ def test_admin_live_updates(portal, browsers, urls, customers, engine):
         page.locator("form[action='/admin/simulate-change'] button").click()
         page.wait_for_function("document.querySelector(\"[data-swap='sync-upstream']\").textContent.includes('2')")
         sync_button = page.locator("form[action='/admin/sync'] button")
-        head_time = page.locator(".head-stamp time.age")
         side_time = page.locator("[data-swap='sync-updated'] time")
-        head_before, side_before = head_time.get_attribute("datetime"), side_time.get_attribute("datetime")
-        assert head_before == side_before, "the head and the side panel disagree before the sync"
+        side_before = side_time.get_attribute("datetime")
         page.wait_for_timeout(1100)  # stamps are to the second: make sure the sync's is a later one
         sync_button.click()
         assert "is-busy" in sync_button.get_attribute("class")
@@ -1775,10 +1773,7 @@ def test_admin_live_updates(portal, browsers, urls, customers, engine):
         assert page.locator("[data-live='sync-counts'] > .live-flash").count() >= 1, "changed counts did not flash"
         assert page.locator("[data-live='sync-changes'] > .live-arrive").count() >= 1, "new changes did not slide in"
         assert page.locator("[data-swap='sync-updated'].swap-in").count() == 1, "the Updated stamp was not replaced"
-        assert page.locator("[data-swap='head-stamp'].swap-in").count() == 1, "the head's stamp was not replaced"
-        head_after, side_after = head_time.get_attribute("datetime"), side_time.get_attribute("datetime")
-        assert side_after > side_before and head_after > head_before, "a sync time did not advance"
-        assert head_after == side_after, "the head and the side panel show two different sync times"
+        assert side_time.get_attribute("datetime") > side_before, "the sync time did not advance"
         assert page.locator("[data-live='audit'] > [data-key] .audit-event").first.inner_text() == "Sync"
 
         # The audit list fills itself: another visitor's refusal arrives at the top within a few seconds.
@@ -1894,7 +1889,7 @@ KICKER_CONTRAST = """
 
 @pytest.mark.parametrize("width", (1440, 1920))
 def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
-    """The page is one ruled sheet. The band is one height on the five root pages and on every record page (order,
+    """The page is one ruled sheet. No page head carries a data stamp. The band is one height on the five root pages and on every record page (order,
     programme, learner, organisation contact). The two outer lines are at the same x on every page, run from the top
     of the page through the band to its foot, and sit 12px outside the 1128px grid; the column divider is at the same
     x on every page on the skeleton and reaches the foot; the four figures end on the band's edge with their rule
@@ -1915,6 +1910,9 @@ def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
         for path in paths:
             page.goto(base + path)
             assert page.evaluate(CLIPPED_TEXT) == [], path
+            # The head is its three lines only: no data stamp beside or under them.
+            assert page.locator(".head > :not(.head-text)").count() == 0, path
+            assert not re.search(r"Connected|synced|Sync overdue", page.locator(".head").inner_text()), path
             bands.add(round(page.locator(".band").bounding_box()["height"], 1))
             assert page.locator(".figures .figure").count() == 4, path
             sheet = page.evaluate(LATTICE)
