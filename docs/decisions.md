@@ -261,3 +261,5 @@ One line per decision, newest last. Date, decision, reason.
 - 28/11/26: After a failed offline migration, restart the previously running app only if before and after ledger reads both succeed and match; otherwise keep it stopped because earlier migrations may have committed. Recover explicitly with configuration checks, a clean upload and a post-start smoke check.
 
 - 28/11/26: Combine the signed-off browser design with the five reviewed fixes in one release candidate. Verify the combined tree before deploying it to test and then demo production.
+
+- 28/11/26: Show the six assigned fictional contact portraits in People. Process Microsoft authentication on the home page in owner-access mode so the existing session reaches the portal after sign-in.
