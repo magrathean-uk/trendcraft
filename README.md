@@ -8,7 +8,7 @@ Start with [`docs/how-it-works.md`](docs/how-it-works.md) for a plain-English to
 
 1. **The database can keep customers apart.** The app sets one customer for each request's transaction from the caller's own memberships, and the database filters every customer table by it. A person with several customers sees one at a time: which one is stored in the database on their own user row, never taken from the browser, and a foreign key ties it to one of their own memberships, so the browser cannot choose a customer they have no membership for. The app's login cannot bypass row-level security, so a customer query that forgets to filter, or asks for another customer's record, still gets only that customer's rows. The same login may switch to the staff role, which the app does only on staff pages and the sync (a known limit, [`docs/database.md`](docs/database.md)).
 2. **That can be proved, not just claimed.** Every isolation test first proves there is something to leak; the build check is shown to fail on each of 64 deliberate defects; a new table is checked and isolation-tested without anyone editing a list, and a new web route fails the build unless it is public or covered by an isolation case.
-3. **People from several organisations can sign in through one Microsoft sign-in, handled by the hosting platform.** The app never handles passwords or tokens, asks only for `openid`, `profile` and `email`, and uses only the tenant ID and object ID to decide anything.
+3. **People from several organisations can sign in through one Microsoft sign-in, handled by the hosting platform.** App Service handles Microsoft sign-in. The portal uses the tenant ID and object ID for access decisions and requests delegated `User.Read` for the caller's profile photo. An optional owner sign-in uses a separate portal password.
 4. **An allow-list of organisations plus staff-assigned memberships, one per person and customer, is enough access control** for a read-only client portal: staff tick which customers each person may see, and a person with more than one switches between them in the rail.
 5. **One owner directing AI coding agents can build and run it safely and cheaply:** every change tested on a real database by `./check.sh`, prod deployed only after test is healthy on the same commit, an alert in Azure when it is down, for about £52 a month at list price.
 
@@ -33,10 +33,10 @@ flowchart LR
 
 ## Run it locally
 
-The portal needs Python 3.13 (3.12 or later works) and PostgreSQL 16 or later running locally. The checks also use Node.js and npm. For example, on macOS:
+The portal needs Python 3.13 (3.12 or later works) and PostgreSQL 16 or later running locally. The checks also use Node.js, npm and `jq`. For example, on macOS:
 
 ```bash
-brew install python@3.13 postgresql@18 node && brew services start postgresql@18
+brew install python@3.13 postgresql@18 node jq && brew services start postgresql@18
 ```
 
 Then one command runs the build check and every test suite against a throwaway local database, with no cloud resource:

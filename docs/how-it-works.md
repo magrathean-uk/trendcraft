@@ -18,7 +18,7 @@ Then a [map of every file](#map-of-every-file) and the [glossary](#glossary).
 
 ## 1. What happens when someone signs in
 
-The portal never sees a password. Signing in is done by Microsoft, in front of the portal, by a feature of the hosting service called **App Service authentication**.
+Microsoft handles work-account passwords through **App Service authentication**. The portal receives identity claims from App Service.
 
 ```mermaid
 sequenceDiagram
@@ -26,8 +26,10 @@ sequenceDiagram
     participant P as App Service sign-in
     participant E as Microsoft Entra ID
     participant A as Portal app
-    B->>P: Opens a portal page
-    P->>B: Not signed in, go to Microsoft
+    B->>A: Opens the public landing page through App Service
+    A->>B: Shows the sign-in choices
+    B->>P: Chooses Microsoft sign-in
+    P->>B: Redirects to Microsoft
     B->>E: Work account and password
     E->>B: Signed in, go back to the portal
     B->>P: Arrives with proof of sign-in
@@ -35,22 +37,24 @@ sequenceDiagram
     A->>A: Reads tenant ID and object ID from the header
     A->>B: The page, or a refusal
 ```
-*The person signs in with Microsoft; the platform hands the portal only a short description of who they are.*
+*After Microsoft sign-in, App Service supplies identity claims. It can also provide the caller's Graph token for the profile photo.*
 
 Step by step:
 
-1. Someone opens any portal page. The platform sees they are not signed in and sends them to Microsoft's sign-in page. A few pages are left open to everyone: the health check, privacy, "How it works", "signed out", the site icon and the style files (`infra/authsettings.json`).
-2. They sign in with their work account. The portal asks Microsoft for three things only: `openid`, `profile` and `email`, the minimum needed to know who someone is. It asks for no access to their mailbox, files or anything else.
-3. Microsoft sends them back. From then on, the platform adds a **header** to every request it passes to the portal. The header holds the person's **claims**: facts Microsoft vouches for.
-4. The portal reads two claims and trusts nothing else: the **tenant ID** (which organisation's directory the account lives in) and the **object ID** (which account it is within that directory). Both are long random IDs that never change, even if the person's name or email changes. The first name is read too, for display in the account menu, and never decides anything (`app/identity.py`, `read_identity_from_header`).
+1. Someone opens the public landing page and chooses Microsoft sign-in. In the platform-enforced configuration, opening a protected page while signed out also redirects to Microsoft (`infra/authsettings.json`).
+2. They sign in with their work account. The portal requests `openid`, `profile` and `email` for sign-in and delegated `User.Read` for the signed-in person's profile photo.
+3. Microsoft sends them back. On requests in that Microsoft session, the platform adds an identity **header**. The header holds the person's **claims**: facts Microsoft vouches for.
+4. The portal uses two claims for its access decisions: the **tenant ID** (which organisation's directory the account lives in) and the **object ID** (which account it is within that directory). Both are long random IDs that never change, even if the person's name or email changes. The first name is read too, for display in the account menu, and never decides anything (`app/identity.py`, `read_identity_from_header`).
 5. The header is checked strictly before anything else happens. It must not be too large, must decode properly, and must hold one tenant ID and one object ID, each in the standard ID format (the same value sent twice is accepted). Two different values for the same claim, or an all-zero ID, are refused.
-6. If the header is missing, the person sees a "sign-in problem" page (status **401**). If it is present but unreadable, the same page with status **403**. The reason is written to the server log, never shown on the page.
+6. If a protected request reaches the portal without a valid session or an identity header, it returns a "sign-in problem" page (status **401**). If it is present but unreadable, the same page with status **403**. The reason is written to the server log, never shown on the page.
 
 **Why the portal can trust the header.** Microsoft's App Service documentation ("Work with user identities in AuthN/AuthZ") says external requests are not allowed to set these headers, so they are present only if the platform set them. A visitor therefore cannot send their own header to pretend to be someone else. This is a property of the platform, not of our code.
 
+**Optional owner sign-in.** When configured, the landing page also links to `/owner/sign-in`. This portal form checks the separate owner password against a configured verifier and sets a signed session cookie. The Microsoft flow still works in this mode, with the portal checking access to protected pages.
+
 **On a laptop** there is no Microsoft sign-in. A stand-in called the **local identity shim** plays invented users. The README's setup uses `/local/switch/client` and `/local/switch/staff` to change between them. It works only when the setting `ENV` is exactly `local`, and the app refuses to start at all if the shim is switched on while running on Azure (`app/identity.py`, `refuse_to_start_if_shim_is_unsafe`).
 
-**The account photo.** The account slot shows the person's own Microsoft profile photo, else their initial. Sign-in asks Microsoft for one extra permission, `User.Read`, and App Service keeps the resulting Microsoft Graph token on the server, passing it to the portal in a header. `GET /me/photo` uses that token to ask Graph for the caller's own 96x96 photo at a fixed address and returns only a small, checked JPEG or PNG, never cached. The portal never sends that token to the browser, and a session can only ever get its own photo: the route takes no parameter, so the session decides whose photo it is. App Service's own `/.auth/me` endpoint can return the token to the same signed-in person; it is limited to `User.Read`, which reads that person's own profile and nothing else. Any miss is an empty 404 and the initial stays (`app/photo.py`). Locally, `PORTAL_LOCAL_PHOTOS` names an image file per invented user instead, and the app refuses to start with it on Azure.
+**The account photo.** The account slot shows the person's own Microsoft profile photo, else their initial. Sign-in asks Microsoft for one extra permission, `User.Read`, and App Service keeps the resulting Microsoft Graph token on the server, passing it to the portal in a header. `GET /me/photo` uses that token to ask Graph for the caller's own 96x96 photo at a fixed address and returns only a small, checked JPEG or PNG, never cached. The portal never sends that token to the browser, and a session can only ever get its own photo: the route takes no parameter, so the session decides whose photo it is. App Service's own `/.auth/me` endpoint can return the token to the same signed-in person; the portal uses its delegated `User.Read` access for the caller's photo. Any miss is an empty 404 and the initial stays (`app/photo.py`). Locally, `PORTAL_LOCAL_PHOTOS` names an image file per invented user instead, and the app refuses to start with it on Azure.
 
 ---
 
@@ -129,7 +133,7 @@ Staff are people whose user row has the **staff flag**, set only by an operator 
 
 ### What the audit log records
 
-Eight kinds of event: refused tenant, unassigned visit, detail not found, staff assign (each grant and each removal, one row per customer), simulate change, sync, switch customer (a switch, or a refused one) and contractor mark (staff or the operator command set or clear the mark). Each row holds the time, the event, the outcome, the tenant ID, object ID, customer, the address pattern and the ID asked for (as typed, up to 200 characters). Nothing else is taken from the sign-in: no names, email addresses or internet addresses. An unreadable sign-in header goes to the server log, not the audit log, and the staff page shows the newest 12 rows. The app's login can add audit rows but never read them; only staff, through `portal_ops`, can read them, and screens show every ID whole. Each audit row is written in its own short transaction after the request has finished, so a request that fails and is undone cannot take its own audit row with it (`app/db.py`, `write_audit`).
+Eight kinds of event: refused tenant, unassigned visit, detail not found, staff assign (each grant and each removal, one row per customer), simulate change, sync, switch customer (a switch, or a refused one) and contractor mark (staff or the operator command set or clear the mark). Each row holds the time, the event, the outcome, the tenant ID, object ID, customer, the address pattern and the ID asked for (as typed, up to 200 characters). Nothing else is taken from the sign-in: no names, email addresses or internet addresses. An unreadable sign-in header goes to the server log, not the audit log, and the staff page shows the newest 12 rows. The app's login can add audit rows but never read them; only staff, through `portal_ops`, can read them, and screens show every ID whole. Staff membership and contractor changes commit together with their audit rows (`app/db.py`, `insert_audit`). Refusals use a separate short transaction so their audit rows survive a failed request (`write_audit`).
 
 ---
 
@@ -178,11 +182,11 @@ flowchart TD
 1. **Check.** `./check.sh` builds a fresh database and runs the **build check** and every test suite on it. It also checks the infrastructure scripts for mistakes and runs each script that changes Azure or Entra in "dry run" mode, which prints what it would do; it fails if a dry run calls `az`, `gh` or `curl`. It is the only gate, and nothing enforces running it: it is run before every commit and every deployment.
 2. **Commit.** The change is committed on `main`. Committing or pushing deploys nothing.
 3. **Test.** `infra/deploy.sh test` updates `test`: first the database, then the app. It refuses a checkout with uncommitted changes or any branch but `main`, so what it uploads is exactly the commit it reports.
-4. **Prod.** `infra/deploy.sh prod` runs the same steps, and refuses to start unless test passes the same smoke check on the same commit: healthy, the right version, and the home page sending a visitor who has not signed in to the sign-in page.
+4. **Prod.** `infra/deploy.sh prod` runs the same steps, and refuses to start unless test passes the same smoke check on the same commit: healthy, the right version, and `/orders` requiring sign-in.
 
 **Database first.** Schema changes live in numbered SQL files in `migrations/`. The **migration** step applies any file not yet applied, in order, forward only, as the `portal_owner` login. The owner's connection string is kept in Key Vault; the deployment script reads it on the owner's Mac at run time, never prints it, and hands it only to the migration and build-check commands; the running app never has it. Azure's database firewall is closed by default, so the script opens one rule for the Mac's address, migrates, runs the build check on the migrated database, and removes the rule again however the script ends, even if a step failed.
 
-**Deploy and smoke test.** Before uploading anything the script checks that the site still sends a visitor who has not signed in to the sign-in page, so new code never runs on a site with sign-in off. It then uploads a zip of the commit's files, taken from git at the start so later commits cannot slip in, with the Python packages built on the Mac (`infra/build-zip.sh`), so Azure installs nothing, and a small file, `build-commit.txt`, naming the commit. The upload first empties the site's folder, so it holds exactly the zip and nothing left from an earlier version, and the script checks that Azure will not build a copy of its own. Then a **smoke test**: the health check must answer "ok" with the right version (the short **commit** ID), which the running code reads from its own `build-commit.txt`, so only the new code can give it, and the home page must send a visitor who has not signed in to the sign-in page. If either fails, the script stops and says why. One deployment runs at a time.
+**Deploy and smoke test.** Before uploading, the script checks for a Microsoft sign-in redirect or a verified owner-mode 401 on `/orders`. It then uploads a zip of the commit's files, taken from git at the start so later commits cannot slip in, with the Python packages built on the Mac (`infra/build-zip.sh`), so Azure installs nothing, and a small file, `build-commit.txt`, naming the commit. The upload first empties the site's folder, so it holds exactly the zip and nothing left from an earlier version, and the script checks that Azure will not build a copy of its own. Then a **smoke test**: the health check must answer "ok" with the right version (the short **commit** ID), which the running code reads from its own `build-commit.txt`, so only the new code can give it, and `/orders` must still require sign-in. If either fails, the script stops and says why. One deployment runs at a time.
 
 ---
 
@@ -313,7 +317,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 |---|---|
 | `infra/README.md` | The order to run the scripts in, what each one creates, and what it costs. |
 | `infra/lib.sh` | Shared helpers for the scripts: dry-run mode and hiding of IDs in any error text. |
-| `infra/app-registration.sh` | Creates the Microsoft sign-in registration and checks it asks for `openid`, `profile` and `email` only. |
+| `infra/app-registration.sh` | Creates the Microsoft sign-in registration with the sign-in scopes and delegated `User.Read`. |
 | `infra/authsettings.json` | The sign-in settings for the platform, including the pages left open without sign-in. |
 | `infra/environments.sh` | Builds test and prod: app plan, two web apps, two databases, firewall rules and the Key Vault. |
 | `infra/azure_bootstrap.py` | Creates the three database roles and the database on Azure, whose admin is not a superuser. |
@@ -353,7 +357,7 @@ The settings are made by `infra/monitoring.sh` and `infra/monitoring.json`.
 
 **App Service.** Microsoft Azure's service for running websites. The portal runs on it.
 
-**App Service authentication.** A feature of App Service that handles signing in before a request reaches the app, so the app never handles passwords or sign-in tokens.
+**App Service authentication.** A feature of App Service that handles Microsoft sign-in and passes identity claims to the portal.
 
 **App Service plan.** The machine, rented by the hour, that App Service runs the web apps on. Here one small plan (size B1) runs both test and prod.
 

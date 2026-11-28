@@ -206,8 +206,11 @@ def test_audit_row_exists_after_a_404(client, new_caller, owner_conn, customers,
         ("/orders/{order_id}", supplied, customers["A"])]
 
 
-@pytest.mark.parametrize("path", ["/orders/%00", "/orders/%1F", "/orders/%7F", "/orders/%C2%85"])
-def test_control_characters_in_order_ids_are_rejected_before_writes(client, owner_conn, path):
+@pytest.mark.parametrize("path", [
+    "/orders/%00", "/orders/%1F", "/orders/%7F", "/orders/%C2%85",
+    "/products/%00", "/people/%00", "/programmes/%00",
+])
+def test_control_characters_in_detail_ids_are_rejected_before_writes(client, owner_conn, path):
     object_id = uuid.uuid4()
     headers = header_for(ALLOWED_TENANT, object_id)
     missing = client.get("/unknown-address", headers=headers)

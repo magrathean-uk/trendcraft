@@ -1797,6 +1797,7 @@ def products_page(request: Request):
 
 
 def product_page(request: Request, product_id: str):
+    reject_control_ids(product_id)
     wanted = data.uuid_text_or_none(product_id)
 
     def read(conn):
@@ -1890,6 +1891,7 @@ def read_person_programme_context(conn, request, person, source_key):
 
 
 def person_page(request: Request, person_id: str):
+    reject_control_ids(person_id)
     wanted = data.uuid_text_or_none(person_id)
     requested_programme = data.uuid_text_or_none(request.query_params.get("programme"))
     role_view = request.query_params.get("roster_view") == "roles"
@@ -1949,6 +1951,7 @@ def person_page(request: Request, person_id: str):
 
 
 def programme_page(request: Request, programme_id: str):
+    reject_control_ids(programme_id)
     wanted = data.uuid_text_or_none(programme_id)
     source = programme_source(request.query_params.get("from"))
     course_entry = request.query_params.get("course_entry")
