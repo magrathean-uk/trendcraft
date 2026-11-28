@@ -3101,6 +3101,47 @@ def test_a_page_restored_from_the_back_forward_cache_shows_nothing_until_confirm
 
 
 @pytest.mark.parametrize("engine", ENGINES)
+def test_admin_waits_for_a_save_before_accepting_another(portal, browsers, urls, customers, engine):
+    object_id = str(uuid.uuid4())
+    user_id = record_user(ALLOWED_TENANT, object_id)
+    with connect(urls["owner"]) as conn, as_ops(conn):
+        db.assign_user_to_customer(conn, user_id, customers["A"])
+    context, base = new_context(browsers(engine), portal, "staff", 1440, reduced_motion="reduce")
+    context.add_init_script("""(() => {
+        const send = window.fetch.bind(window);
+        window.adminPosts = 0;
+        const held = new Promise(resolve => { window.releaseAdminSave = resolve; });
+        window.fetch = (url, options) => {
+            if (String(url).endsWith('/admin/access') && options?.method === 'POST') {
+                window.adminPosts += 1;
+                return held.then(() => send(url, options));
+            }
+            return send(url, options);
+        };
+    })();""")
+    try:
+        page = context.new_page()
+        page.goto(base + "/admin")
+        row = page.locator("#members .access-row", has_text=object_id)
+        choice = row.locator(f"input[name='customer_id'][value='{customers['B']}']")
+        save = row.get_by_role("button", name=f"Save access for object ID {object_id}")
+        choice.check()
+        save.click()
+        row.locator("form").evaluate("(form) => form.requestSubmit()")
+        assert page.evaluate("window.adminPosts") == 1
+        expect(choice).to_be_disabled()
+        expect(save).to_be_disabled()
+        page.evaluate("window.releaseAdminSave()")
+        expect(save).to_be_enabled()
+        page.reload()
+        expect(choice).to_be_checked()
+    finally:
+        context.close()
+        with connect(urls["owner"]) as conn, as_ops(conn):
+            db.remove_membership(conn, user_id)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
 def test_an_admin_save_with_an_unknown_outcome_is_never_sent_again(portal, browsers, urls, customers, engine):
     object_id = str(uuid.uuid4())
     user_id = record_user(ALLOWED_TENANT, object_id)
