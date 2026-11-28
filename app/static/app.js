@@ -863,17 +863,26 @@
     return new Promise(function (resolve) { setTimeout(resolve, milliseconds); });
   }
 
+  var adminSavePending = false;
+
   /** @param {HTMLFormElement} form */
   function sendInBackground(form) {
     var buttonCandidate = form.querySelector("button[type='submit']");
     var button = buttonCandidate instanceof HTMLButtonElement ? buttonCandidate : null;
     var started = performance.now();
+    var body = new URLSearchParams(Array.from(new FormData(form).entries(), function (entry) {
+      return [entry[0], String(entry[1])];
+    }));
+    // Each reply refreshes all Admin regions, so only one form can write while that reply is pending.
+    var controls = Array.from(document.querySelectorAll("form[data-live-form] :enabled")).filter(function (control) {
+      return control instanceof HTMLButtonElement || control instanceof HTMLInputElement || control instanceof HTMLSelectElement;
+    });
+    adminSavePending = true;
+    controls.forEach(function (control) { control.disabled = true; });
     setBusy(button, true);
     fetch(form.action, {
       method: "POST",
-      body: new URLSearchParams(Array.from(new FormData(form).entries(), function (entry) {
-        return [entry[0], String(entry[1])];
-      })),
+      body: body,
       headers: { "Accept": "text/html" },
       credentials: "same-origin"
     }).then(function (reply) {
@@ -888,6 +897,8 @@
       return pause(Math.max(0, wait)).then(function () {
         setBusy(button, false);
         updatePageFrom(new DOMParser().parseFromString(html, "text/html"));
+        controls.forEach(function (control) { control.disabled = false; });
+        adminSavePending = false;
       });
     }).catch(function () {
       // The outcome is unknown: the save may have committed and only the answer been lost. Sending it again could
@@ -922,6 +933,7 @@
     var form = event.target;
     if (!form.matches("form[data-live-form]")) return;
     event.preventDefault();
+    if (adminSavePending) return;
     if (form.matches("[data-confirm]") && !form.classList.contains("is-armed")) {
       disarmAll(form);
       form.classList.add("is-armed");
