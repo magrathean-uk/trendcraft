@@ -354,6 +354,8 @@ CLICKABLES = """
   let index = 0;
   for (const element of candidates) {
     if (element.closest('[inert], .sprite') || element.classList.contains('skip-link')) continue;
+    // Closed details can report a box for their hidden content. Only their summary is clickable.
+    if (element.closest('details:not([open]) > :not(summary)')) continue;
     const box = element.getBoundingClientRect();
     const style = getComputedStyle(element);
     if (!box.width || !box.height || style.visibility === 'hidden' || style.display === 'none') continue;
@@ -1658,6 +1660,12 @@ def test_faq(portal, browsers, engine, javascript):
         expect(helpdesk).to_have_attribute("href", re.compile(r"^mailto:"))
         page.goto(base + "/how-it-works#training-link-example")
         expect(page.locator("#training-link-example")).to_be_visible()
+        privacy_link = page.get_by_role("link", name="privacy page", exact=True)
+        expect(privacy_link).to_be_hidden()
+        page.locator("#hiw-audit-section .faq-question > summary").click()
+        expect(privacy_link).to_be_visible()
+        privacy_link.click()
+        expect(page.get_by_role("heading", level=1)).to_have_text("Privacy")
     finally:
         context.close()
 
