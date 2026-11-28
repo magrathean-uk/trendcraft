@@ -1,17 +1,18 @@
-{#- Reports: one section per programme (the running one first), its learners in progress by role, attendance and score
-    per programme, and the month and completion charts in the side column.
-    Rendered by reports_page in app/main.py with the customer's own programmes. Both bar charts are drawn on the server
-    as SVG; app.js adds their first-time draw-in, the attendance readout and the report check (compare with a fresh
-    read without changing the figures on screen). Without it a buyer could not see how their programmes are going. -#}
+{#- Reports: one section per running programme, its learners in progress by role, the finished programmes as one
+    register (completed, attendance, score), and the two twelve-month charts in the side column.
+    Rendered by reports_page in app/main.py with the customer's own programmes. The charts are drawn on the server;
+    app.js adds their first-time draw-in and the report check (compare with a fresh read without changing the figures
+    on screen). Without it a buyer could not see how their programmes are going. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, course_bars %}
 {% from "_activity.html" import month_bars %}
 
 {% block sheet_class %}{% endblock %}
 
 {% block band %}
 {%- call page_head("Reports", parent=user.customer_name, stamp=stamp) -%}
-{%- if summary %}{{ summary | join(" · ") }}<span aria-hidden="true"> · </span><a class="text-link press head-meta-link" href="#compare-results">{{ "View results" if programmes | length == 1 else "Compare results" }}</a>
+{%- set finished_count = programmes | selectattr("state.label", "equalto", "Finished") | list | length %}
+{%- if summary %}{{ summary | join(" · ") }}{% if finished_count %}<span aria-hidden="true"> · </span><a class="text-link press head-meta-link" href="#compare-results">{{ "View results" if finished_count == 1 else "Compare results" }}</a>{% endif %}
 {%- else %}No programmes yet{% endif -%}
 {%- endcall %}
 {{ figures_strip(figures) }}
@@ -19,9 +20,10 @@
 
 {% block content %}
 {%- set active = programmes | selectattr("state.label", "equalto", "Running") | selectattr("follow_up_text") | list %}
-{%- set remaining = programmes | rejectattr("state.label", "equalto", "Running") | list %}
+{%- set finished = programmes | selectattr("state.label", "equalto", "Finished") | sort(attribute="starts_iso", reverse=true) | list %}
+{%- set upcoming = programmes | rejectattr("state.label", "equalto", "Running") | rejectattr("state.label", "equalto", "Finished") | list %}
 {%- set other_running = programmes | selectattr("state.label", "equalto", "Running") | rejectattr("follow_up_text") | list %}
-{%- set register_programmes = active + other_running + remaining %}
+{%- set register_programmes = active + other_running + upcoming %}
 {%- set primary_review = primary_report.follow_up_text if primary_report else none %}
 {%- set refresh = '0' if request.query_params.get('refresh') == '1' else '1' %}
 <div class="sheet-grid">
@@ -79,6 +81,12 @@
       {%- else %}
       <p class="sheet-quiet tabular">{{ programme.dates_text | replace(" ", " ") }}</p>
       {%- endif %}
+      {%- if programme.attendance is not none or programme.score is not none %}
+      <p class="sheet-split sheet-quiet tabular report-results">
+        <span>{% if programme.attendance is not none %}<strong>{{ programme.attendance }}%</strong> average attendance{% else %}Attendance not recorded{% endif %}</span>
+        <span>{% if programme.score is not none %}<strong>{{ programme.score }}%</strong> average score{% else %}Score not recorded{% endif %}</span>
+      </p>
+      {%- endif %}
     </div>
     {%- set latest = programme.latest_completion %}
     <div class="sheet-foot tabular report-foot">
@@ -106,9 +114,11 @@
     {%- endif %}
   {% endcall %}
   {%- else %}
+  {%- if not finished %}
   {% call sheet_section("Programmes", "programmes-heading") %}
     <p class="sheet-empty empty-text"><span>Reports appear here once your first programme has learners enrolled.</span></p>
   {% endcall %}
+  {%- endif %}
   {%- endfor %}
 
   {%- set lead = register_programmes[0] if register_programmes else none %}
@@ -143,46 +153,25 @@
   {% endcall %}
   {%- endif %}
 
-  {%- if programmes %}
-  {%- set legend %}<ul class="legend sheet-meta" aria-hidden="true"><li><span class="swatch series-attendance"></span>Attendance</li><li><span class="swatch series-score"></span>Average score</li></ul>{% endset %}
-  {% call sheet_section("Attendance and score", "chart-scores-title", end=legend, section_id="compare-results", extra_class="report-scores") %}
-    <div class="sheet-body">
-      <div class="chart" data-chart>
-        <div class="chart-plot" data-chart-plot>
-          <svg class="chart-grid" aria-hidden="true">
-            {%- for value in scale %}
-            <line class="{{ 'chart-baseline' if value == 0 else 'chart-gridline' }}" x1="0" x2="100%" y1="{{ 100 - value }}%" y2="{{ 100 - value }}%"/>
-            <text class="chart-axis" x="-8" y="{{ 100 - value }}%">{{ value }}%</text>
-            {%- endfor %}
-          </svg>
-          <div class="chart-columns" style="--count: {{ programmes | length }}">
-            {%- for programme in programmes %}
-            <div class="chart-column" data-readout-title="{{ programme.name }}" data-readout-text="Attendance {% if programme.attendance is not none %}{{ programme.attendance }}%{% else %}not available{% endif %} · Average score {% if programme.score is not none %}{{ programme.score }}%{% else %}not available{% endif %}">
-              {%- for series, value in (("attendance", programme.attendance), ("score", programme.score)) %}
-              <svg class="chart-bar series-{{ series }}" style="--i: {{ programme.index * 2 + loop.index0 }}" aria-hidden="true">
-                {%- if value %}<rect x="0" y="{{ 100 - value }}%" width="100%" height="{{ value }}%"/>{% endif %}
-              </svg>
-              {%- endfor %}
-            </div>
-            {%- endfor %}
-          </div>
-          <div class="chart-rule" data-chart-rule aria-hidden="true"></div>
-          <div class="chart-readout" data-chart-readout aria-hidden="true"><span class="chart-readout-title"></span><span class="chart-readout-text tabular"></span></div>
-        </div>
-        <div class="chart-labels" style="--count: {{ programmes | length }}" aria-hidden="true">
-          {%- for programme in programmes %}<span>{{ programme.name }}</span>{% endfor %}
-        </div>
-      </div>
-    </div>
-    <table class="register-table report-score-table tabular">
-      <caption class="visually-hidden">Attendance and average score per programme</caption>
-      <thead><tr><th scope="col">Programme</th><th scope="col" class="num">Attendance</th><th scope="col" class="num">Average score</th></tr></thead>
-      <tbody>
-        {%- for programme in programmes %}
-        <tr><th scope="row">{{ programme.name }}</th><td class="num">{% if programme.attendance is not none %}{{ programme.attendance }}%{% else %}Not available{% endif %}</td><td class="num">{% if programme.score is not none %}{{ programme.score }}%{% else %}Not available{% endif %}</td></tr>
-        {%- endfor %}
-      </tbody>
-    </table>
+  {%- if finished %}
+  {% call sheet_section("Finished programmes", "finished-heading", count=finished | length, section_id="compare-results", extra_class="report-finished") %}
+    <ul class="register register-finished" role="list" aria-labelledby="finished-heading" data-chart>
+      <li class="register-head" aria-hidden="true"><span>Programme</span><span>Completed</span><span>Attendance</span><span class="num">Score</span><span></span></li>
+      {%- for programme in finished %}
+      <li>
+        <a class="register-row press record-return-target" id="programme-{{ programme.reference }}" href="{{ programme.href }}">
+          <span class="finished-programme"><span class="sheet-row-title vt-title" data-vt-title>{{ programme.name }}</span><span class="sheet-row-sub tabular">{{ programme.dates_text | replace(" ", " ") }}</span></span>
+          <span class="finished-completed tabular"><span class="visually-hidden">Completed </span>{{ programme.completion_text }}</span>
+          <span class="finished-attendance tabular">
+            {%- if programme.attendance is not none %}{{ meter(programme.attendance, programme.attendance ~ "% average attendance", "series-attendance") }}{% endif -%}
+            <span class="roster-figure"><span class="visually-hidden">Attendance </span>{% if programme.attendance is not none %}{{ programme.attendance }}%{% else %}<span class="learning-no-data">Not recorded</span>{% endif %}</span>
+          </span>
+          <span class="finished-score num tabular">{% if programme.score is not none %}<span class="visually-hidden">Average score </span>{{ programme.score }}%{% else %}<span class="visually-hidden">Score not recorded</span><span class="learning-no-data" aria-hidden="true">–</span>{% endif %}</span>
+          <svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        </a>
+      </li>
+      {%- endfor %}
+    </ul>
   {% endcall %}
   {%- endif %}
 </div>
@@ -193,7 +182,7 @@
   {% call sheet_section("Completions across programmes", "report-completions") %}
     <div class="sheet-body sheet-stack">
       <p class="sheet-quiet">{{ training.completions.period }}</p>
-      {{ month_bars(training.completions, "report-completions", "completion", short=true) }}
+      {{ course_bars(training.completions, "report-completions", short=true) }}
     </div>
   {% endcall %}
   {%- elif programmes %}
@@ -211,45 +200,6 @@
   {% endcall %}
   {%- endif %}
 
-  {%- if programmes %}
-  {% call sheet_section("Completion by programme", "chart-completion-title", extra_class="report-completion") %}
-    <ul class="legend sheet-legend" aria-hidden="true">
-      <li><span class="swatch series-completed"></span>Completed</li>
-      <li><span class="swatch series-progress"></span>In progress</li>
-      <li><span class="swatch series-withdrawn"></span>Withdrawn</li>
-    </ul>
-    <ul class="sheet-list sheet-list-static stack-list" data-chart>
-      {%- for programme in programmes %}
-      <li class="stack-row">
-        <span class="stack-text">
-          <span class="sheet-row-title">{{ programme.name }}</span>
-          <span class="sheet-row-sub facts-line tabular">
-            {%- for count, label in ((programme.completed, "completed"), (programme.in_progress, "in progress"), (programme.withdrawn, "withdrawn")) %}
-            <span>{{ count }} {{ label }}</span>
-            {%- endfor %}
-          </span>
-        </span>
-        <svg class="stack" style="--i: {{ programme.index }}" aria-hidden="true">
-          {%- set ns = namespace(x=0) %}
-          {%- for series, width in (("completed", programme.completed_share), ("progress", programme.in_progress_share), ("withdrawn", programme.withdrawn_share)) if width %}
-          <rect class="series-{{ series }}" x="{{ ns.x }}%" y="0" width="{{ width }}%" height="100%"/>
-          {%- set ns.x = ns.x + width %}
-          {%- endfor %}
-        </svg>
-      </li>
-      {%- endfor %}
-    </ul>
-    <div class="visually-hidden"><table>
-      <caption>Learner completion by programme</caption>
-      <thead><tr><th scope="col">Programme</th><th scope="col">Completed</th><th scope="col">In progress</th><th scope="col">Withdrawn</th></tr></thead>
-      <tbody>
-        {%- for programme in programmes %}
-        <tr><th scope="row">{{ programme.name }}</th><td>{{ programme.completed }}</td><td>{{ programme.in_progress }}</td><td>{{ programme.withdrawn }}</td></tr>
-        {%- endfor %}
-      </tbody>
-    </table></div>
-  {% endcall %}
-  {%- endif %}
 </aside>
 {%- endif %}
 </div>

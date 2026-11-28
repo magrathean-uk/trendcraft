@@ -155,24 +155,23 @@
 @media (hover: hover) and (pointer: fine) {
   .register-roles .register-row:hover::after { opacity: 1; }
 }
-/* Attendance and score: the values under the chart on the register's grid. */
-.report-scores .chart { padding-right: var(--inset); }
-.register-table { width: 100%; border-collapse: collapse; }
-.register-table th, .register-table td {
-  padding: var(--s3) var(--inset);
-  border-top: var(--hairline-w) solid var(--hairline);
-  text-align: left;
-  font-weight: var(--fw-medium);
-  overflow-wrap: anywhere;
+/* Finished programmes: one register, newest first. Programme (dates as the second line), Completed, Attendance (meter
+   and figure, as on the roster), Score, chevron. */
+.register-finished { --register-columns: minmax(0, 1fr) var(--col-date) var(--col-meter) var(--col-score) var(--col-go); }
+.register-finished .finished-completed { white-space: nowrap; }
+.register-finished .finished-attendance { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s2); }
+.register-finished .finished-attendance .meter { grid-column: 1; }
+.register-finished .finished-attendance .roster-figure { grid-column: 2; text-align: right; }
+.register-finished .finished-attendance:not(:has(.meter)) .roster-figure { grid-column: 1 / -1; text-align: left; }
+@media (max-width: 1023px) {
+  .register-finished { --register-columns: minmax(0, 1fr) minmax(0, 1fr) var(--col-go); }
+  .register-finished a.register-row > .finished-programme { grid-column: 1 / 3; grid-row: 1; padding-bottom: var(--s1); }
+  .register-finished a.register-row > .finished-completed { grid-column: 1; grid-row: 2; padding-block: 0; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
+  .register-finished a.register-row > .finished-score { grid-column: 2; grid-row: 2; padding-block: 0; font-size: var(--fs-label); line-height: var(--lh-label); }
+  .register-finished a.register-row > .finished-attendance { grid-column: 1 / 3; grid-row: 3; padding-block: var(--s1) var(--s3); }
+  .register-finished a.register-row > .record-chevron { grid-column: 3; grid-row: 1; }
 }
-.register-table thead th { padding-block: var(--s2); }
-.register-table :is(th, td):first-child { padding-left: var(--pad); }
-.register-table :is(th, td):last-child { padding-right: var(--pad); }
-.register-table tbody th { font-weight: var(--fw-semibold); }
-.register-table .num { width: var(--col-count); text-align: right; }
-/* Completion by programme: a legend, then one stacked bar per programme. */
-.sheet-legend { padding: var(--s3) var(--pad) 0; }
-.report-completion .stack-row { gap: var(--s2); }
+.report-results { margin: 0; }
 /* The programme's roster: one register; group rows (by status or by role) split it; the column labels stay in view
    while the roster scrolls under them, so they are frosted. Columns: Learner, Role, Completed, Attendance (meter
    and figure), Score, chevron. */
