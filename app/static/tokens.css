@@ -31,6 +31,8 @@
   --rule: var(--border-strong); /* the line that opens a section or a figure, on the grid */
   --frame: light-dark(#F2F8FA, #0E151A); /* the L: the rail and the header band are one material */
   --edge: var(--neutral); /* where the frame meets the worksheet */
+  --lattice: var(--edge); /* the sheet's vertical lines and the dividers between cells: the edge's value, so they join it */
+  --hatch: repeating-linear-gradient(135deg, var(--grid) 0 1px, transparent 1px 6px); /* a cell with nothing recorded, and nowhere else */
   --worksheet: var(--bg); /* white in light, the page background in dark */
   --material-filter: blur(24px) saturate(1.6); /* shared navigation blur */
 
@@ -64,6 +66,8 @@
   --grid: light-dark(rgba(60, 60, 67, .18), rgba(235, 235, 245, .18));
   --ref: light-dark(rgba(60, 60, 67, .35), rgba(235, 235, 245, .35));
   --track: color-mix(in srgb, var(--text-2) 18%, transparent); /* empty progress track and unlit journey line */
+  --paper-dot: radial-gradient(circle, var(--ref) 1px, transparent 1.5px); /* graph paper under a twelve-month chart */
+  --paper-dot-h: 3px; /* the strip each row of dots is drawn in */
 
   /* Browser chrome colour (theme-color meta). Must equal the top of the page background. */
   --chrome-light: #F2F8FA;
@@ -100,10 +104,13 @@
   --content-max: 1128px; /* 12 columns of 72px with 24px gutters; fills a 1440px window: 240 rail, 36, 1128, 36 */
   --gutter: 36px;    /* the page gutter either side of the worksheet from 1024px */
   --grid-gap: 24px;  /* between grid columns, figures and the two worksheet columns */
-  --inset: 12px;     /* text sits this far inside every rule, so a hover tint is wider than the words */
+  --inset: 12px;     /* the hover tint is this much wider than the words on each side */
+  --pad: 24px;       /* text sits this far inside its cell: the lines are 12px outside the grid, text 12px inside it */
+  --cell-edge: calc(var(--pad) - var(--inset)); /* a row's hover tint stops this far short of the lines */
+  --sheet-max: calc(var(--content-max) + var(--inset) * 2); /* the ruled sheet: the 1128px grid plus 12px to each line */
   --head-min-h: 80px; /* the page head is always three lines, so the band is one height everywhere */
   --section-head-h: 48px;
-  --figure-min-h: 86px;
+  --figure-min-h: 96px;
   --meter-h: 6px;
   --status-dot: 6px;
   --theme-button-w: 44px;
@@ -165,6 +172,10 @@
 
   /* Type: one system font, the compact scale */
   --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-kicker: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; /* small capitals: parent line, column labels, group rows, month letters */
+  --track-kicker: .04em;   /* the small capitals' tracking */
+  --track-title: -.02em;   /* page titles and figure values */
+  --track-section: -.01em; /* section titles */
   --fs-masthead: clamp(2rem, 4.5vw, 4.5rem);
   --fs-overview-date-max: 4.125rem;
   --fs-report-programme-max: 4.125rem;
@@ -219,6 +230,11 @@
 
 @media (min-width: 1024px) {
   :root { --sidebar-w: 240px; }
+}
+
+/* Phones: the screen edges are the sheet's outer lines and text sits 16px inside them. */
+@media (max-width: 767px) {
+  :root { --pad: 16px; }
 }
 
 /* On 1x screens a half-pixel line disappears or doubles, so use a full pixel. */

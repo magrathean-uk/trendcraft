@@ -472,7 +472,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  padding: 0 var(--inset);
+  padding: 0 var(--pad);
   font-size: var(--fs-label);
   line-height: var(--lh-label);
   color: var(--text-2);
@@ -496,6 +496,7 @@
   display: grid;
   grid-template-columns: var(--register-columns);
   align-items: start;
+  padding: 0 var(--cell-edge);
   color: var(--text);
   cursor: pointer;
   list-style: none;
@@ -511,7 +512,7 @@
 .register-roles .register-row::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 0 var(--cell-edge);
   z-index: -1;
   border-radius: var(--radius-hover);
   background: var(--tint-hover);
@@ -547,17 +548,14 @@
   font-weight: var(--fw-medium);
   overflow-wrap: anywhere;
 }
-.register-table thead th {
-  padding-block: var(--s2);
-  font-size: var(--fs-caption);
-  line-height: var(--lh-caption);
-  color: var(--text-2);
-}
+.register-table thead th { padding-block: var(--s2); }
+.register-table :is(th, td):first-child { padding-left: var(--pad); }
+.register-table :is(th, td):last-child { padding-right: var(--pad); }
 .register-table tbody th { font-weight: var(--fw-semibold); }
 .register-table .num { width: var(--col-count); text-align: right; }
 
 /* Completion by programme: a legend, then one stacked bar per programme. */
-.sheet-legend { padding: var(--s3) var(--inset) 0; }
+.sheet-legend { padding: var(--s3) var(--pad) 0; }
 .report-completion .stack-row { gap: var(--s2); }
 
 /* The programme's roster: one register; group rows (by status or by role) split it; the column labels stay in view
@@ -615,7 +613,7 @@
 .register-roster .register-row::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 0 var(--cell-edge);
   z-index: -1;
   border-radius: var(--radius-hover);
   background: var(--tint-hover);
@@ -680,7 +678,7 @@
   align-items: center;
   gap: var(--s2);
   min-height: var(--hit);
-  padding: 0 var(--inset);
+  padding: 0 var(--pad);
   border-bottom: var(--hairline-w) solid var(--hairline);
   color: var(--text-2);
 }
@@ -696,7 +694,7 @@
 }
 .people-search input::placeholder { color: var(--text-2); opacity: 1; }
 .people-search-submit, .people-search-clear a { display: inline-flex; align-items: center; min-height: var(--hit); font-size: var(--fs-label); }
-.people-filters { padding: var(--s3) var(--inset) 0; }
+.people-filters { padding: var(--s3) var(--pad) 0; }
 .people-role-filter { margin: 0; }
 .register-people { --register-columns: minmax(0, 1fr) minmax(0, 1fr) var(--col-go); }
 .people-rows > li { position: relative; border-top: var(--hairline-w) solid var(--hairline); }
@@ -719,7 +717,7 @@
 .register-people .register-row::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 0 var(--cell-edge);
   z-index: -1;
   border-radius: var(--radius-hover);
   background: var(--tint-hover);
@@ -767,7 +765,7 @@
 .register-enrolments .register-row::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 0 var(--cell-edge);
   z-index: -1;
   border-radius: var(--radius-hover);
   background: var(--tint-hover);
@@ -789,16 +787,18 @@
   .register-enrolments .register-row > .record-chevron { grid-column: 3; grid-row: 1; }
 }
 .person-record-notice:empty { display: none; }
-.person-record-notice { margin: 0; padding: var(--s3) var(--inset) 0; font-weight: var(--fw-semibold); color: var(--success); }
+.person-record-notice { margin: 0; padding: var(--s3) var(--pad) 0; font-weight: var(--fw-semibold); color: var(--success); }
 .sheet-facts dd.status { justify-self: start; font-size: inherit; line-height: inherit; }
 .person-record-foot { justify-content: space-between; }
-.person-record-foot .learning-sync-status { display: flex; flex-wrap: wrap; gap: 0 var(--s1); margin: 0; }
+.learning-sync-status.sheet-note { display: block; margin: 0; }
+.learning-sync-status.sheet-note .learning-sync-time { color: var(--text-2); }
+.learning-sync-status.sheet-note .learning-sync-age::before { content: none; }
 .learning-review-sequence {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0 var(--s4);
-  padding: var(--s1) var(--inset);
+  padding: var(--s1) var(--pad);
   border-top: var(--hairline-w) solid var(--hairline);
   font-size: var(--fs-label);
   line-height: var(--lh-label);

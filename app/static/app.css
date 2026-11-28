@@ -170,11 +170,12 @@ a.row:focus-visible::after,
   .back-link:hover span { text-decoration: underline; }
 }
 
-/* ---------- Shell: the one skeleton every page fills ----------
-   The rail and the header band share --frame and form one L around the worksheet. Phones: no rail, a tab bar,
-   rules 4px from the screen edge and text 16px in. From 768px: a 176px rail; from 1024px: 240px. The band and the
-   worksheet share one centred 1128px wrap (12 columns of 72px, 24px gutters), so every page hangs from the same
-   two left edges: the rule edge and, 12px inside it, the text edge. */
+/* ---------- Shell: the one skeleton every page fills, drawn as one ruled sheet ----------
+   The rail and the header band share --frame and form one L around the worksheet. The band and the worksheet share
+   one centred wrap, the sheet: the 1128px grid (12 columns of 72px, 24px gutters) plus 12px each side to the two
+   outer lines, which run from the top of the page through the band to the foot of the worksheet. Text sits 24px
+   inside its cell, so it stays 12px inside the grid. Phones: no rail, a tab bar, the screen edges are the outer
+   lines and text sits 16px in. From 768px: a 176px rail; from 1024px: 240px. */
 .shell { min-height: 100dvh; }
 
 .page {
@@ -190,19 +191,25 @@ a.row:focus-visible::after,
   background: var(--worksheet);
 }
 .wrap { width: 100%; max-width: var(--content-max); margin: 0 auto; }
+.has-nav .wrap { max-width: var(--sheet-max); }
 
 .band {
-  padding: max(var(--s4), env(safe-area-inset-top)) max(var(--s1), env(safe-area-inset-right)) var(--s5) max(var(--s1), env(safe-area-inset-left));
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
   background: var(--frame);
   border-bottom: var(--rule-w) solid var(--edge);
 }
+.band > .wrap { padding-top: max(var(--s4), env(safe-area-inset-top)); }
 .has-nav .worksheet {
   flex: 1;
-  padding: var(--s4) max(var(--s1), env(safe-area-inset-right)) var(--s8) max(var(--s1), env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
-/* Pages not yet moved onto the skeleton keep their own layout, with their text on the page's text edge. */
-.has-nav .worksheet-legacy > .wrap { padding-inline: var(--s3); }
-.has-nav .page:not(:has(.band)) > .worksheet { padding-top: max(var(--s4), env(safe-area-inset-top)); }
+.has-nav .worksheet > .wrap { flex: 1; display: flex; flex-direction: column; }
+/* Pages not yet moved onto the skeleton keep their own layout inside the sheet, with their text on the page's text
+   edge (16px in on phones, on the grid's edge from 768px). */
+.has-nav .worksheet-legacy > .wrap { display: block; padding: var(--s4) var(--pad) var(--s8); }
+.has-nav .page:not(:has(.band)) > .worksheet-legacy > .wrap { padding-top: max(var(--s4), env(safe-area-inset-top)); }
 
 .sidebar { display: none; }
 
@@ -212,11 +219,15 @@ a.row:focus-visible::after,
     grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
     background: var(--frame); /* the rail's colour continues below it on a long page */
   }
-  .has-nav .page { padding: 0; }
-  .band { padding: var(--s5) var(--gutter) var(--s6); }
-  .has-nav .worksheet { padding: var(--s6) var(--gutter) var(--s10); }
-  .has-nav .worksheet-legacy > .wrap { padding-inline: 0; }
-  .has-nav .page:not(:has(.band)) > .worksheet { padding-top: var(--s5); }
+  /* The rail's edge continues down the page below the sticky rail, so a long page keeps the line between them. */
+  .has-nav .page { padding: 0; box-shadow: calc(var(--rule-w) * -1) 0 0 var(--edge); }
+  /* The two outer lines are drawn just outside the sheet, so they take no room from its cells and nothing inside a
+     cell (a group row's frame colour, a frosted label) can paint over them. */
+  .has-nav .band, .has-nav .worksheet { padding-inline: calc(var(--gutter) - var(--inset)); }
+  .has-nav .wrap { box-shadow: calc(var(--rule-w) * -1) 0 0 var(--lattice), var(--rule-w) 0 0 var(--lattice); }
+  .band > .wrap { padding-top: var(--s5); }
+  .has-nav .worksheet-legacy > .wrap { padding: var(--s6) var(--inset) var(--s10); }
+  .has-nav .page:not(:has(.band)) > .worksheet-legacy > .wrap { padding-top: var(--s5); }
   .sidebar {
     position: sticky;
     top: 0;
@@ -502,16 +513,21 @@ a.row:focus-visible::after,
   justify-content: space-between;
   gap: var(--s2) var(--s6);
   min-height: var(--head-min-h);
-  padding: 0 var(--inset);
+  padding: 0 var(--pad);
 }
 .head-text { min-width: 0; }
+/* The parent line is in small capitals, in the accent colour: the customer's name, or the link back. */
 .head-parent {
   display: flex;
   align-items: center;
   min-height: var(--lh-label);
-  font-size: var(--fs-label);
+  font-family: var(--font-kicker);
+  font-size: var(--fs-caption);
   line-height: var(--lh-label);
-  color: var(--text-2);
+  font-weight: var(--fw-medium);
+  letter-spacing: var(--track-kicker);
+  text-transform: uppercase;
+  color: var(--accent);
   overflow-wrap: anywhere;
 }
 /* The back link keeps a 44px target inside the 18px line, its chevron's stroke on the text edge. */
@@ -522,7 +538,8 @@ a.row:focus-visible::after,
   margin: var(--s1) 0;
   font-size: var(--fs-title);
   line-height: var(--lh-title);
-  font-weight: var(--fw-bold);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-title);
 }
 .head-meta { color: var(--text-2); overflow-wrap: anywhere; }
 .head-stamp {
@@ -543,12 +560,15 @@ a.row:focus-visible::after,
   .head-stamp-time { white-space: normal; }
 }
 
-/* ---------- Figures: four to a page, three columns each, each opened by a rule ---------- */
+/* ---------- Figures: four equal cells in one row that share their dividers ----------
+   One rule above the row runs from line to line; the row ends on the band's bottom edge. Each divider belongs to the
+   cell on its left, so every figure's text stays where the grid puts it. Below 768px they are two by two with a
+   cross between them. */
 .figures {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--grid-gap);
   margin: var(--s5) 0 0;
+  border-top: var(--rule-w) solid var(--rule);
 }
 .figure {
   display: flex;
@@ -556,9 +576,9 @@ a.row:focus-visible::after,
   gap: var(--stack-gap);
   min-width: 0;
   min-height: var(--figure-min-h);
-  padding: var(--s3) var(--inset) 0;
-  border-top: var(--rule-w) solid var(--rule);
+  padding: var(--s3) var(--pad) var(--s4);
 }
+.figure:not(:last-child) { border-right: var(--rule-w) solid var(--lattice); }
 .figure-label { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
 .figure-value {
   display: flex;
@@ -567,6 +587,7 @@ a.row:focus-visible::after,
   font-size: var(--fs-metric);
   line-height: var(--lh-metric);
   font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-title);
   overflow-wrap: anywhere;
 }
 .figure-sign { color: var(--text-2); }
@@ -575,12 +596,13 @@ a.row:focus-visible::after,
   font-size: var(--fs-label);
   line-height: var(--lh-label);
   font-weight: var(--fw-medium);
+  letter-spacing: 0;
   color: var(--text-2);
 }
 .figure-note { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text-2); overflow-wrap: anywhere; }
 .figure-meter { margin-top: auto; }
 /* A figure that opens the page behind it: the whole figure is the link (laid over it, so every point of the figure
-   takes the click), tinted on hover with 10px corners and outlined on keyboard focus; a 12px chevron beside the
+   takes the click). Its tint has 10px corners and stops short of the lines like a row's; a 12px chevron beside the
    label says it goes somewhere. */
 .figure-linked { position: relative; isolation: isolate; }
 .figure-go { display: contents; }
@@ -591,35 +613,54 @@ a.row:focus-visible::after,
   display: flex;
   justify-content: flex-end;
   align-items: flex-start;
-  padding: calc(var(--s3) + (var(--lh-label) - var(--icon-xs)) / 2) var(--inset) 0 0;
-  border-radius: var(--radius-hover);
+  padding: calc(var(--s3) + (var(--lh-label) - var(--icon-xs)) / 2) var(--pad) 0 0;
   color: var(--text-3);
 }
-.figure-link:focus-visible { outline-offset: 0; }
+.figure-link::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--cell-edge);
+  z-index: -1;
+  border-radius: var(--radius-hover);
+  background: var(--tint-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.figure-link:focus-visible { outline-offset: calc(var(--focus-w) * -1); }
 @media (hover: hover) and (pointer: fine) {
-  .figure-link:hover { background: var(--tint-hover); }
+  .figure-link:hover::before { opacity: 1; }
 }
 @media (max-width: 767px) {
-  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s2); margin-top: var(--s4); }
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: var(--s4); }
+  .figure:not(:last-child) { border-right: 0; }
+  .figure:nth-child(odd) { border-right: var(--rule-w) solid var(--lattice); }
+  .figure:nth-child(n + 3) { border-top: var(--rule-w) solid var(--lattice); }
 }
 
-/* ---------- Worksheet grid: main column 8, side column 4, both starting on the same y ---------- */
+/* ---------- Worksheet: two cells, main (8 columns) and side (4), divided by one line that runs to the foot ----------
+   The divider sits in the middle of the old 24px gutter and belongs to the main cell, so the side column's text
+   stays on its grid column. Below 1024px the cells stack and the side column is opened by a rule. */
 .sheet-grid {
+  flex: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--s6);
-  align-items: start;
+  align-items: stretch;
 }
-.sheet-main, .sheet-aside { display: flex; flex-direction: column; gap: var(--s6); min-width: 0; }
+.sheet-main, .sheet-aside { display: flex; flex-direction: column; min-width: 0; padding-bottom: var(--s6); }
+.sheet-aside { border-top: var(--rule-w) solid var(--rule); }
 @media (min-width: 1024px) {
-  .sheet-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--grid-gap); }
-  .sheet-main { grid-column: span 8; gap: var(--s8); }
-  .sheet-aside { grid-column: span 4; gap: var(--s8); }
-  .sheet-aside:only-child { grid-column: 1 / span 8; }
+  .sheet-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .sheet-main, .sheet-aside { padding-bottom: var(--s10); }
+  .sheet-main { grid-column: 1; border-right: var(--rule-w) solid var(--lattice); }
+  .sheet-aside { grid-column: 2; border-top: 0; }
 }
 
 /* ---------- Section: a rule on the grid, a 48px heading line, a hairline, then content. No box. ---------- */
-.sheet-section { min-width: 0; border-top: var(--rule-w) solid var(--rule); }
+/* Sections stack with no gap between them: the white space belongs to the section, under its content. The first
+   section of each column is opened by the band's edge (or, stacked, by the side column's own rule). */
+.sheet-section { min-width: 0; padding-bottom: var(--s8); border-top: var(--rule-w) solid var(--rule); }
+.sheet-section:last-child { padding-bottom: 0; }
+:is(.sheet-main, .sheet-aside) > .sheet-section:first-child { border-top: 0; }
 .sheet-head {
   display: flex;
   flex-wrap: wrap;
@@ -627,7 +668,7 @@ a.row:focus-visible::after,
   justify-content: space-between;
   gap: 0 var(--s3);
   min-height: var(--section-head-h);
-  padding: 0 var(--inset);
+  padding: 0 var(--pad);
   border-bottom: var(--hairline-w) solid var(--hairline);
 }
 .sheet-title {
@@ -639,7 +680,13 @@ a.row:focus-visible::after,
   font-size: var(--fs-body);
   line-height: var(--lh-body);
   font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-section);
   overflow-wrap: anywhere;
+}
+.sheet-count { letter-spacing: 0; }
+/* Stacked, a heading line that wraps (title, then its action) keeps a little space above and below. */
+@media (max-width: 1023px) {
+  .sheet-head { padding-block: var(--s1); }
 }
 .sheet-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-width: 0; }
 .sheet-count { color: var(--text-2); font-weight: var(--fw-medium); }
@@ -656,18 +703,45 @@ a.row:focus-visible::after,
   cursor: pointer;
 }
 .sheet-control input { margin: 0; }
-.sheet-body { padding: var(--s4) var(--inset); }
+.sheet-body { padding: var(--s4) var(--pad); }
 .sheet-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0 var(--s1);
   min-height: var(--hit);
-  padding: var(--s1) var(--inset);
+  padding: var(--s1) var(--pad);
   border-top: var(--hairline-w) solid var(--hairline);
   font-size: var(--fs-label);
   line-height: var(--lh-label);
   color: var(--text-2);
+}
+/* Nothing recorded: the section's content cell is hatched and carries one plain line on a solid patch of the
+   worksheet, so the line reads at full contrast. The hatch is used nowhere else. */
+.sheet-empty {
+  padding: var(--s5) var(--pad);
+  background: var(--hatch);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+.sheet-empty > span {
+  padding: var(--s1) var(--s2);
+  margin-inline: calc(var(--s2) * -1);
+  background: var(--worksheet);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+/* A note opens with its subject in ink and continues in grey, as one sentence. Its links keep a 44px target without
+   making the line taller. */
+.sheet-note { min-width: 0; overflow-wrap: anywhere; }
+.sheet-note-subject { color: var(--text); font-weight: var(--fw-semibold); }
+.sheet-foot .sheet-note a {
+  display: inline-block;
+  min-height: 0;
+  padding-block: calc((var(--hit) - var(--lh-label)) / 2);
+  margin-block: calc((var(--lh-label) - var(--hit)) / 2);
 }
 .sheet-foot a { display: inline-flex; align-items: center; min-height: var(--hit); }
 .sheet-contact-actions { flex-direction: column; align-items: flex-start; }
@@ -698,14 +772,14 @@ a.row:focus-visible::after,
   flex-direction: column;
   gap: var(--s2);
   min-height: var(--hit);
-  padding: var(--s3) var(--inset);
+  padding: var(--s3) var(--pad);
 }
 .sheet-list-link { position: relative; isolation: isolate; color: var(--text); }
 .sheet-list-link > .sheet-row-sub { margin-top: calc(var(--s2) * -1); }
 .sheet-list-link::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 0 var(--cell-edge);
   z-index: -1;
   border-radius: var(--radius-hover);
   background: var(--tint-hover);
@@ -723,7 +797,7 @@ a.row:focus-visible::after,
   display: grid;
   grid-template-columns: var(--def-label-w) minmax(0, 1fr);
   gap: var(--s3);
-  padding: var(--s3) var(--inset);
+  padding: var(--s3) var(--pad);
   border-bottom: var(--hairline-w) solid var(--hairline);
 }
 .sheet-facts > div:last-child { border-bottom: 0; }
@@ -791,7 +865,10 @@ a.row:focus-visible::after,
 
 /* ---------- Register: the list every set of records uses ----------
    One column per kind of value, so each sits in the same place on every row; fixed widths are shared by every
-   register of the same kind (Overview's recent orders and Orders). Rows are top-aligned and tinted whole on hover. */
+   register of the same kind (Overview's recent orders and Orders). Rows are top-aligned. A row's hairline runs from
+   line to line; the row itself is padded by --cell-edge, so its columns sit on the grid and its hover tint (10px
+   corners) stops 12px short of the lines while staying wider than the words. Column labels and group rows are small
+   capitals. */
 .register-orders { --register-columns: minmax(0, 1fr) var(--col-ref) var(--col-date) var(--col-status) var(--col-total) var(--col-go); }
 .register-lines { --register-columns: minmax(0, 1fr) var(--col-qty) var(--col-date) var(--col-go); }
 .register > li { position: relative; border-bottom: var(--hairline-w) solid var(--hairline); }
@@ -806,17 +883,23 @@ a.row:focus-visible::after,
   row-gap: 0;
   align-items: start;
   min-height: 0;
-  padding: 0;
+  padding: 0 var(--cell-edge);
 }
-.register-head > span {
-  padding: var(--s2) var(--inset);
+.register-head > span,
+.register-table thead th,
+.register-group {
+  font-family: var(--font-kicker);
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
+  font-weight: var(--fw-medium);
+  letter-spacing: var(--track-kicker);
+  text-transform: uppercase;
   color: var(--text-2);
 }
+.register-head > span { padding: var(--s2) var(--inset); }
 .register .num { text-align: right; }
 .register a.register-row > * { min-width: 0; padding: var(--s3) var(--inset); overflow-wrap: anywhere; }
-.register a.register-row::after { inset: 0; border-radius: var(--radius-hover); outline-width: 0; }
+.register a.register-row::after { inset: 0 var(--cell-edge); border-radius: var(--radius-hover); outline-width: 0; }
 .register a.register-row > .record-chevron {
   justify-self: end;
   align-self: start;
@@ -826,12 +909,10 @@ a.row:focus-visible::after,
   color: var(--text-3);
 }
 .register-group {
-  padding: var(--s2) var(--inset);
+  padding: var(--s2) var(--pad);
   background: var(--frame);
-  font-size: var(--fs-label);
-  line-height: var(--lh-label);
 }
-.register-group-title { font-weight: var(--fw-semibold); }
+.register-group .sheet-count { color: inherit; }
 .register-total > span { padding: var(--s3) var(--inset); }
 .register-total > :first-child { grid-column: 1; font-size: var(--fs-label); color: var(--text-2); }
 .register-total > :nth-child(2) { grid-column: 2 / 4; text-align: right; font-weight: var(--fw-semibold); white-space: nowrap; }
@@ -846,7 +927,7 @@ a.row:focus-visible::after,
 .catalogue-order-reference > .vt-title, .catalogue-order-date { white-space: nowrap; }
 /* Order items */
 .register a.register-row > .catalogue-line-amount { grid-column: 3; text-align: right; font-weight: var(--fw-semibold); }
-.catalogue-paid-return { margin: 0 0 var(--s2) var(--inset); }
+.catalogue-paid-return { margin: 0 0 var(--s2) var(--pad); }
 
 /* Phones and the 768px rail: the same cells, stacked into two lines so nothing is squeezed. Course first, then
    reference and date on the left, status and total on the right. */
@@ -2129,10 +2210,28 @@ body .service-avatar, body .service-state-page .state > .icon { background: tran
 }
 /* Inside a worksheet section the section heading names the chart and carries its period. */
 .month-bars .activity-months { margin: 0; }
-.month-bars .activity-plot { height: var(--bars-h); border-bottom-color: var(--ref); }
+.month-bars .activity-plot { height: var(--bars-h); border-bottom-color: var(--ref); isolation: isolate; }
 .month-bars-short .activity-plot { height: var(--bars-aside-h); }
 .month-bars .activity-year { display: none; }
 .month-bars .activity-column { width: min(64%, var(--chart-bar-w)); }
+/* Graph paper: one faint dot where each month meets each quarter of the scale (100, 75, 50 and 25%), drawn behind
+   the bars over the part of the plot the bars can reach; the baseline is the plot's own edge. */
+.month-bars .activity-plot::before {
+  z-index: -1;
+  inset: calc(var(--lh-label) + var(--s1) - var(--paper-dot-h) / 2) 0 calc(var(--paper-dot-h) / -2);
+  border-top: 0;
+  background-image: var(--paper-dot), var(--paper-dot), var(--paper-dot), var(--paper-dot);
+  background-size: 100% var(--paper-dot-h);
+  background-repeat: no-repeat;
+  background-position: 0 0, 0 25%, 0 50%, 0 75%;
+}
+.month-bars .activity-month-label {
+  font-family: var(--font-kicker);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+  letter-spacing: var(--track-kicker);
+  text-transform: uppercase;
+}
 .activity-month {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
