@@ -37,7 +37,7 @@ def owner_setup(monkeypatch):
 
 def test_owner_sign_in_is_opt_in_and_same_origin(owner_setup, monkeypatch):
     client, config, password = owner_setup
-    assert 'href="/owner/sign-in"' in client.get("/").text
+    assert 'href="/owner/sign-in"' not in client.get("/").text
     assert client.get("/owner/sign-in").status_code == 200
     reply = client.post("/owner/sign-in", data={"username": config["username"], "password": password},
                         headers={"Origin": "https://outside.example"}, follow_redirects=False)

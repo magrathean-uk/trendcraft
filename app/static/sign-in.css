@@ -1,0 +1,134 @@
+/* The public sign-in page (templates/landing.html), and nothing else: a standalone, quiet, centred dark scene.
+   Every raw value comes from the sign-in and shared tokens in tokens.css; no motion, no fonts or images from elsewhere.
+   Without it the anonymous front door would fall back to the signed-in worksheet look. */
+
+.sign-in-page {
+  margin: 0;
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background-color: var(--sign-in-ground);
+  background-image: var(--sign-in-glow);
+  background-repeat: no-repeat;
+  color: var(--sign-in-ink);
+  font-family: var(--font);
+  font-size: var(--fs-sign-in-copy);
+  line-height: var(--lh-sign-in-copy);
+  -webkit-text-size-adjust: 100%;
+}
+
+.sign-in-page a { color: inherit; }
+
+.sign-in-header,
+.sign-in-footer {
+  padding: var(--s6) var(--s6);
+}
+
+.sign-in-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--sign-in-wordmark-track);
+  text-decoration: none;
+}
+.sign-in-wordmark img { display: block; width: var(--sign-in-mark); height: var(--sign-in-mark); }
+
+.sign-in-main {
+  display: grid;
+  place-items: center;
+  padding: var(--s6);
+}
+
+.sign-in-panel {
+  width: 100%;
+  max-width: var(--sign-in-measure);
+  text-align: center;
+}
+
+.sign-in-title {
+  margin: 0;
+  font-size: var(--fs-sign-in-title);
+  line-height: var(--lh-sign-in-title);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-title);
+}
+
+.sign-in-copy {
+  margin: var(--s3) 0 0;
+  color: var(--sign-in-ink-2);
+}
+
+.sign-in-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--button-h);
+  margin-top: var(--sign-in-gap);
+  padding: 0 var(--s5);
+  border-radius: var(--sign-in-radius);
+  background: var(--sign-in-button);
+  color: var(--sign-in-button-ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+  text-decoration: none;
+}
+.sign-in-button:focus-visible {
+  outline: var(--focus-w) solid var(--sign-in-focus);
+  outline-offset: var(--sign-in-focus-offset);
+}
+
+.sign-in-mark {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ms-mark-gap);
+  flex: none;
+  width: var(--ms-mark);
+  height: var(--ms-mark);
+  forced-color-adjust: none;
+}
+.sign-in-mark span:nth-child(1) { background: var(--ms-red); }
+.sign-in-mark span:nth-child(2) { background: var(--ms-green); }
+.sign-in-mark span:nth-child(3) { background: var(--ms-blue); }
+.sign-in-mark span:nth-child(4) { background: var(--ms-yellow); }
+
+.sign-in-footer {
+  display: flex;
+  justify-content: center;
+  gap: var(--s6);
+  color: var(--sign-in-ink-3);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+}
+.sign-in-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  text-decoration: none;
+}
+.sign-in-footer a:focus-visible {
+  outline: var(--focus-w) solid var(--sign-in-focus);
+  outline-offset: calc(var(--s1) * -1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sign-in-button:hover { background: var(--sign-in-button-hover); }
+  .sign-in-footer a:hover { color: var(--sign-in-ink); text-decoration: underline; }
+}
+
+/* Short screens: the page scrolls rather than squeezing the button under the footer. */
+@media (max-height: 520px) {
+  .sign-in-header, .sign-in-footer { padding-block: var(--s3); }
+  .sign-in-main { padding-block: var(--s3); }
+  .sign-in-button { margin-top: var(--s6); }
+}
+
+@media (max-width: 480px) {
+  .sign-in-header, .sign-in-footer, .sign-in-main { padding-inline: var(--s4); }
+}

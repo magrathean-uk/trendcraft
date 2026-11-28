@@ -224,6 +224,35 @@
   --o-quiet: .4; /* the graph paper of an empty month */
 }
 
+/* Anonymous sign-in page (sign-in.css only): a fixed dark scene whatever the theme, so these are plain values. */
+:root {
+  --sign-in-ground: #070B16; /* near-black midnight blue */
+  --sign-in-glow: radial-gradient(ellipse 70% 55% at 50% 0%, #101C3A 0%, transparent 100%);
+  --sign-in-ink: #F3F5FA;
+  --sign-in-ink-2: #A9B4CB;
+  --sign-in-ink-3: #8F9BB5;
+  --sign-in-rule: #1A2440;
+  --sign-in-focus: #9DBBFF;
+  --sign-in-button: #F3F5FA;
+  --sign-in-button-ink: #0A1022;
+  --sign-in-button-hover: #DCE3F2;
+  --sign-in-radius: 6px;
+  --sign-in-measure: 22rem;
+  --sign-in-mark: 20px; /* the favicon beside the wordmark */
+  --sign-in-gap: 40px; /* between the headline block and the button's top */
+  --sign-in-focus-offset: 3px;
+  --sign-in-wordmark-track: .01em;
+  --fs-sign-in-title: 2rem; --lh-sign-in-title: 2.5rem; /* 32/40 */
+  --fs-sign-in-copy: 1rem; --lh-sign-in-copy: 1.5rem; /* 16/24 */
+  /* The four squares of the Microsoft mark */
+  --ms-red: #F25022;
+  --ms-green: #7FBA00;
+  --ms-blue: #00A4EF;
+  --ms-yellow: #FFB900;
+  --ms-mark: 18px;
+  --ms-mark-gap: 2px;
+}
+
 /* Light unless the person chose dark (the theme cookie, read by the server, so there is no flash). */
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }

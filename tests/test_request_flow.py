@@ -112,20 +112,27 @@ def order_by_reference(owner_conn, reference):
 # Sign-in gate
 # ---------------------------------------------------------------------------
 
-def test_public_landing_shows_sign_in_without_opening_customer_data(client, monkeypatch):
+def test_public_landing_shows_only_microsoft_sign_in_without_opening_customer_data(client, monkeypatch):
     def refuse_database(*args, **kwargs):
         raise AssertionError("An anonymous visit must not open a customer transaction")
 
     monkeypatch.setattr(db, "customer_request", refuse_database)
+    # A configured owner fallback must stay off the public page (its routes are separate and untouched).
+    key = lambda size: base64.b64encode(os.urandom(size)).decode()
+    monkeypatch.setenv("PORTAL_OWNER_AUTH", json.dumps({
+        "username": "owner-test", "salt": key(16), "password_hash": key(32), "session_key": key(32),
+        "tenant_id": str(uuid.uuid4()), "object_id": str(uuid.uuid4())}))
     reply = client.get("/")
     assert reply.status_code == 200
     assert reply.headers["cache-control"] == "private, no-store"
     assert 'id="portal-sign-in"' in reply.text
     assert "<title>Sign in · Client Portal</title>" in reply.text
     assert ">Sign in</h1>" in reply.text
-    assert "Client Portal" not in reply.text.split("<body", 1)[1]
-    assert 'href="/.auth/login/aad?post_login_redirect_uri=%2F"' in reply.text
+    assert reply.text.count('href="/.auth/login/aad?post_login_redirect_uri=%2F"') == 1
     assert "Sign in with Microsoft" in reply.text
+    assert 'href="/faq"' in reply.text and 'href="/privacy"' in reply.text
+    for hidden in ("<form", "<input", "<button", "owner", "Owner"):
+        assert hidden not in reply.text
 
 
 def test_customer_pages_require_a_header_and_a_garbled_one_is_refused(client):
