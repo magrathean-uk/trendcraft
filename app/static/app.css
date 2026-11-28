@@ -538,6 +538,9 @@ a.row:focus-visible::after,
 .head-stamp .head-stamp-age { color: var(--text-2); font-weight: var(--fw-medium); }
 @media (max-width: 767px) {
   .head { flex-direction: column; align-items: flex-start; padding-inline-end: calc(var(--hit) + var(--s1)); }
+  /* The age ("12 minutes ago") grows while the page is open, so on a phone the stamp may take a second line. */
+  .head-stamp { flex-wrap: wrap; max-width: 100%; white-space: normal; }
+  .head-stamp-time { white-space: normal; }
 }
 
 /* ---------- Figures: four to a page, three columns each, each opened by a rule ---------- */
