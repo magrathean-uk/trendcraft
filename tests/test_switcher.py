@@ -295,7 +295,7 @@ def test_two_customers_get_the_switcher_with_the_current_one_marked(client, two_
     headers, _object_id = two_customer_caller
     names = {letter: customer_name(owner_conn, customers[letter]) for letter in "AB"}
     page = client.get("/orders", headers=headers).text
-    rail, menu = (re.search(rf'<details class="org-switch org-switch-{place}" data-org-switch>.*?</details>', page, re.S)
+    rail, menu = (re.search(rf'<details class="org-switch org-switch-{place}" data-org-switch(?: open)?>.*?</details>', page, re.S)
                   for place in ("rail", "menu"))
     assert rail and menu, "the rail and the phone's account menu each carry the switcher"
     for found in (rail.group(0), menu.group(0)):

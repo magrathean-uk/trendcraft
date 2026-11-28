@@ -1577,17 +1577,11 @@ def test_organisation_switcher(portal, browsers, urls, customers, engine, width,
             menu = page.locator("#account-popover")
             assert menu.get_attribute("inert") is None
             switcher = menu.locator(".org-switch-menu")
-            summary = switcher.locator("summary")
             assert menu.locator(".menu-facts").is_hidden(), "on a phone the switcher stands in for the customer fact"
-            for _ in range(4):
-                if summary.evaluate("el => document.activeElement === el"):
-                    break
-                page.keyboard.press(tab_key(engine))
-            expect(summary).to_be_focused()
-            assert summary.evaluate("el => el.offsetHeight") >= 44
-            page.keyboard.press("Enter")
-            expect(switcher).to_have_attribute("open", "")
-            expect(switcher.locator(".org-option[aria-current='true']")).to_be_focused()
+            # The menu lists the organisations directly; no second button repeats the current one.
+            expect(switcher.locator("summary")).to_be_hidden()
+            expect(switcher.locator(".org-option").first).to_be_visible()
+            assert switcher.locator(".org-option").first.evaluate("el => el.offsetHeight") >= 44
         options = switcher.locator(".org-option")
         expect(options).to_have_count(2)
         for index in range(2):
@@ -2355,12 +2349,7 @@ def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
                 expect(programme).to_have_accessible_description(re.compile(r"\S"))
                 assert page.locator(".activity-months").count() == 2
             if path == "/":
-                attendance = page.locator(".figure-linked .figure-link")
-                expect(attendance).to_have_attribute("href", "/reports#attendance")
-                figure_box = page.locator(".figure-linked").bounding_box()
-                link_box = attendance.bounding_box()
-                # The link covers the whole figure inside the divider on its right.
-                assert abs(figure_box["width"] - 1 - link_box["width"]) < 1 and abs(figure_box["height"] - link_box["height"]) < 1
+                assert page.locator(".figure-link").count() == 0  # no figure carries a lone chevron
         assert len(bands) == 1, bands
         assert len(lines) == 1, lines
         assert len(dividers) == 1, dividers
@@ -2693,7 +2682,7 @@ def test_interactive_surfaces_share_the_hover_feedback(portal, browsers, engine)
             "/products": (".register-products a.register-row",),
             portal["programme"]: (".roster-views a",),
             "/faq": (".faq-question > summary",),
-            "/": (".figure-link", ".sheet-link"),
+            "/": (".sheet-link",),
         }
         for path, selectors in probes.items():
             page.goto(base + path)

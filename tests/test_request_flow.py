@@ -392,9 +392,7 @@ def test_simulate_then_sync_changes_the_order_and_stamp_and_reset_puts_them_back
     order_id = order_by_reference(owner_conn, CHANGED_ORDER)["order_id"]
     with as_ops(owner_conn):
         owner_conn.execute("UPDATE sync_status SET synced_at = now() - interval '1 hour'")
-        product = owner_conn.execute("SELECT product_id FROM products WHERE customer_id = %s LIMIT 1",
-                                     [customers["B"]]).fetchone()["product_id"]
-    course = f"/products/{product}"  # its foot says when the portal last synced, as the customer sees it
+    course = "/me"  # My account says when the portal last synced, as the customer sees it
     assert "confirmed" in client.get(f"/orders/{order_id}", headers=member).text.lower()
     assert "60 minutes ago" in client.get(course, headers=member).text
     try:

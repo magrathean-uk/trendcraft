@@ -49,8 +49,7 @@
   {%- endif %}
 
   {%- if paid_spend %}
-  {%- set paid_total %}<span class="sheet-meta">{{ pounds(paid_spend_total) }} total</span>{% endset %}
-  {% call sheet_section("Paid spend by course", "paid-spend-title", end=paid_total, extra_class="catalogue-paid-spend") %}
+  {% call sheet_section("Paid spend by course", "paid-spend-title", extra_class="catalogue-paid-spend") %}
     <ul class="sheet-list sheet-list-static" data-chart>
       {%- for course in paid_spend %}
       <li data-course="{{ course.token }}" data-course-name="{{ course.name }}">

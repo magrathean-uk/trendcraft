@@ -18,8 +18,6 @@
       <span class="activity-plot" aria-hidden="true">
         {%- if item.value is not none and item.value > 0 %}
         <span class="activity-value">{{ item.text[:-1] if unitless and item.text.endswith("%") else item.text }}</span><span class="activity-column" style="--activity-value: {{ item.value }}"></span>
-        {%- elif item.value is none %}
-        <span class="activity-missing">·</span>
         {%- endif %}
       </span>
       <span class="activity-month-label" aria-hidden="true"><span class="activity-month-name">{{ item.label }}</span><span class="activity-month-initial">{{ item.label[:1] }}</span></span>

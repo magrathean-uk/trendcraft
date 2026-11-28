@@ -2,7 +2,7 @@
     ask about it. Rendered by order_page in app/main.py; the order is read inside the customer's own transaction.
     The figures carry the total, date, status and units, so the page below states each of them nowhere else. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_action, sheet_empty, id_text, pounds, point_of_contact, status %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_action, sheet_empty, id_text, pounds, point_of_contact, status, programme_name %}
 
 {% block sheet_class %}{% endblock %}
 
@@ -47,7 +47,7 @@
       {%- for programme in order.programmes %}
       <li>
         <a class="register-row press record-return-target" href="{{ programme.href }}" id="{{ programme.target }}">
-          <span class="course-programme-name"><span class="sheet-row-title vt-title" data-vt-title>{{ programme.name }}</span><span class="sheet-row-sub tabular date-range">{{ programme.dates_text }}</span></span>
+          <span class="course-programme-name"><span class="sheet-row-title vt-title" data-vt-title>{{ programme_name(programme.name) }}</span><span class="sheet-row-sub tabular date-range">{{ programme.dates_text }}</span></span>
           <span class="course-programme-status">{{ status(programme.state.label, programme.state.tone) }}</span>
           <span class="course-programme-completed num tabular">
             {%- if programme.has_enrolments %}<span class="visually-hidden">Completed </span>{{ programme.completed }} of {{ programme.enrolled }}{% else %}<span class="sheet-quiet">No learners enrolled</span>{% endif %}

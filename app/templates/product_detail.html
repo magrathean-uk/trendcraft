@@ -4,7 +4,7 @@
     Rendered by product_page in app/main.py inside the customer's own transaction.
     Without it a course in Courses or on an order would lead nowhere. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, sheet_action, status, id_text, pounds, learning_sync_status, point_of_contact, icon %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, sheet_action, status, id_text, pounds, point_of_contact, icon, programme_name %}
 
 {% block sheet_class %}{% endblock %}
 
@@ -153,7 +153,7 @@
       {%- for programme in product.programmes %}
       <li>
         <a class="sheet-list-link press record-return-target" href="{{ programme.href }}" id="{{ programme.target }}">
-          <span class="sheet-split"><span class="sheet-row-title vt-title" data-vt-title>{{ programme.name }}</span>{{ status(programme.state.label, programme.state.tone) }}</span>
+          <span class="sheet-split"><span class="sheet-row-title vt-title" data-vt-title>{{ programme_name(programme.name) }}</span>{{ status(programme.state.label, programme.state.tone) }}</span>
           <span class="sheet-row-sub tabular date-range">{{ programme.dates_text }}</span>
           <span class="sheet-row-sub tabular">
             {%- if programme.has_enrolments %}Completed {{ programme.completed }} of {{ programme.enrolled }}{% else %}No learners enrolled{% endif %}
@@ -164,7 +164,6 @@
       </li>
       {%- endfor %}
     </ul>
-    <div class="sheet-foot">{{ learning_sync_status(learning_sync, note=true) }}</div>
     {%- else %}
     {{ sheet_empty("No programmes use this course.") }}
     {%- endif %}

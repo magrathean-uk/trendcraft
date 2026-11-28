@@ -18,7 +18,7 @@
 {% block content %}
 <div class="sheet-grid">
 <div class="sheet-main">
-  {% call sheet_section("Signing in and access", "faq-access-heading", section_id="access-help", extra_class="faq-section", heading_extra=icon("user", "sm")) %}
+  {% call sheet_section("Signing in and access", "faq-access-heading", section_id="access-help", extra_class="faq-section") %}
     <div class="faq-questions" id="steps">
       {% call question("How do I sign in?", id="access-sign-in") %}
         <p>Use your Microsoft work account. If sign-in fails, try again and ask your organisation’s IT helpdesk if the problem continues.</p>
@@ -35,7 +35,7 @@
     </div>
   {% endcall %}
 
-  {% call sheet_section("Finding records", "faq-records-heading", section_id="shared-links", extra_class="faq-section", heading_extra=icon("file-text", "sm")) %}
+  {% call sheet_section("Finding records", "faq-records-heading", section_id="shared-links", extra_class="faq-section") %}
     <div class="faq-questions">
       {% call question("Why does a link say Page not found?", id="training-link-example", alias="access-not-found") %}
         <p>A link opens only when its record is available to the organisation you are working in. Check the organisation switcher, then find the record again in Orders, People or Reports. Ask your training provider for the correct link if it is still missing.</p>
@@ -49,7 +49,7 @@
     </div>
   {% endcall %}
 
-  {% call sheet_section("Privacy and security", "faq-privacy-heading", section_id="hiw-audit-section", extra_class="faq-section", heading_extra=icon("shield", "sm")) %}
+  {% call sheet_section("Privacy and security", "faq-privacy-heading", section_id="hiw-audit-section", extra_class="faq-section") %}
     <div class="faq-questions">
       {% call question("Who can see my organisation’s information?") %}
         <p>Each page shows only the records of the organisation you are working in. Staff assign that access to your account, and every request is limited to that organisation’s records.</p>
@@ -60,7 +60,7 @@
 
 </div>
 <aside class="sheet-aside">
-  {% call sheet_section("Need more help?", "faq-helpdesk-heading", section_id="helpdesk", extra_class="faq-section", heading_extra=icon("mail", "sm")) %}
+  {% call sheet_section("Need more help?", "faq-helpdesk-heading", section_id="helpdesk", extra_class="faq-section") %}
     <div class="sheet-prose">
       {%- if helpdesk_email %}
       <p>Email the IT helpdesk for help with sign-in or access.</p>

@@ -423,7 +423,6 @@ a:is(.text-link, .sheet-link, .back-link, .figure-link):focus-visible { border-r
 }
 .org-button::-webkit-details-marker { display: none; }
 .org-button::marker { content: ""; }
-.org-button > .icon:first-child { color: var(--text-2); }
 .org-text { flex: 1; min-width: 0; padding-block: var(--s1); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
 .org-chevron { flex: none; color: var(--text-2); }
 .org-option {
@@ -474,7 +473,9 @@ a:is(.text-link, .sheet-link, .back-link, .figure-link):focus-visible { border-r
 .org-switch-rail > .org-menu {
   position: absolute;
   left: 0;
-  right: 0;
+  width: max-content;
+  min-width: 100%;
+  max-width: calc(100% + var(--s10) * 2);
   bottom: calc(100% + var(--s1));
   z-index: 20;
   padding: var(--s2) var(--s1);
@@ -487,9 +488,10 @@ a:is(.text-link, .sheet-link, .back-link, .figure-link):focus-visible { border-r
 /* In the phone's account menu: the customer fact gives way to the switcher, which opens in place. Beside the
    sidebar the rail has the switcher, so the menu keeps the plain fact. */
 .org-switch-menu { padding: var(--s2) var(--s1) 0; }
-.org-switch-menu > .org-button { padding: 0 var(--s1); }
+/* The menu lists the organisations directly: the current one is the ticked row, so no second, filled button repeats it. */
+.org-switch-menu > .org-button { display: none; }
 .org-switch-menu > .org-menu { padding: var(--s1) 0 0; }
-.org-switch-menu .org-button, .org-switch-menu .org-option { min-height: var(--hit); }
+.org-switch-menu .org-option { min-height: var(--hit); }
 @media (max-width: 767px) {
   .menu-facts.menu-facts-switchable { display: none; }
 }
@@ -617,7 +619,7 @@ a:is(.text-link, .sheet-link, .back-link, .figure-link):focus-visible { border-r
   letter-spacing: var(--track-title);
 }
 .head-meta { color: var(--text-2); overflow-wrap: anywhere; }
-.head-ref { white-space: nowrap; } /* a reference in the meta line is never split at its hyphen */
+.nowrap, .head-ref { white-space: nowrap; } /* a reference in the meta line is never split at its hyphen */
 @media (max-width: 767px) {
   .head { flex-direction: column; align-items: flex-start; }
   .head:not(:has(.head-parent)) { justify-content: center; }
@@ -699,7 +701,7 @@ a:is(.text-link, .sheet-link, .back-link, .figure-link):focus-visible { border-r
 /* In one row the four figures share three rows (label, value, then meter or note), so a label that wraps moves every
    value down together and the values stay level. */
 @media (min-width: 768px) {
-  .figures { grid-template-rows: auto auto 1fr; }
+  .figures { grid-template-rows: auto auto minmax(calc(var(--lh-caption) + var(--s4) + var(--rule-w)), 1fr); }
   .figure { display: grid; grid-row: span 3; grid-template-rows: subgrid; }
 }
 @media (max-width: 767px) {
@@ -736,6 +738,8 @@ a:is(.text-link, .sheet-link, .back-link, .figure-link):focus-visible { border-r
 /* A status page's sheet, band included, is as narrow as its prose and centred, so each action row ends beside its
    label and the text, rather than across an empty full-width frame. */
 .page:has(.sheet-grid-single) > :is(.band, .worksheet) > .wrap { max-width: calc(var(--measure) + var(--pad) * 2); }
+/* Beside the rail the sheet sits on the same grid as every other page, not centred in the space that is left. */
+.has-nav .page:has(.sheet-grid-single) > :is(.band, .worksheet) > .wrap { max-width: var(--sheet-max); }
 /* ---------- Section: a rule on the grid, a 48px heading line, a hairline, then content. No box. ---------- */
 /* Sections stack with no gap between them: the white space belongs to the section, under its content. The first
    section of each column is opened by the band's edge (or, stacked, by the side column's own rule). */
@@ -778,6 +782,7 @@ a:is(.text-link, .sheet-link, .back-link, .figure-link):focus-visible { border-r
    columns stay level. */
 .sheet-head:has(.sheet-scope) { padding-block: 0; }
 .sheet-title:has(.sheet-scope) { row-gap: 0; }
+.sheet-scope-line { padding: var(--s2) var(--pad); }
 .sheet-meta { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
 .sheet-link { display: inline-flex; align-items: center; flex: none; min-height: var(--hit); }
 .sheet-control {
@@ -1152,6 +1157,7 @@ input[type="checkbox"]:checked::before, [aria-current="true"] > .org-tick::befor
    by course. */
 .register-products { --register-columns: minmax(0, 1fr) var(--col-ref) var(--col-count) var(--col-go); }
 .register-products .product-reference { color: var(--text); }
+.register-products .product-reference .id { font-size: inherit; line-height: inherit; }
 .register-products .product-price { font-weight: var(--fw-semibold); }
 @media (max-width: 1023px) {
   .register-products { --register-columns: minmax(0, 1fr) auto var(--col-go); }
@@ -1277,11 +1283,11 @@ input[type="checkbox"]:checked::before, [aria-current="true"] > .org-tick::befor
 .access-kind { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text); }
 .access-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); }
 .register > li.access-row > .access-action { padding-block: var(--s1); }
-.register > li.empty, .sheet-list > li.empty { padding: 0; }
+.register > li.empty, .sheet-list > li.empty { padding: 0; max-width: none; }
 /* With access: the Contractor tick box in its own column, then one square tick box per customer, one under another,
    then Save under the customers. A person's row reads as whether they are a contractor and which customers they can
    see and which they cannot; saving sends the whole set. */
-.access-form { display: grid; grid-template-columns: auto auto; justify-content: end; align-items: start; column-gap: var(--s2); }
+.access-form { display: grid; grid-template-columns: auto auto; justify-content: end; align-items: start; column-gap: var(--s6); }
 .access-form > button { grid-column: 2; justify-self: start; }
 /* Beside the account, the account cell's own padding is the gap, so the identifiers keep their full column. */
 .register > li.access-row > .access-form { padding-left: 0; }
@@ -1314,7 +1320,7 @@ input[type="checkbox"]:checked::before, [aria-current="true"] > .org-tick::befor
    figure already says 0), and rows arriving live show it again. */
 .admin-changes { border-top: var(--hairline-w) solid var(--hairline); }
 .admin-changes:not(:has(> li)) { display: none; }
-.sync-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s2); padding: var(--s1) var(--pad); border-top: var(--hairline-w) solid var(--hairline); }
+.sync-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: var(--s1) var(--pad); border-top: var(--hairline-w) solid var(--hairline); }
 .sheet-button-danger { color: var(--danger); }
 .sheet-button[hidden] { display: none; }
 .change-values { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s1); }
@@ -1823,7 +1829,7 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
   line-height: var(--lh-label);
   margin-bottom: var(--s1);
 }
-.activity-missing, .activity-month-label, .activity-year {
+.activity-month-label, .activity-year {
   color: var(--text-2);
   font-size: var(--fs-label);
   line-height: var(--lh-label);
@@ -1906,6 +1912,10 @@ details.learning-role.catalogue-paid-spend-sources { background: transparent; }
 .sheet-facts > div:has(.email) > dt { flex: none; width: var(--def-label-w); }
 .sheet-facts:has(dt > .icon) > div:has(.email) > dt { width: calc(var(--def-label-w) + var(--icon-sm) + var(--s2)); }
 .sheet-facts > div:has(.email) > dd { flex: 1 0 auto; }
+/* With an icon, a value that wraps under its label starts under the label's text, not under the icon; beside the
+   label it sits where every other value does. */
+.sheet-facts:has(dt > .icon) > div:has(.email) > dt { margin-inline-end: calc((var(--icon-sm) + var(--s2)) * -1); }
+.sheet-facts:has(dt > .icon) > div:has(.email) > dd { padding-inline-start: calc(var(--icon-sm) + var(--s2)); }
 @media (max-width: 359px) {
   .email { white-space: normal; overflow-wrap: anywhere; }
   .sheet-facts > div:has(.email) > dd { flex: 1 1 auto; min-width: 0; }
