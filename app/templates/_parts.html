@@ -40,6 +40,12 @@
 </details>
 {%- endmacro %}
 
+{#- An icon beside its word: decorative (the word names the thing), in the colour of its text. size: "label" (14px,
+    beside 13px text) or "sm" (16px, beside 15px text). -#}
+{% macro icon(name, size="label") -%}
+<svg class="icon icon-{{ size }}" aria-hidden="true"><use href="#i-{{ name }}"/></svg>
+{%- endmacro %}
+
 {#- A status: a word and a 6px mark in the same colour, never colour alone. tone: accent (shown in --info),
     success, warning, danger or neutral. -#}
 {% macro status(label, tone="neutral", extra_class="") -%}
@@ -52,17 +58,18 @@
 {%- endmacro %}
 
 {#- The page head: always three lines (parent, h1, one line of meta), so the head is one height on every page.
-    parent is the customer's name on a root page; on a record page pass back=(href, label) or crumbs, and the parent
+    parent is the customer's name on a root page (org=true sets the building icon before it); on a record page pass back=(href, label) or crumbs, and the parent
     line is the link back. The caller, if any, is the meta line.
     The band has two forms and only two: a data page follows the head with the four figures; a service page (My
     account, Point of contact, How it works, Privacy, the signed-out and refusal pages) passes alone=true, and the
     band ends on its edge directly under the head. -#}
-{% macro page_head(title, parent=none, back=none, crumbs=none, transition=false, meta=none, alone=false) -%}
+{% macro page_head(title, parent=none, back=none, crumbs=none, transition=false, meta=none, alone=false, org=false) -%}
 <header class="head{% if alone %} head-alone{% endif %}" data-page-header>
   <div class="head-text">
     <p class="head-parent">
       {%- if crumbs %}{{ back_link(crumbs[-1][0], crumbs[-1][1]) }}
       {%- elif back %}{{ back_link(back[0], back[1]) }}
+      {%- elif org and parent %}<span class="icon-link">{{ icon("building-2", "xs") }}<span>{{ parent }}</span></span>
       {%- else %}<span>{{ parent or " " }}</span>{% endif -%}
     </p>
     <h1 class="page-title head-title">{% if transition %}<span class="vt-title" data-vt-title>{{ title }}</span>{% else %}{{ title }}{% endif %}</h1>
@@ -74,12 +81,23 @@
 {#- The figures strip: exactly four figures, three grid columns each, each opened by a rule. Each item: label,
     value, optional unit (drawn smaller), then either note (one caption line) or meter (share, label, series).
     An item with href is a link as large as the whole figure (link_label names it for assistive technology); an item
-    with swap names its value for the live staff page, which replaces it when the page brings itself up to date. -#}
+    with swap names its value for the live staff page, which replaces it when the page brings itself up to date.
+    The label opens with the icon for its meaning (figure_icons; item.icon overrides), the same icon on every page. -#}
 {% macro figures(items, label="Key figures") -%}
+{%- set figure_icons = {
+    "In progress": "clock", "Completed": "circle-check", "Completion": "circle-check", "Paid": "circle-check",
+    "Average attendance": "user-check", "Days left": "calendar", "Ordered": "calendar", "Waiting": "clock",
+    "Orders": "receipt-text", "Open": "receipt-text", "Order items": "receipt-text",
+    "Order total": "wallet", "Total value": "wallet", "List price": "tag",
+    "People": "users", "Contacts": "users", "Learners": "users", "Enrolled": "users", "Enrolments": "users",
+    "Booked units": "users", "With access": "users", "Roles": "briefcase",
+    "Programmes": "graduation-cap", "Products": "graduation-cap", "Booked": "graduation-cap", "Formats": "layers",
+    "Average score": "award", "Customers": "building-2", "Changed": "refresh-cw"
+} -%}
 <dl class="figures" aria-label="{{ label }}">
   {%- for item in items %}
   <div class="figure{% if item.href %} figure-linked{% endif %}">
-    <dt class="figure-label">{{ item.label }}</dt>
+    <dt class="figure-label">{%- set name = item.icon or figure_icons.get(item.label) %}{% if name %}{{ icon(name) }}{% endif %}<span>{{ item.label }}</span></dt>
     <dd class="figure-value tabular"{% if item.swap %} data-swap="{{ item.swap }}"{% endif %}>{% if item.sign %}<span class="figure-sign">{{ item.sign }}</span>{% endif %}<span data-roll>{{ item.value }}</span>{% if item.unit %}<span class="figure-unit">{{ item.unit }}</span>{% endif %}</dd>
     {%- if item.meter %}
     <dd class="figure-meter">{{ meter(item.meter.share, item.meter.label, item.meter.series or "series-progress") }}</dd>
@@ -128,8 +146,8 @@
     </a>
     {%- if contact.email or contact.phone %}
     <p class="sheet-foot sheet-contact-actions">
-      {%- if contact.email %}<a class="text-link press" href="mailto:{{ contact.email }}">{{ contact.email.split("@")[0] }}<wbr>{% if "@" in contact.email %}@{{ contact.email.split("@", 1)[1] }}{% endif %}</a>{% endif %}
-      {%- if contact.phone %}<a class="text-link press tabular" href="{{ contact.phone_href }}">{{ contact.phone }}</a>{% endif %}
+      {%- if contact.email %}<a class="text-link icon-link press" href="mailto:{{ contact.email }}">{{ icon("mail") }}<span>{{ contact.email.split("@")[0] }}<wbr>{% if "@" in contact.email %}@{{ contact.email.split("@", 1)[1] }}{% endif %}</span></a>{% endif %}
+      {%- if contact.phone %}<a class="text-link icon-link press tabular" href="{{ contact.phone_href }}">{{ icon("phone") }}<span>{{ contact.phone }}</span></a>{% endif %}
     </p>
     {%- endif %}
 {% endcall %}

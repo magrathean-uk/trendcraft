@@ -3,7 +3,7 @@
     Rendered by person_page in app/main.py inside the customer's own transaction.
     Without it a roster row or a People row would lead nowhere. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, id_text, learning_sync_status %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, id_text, learning_sync_status, icon %}
 
 {% block sheet_class %}{% endblock %}
 
@@ -61,16 +61,16 @@
 <aside class="sheet-aside">
   {%- if selected %}
   {%- set record = selected.checkpoint %}
-  {%- set recheck %}{% if learner_status_href %}<a class="sheet-link text-link press learning-status-recheck" href="{{ learner_status_href }}">Check for updates</a>{% endif %}{% endset %}
+  {%- set recheck %}{% if learner_status_href %}<a class="sheet-link text-link press learning-status-recheck" href="{{ learner_status_href }}">{{ icon("refresh-cw") }}<span>Check for updates</span></a>{% endif %}{% endset %}
   {% call sheet_section("Completion record", "completion-record-title", end=recheck, extra_class="person-record") %}
     <div class="person-record-body" data-completion-record>
       <p class="person-record-notice" role="status" aria-live="polite" data-completion-recorded="{{ 'yes' if selected.completed_on and selected.status == 'Completed' else ('no' if not selected.completed_on else 'other') }}"></p>
       <dl class="sheet-facts" aria-label="Programme record" data-vt-result>
-        <div><dt>Programme</dt><dd><a class="text-link press" href="{{ selected.href }}"><span class="vt-title" data-vt-title>{{ selected.name }}</span></a></dd></div>
-        <div><dt>Reference</dt><dd>{{ record.reference }}</dd></div>
-        <div><dt>Dates</dt><dd class="tabular">{{ record.dates }}</dd></div>
-        <div><dt>Learner status</dt><dd class="status status-{{ selected.tone }}">{{ selected.status }}</dd></div>
-        <div><dt>Recorded completion date</dt><dd>{% if selected.completed_on_iso %}<time class="tabular" datetime="{{ selected.completed_on_iso }}">{{ selected.completed_on }}</time>{% else %}Not recorded{% endif %}</dd></div>
+        <div><dt>{{ icon("graduation-cap", "sm") }}<span>Programme</span></dt><dd><a class="text-link press" href="{{ selected.href }}"><span class="vt-title" data-vt-title>{{ selected.name }}</span></a></dd></div>
+        <div><dt>{{ icon("hash", "sm") }}<span>Reference</span></dt><dd>{{ record.reference }}</dd></div>
+        <div><dt>{{ icon("calendar", "sm") }}<span>Dates</span></dt><dd class="tabular">{{ record.dates }}</dd></div>
+        <div><dt>{{ icon("flag", "sm") }}<span>Learner status</span></dt><dd class="status status-{{ selected.tone }}">{{ selected.status }}</dd></div>
+        <div><dt>{{ icon("calendar", "sm") }}<span>Recorded completion date</span></dt><dd>{% if selected.completed_on_iso %}<time class="tabular" datetime="{{ selected.completed_on_iso }}">{{ selected.completed_on }}</time>{% else %}Not recorded{% endif %}</dd></div>
       </dl>
     </div>
     <div class="sheet-foot person-record-foot">
@@ -92,11 +92,11 @@
 
   {% call sheet_section(person.kind ~ " details", "person-details-title") %}
     <dl class="sheet-facts" aria-label="{{ person.kind }} details">
-      {%- if person.role %}<div><dt>Role</dt><dd>{{ person.role }}</dd></div>{% endif %}
-      <div><dt>Employer</dt><dd>{{ employer }}</dd></div>
-      <div><dt>Reference</dt><dd>{{ id_text(person.reference) }}</dd></div>
+      {%- if person.role %}<div><dt>{{ icon("briefcase", "sm") }}<span>Role</span></dt><dd>{{ person.role }}</dd></div>{% endif %}
+      <div><dt>{{ icon("building-2", "sm") }}<span>Employer</span></dt><dd>{{ employer }}</dd></div>
+      <div><dt>{{ icon("hash", "sm") }}<span>Reference</span></dt><dd>{{ id_text(person.reference) }}</dd></div>
       {%- if person.email %}
-      <div><dt>Email</dt><dd>{% if person.email_href %}<a class="text-link press" href="{{ person.email_href }}">{{ email_text(person.email) }}</a>{% else %}{{ email_text(person.email) }}{% endif %}</dd></div>
+      <div><dt>{{ icon("mail", "sm") }}<span>Email</span></dt><dd>{% if person.email_href %}<a class="text-link press" href="{{ person.email_href }}">{{ email_text(person.email) }}</a>{% else %}{{ email_text(person.email) }}{% endif %}</dd></div>
       {%- endif %}
     </dl>
   {% endcall %}

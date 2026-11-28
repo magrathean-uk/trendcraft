@@ -1199,8 +1199,8 @@ def test_training_provider_returns_to_the_people_view_that_opened_it(client, cal
                       rf'{completed_on:%d/%m/%y}</time>')
     status = re.escape(enrolled["status"].capitalize())
     for response in (selected, contextual):
-        assert re.search(rf'<dt>Learner status</dt><dd\b[^>]*>{status}</dd>', response.text)
-        assert re.search(rf"<dt>Recorded completion date</dt><dd>{completion}</dd>", response.text)
+        assert re.search(rf'<span>Learner status</span></dt><dd\b[^>]*>{status}</dd>', response.text)
+        assert re.search(rf"<span>Recorded completion date</span></dt><dd>{completion}</dd>", response.text)
         assert "Portal last synced" in response.text
     assert "Open email draft" in contextual.text
     assert 'aria-label="Your question"' not in client.get(paths[1][1], headers=headers).text
@@ -1372,7 +1372,7 @@ def test_customer_can_follow_course_and_order_records(client, callers, customers
         provider_return = follow_href(provider.text, r'class="back-link press" href="([^"]+)"')
         assert "course_entry=primary" in provider_return
         assert client.get(provider_return, headers=headers).status_code == 200
-        for link in re.findall(r'href="([^"]+)"[^>]*>(?:Check for updates|Next learner)', learner.text):
+        for link in re.findall(r'href="([^"]+)"[^>]*>(?:<svg[^>]*><use[^>]*/></svg><span>)?(?:Check for updates|Next learner)', learner.text):
             assert "course_entry=primary" in unescape(link)
 
         invalid = client.get(programme_href + "&course_entry=arbitrary", headers=headers)
@@ -1418,9 +1418,9 @@ def test_course_returns_to_the_exact_line_when_the_receipt_repeats_it(client, ca
             assert header.count(f'href="{receipt}#{anchor}"') == 1
             if line_id == second:
                 booking = detail.text.split('<section class="sheet-section course-booking', 1)[1].split('</section>', 1)[0]
-                assert '<dt>Quantity</dt><dd>2</dd>' in booking
-                assert '<dt>Unit price</dt><dd><span class="amount-sign">£</span>1</dd>' in booking
-                assert '<dt>Amount</dt><dd><span class="amount-sign">£</span>2</dd>' in booking
+                assert '<span>Quantity</span></dt><dd>2</dd>' in booking
+                assert '<span>Unit price</span></dt><dd><span class="amount-sign">£</span>1</dd>' in booking
+                assert '<span>Amount</span></dt><dd><span class="amount-sign">£</span>2</dd>' in booking
     finally:
         with as_ops(owner_conn):
             owner_conn.execute("DELETE FROM order_lines WHERE line_id = %s", [second])

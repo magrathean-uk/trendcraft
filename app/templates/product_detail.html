@@ -3,7 +3,7 @@
     Rendered by product_page in app/main.py inside the customer's own transaction.
     Without it a course in Products or on an order would lead nowhere. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, sheet_action, status, id_text, pounds, learning_sync_status, point_of_contact %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, sheet_action, status, id_text, pounds, learning_sync_status, point_of_contact, icon %}
 
 {% block sheet_class %}{% endblock %}
 
@@ -21,9 +21,9 @@
   {%- set booking_reference %}<span class="sheet-meta">{{ id_text(booking.reference) }}</span>{% endset %}
   {% call sheet_section("Your booking", "booking-heading", end=booking_reference, extra_class="course-booking") %}
     <dl class="sheet-facts course-booking-facts tabular" aria-label="Your booking">
-      <div><dt>Quantity</dt><dd>{{ booking.quantity }}</dd></div>
-      <div><dt>Unit price</dt><dd>{{ pounds(booking.unit_price) }}</dd></div>
-      <div><dt>Amount</dt><dd>{{ pounds(booking.amount) }}</dd></div>
+      <div><dt>{{ icon("users", "sm") }}<span>Quantity</span></dt><dd>{{ booking.quantity }}</dd></div>
+      <div><dt>{{ icon("tag", "sm") }}<span>Unit price</span></dt><dd>{{ pounds(booking.unit_price) }}</dd></div>
+      <div><dt>{{ icon("wallet", "sm") }}<span>Amount</span></dt><dd>{{ pounds(booking.amount) }}</dd></div>
     </dl>
     {%- if product.programmes | length == 1 %}
     <ul class="sheet-list sheet-actions" role="list">{{ sheet_action(product.programmes[0].href ~ "&course_entry=primary", "View programme " ~ product.programmes[0].name, id="course-related-programme", extra_class="record-return-target") }}</ul>
@@ -153,9 +153,9 @@
 <aside class="sheet-aside">
   {% call sheet_section("Course details", "course-details-title") %}
     <dl class="sheet-facts" aria-label="Course details">
-      <div><dt>Format</dt><dd>{{ product.format }}</dd></div>
-      <div><dt>Reference</dt><dd>{{ id_text(product.reference) }}</dd></div>
-      <div><dt>List price</dt><dd class="tabular">{{ pounds(product.amount) }}</dd></div>
+      <div><dt>{{ icon("layers", "sm") }}<span>Format</span></dt><dd>{{ product.format }}</dd></div>
+      <div><dt>{{ icon("hash", "sm") }}<span>Reference</span></dt><dd>{{ id_text(product.reference) }}</dd></div>
+      <div><dt>{{ icon("tag", "sm") }}<span>List price</span></dt><dd class="tabular">{{ pounds(product.amount) }}</dd></div>
     </dl>
   {% endcall %}
   {%- if course_contact %}

@@ -11,13 +11,13 @@
       next_session      None, or dict: title and optional when_text
       contact           None, or dict: name, role, email, phone, phone_href and href -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, course_bars %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, course_bars, icon %}
 {% from "_record_rows.html" import order_register %}
 
 {% block sheet_class %}{% endblock %}
 
 {% block band %}
-{{ page_head("Overview", parent=user.customer_name, meta=head_meta) }}
+{{ page_head("Overview", parent=user.customer_name, org=true, meta=head_meta) }}
 {{ figures_strip(figures) }}
 {% endblock %}
 
@@ -27,7 +27,7 @@
   {%- for programme in running_programmes %}
   {%- set slug = programme.href.split('?')[0].rsplit('/', 1)[-1] %}
   {%- set name_id = "overview-programme-name-" ~ loop.index0 %}
-  {%- set view_link %}<a class="sheet-link text-link press" href="{{ programme.href }}">View programme</a>{% endset %}
+  {%- set view_link %}<a class="sheet-link text-link press" href="{{ programme.href }}"><span>View programme</span>{{ icon("arrow-right") }}</a>{% endset %}
   {%- set running_mark %} {{ status("Running", "accent") }}{% endset %}
   {% call sheet_section(programme.name, name_id, end=view_link, extra_class="overview-programme", heading_extra=running_mark) %}
     <div class="sheet-body sheet-stack">
@@ -97,7 +97,7 @@
   {%- endif %}
 
   {%- if recent_orders %}
-  {%- set all_orders %}<a class="sheet-link text-link press" href="/orders">All orders</a>{% endset %}
+  {%- set all_orders %}<a class="sheet-link text-link press" href="/orders"><span>All orders</span>{{ icon("arrow-right") }}</a>{% endset %}
   {% call sheet_section("Recent orders", "recent-heading", end=all_orders) %}
     {{ order_register(recent_orders, from_overview=true) }}
   {% endcall %}
@@ -121,7 +121,7 @@
       </li>
       {%- endfor %}
     </ul>
-    <p class="sheet-foot"><a class="text-link press record-return-target" id="{{ return_id }}-all-roles" href="{{ coverage.href }}">View all roles</a></p>
+    <p class="sheet-foot"><a class="text-link icon-link press record-return-target" id="{{ return_id }}-all-roles" href="{{ coverage.href }}"><span>View all roles</span>{{ icon("arrow-right") }}</a></p>
   {% endcall %}
   {%- endif %}
 
@@ -141,8 +141,8 @@
       {%- if contact.role %}<span class="sheet-row-sub">{{ contact.role }}</span>{% endif %}
     </a>
     <p class="sheet-foot sheet-contact-actions">
-      {%- if contact.email %}<a class="text-link press" href="mailto:{{ contact.email }}">{{ contact.email.split("@")[0] }}<wbr>{% if "@" in contact.email %}@{{ contact.email.split("@", 1)[1] }}{% endif %}</a>{% endif %}
-      {%- if contact.phone %}<a class="text-link press tabular" href="{{ contact.phone_href }}">{{ contact.phone }}</a>{% endif %}
+      {%- if contact.email %}<a class="text-link icon-link press" href="mailto:{{ contact.email }}">{{ icon("mail") }}<span>{{ contact.email.split("@")[0] }}<wbr>{% if "@" in contact.email %}@{{ contact.email.split("@", 1)[1] }}{% endif %}</span></a>{% endif %}
+      {%- if contact.phone %}<a class="text-link icon-link press tabular" href="{{ contact.phone_href }}">{{ icon("phone") }}<span>{{ contact.phone }}</span></a>{% endif %}
     </p>
   {% endcall %}
   {%- endif %}

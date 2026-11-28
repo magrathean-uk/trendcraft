@@ -2,7 +2,7 @@
     programme's details. Rendered by programme_page in app/main.py inside the customer's own transaction.
     Without it Reports, Overview and course pages would have nowhere to show who is on a programme and how they did. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, id_text %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, id_text, icon %}
 
 {% block sheet_class %}{% endblock %}
 
@@ -99,10 +99,10 @@
   {% call sheet_section("Programme details", "programme-details-title") %}
     {%- set start_date, end_date = programme.dates_text.split(' to ') %}
     <dl class="sheet-facts" aria-label="Programme details">
-      <div><dt>Course</dt><dd><a class="text-link press" href="{{ programme.product_href }}">{{ programme.product_name }}</a></dd></div>
-      <div><dt>Dates</dt><dd class="tabular"><span>{{ start_date }}</span> to <span>{{ end_date }}</span></dd></div>
-      <div><dt>Reference</dt><dd>{{ id_text(programme.reference) }}</dd></div>
-      <div><dt>Status</dt><dd>{{ status(programme.state.label, programme.state.tone) }}</dd></div>
+      <div><dt>{{ icon("graduation-cap", "sm") }}<span>Course</span></dt><dd><a class="text-link press" href="{{ programme.product_href }}">{{ programme.product_name }}</a></dd></div>
+      <div><dt>{{ icon("calendar", "sm") }}<span>Dates</span></dt><dd class="tabular"><span>{{ start_date }}</span> to <span>{{ end_date }}</span></dd></div>
+      <div><dt>{{ icon("hash", "sm") }}<span>Reference</span></dt><dd>{{ id_text(programme.reference) }}</dd></div>
+      <div><dt>{{ icon("flag", "sm") }}<span>Status</span></dt><dd>{{ status(programme.state.label, programme.state.tone) }}</dd></div>
     </dl>
   {% endcall %}
 </aside>

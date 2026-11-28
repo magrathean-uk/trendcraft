@@ -5,7 +5,7 @@
     Context it expects: only base.html's (user carries every value shown; active_nav is the page it was opened from,
     which the help links carry so How it works and Privacy can link back here). -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_section, sheet_action, account_avatar, id_text, theme_control %}
+{% from "_parts.html" import page_head, sheet_section, sheet_action, account_avatar, id_text, theme_control, icon %}
 
 {% block band %}
 {{ page_head(user.display_name or "My account", parent=user.customer_name, meta=user.role_label, alone=true) }}
@@ -17,15 +17,15 @@
 <div class="sheet-main">
   {% call sheet_section("Account details", "account-heading") %}
     <dl class="sheet-facts" aria-label="Account">
-      <div><dt>Name</dt><dd class="account-name">{{ account_avatar(user, "avatar account-photo") }}<span>{{ user.display_name or "Signed in" }}</span></dd></div>
-      <div><dt>Organisation</dt><dd>{{ user.customer_name }}</dd></div>
-      <div><dt>Access</dt><dd>{{ user.role_label }}</dd></div>
+      <div><dt>{{ icon("user", "sm") }}<span>Name</span></dt><dd class="account-name">{{ account_avatar(user, "avatar account-photo") }}<span>{{ user.display_name or "Signed in" }}</span></dd></div>
+      <div><dt>{{ icon("building-2", "sm") }}<span>Organisation</span></dt><dd>{{ user.customer_name }}</dd></div>
+      <div><dt>{{ icon("briefcase", "sm") }}<span>Access</span></dt><dd>{{ user.role_label }}</dd></div>
     </dl>
     <details class="sheet-disclosure service-account-identifiers">
       <summary class="press"><span>Support details</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
       <dl class="sheet-facts">
-        <div><dt>Tenant ID</dt><dd>{{ id_text(user.tenant_id) }}</dd></div>
-        <div><dt>Object ID</dt><dd>{{ id_text(user.object_id) }}</dd></div>
+        <div><dt>{{ icon("hash", "sm") }}<span>Tenant ID</span></dt><dd>{{ id_text(user.tenant_id) }}</dd></div>
+        <div><dt>{{ icon("hash", "sm") }}<span>Object ID</span></dt><dd>{{ id_text(user.object_id) }}</dd></div>
       </dl>
       <div class="account-copy">
         <button class="sheet-button sheet-inline-button press" type="button" data-copy-support hidden>Copy support details</button>

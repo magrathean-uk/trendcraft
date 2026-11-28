@@ -47,7 +47,7 @@ def customer_name(owner_conn, customer_id):
 
 def head_parent(page):
     """The organisation line of the page head."""
-    return unescape(re.search(r'<p class="head-parent">\s*<span>([^<]*)</span>', page).group(1))
+    return unescape(re.search(r'<p class="head-parent">\s*(?:<span class="icon-link"><svg[^>]*><use[^>]*/></svg>)?<span>([^<]*)</span>', page).group(1))
 
 
 def switch(client, headers, customer_id, return_to="/", extra=SAME_SITE):
@@ -333,7 +333,7 @@ def test_admin_shows_one_row_per_person_with_a_tick_box_per_customer(client, new
     assert [value for value, _ in ticks] == every
     assert {value for value, held in ticks if held} == {str(customers["A"]), str(customers["B"])}
     assert 'action="/admin/access"' in rows[0]
-    figures = dict(re.findall(r'<dt class="figure-label">([^<]+)</dt>\s*<dd class="figure-value tabular"[^>]*>'
+    figures = dict(re.findall(r'<dt class="figure-label">(?:<svg[^>]*><use[^>]*/></svg>)?<span>([^<]+)</span></dt>\s*<dd class="figure-value tabular"[^>]*>'
                               r'(?:<span class="figure-sign">[^<]*</span>)?<span data-roll>([^<]+)</span>', page))
     assert figures["With access"] == f"{with_access:,}" and figures["Waiting"] == f"{waiting:,}"
     assert f"<span>{with_access} with access</span><span>{waiting} waiting</span>" in page
