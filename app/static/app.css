@@ -1834,3 +1834,15 @@ a.catalogue-receipt-line > .record-chevron { grid-column: 4; }
 details.learning-role.catalogue-paid-spend-sources { background: transparent; }
 .catalogue-paid-spend-sources summary { color: var(--accent); cursor: pointer; }
 .catalogue-paid-spend-sources ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+/* ---------- Icons beside words: an icon names a kind of thing or an action, always before (an arrow: after) its word,
+   never instead of it, in the colour of its text, 14px beside 13px text and 16px beside 15px. None adds height. ---------- */
+.icon-label { width: var(--icon-label); height: var(--icon-label); }
+.icon-link { display: inline-flex; align-items: center; gap: var(--icon-gap); }
+.sheet-link, .learning-status-recheck { gap: var(--icon-gap); }
+.head-parent .icon-link { gap: var(--s1); }
+.figure-label { display: flex; align-items: center; gap: var(--icon-gap); }
+.catalogue-paid-spend .catalogue-paid-spend-sources li a.icon-link { display: inline-flex; }
+/* Facts: the icon hangs in its own 24px at the head of the label column, so the label keeps its full width. */
+.sheet-facts:has(dt > .icon) > div { grid-template-columns: calc(var(--def-label-w) + var(--icon-sm) + var(--s2)) minmax(0, 1fr); }
+.sheet-facts dt:has(> .icon) { display: flex; align-items: flex-start; gap: var(--s2); }
+.sheet-facts dt > .icon { margin-top: calc((var(--lh-body) - var(--icon-sm)) / 2); }

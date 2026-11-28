@@ -4,7 +4,7 @@
     app.js adds their first-time draw-in and the report check (compare with a fresh read without changing the figures
     on screen). Without it a buyer could not see how their programmes are going. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, status, meter, course_bars %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, status, meter, course_bars, icon %}
 {% from "_activity.html" import month_bars %}
 
 {% block sheet_class %}{% endblock %}
@@ -16,7 +16,7 @@
 {%- endmacro %}
 
 {% block band %}
-{%- call page_head("Reports", parent=user.customer_name) -%}
+{%- call page_head("Reports", parent=user.customer_name, org=true) -%}
 {%- set finished_count = programmes | selectattr("state.label", "equalto", "Finished") | list | length %}
 {%- if summary %}{{ summary | join(" · ") }}{% if finished_count %}<span aria-hidden="true"> · </span><a class="text-link press head-meta-link" href="#compare-results">{{ "View results" if finished_count == 1 else "Compare results" }}</a>{% endif %}
 {%- else %}No programmes yet{% endif -%}
@@ -38,7 +38,7 @@
   {%- set is_priority = loop.first and primary_review %}
   {%- set name_id = "programme-name-" ~ loop.index0 %}
   {%- set return_id = 'report-' ~ programme.href.split('?')[0].rsplit('/', 1)[-1] %}
-  {%- set view_link %}<a class="sheet-link text-link press report-programme-link record-return-target" id="{{ return_id }}-programme" href="{{ programme.href }}" aria-describedby="{{ name_id }}">View programme</a>{% endset %}
+  {%- set view_link %}<a class="sheet-link text-link press report-programme-link record-return-target" id="{{ return_id }}-programme" href="{{ programme.href }}" aria-describedby="{{ name_id }}"><span>View programme</span>{{ icon("arrow-right") }}</a>{% endset %}
   {%- set state_mark %}{{ status(programme.state.label, programme.state.tone) }}{% endset %}
   {%- set attrs %}{{ refresh_attrs(programme) }}{% endset %}
   {%- set title %}<span class="vt-title" data-vt-title>{{ programme.name }}</span>{% endset %}
@@ -103,7 +103,7 @@
         {%- endif %}
       </p>
       {%- if is_priority %}
-      <a class="text-link press report-check-link" href="/reports?refresh={{ refresh }}#programme-{{ programme.reference }}" data-report-check>Check for updates</a>
+      <a class="text-link icon-link press report-check-link" href="/reports?refresh={{ refresh }}#programme-{{ programme.reference }}" data-report-check>{{ icon("refresh-cw") }}<span>Check for updates</span></a>
       {%- endif %}
     </div>
     {%- if is_priority %}
@@ -130,7 +130,7 @@
   {%- set lead = register_programmes[0] if register_programmes else none %}
   {%- if lead and (lead.worklist or (lead.role_coverage and lead.role_coverage.groups)) %}
   {%- set return_id = 'report-' ~ lead.href.split('?')[0].rsplit('/', 1)[-1] %}
-  {%- set all_roles %}<a class="sheet-link text-link press record-return-target" id="{{ return_id }}-all-roles" href="{{ lead.role_coverage.href }}">View all roles</a>{% endset %}
+  {%- set all_roles %}<a class="sheet-link text-link press record-return-target" id="{{ return_id }}-all-roles" href="{{ lead.role_coverage.href }}"><span>View all roles</span>{{ icon("arrow-right") }}</a>{% endset %}
   {% call sheet_section("In progress by role", "report-roles-heading", end=all_roles, extra_class="report-roles") %}
     {%- if lead is sameas primary_report %}
     <p class="sheet-quiet report-opened" data-report-opened-roles hidden>When you opened this report</p>

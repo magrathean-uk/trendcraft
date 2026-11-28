@@ -270,7 +270,7 @@ def test_admin_shows_the_word_for_contractors_and_a_tick_box_for_everyone(client
                                             AND EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.user_id)""").fetchone()["n"]
     assert contractors >= 1
     note = f"Including {contractors:,} contractor" + ("" if contractors == 1 else "s")
-    assert re.search(r'<dt class="figure-label">With access</dt>.*?' + re.escape(note), page, re.S)
+    assert re.search(r'<dt class="figure-label"><svg[^>]*><use[^>]*/></svg><span>With access</span></dt>.*?' + re.escape(note), page, re.S)
     assert page.count('class="figure-label"') == 4, "the count fits the four figures; no fifth"
 
 
@@ -284,7 +284,7 @@ def menu_role(page):
 
 def account_page_lines(page):
     head = unescape(re.search(r'<p class="head-meta">([^<]*)</p>', page).group(1))
-    access = unescape(re.search(r'<dt>Access</dt><dd>([^<]*)</dd>', page).group(1))
+    access = unescape(re.search(r'<span>Access</span></dt><dd>([^<]*)</dd>', page).group(1))
     return head, access
 
 

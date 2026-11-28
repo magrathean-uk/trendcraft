@@ -166,6 +166,8 @@
   --icon: 20px;
   --icon-sm: 16px;
   --icon-xs: 12px;
+  --icon-label: 14px;  /* an icon beside 13px text (figure labels, section links, a contact's email and phone) */
+  --icon-gap: 6px;     /* between a 14px icon and its word */
   --tick-box: 16px;     /* every radio and checkbox: a square tick box */
   --tick-line-w: 1.5px;
   --tick-mark: 10px;    /* the tick drawn inside a ticked box */

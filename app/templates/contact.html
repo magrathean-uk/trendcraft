@@ -11,7 +11,7 @@
       draft_body, draft_href  the prepared completion enquiry, when there is a question and an email address
       learning_sync      when the portal last synced, for the question's record -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_section, sheet_empty, learning_sync_status, id_text %}
+{% from "_parts.html" import page_head, sheet_section, sheet_empty, learning_sync_status, id_text, icon %}
 {%- set phone_href = contact.phone_href if contact and contact.phone_href != 'tel:' else none %}
 {%- set first_name = contact.name.split(' ', 1)[0] if contact else none %}
 {#- The examples are made up in the references' own form and match no record of any customer (tests/test_help_pages.py). -#}
@@ -37,11 +37,11 @@
   {%- if contact and question_context %}
   {% call sheet_section("Your question", "question-heading", extra_class="contact-question", attrs=' role="region" aria-label="Your question"' | safe) %}
     <dl class="sheet-facts" aria-label="Recorded result" data-vt-result>
-      <div><dt>Programme</dt><dd>{{ question_context.programme }}</dd></div>
-      <div><dt>Learner</dt><dd>{{ question_context.learner }}</dd></div>
-      <div><dt>Reference</dt><dd>{{ id_text(question_context.reference) }}</dd></div>
-      <div><dt>Learner status</dt><dd class="status status-{{ question_context.tone }}">{{ question_context.status }}</dd></div>
-      <div><dt>Recorded completion date</dt><dd>{% if question_context.completed_on_iso %}<time class="learning-result-time" datetime="{{ question_context.completed_on_iso }}">{{ question_context.completed_on }}</time>{% else %}Not recorded{% endif %}</dd></div>
+      <div><dt>{{ icon("graduation-cap", "sm") }}<span>Programme</span></dt><dd>{{ question_context.programme }}</dd></div>
+      <div><dt>{{ icon("user", "sm") }}<span>Learner</span></dt><dd>{{ question_context.learner }}</dd></div>
+      <div><dt>{{ icon("hash", "sm") }}<span>Reference</span></dt><dd>{{ id_text(question_context.reference) }}</dd></div>
+      <div><dt>{{ icon("flag", "sm") }}<span>Learner status</span></dt><dd class="status status-{{ question_context.tone }}">{{ question_context.status }}</dd></div>
+      <div><dt>{{ icon("calendar", "sm") }}<span>Recorded completion date</span></dt><dd>{% if question_context.completed_on_iso %}<time class="learning-result-time" datetime="{{ question_context.completed_on_iso }}">{{ question_context.completed_on }}</time>{% else %}Not recorded{% endif %}</dd></div>
     </dl>
     <div class="sheet-foot">{{ learning_sync_status(learning_sync, note=true) }}</div>
   {% endcall %}
@@ -102,17 +102,17 @@
   {%- if contact %}
   {% call sheet_section("Contact details", "contact-details-heading") %}
     <dl class="sheet-facts" aria-label="Contact details">
-      <div><dt>Name</dt><dd>{{ contact.name }}</dd></div>
-      {%- if contact.role %}<div><dt>Role</dt><dd>{{ contact.role }}</dd></div>{% endif %}
-      {%- if contact_email_href %}<div><dt>Email</dt><dd>{{ email_text(contact.email) }}</dd></div>{% endif %}
-      {%- if phone_href %}<div><dt>Phone</dt><dd class="tabular">{{ contact.phone }}</dd></div>{% endif %}
+      <div><dt>{{ icon("user", "sm") }}<span>Name</span></dt><dd>{{ contact.name }}</dd></div>
+      {%- if contact.role %}<div><dt>{{ icon("briefcase", "sm") }}<span>Role</span></dt><dd>{{ contact.role }}</dd></div>{% endif %}
+      {%- if contact_email_href %}<div><dt>{{ icon("mail", "sm") }}<span>Email</span></dt><dd>{{ email_text(contact.email) }}</dd></div>{% endif %}
+      {%- if phone_href %}<div><dt>{{ icon("phone", "sm") }}<span>Phone</span></dt><dd class="tabular">{{ contact.phone }}</dd></div>{% endif %}
     </dl>
   {% endcall %}
   {%- endif %}
   {%- if contact and question_context %}
   {% call sheet_section("Programme record", "programme-record-heading") %}
     <dl class="sheet-facts" aria-label="Programme record">
-      <div><dt>Programme dates</dt><dd class="tabular">{{ question_context.dates }}</dd></div>
+      <div><dt>{{ icon("calendar", "sm") }}<span>Programme dates</span></dt><dd class="tabular">{{ question_context.dates }}</dd></div>
     </dl>
   {% endcall %}
   {%- endif %}

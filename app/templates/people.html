@@ -8,7 +8,7 @@
 {% block sheet_class %}{% endblock %}
 
 {% block band %}
-{{ page_head("People", parent=user.customer_name, meta="Organisation contacts and learners") }}
+{{ page_head("People", parent=user.customer_name, org=true, meta="Organisation contacts and learners") }}
 {{ figures_strip(figures) }}
 {% endblock %}
 
