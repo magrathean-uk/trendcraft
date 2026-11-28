@@ -120,6 +120,8 @@ PAGES = {
     "cross-site": ("staff", "cross-site:/admin/simulate-change", 403),
     "privacy": (None, "/privacy", 200),
     "faq": (None, "/faq", 200),
+    "faq-signed-out": ("plain", "/faq", 200),
+    "privacy-signed-out": ("plain", "/privacy", 200),
     "signed-out": (None, "/signed-out", 200),
     "sign-in-problem": ("plain", "/orders", 401),
     "error": ("plain-signed-in", "/", 503),  # the database cannot be reached
@@ -2392,10 +2394,12 @@ def test_every_page_is_one_ruled_sheet(portal, browsers, width):
             assert sheet["bandLines"] != "none" and sheet["sheetLines"] != "none", name
             assert abs(sheet["bandLeft"] - sheet["sheetLeft"]) < 1 and abs(sheet["bandRight"] - sheet["sheetRight"]) < 1, name
             assert abs(sheet["bandTop"]) < 1 and abs(sheet["sheetBottom"] - sheet["pageBottom"]) < 1, (name, sheet)
-            if narrow:
+            if narrow and page.locator(".sidebar").count():
+                # Beside the rail a status page keeps the full sheet width, so the rail never sits next to a gap.
+                assert abs(sheet["sheetRight"] - sheet["sheetLeft"] - 1152) < 1, name
+            elif narrow:
                 assert sheet["sheetRight"] - sheet["sheetLeft"] < 1152 - 24, name
-                if not page.locator(".sidebar").count():
-                    assert abs(sheet["sheetLeft"] - (width - sheet["sheetRight"])) < 1, name
+                assert abs(sheet["sheetLeft"] - (width - sheet["sheetRight"])) < 1, name
             else:
                 widths.add(round(sheet["sheetRight"] - sheet["sheetLeft"], 1))
                 (rail_lines if page.locator(".sidebar").count() else public_lines).add((round(sheet["sheetLeft"], 1), round(sheet["sheetRight"], 1)))
