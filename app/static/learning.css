@@ -312,7 +312,11 @@
 .people-search-submit, .people-search-clear a { display: inline-flex; align-items: center; min-height: var(--hit); font-size: var(--fs-label); }
 .people-filters { padding: var(--s3) var(--pad) 0; }
 .people-role-filter { margin: 0; }
-.register-people { --register-columns: minmax(0, 1fr) minmax(0, 1fr) var(--col-go); }
+/* People: Name, Role, Programmes (how many a learner is or was on), Latest (their most recent enrolment's status, or
+   the date they completed it), chevron. Contacts have a quiet dash in the last two. */
+.register-people { --register-columns: minmax(0, 4fr) minmax(0, 5fr) var(--col-count) var(--col-status) var(--col-go); }
+.register-people .register-row > .people-latest { display: flex; align-items: flex-start; }
+.people-none { color: var(--text-3); }
 .people-rows > li { position: relative; border-top: var(--hairline-w) solid var(--hairline); }
 .people-rows > li:first-child { border-top: 0; }
 .register-people .register-row {
@@ -351,12 +355,16 @@
 @media (any-pointer: coarse) {
   .people-search input { font-size: var(--fs-input); }
 }
-@media (max-width: 1023px) {
+/* Below 1280px the main column is too narrow for five columns beside the side column: each row stacks into the name
+   with the latest enrolment on the right, then the role; the programme count stays on the person page. */
+@media (max-width: 1279px) {
   .register-people .register-head { display: none; }
-  .register-people { --register-columns: minmax(0, 1fr) var(--col-go); }
+  .register-people { --register-columns: minmax(0, 1fr) auto var(--col-go); }
   .register-people .register-row > .people-name { grid-column: 1; grid-row: 1; padding-bottom: 0; }
   .register-people .register-row > .people-role { grid-column: 1; grid-row: 2; padding-top: 0; font-size: var(--fs-label); line-height: var(--lh-label); }
-  .register-people .register-row > .record-chevron { grid-column: 2; grid-row: 1; }
+  .register-people .register-row > .people-programmes { display: none; }
+  .register-people .register-row > .people-latest { grid-column: 2; grid-row: 1; justify-self: end; text-align: right; }
+  .register-people .register-row > .record-chevron { grid-column: 3; grid-row: 1; }
 }
 /* The person page: a learner's enrolments as one register (Programme with its dates, Status, Attendance, Score,
    Completed, chevron); the completion record of the programme they came from, their details and who to ask in the

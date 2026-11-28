@@ -969,6 +969,32 @@ def test_people_search_filters_names_and_roles(client, callers, customers, owner
 
 
 @pytest.mark.parametrize("customer", ("A", "B"))
+def test_people_register_counts_programmes_and_groups_a_long_list_by_role(client, callers, customers, owner_conn, customer):
+    with as_ops(owner_conn):
+        learners = owner_conn.execute(
+            """SELECT p.person_id, p.job_title, count(e.enrolment_id) AS programmes FROM people p
+               LEFT JOIN enrolments e ON e.customer_id = p.customer_id AND e.person_id = p.person_id
+               WHERE p.customer_id = %s AND p.kind = 'learner' GROUP BY p.person_id""", [customers[customer]]).fetchall()
+    headers = callers[customer]
+    page = client.get("/people", headers=headers).text
+    assert '<span class="num people-programmes">Programmes</span><span class="people-latest">Latest</span>' in page
+    for learner in learners:
+        row = re.search(rf'id="person-{learner["person_id"]}">(.*?)</a>', page, re.S).group(1)
+        assert f'<span class="visually-hidden">Programmes </span>{learner["programmes"]}</span>' in row
+    assert page.count('<span class="num people-programmes people-none" aria-hidden="true">-</span>') >= 1
+    roles = sorted({learner["job_title"] for learner in learners}, key=str.casefold)
+    groups = re.findall(r'<h3 class="register-group people-group-title"[^>]*>([^<]+) <span', page)
+    if len(learners) > 20:
+        assert groups == ["Organisation contacts", *roles]
+        searched = client.get("/people", params={"q": roles[0]}, headers=headers).text
+        assert re.findall(r'<h3 class="register-group people-group-title"[^>]*>([^<]+) <span', searched)[1:] == [roles[0]]
+    else:
+        assert groups == ["Organisation contacts", "Learners"]
+    learners_only = client.get("/people?view=learners", headers=headers).text
+    assert "people-group-title" not in learners_only
+
+
+@pytest.mark.parametrize("customer", ("A", "B"))
 def test_people_tabs_filter_and_keep_the_search_and_view(client, callers, customers, owner_conn, customer):
     with as_ops(owner_conn):
         people = owner_conn.execute(

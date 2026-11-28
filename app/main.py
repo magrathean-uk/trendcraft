@@ -605,6 +605,7 @@ def learning_href(path, context):
 
 
 PEOPLE_VIEWS = {"all": "All people", "contacts": "Contacts", "learners": "Learners"}
+PEOPLE_ROLE_GROUPS_FROM = 20  # All people splits its learners by role when there are more than this many
 
 
 def people_context(request):
@@ -643,16 +644,51 @@ def person_target(person_id):
     return f"person-{person_id}"
 
 
-def person_rows(people, context):
+def person_rows(people, context, history=None):
+    """The register rows that match the search and role. history (learners only) maps a person to how many
+    programmes they are or were on and their most recent enrolment; contacts have none and show a dash."""
     search_terms = context["q"].casefold().split()
     rows = []
     for person in people:
         searchable = f"{person['full_name']} {person['job_title'] or ''}".casefold()
         same_role = not context["role"] or (person["job_title"] or "").strip().casefold() == context["role"].casefold()
         if same_role and all(term in searchable for term in search_terms):
+            record = history.get(person["person_id"]) if history is not None else None
             rows.append({"href": person_href(person["person_id"], context), "name": person["full_name"],
-                         "job_title": person["job_title"], "target": person_target(person["person_id"])})
+                         "job_title": person["job_title"], "target": person_target(person["person_id"]),
+                         "learner": history is not None, **(record or {"programmes": 0, "latest": None})})
     return rows
+
+
+def learner_history(programmes, rosters):
+    """Per learner: how many programmes they are or were enrolled on, and their most recent enrolment (the
+    programme that starts last, as the person page lists it first) as a status word, or its completion date. Built
+    from the programmes' own rosters, read once for the page, never one read per person."""
+    starts = {row["programme_id"]: (row["starts_on"], row["reference"]) for row in programmes}
+    enrolments = {}
+    for programme in rosters:
+        for row in programme["roster"]:
+            enrolments.setdefault(row["person_id"], []).append((starts.get(programme["programme_id"]), row))
+    history = {}
+    for person_id, rows in enrolments.items():
+        rows.sort(key=lambda item: item[0][1] if item[0] else "")
+        rows.sort(key=lambda item: item[0][0] if item[0] else datetime.date.min, reverse=True)
+        latest = rows[0][1]
+        history[person_id] = {
+            "programmes": len(rows),
+            "latest": {"status": COMPLETION_LABELS.get(latest["status"], latest["status"]),
+                       "tone": ENROLMENT_TONES.get(latest["status"], "neutral"),
+                       "date": short_date(latest["completed_on"]) if latest["status"] == "completed" and latest["completed_on"] else None}}
+    return history
+
+
+def role_sections(rows):
+    """Learners split by role, roles in alphabetical order, for a long register (an empty role is left out)."""
+    groups = {}
+    for row in rows:
+        groups.setdefault(recorded_role(row["job_title"]), []).append(row)
+    return [{"title": name, "key": f"role-{role_key(name)}", "people": groups[name], "role_group": True}
+            for name in sorted(groups, key=lambda name: (name == "No role recorded", name.casefold()))]
 
 
 def recorded_role(job_title):
@@ -1582,8 +1618,14 @@ def product_page(request: Request, product_id: str):
 
 
 def people_page(request: Request):
-    caller, user, (page, stamp) = run_customer_request(
-        request, lambda conn: (data.read_people_page(conn), data.read_sync_stamp(conn)))
+    def read(conn):
+        page = data.read_people_page(conn)
+        programmes = data.read_programme_reports(conn)
+        rosters = [programme for programme in (data.read_programme(conn, row["programme_id"]) for row in programmes)
+                   if programme]
+        return page, learner_history(programmes, rosters), data.read_sync_stamp(conn)
+
+    caller, user, (page, history, stamp) = run_customer_request(request, read)
     context = people_context(request)
     learner_roles = {(person["job_title"] or "").strip().casefold() for person in page["learners"]
                      if (person["job_title"] or "").strip()}
@@ -1598,11 +1640,11 @@ def people_page(request: Request):
     search_context = {**context, "role": ""}
     sections = [
         {"title": "Organisation contacts", "key": "contacts", "people": person_rows(page["contacts"], search_context)},
-        {"title": "Learners", "key": "learners", "people": person_rows(page["learners"], search_context)},
+        {"title": "Learners", "key": "learners", "people": person_rows(page["learners"], search_context, history)},
     ]
     counts = {section["key"]: len(section["people"]) for section in sections}
     counts["all"] = sum(counts.values())
-    role_people = person_rows(page["learners"], context) if context["role"] else []
+    role_people = person_rows(page["learners"], context, history) if context["role"] else []
     if context["role"]:
         sections[1]["people"] = role_people
     views = [
@@ -1612,6 +1654,9 @@ def people_page(request: Request):
     ]
     if view != "all":
         sections = [section for section in sections if section["key"] == view]
+    elif len(page["learners"]) > PEOPLE_ROLE_GROUPS_FROM and sections[1]["people"]:
+        # A long register gets landmarks: the learners split by role; a role with no match is left out.
+        sections = [sections[0], *role_sections(sections[1]["people"])]
     role_counts = Counter(recorded_role(person["job_title"]) for person in page["learners"])
     most = max(role_counts.values(), default=0)
     learners_by_role = [

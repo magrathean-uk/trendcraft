@@ -3,7 +3,7 @@
     app.js replaces the four data-people regions as the visitor types; without JavaScript the form submits as usual.
     Without it a buyer could not find a learner or a contact. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, meter %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, meter, status %}
 
 {% block sheet_class %}{% endblock %}
 
@@ -45,7 +45,7 @@
       <p class="sheet-empty empty-text"><span>No organisation contacts or learners match your search.</span></p>
       {%- else %}
       <div class="register register-people">
-        <div class="register-head" aria-hidden="true"><span>Name</span><span>Role</span><span></span></div>
+        <div class="register-head" aria-hidden="true"><span>Name</span><span>Role</span><span class="num people-programmes">Programmes</span><span class="people-latest">Latest</span><span></span></div>
         {%- for section in sections %}
         <section class="people-group" data-people-key="{{ section.key }}" {% if view == "all" %}aria-labelledby="people-{{ section.key }}"{% else %}aria-label="{{ section.title }}"{% endif %}>
           {%- if view == "all" %}
@@ -57,6 +57,17 @@
             <li><a class="register-row learning-person-row press record-return-target" href="{{ person.href }}" id="{{ person.target }}">
               <span class="people-name"><span class="sheet-row-title vt-title" data-vt-title>{{ person.name }}</span></span>
               <span class="people-role">{% if person.job_title %}<span class="visually-hidden">Role </span>{{ person.job_title }}{% else %}<span class="visually-hidden">No role recorded</span>{% endif %}</span>
+              {%- if person.learner %}
+              <span class="num tabular people-programmes"><span class="visually-hidden">Programmes </span>{{ person.programmes }}</span>
+              <span class="people-latest">
+                {%- if person.latest and person.latest.date %}<span class="visually-hidden">Latest: completed </span><span class="tabular">{{ person.latest.date }}</span>
+                {%- elif person.latest %}<span class="visually-hidden">Latest: </span>{{ status(person.latest.status, person.latest.tone) }}
+                {%- else %}<span class="people-none" aria-hidden="true">-</span><span class="visually-hidden">No enrolments</span>{% endif -%}
+              </span>
+              {%- else %}
+              <span class="num people-programmes people-none" aria-hidden="true">-</span>
+              <span class="people-latest people-none" aria-hidden="true">-</span>
+              {%- endif %}
               <svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
             </a></li>
             {%- endfor %}
