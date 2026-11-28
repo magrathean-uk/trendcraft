@@ -122,7 +122,7 @@ PAGES = {
     "privacy": (None, "/privacy", 200),
     "how-it-works": (None, "/how-it-works", 200),
     "signed-out": (None, "/signed-out", 200),
-    "sign-in-problem": ("plain", "/", 401),
+    "sign-in-problem": ("plain", "/orders", 401),
     "error": ("plain-signed-in", "/", 500),
 }
 
