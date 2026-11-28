@@ -100,7 +100,8 @@ sign_in_for() {
   jq --arg issuer "$ISSUER_URL" --arg client "$client_id" --arg secret "$SECRET_SETTING" --argjson owner "$OWNER_ACCESS" \
     'walk(if type == "string" then gsub("__ISSUER__"; $issuer) | gsub("__CLIENT_ID__"; $client) | gsub("__SECRET_SETTING_NAME__"; $secret) else . end)
      | if $owner == 1 then .properties.globalValidation.requireAuthentication = false
-         | .properties.globalValidation.unauthenticatedClientAction = "AllowAnonymous" else . end' \
+         | .properties.globalValidation.unauthenticatedClientAction = "AllowAnonymous"
+         | .properties.globalValidation.excludedPaths |= map(select(. != "/")) else . end' \
     "$HERE/authsettings.json" >"$auth_file"
   run az rest --method put --output none \
     --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/${PORTAL_RG}/providers/Microsoft.Web/sites/${app}/config/authsettingsv2?api-version=2022-03-01" \

@@ -78,6 +78,8 @@ def test_owner_access_requires_the_correct_resolved_key_vault_reference(setup):
     assert config["platform"]["enabled"] is True
     assert config["globalValidation"]["requireAuthentication"] is False
     assert config["globalValidation"]["unauthenticatedClientAction"] == "AllowAnonymous"
+    excluded_paths = json.loads((ROOT / "infra" / "authsettings.json").read_text())["properties"]["globalValidation"]["excludedPaths"]
+    assert config["globalValidation"]["excludedPaths"] == [path for path in excluded_paths if path != "/"]
     assert config["identityProviders"]["azureActiveDirectory"]["enabled"] is True
 
 
@@ -99,3 +101,5 @@ def test_normal_mode_keeps_authentication_required(setup):
     auth = json.loads((state / "auth.json").read_text())["properties"]["globalValidation"]
     assert auth["requireAuthentication"] is True
     assert auth["unauthenticatedClientAction"] == "RedirectToLoginPage"
+    assert auth["excludedPaths"] == json.loads((ROOT / "infra" / "authsettings.json").read_text())["properties"]["globalValidation"]["excludedPaths"]
+    assert "/" in auth["excludedPaths"]
