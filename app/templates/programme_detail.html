@@ -9,8 +9,8 @@
 
 {% block band %}
 {%- set back_is_course = crumbs and crumbs[-1][1] == programme.product_name %}
-{%- call page_head(programme.name | replace(" · ", "\u00a0· "), crumbs=crumbs, transition=true) -%}
-{% if not back_is_course %}<span class="visually-hidden">Course </span><a class="text-link press head-meta-link" href="{{ programme.product_href }}">{{ programme.product_name }}</a><span aria-hidden="true">&nbsp;· </span>{% endif -%}
+{%- call page_head(programme.name | replace(" · ", "\u00a0· "), crumbs=crumbs, transition=true,
+                     parent_link=none if back_is_course else (programme.product_href, programme.product_name)) -%}
 <span class="tabular date-range">{{ programme.dates_text }}</span><span aria-hidden="true">&nbsp;· </span><span class="visually-hidden">Reference </span><span class="head-ref">{{ programme.reference }}</span><span aria-hidden="true">&nbsp;· </span>{{ status(programme.state.label, programme.state.tone) }}
 {%- endcall %}
 {{ figures_strip(figures) }}
@@ -24,7 +24,7 @@
   <a class="register-row roster-row learning-roster-row press record-return-target" href="{{ learner.href }}" id="{{ learner.target }}">
     <span class="roster-learner"><span class="sheet-row-title vt-title" data-vt-title>{{ learner.name }}</span></span>
     <span class="roster-role"><span class="visually-hidden">Role </span>{{ learner.role }}</span>
-    <span class="roster-completed tabular">{% if learner.completion %}<span class="visually-hidden">Completed </span><span class="roster-on" aria-hidden="true">{{ "Completed " if role_view else "on " }}</span><time datetime="{{ learner.completion.iso }}">{{ learner.completion.date_text }}</time>{% elif role_view %}{{ status(learner.status, learner.tone) }}{% else %}<span class="visually-hidden">{{ learner.status }}</span>{% endif %}</span>
+    <span class="roster-completed tabular">{% if learner.completion %}<span class="visually-hidden">Completed </span><span class="roster-on" aria-hidden="true">{{ "Completed " if role_view else "on " }}</span><time datetime="{{ learner.completion.iso }}">{{ learner.completion.date_text }}</time>{% elif role_view %}{{ status(learner.status, learner.tone) }}{% else %}<span class="visually-hidden">{{ learner.status }}</span><span class="learning-no-data" aria-hidden="true">–</span>{% endif %}</span>
     <span class="roster-attendance tabular"><span class="visually-hidden roster-label">Attendance </span>
       {%- if learner.attendance is not none %}{{ meter(learner.attendance, learner.attendance ~ "% attendance", "series-attendance") }}{% endif -%}
       <span class="roster-figure">{% if learner.attendance is not none %}{{ learner.attendance }}%{% else %}<span class="learning-no-data">Not recorded</span>{% endif %}</span>

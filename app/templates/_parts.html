@@ -28,9 +28,8 @@
     it in place. path is the current page's address: a section's own page is passed on, any other returns Overview. -#}
 {% macro organisation_switcher(user, path, place) -%}
 {%- set current = user.organisations | selectattr("current") | first -%}
-<details class="org-switch org-switch-{{ place }}" data-org-switch>
+<details class="org-switch org-switch-{{ place }}" data-org-switch{% if place == "menu" %} open{% endif %}>
   <summary class="org-button press" aria-label="Organisation: {{ current.name }}">
-    <svg class="icon" aria-hidden="true"><use href="#i-building-2"/></svg>
     <span class="org-text">{{ current.name }}</span>
     <svg class="icon icon-sm org-chevron" aria-hidden="true"><use href="#i-chevrons-up-down"/></svg>
   </summary>
@@ -68,18 +67,21 @@
     The band has two forms and only two: a data page follows the head with the four figures; a service page (My
     account, Point of contact, How it works, Privacy, the signed-out and refusal pages) passes alone=true, and the
     band ends on its edge directly under the head. -#}
-{% macro page_head(title, parent=none, back=none, crumbs=none, transition=false, meta=none, alone=false) -%}
+{% macro page_head(title, parent=none, back=none, crumbs=none, transition=false, meta=none, alone=false, parent_link=none) -%}
 <header class="head{% if alone %} head-alone{% endif %}" data-page-header>
   <div class="head-text">
-    {%- if crumbs or back or parent %}
+    {%- if crumbs or back or parent or parent_link %}
     <p class="head-parent">
       {%- if crumbs %}{{ back_link(crumbs[-1][0], crumbs[-1][1]) }}
       {%- elif back %}{{ back_link(back[0], back[1]) }}
       {%- else %}<span>{{ parent }}</span>{% endif -%}
+      {%- if parent_link %}<span aria-hidden="true">&nbsp;·&nbsp;</span><a class="text-link press head-meta-link" href="{{ parent_link[0] }}"><span class="visually-hidden">Course </span>{{ parent_link[1] }}</a>{% endif -%}
     </p>
     {%- endif %}
     <h1 class="page-title head-title">{% if transition %}<span class="vt-title" data-vt-title>{{ title }}</span>{% else %}{{ title }}{% endif %}</h1>
-    <p class="head-meta">{% if caller %}{{ caller() }}{% elif meta %}{{ meta }}{% else %}&nbsp;{% endif %}</p>
+    {%- if caller or meta %}
+    <p class="head-meta">{% if caller %}{{ caller() }}{% else %}{{ meta }}{% endif %}</p>
+    {%- endif %}
   </div>
 </header>
 {%- endmacro %}
@@ -269,6 +271,13 @@
 {#- Pounds: the sign quieter than the figure, "£2,426". -#}
 {% macro pounds(amount) -%}
 <span class="amount-sign">£</span>{{ amount }}
+{%- endmacro %}
+
+{#- A programme's name, "Course · Mon 2026 cohort": the cohort stays on one line, so a long name breaks at the dot and
+    never inside the cohort. -#}
+{% macro programme_name(name) -%}
+{%- set parts = name.split(" · ", 1) -%}
+{{ parts[0] }}{% if parts | length > 1 %}&nbsp;· <span class="nowrap">{{ parts[1] }}</span>{% endif %}
 {%- endmacro %}
 
 {#- The back link at the top of a detail page; its label names the page it returns to. -#}

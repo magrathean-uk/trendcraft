@@ -120,6 +120,8 @@ PAGES = {
     "cross-site": ("staff", "cross-site:/admin/simulate-change", 403),
     "privacy": (None, "/privacy", 200),
     "faq": (None, "/faq", 200),
+    "faq-signed-out": ("plain", "/faq", 200),
+    "privacy-signed-out": ("plain", "/privacy", 200),
     "signed-out": (None, "/signed-out", 200),
     "sign-in-problem": ("plain", "/orders", 401),
     "error": ("plain-signed-in", "/", 503),  # the database cannot be reached
@@ -1577,17 +1579,14 @@ def test_organisation_switcher(portal, browsers, urls, customers, engine, width,
             menu = page.locator("#account-popover")
             assert menu.get_attribute("inert") is None
             switcher = menu.locator(".org-switch-menu")
-            summary = switcher.locator("summary")
             assert menu.locator(".menu-facts").is_hidden(), "on a phone the switcher stands in for the customer fact"
-            for _ in range(4):
-                if summary.evaluate("el => document.activeElement === el"):
-                    break
-                page.keyboard.press(tab_key(engine))
-            expect(summary).to_be_focused()
-            assert summary.evaluate("el => el.offsetHeight") >= 44
-            page.keyboard.press("Enter")
-            expect(switcher).to_have_attribute("open", "")
-            expect(switcher.locator(".org-option[aria-current='true']")).to_be_focused()
+            # The menu lists the organisations directly; no second button repeats the current one.
+            summary = switcher.locator("summary")
+            expect(summary).to_be_hidden()
+            expect(switcher.locator(".org-option").first).to_be_visible()
+            assert switcher.locator(".org-option").first.evaluate("el => el.offsetHeight") >= 44
+            if javascript:  # the arrow keys start from the current organisation
+                switcher.locator(".org-option[aria-current='true']").focus()
         options = switcher.locator(".org-option")
         expect(options).to_have_count(2)
         for index in range(2):
@@ -2146,7 +2145,7 @@ def test_admin_live_updates(portal, browsers, urls, customers, engine):
         page.locator("form[action='/admin/simulate-change'] button").click()
         page.wait_for_function("() => document.querySelector(\"[data-swap='sync-upstream']\").textContent.includes('2')")
         sync_button = page.locator("form[action='/admin/sync'] button")
-        side_time = page.locator("[data-swap='sync-updated'] time")
+        side_time = page.locator("[data-swap='sync-updated'] time.age")
         side_before = side_time.get_attribute("datetime")
         page.wait_for_timeout(1100)  # stamps are to the second: make sure the sync's is a later one
         sync_button.click()
@@ -2355,12 +2354,7 @@ def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
                 expect(programme).to_have_accessible_description(re.compile(r"\S"))
                 assert page.locator(".activity-months").count() == 2
             if path == "/":
-                attendance = page.locator(".figure-linked .figure-link")
-                expect(attendance).to_have_attribute("href", "/reports#attendance")
-                figure_box = page.locator(".figure-linked").bounding_box()
-                link_box = attendance.bounding_box()
-                # The link covers the whole figure inside the divider on its right.
-                assert abs(figure_box["width"] - 1 - link_box["width"]) < 1 and abs(figure_box["height"] - link_box["height"]) < 1
+                assert page.locator(".figure-link").count() == 0  # no figure carries a lone chevron
         assert len(bands) == 1, bands
         assert len(lines) == 1, lines
         assert len(dividers) == 1, dividers
@@ -2400,10 +2394,12 @@ def test_every_page_is_one_ruled_sheet(portal, browsers, width):
             assert sheet["bandLines"] != "none" and sheet["sheetLines"] != "none", name
             assert abs(sheet["bandLeft"] - sheet["sheetLeft"]) < 1 and abs(sheet["bandRight"] - sheet["sheetRight"]) < 1, name
             assert abs(sheet["bandTop"]) < 1 and abs(sheet["sheetBottom"] - sheet["pageBottom"]) < 1, (name, sheet)
-            if narrow:
+            if narrow and page.locator(".sidebar").count():
+                # Beside the rail a status page keeps the full sheet width, so the rail never sits next to a gap.
+                assert abs(sheet["sheetRight"] - sheet["sheetLeft"] - 1152) < 1, name
+            elif narrow:
                 assert sheet["sheetRight"] - sheet["sheetLeft"] < 1152 - 24, name
-                if not page.locator(".sidebar").count():
-                    assert abs(sheet["sheetLeft"] - (width - sheet["sheetRight"])) < 1, name
+                assert abs(sheet["sheetLeft"] - (width - sheet["sheetRight"])) < 1, name
             else:
                 widths.add(round(sheet["sheetRight"] - sheet["sheetLeft"], 1))
                 (rail_lines if page.locator(".sidebar").count() else public_lines).add((round(sheet["sheetLeft"], 1), round(sheet["sheetRight"], 1)))
@@ -2693,7 +2689,7 @@ def test_interactive_surfaces_share_the_hover_feedback(portal, browsers, engine)
             "/products": (".register-products a.register-row",),
             portal["programme"]: (".roster-views a",),
             "/faq": (".faq-question > summary",),
-            "/": (".figure-link", ".sheet-link"),
+            "/": (".sheet-link",),
         }
         for path, selectors in probes.items():
             page.goto(base + path)

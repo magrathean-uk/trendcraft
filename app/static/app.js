@@ -593,13 +593,14 @@
 
   document.addEventListener("click", function (event) {
     organisationSwitchers().forEach(function (switcher) {
+      if (switcher.classList.contains("org-switch-menu")) return;
       if (switcher.open && (!(event.target instanceof Node) || !switcher.contains(event.target))) switcher.open = false;
     });
   });
   document.addEventListener("keydown", function (event) {
     if (event.key !== "Escape") return;
     organisationSwitchers().forEach(function (switcher) {
-      if (!switcher.open) return;
+      if (!switcher.open || switcher.classList.contains("org-switch-menu")) return;
       var hadFocus = switcher.contains(document.activeElement);
       switcher.open = false;
       var summary = switcher.querySelector("summary");
@@ -609,7 +610,7 @@
     });
   }, true);
   window.addEventListener("pageshow", function (event) {
-    if (event.persisted) organisationSwitchers().forEach(function (switcher) { switcher.open = false; });
+    if (event.persisted) organisationSwitchers().forEach(function (switcher) { switcher.open = switcher.classList.contains("org-switch-menu"); });
   });
 
   /* ---------- Theme ---------- */

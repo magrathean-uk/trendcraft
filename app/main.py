@@ -767,8 +767,8 @@ def product_figures(product):
     return [
         figure("List price", pounds_text(product["price_pence"]), sign="£", note="Per learner"),
         figure("Booked units", number_text(units), note="Across orders not cancelled"),
-        figure("Orders", number_text(len(product["orders"])), note="Orders that include this course"),
-        figure("Programmes", number_text(len(product["programmes"])), note="Programmes run on this course"),
+        figure("Orders", number_text(len(product["orders"]))),
+        figure("Programmes", number_text(len(product["programmes"]))),
     ]
 
 
@@ -1090,7 +1090,7 @@ def programme_figures(programme, roster, today):
     dates = handover_dates(programme, today)
     items = [
         figure("Enrolled", number_text(enrolled), "learner" if enrolled == 1 else "learners",
-               note=f"{in_progress:,} in progress" if enrolled else "No learners enrolled"),
+               note=None if enrolled else "No learners enrolled"),
         figure("Completed", number_text(completed), f"of {enrolled:,}",
                meter={"share": share(completed, enrolled), "series": "success",
                       "label": f"{completed:,} of {enrolled:,} learners completed"}),
@@ -1100,8 +1100,7 @@ def programme_figures(programme, roster, today):
                                                       "label": f"{attendance}% average attendance"}),
     ]
     if dates:
-        items.append(figure("Days left", number_text(dates["remaining_days"]),
-                            note=f"Ends {dates['end']['label']}"))
+        items.append(figure("Days left", number_text(dates["remaining_days"])))
     else:
         items.append(figure("Average score", MISSING if score is None else f"{score}%",
                             note="Not recorded" if score is None else "Across recorded scores"))
@@ -1561,7 +1560,8 @@ def healthz():
 
 
 def privacy_page(request: Request):
-    return render_page(request, "privacy.html", page_title="Privacy", deletion_date=long_date(DELETION_DAY))
+    return render_page(request, "privacy.html", page_title="Privacy", deletion_date=short_date(DELETION_DAY),
+                       **not_found_shell(request))
 
 
 def how_it_works_page(request: Request):
@@ -1573,7 +1573,7 @@ def how_it_works_page(request: Request):
     else:
         helpdesk_href += "?subject=" + quote(f"{PRODUCT_NAME} help", safe="")
     return render_page(request, "how_it_works.html", page_title="FAQ",
-                       helpdesk_email=helpdesk_email, helpdesk_href=helpdesk_href)
+                       helpdesk_email=helpdesk_email, helpdesk_href=helpdesk_href, **not_found_shell(request))
 
 
 def signed_out_page(request: Request):
@@ -1671,7 +1671,6 @@ def overview_figures(running, attendance):
          "meter": {"share": share(completed, enrolled), "series": "success",
                    "label": f"{completed:,} of {enrolled:,} learners completed"}},
         {"label": "Average attendance", "value": MISSING if attendance is None else f"{attendance}%",
-         "href": "/reports#attendance", "link_label": "Average attendance, by completion month in Reports",
          **({"note": "Not recorded"} if attendance is None else
             {"meter": {"share": attendance, "series": "series-attendance",
                        "label": f"{attendance}% average attendance"}})},
@@ -2255,7 +2254,7 @@ def admin_page(request: Request):
         figure("Customers", number_text(len(customers)), note="Client organisations in the portal"),
         {**figure("With access", number_text(len(values["members"])), note=members_note(values["members"])), "swap": "figure-members"},
         {**figure("Waiting", number_text(len(values["pending"])), note="Signed in, not yet assigned"), "swap": "figure-pending"},
-        {**figure("Changed", number_text(values["sync"]["changed_total"]), note="Records the last update changed"), "swap": "figure-changes"},
+        {**figure("Changed", number_text(values["sync"]["changed_total"]), ), "swap": "figure-changes"},
     ]
     return render_page(request, "admin.html", **signed_in_values(caller, user, own_customer, "admin", "Admin"),
                        figures=figures,

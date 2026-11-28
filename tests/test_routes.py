@@ -732,8 +732,8 @@ def test_order_register_shows_course_names_without_thumbnails(client, callers):
 def test_order_register_keeps_booked_quantities_when_catalogue_format_changes(client, callers, urls):
     def order_line(page):
         assert page.status_code == 200
-        # The counts are the figures'; the head line does not repeat them.
-        assert '<p class="head-meta">&nbsp;</p>' in page.text
+        # The counts are the figures'; the head has no line to repeat them in.
+        assert 'class="head-meta"' not in page.text
         row = next(row for row in re.findall(r'<a class="row catalogue-order-row\b.*?</a>', page.text, re.S)
                    if "SO-73EQ97" in row)
         assert "Accounting Fundamentals" in row
@@ -817,7 +817,7 @@ def test_order_page_states_each_fact_once_and_lists_the_programmes_on_its_course
 
 def test_products_leave_the_counts_to_the_figures(client, callers):
     page = client.get("/products", headers=callers["A"]).text
-    assert '<p class="head-meta">&nbsp;</p>' in page
+    assert 'class="head-meta"' not in page
     labels = re.findall(r'<dt class="figure-label">.*?<span>([^<]+)</span></dt>', page)
     assert labels == ["Courses", "Booked units", "Programmes", "List prices"]
     for heading in ("catalogue-heading", "booked-units"):
@@ -1012,8 +1012,8 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     assert f'href="{path}?from=overview#attendance"' in overview.text
     assert f'href="{path}?view=roles#roles"' in reports_index.text
     # Both pages follow up the same programme by role and name it in the heading.
-    for page in (reports_index, overview):
-        assert f'In progress by role <span class="sheet-scope">{name}</span>' in page.text
+    assert f'In progress by role <span class="sheet-scope">{name}</span>' in reports_index.text
+    assert f'<p class="sheet-quiet sheet-scope-line">{name}</p>' in overview.text
     assert 'Paralegal</span>' in reports_index.text
     assert '<strong>3</strong><span class="visually-hidden"> in progress</span>' in reports_index.text
     assert 'Finance Assistant</span>' in reports_index.text
@@ -1055,8 +1055,9 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     assert 'class="back-link press" href="/"' in report.text
     assert f'href="{course_href}"' in report.text
     # The head states the programme's course, dates, reference and status once; no details card repeats them.
-    head = report.text.split('<p class="head-meta">', 1)[1].split("</p>", 1)[0]
-    assert f'href="{course_href}"' in head and "12\u00a0Jan\u00a02026" in head and "18\u00a0Dec\u00a02026" in head
+    header = report.text.split('<header class="head"', 1)[1].split("</header>", 1)[0]
+    head = header.split('<p class="head-meta">', 1)[1].split("</p>", 1)[0]
+    assert f'href="{course_href}"' in header and "12\u00a0Jan\u00a02026" in head and "18\u00a0Dec\u00a02026" in head
     assert programme["reference"] in head and 'class="status status-' in head
     assert report.text.count("12\u00a0Jan\u00a02026") == 1 and "Programme details" not in report.text
     profile_href = f"{person_href}?programme={programme['programme_id']}&from=overview"
@@ -1492,7 +1493,7 @@ def test_customer_can_follow_course_and_order_records(client, callers, customers
     assert f'{counts["completed"]:,} of {counts["enrolled"]:,}' in row
     for label, key in (("in progress", "in_progress"), ("withdrawn", "withdrawn")):
         assert (f"{counts[key]:,} {label}" in row) == (counts[key] > 0)
-    assert "Records last updated" in course.text
+    assert "Records last updated" not in course.text  # My account and Admin say it, once each
     assert 'id="booking-heading"' not in course.text
     assert set(re.findall(r'href="/orders/([a-f0-9-]+)"', course.text)) == orders.keys()
     assert set(re.findall(r'href="/programmes/([a-f0-9-]+)\?from=products"', course.text)) == programmes
@@ -1883,20 +1884,17 @@ def test_reports_can_check_a_programme_that_has_just_finished(client, callers, c
                        for text in ranges), ranges
 
 
-def test_reports_always_has_the_attendance_section_overview_links_to(client, callers, monkeypatch):
+def test_reports_always_has_the_attendance_section(client, callers, monkeypatch):
     import app.main as main
 
     for letter in ("A", "B"):
-        overview = client.get("/", headers=callers[letter])
-        if 'href="/reports#attendance"' in overview.text:
-            assert 'id="attendance"' in client.get("/reports", headers=callers[letter]).text
+        assert 'id="attendance"' in client.get("/reports", headers=callers[letter]).text
     real = main.training_values
 
     def no_monthly_attendance(page, today):
         return {**real(page, today), "attendance": None}
 
     monkeypatch.setattr(main, "training_values", no_monthly_attendance)
-    assert 'href="/reports#attendance"' in client.get("/", headers=callers["A"]).text
     reports = client.get("/reports", headers=callers["A"]).text
     section = reports.split('id="attendance"', 1)[1].split("</section>", 1)[0]
     assert 'class="sheet-empty empty-text"' in section and "No dated completions" in section

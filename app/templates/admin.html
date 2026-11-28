@@ -64,7 +64,7 @@
 <p class="admin-unconfirmed sheet-note" data-admin-unconfirmed role="status" hidden><span class="sheet-note-subject">Change not confirmed.</span> The portal did not answer, so this page shows what is saved now. Save again if it is not what you meant.</p>
 <div class="sheet-grid">
 <div class="sheet-main">
-  {% call sheet_section("Waiting for access", "pending-heading", section_id="waiting", extra_class="admin-section", heading_extra=icon("clock", "sm")) %}
+  {% call sheet_section("Waiting for access", "pending-heading", section_id="waiting", extra_class="admin-section") %}
     <ul class="register register-access" role="list" data-live="pending">
       {%- for person in pending %}
       <li class="access-row" data-key="{{ person.key }}">
@@ -83,7 +83,7 @@
     </ul>
   {% endcall %}
 
-  {% call sheet_section("With access", "users-heading", section_id="members", extra_class="admin-section", heading_extra=icon("user-check", "sm")) %}
+  {% call sheet_section("With access", "users-heading", section_id="members", extra_class="admin-section") %}
     <ul class="register register-access" role="list" data-live="members">
       {%- for person in members %}
       <li class="access-row" data-key="{{ person.key }}">
@@ -109,7 +109,7 @@
     </ul>
   {% endcall %}
 
-  {% call sheet_section("Audit log", "audit-heading", section_id="audit", extra_class="admin-section", heading_extra=icon("history", "sm")) %}
+  {% call sheet_section("Audit log", "audit-heading", section_id="audit", extra_class="admin-section") %}
     <div class="register-audit-wrap">
       <div class="register-head register-audit-head" aria-hidden="true"><span>When</span><span>Action</span><span>Details</span></div>
       <ul class="register register-audit" role="list" data-live="audit" data-audit-list data-audit-limit="{{ audit_limit }}">
@@ -127,10 +127,10 @@
   {%- set sync_actions %}
   <div class="sync-actions">
     <form method="post" action="/admin/simulate-change" data-live-form>{{ busy_button("Simulate a change", "sheet-inline-button") }}</form>
-    <form method="post" action="/admin/sync" data-live-form>{{ busy_button("Update now") }}</form>
+    <form method="post" action="/admin/sync" data-live-form>{{ busy_button("Update now", "sheet-inline-button") }}</form>
   </div>
   {%- endset %}
-  {% call sheet_section("Data sync", "sync-heading", section_id="sync", extra_class="admin-section", heading_extra=icon("refresh-cw", "sm")) %}
+  {% call sheet_section("Data sync", "sync-heading", section_id="sync", extra_class="admin-section") %}
     <div class="sheet-body sync-note" data-swap="sync-note">
       {%- if sync.pending %}
       {{ status("Changes waiting", "warning") }}
@@ -142,7 +142,7 @@
     <dl class="sheet-facts sync-facts" aria-label="Sync">
       <div><dt>Source data</dt><dd data-swap="sync-upstream">{{ sync.upstream }}</dd></div>
       <div><dt>In {{ product_name }}</dt><dd data-swap="sync-applied">{{ sync.applied }}</dd></div>
-      <div><dt>Last updated</dt><dd data-swap="sync-updated">{% if sync.updated %}<time class="age" datetime="{{ sync.updated.iso }}">{{ sync.updated.age_text }}</time>{% else %}never{% endif %}</dd></div>
+      <div><dt>Last updated</dt><dd data-swap="sync-updated">{% if sync.updated %}<time class="tabular" datetime="{{ sync.updated.iso }}">{{ sync.updated.time_text }}</time>, <time class="age" datetime="{{ sync.updated.iso }}">{{ sync.updated.age_text }}</time>{% else %}never{% endif %}</dd></div>
     </dl>
     {#- What the last update changed, one row per record; the Changed figure gives the count, so an update that
         changed nothing shows no list at all (app.css hides it while it has no rows). -#}
@@ -164,9 +164,9 @@
     {{ sync_actions }}
   {% endcall %}
 
-  {% call sheet_section("Records in the portal", "counts-heading", section_id="records", extra_class="admin-section", heading_extra=icon("database", "sm")) %}
+  {% call sheet_section("Records in the portal", "counts-heading", section_id="records", extra_class="admin-section") %}
     <ul class="sheet-list sheet-list-static admin-counts" role="list" data-live="sync-counts">
-      {%- for count in sync.counts %}
+      {%- for count in sync.counts if count.key != "customers" %}
       <li data-key="{{ count.key }}"><span class="sheet-split"><span>{{ count.label }}</span><strong class="tabular"><span data-roll>{{ count.total }}</span></strong></span>{% if count.changes_text %}<span class="sheet-row-sub tone-accent">{{ count.changes_text }}</span>{% endif %}</li>
       {%- else %}
       <li class="empty">{{ sheet_empty("No update has run yet.") }}</li>

@@ -154,7 +154,7 @@
   {% endcall %}
   {%- endif %}
 
-  {#- Always here, so Overview's attendance figure always has somewhere to land. -#}
+  {#- Always here, so the attendance chart has a fixed place whether or not there is data. -#}
   {% call sheet_section("Attendance by completion month", "report-attendance", section_id="attendance") %}
     {%- if training.attendance %}
     <div class="sheet-body sheet-stack">

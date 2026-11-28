@@ -52,8 +52,8 @@
   {%- if lead and lead.role_coverage and lead.role_coverage.groups %}
   {%- set coverage = lead.role_coverage %}
   {%- set return_id = 'overview-' ~ lead.href.split('?')[0].rsplit('/', 1)[-1] %}
-  {%- set roles_title %}In progress by role <span class="sheet-scope">{{ lead.name }}</span>{% endset %}
-  {% call sheet_section(roles_title, "overview-roles", extra_class="overview-roles") %}
+  {% call sheet_section("In progress by role", "overview-roles", extra_class="overview-roles") %}
+    <p class="sheet-quiet sheet-scope-line">{{ lead.name }}</p>
     <ul class="sheet-list" aria-label="Roles with learners in progress for {{ lead.name }}">
       {%- for group in coverage.groups[:4] %}
       <li>

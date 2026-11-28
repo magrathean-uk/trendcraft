@@ -33,14 +33,14 @@
 {%- endmacro %}
 
 {#- The register every list of orders uses (Overview's recent orders and Orders): one header row, then the rows,
-    optionally split by group rows ("Open 4", "Closed 1") inside the one list. groups is a list of
+    optionally split by group rows ("Open", "Closed") inside the one list. groups is a list of
     {title, orders}; without it, orders is one ungrouped run. -#}
 {% macro order_register(orders=none, groups=none, from_overview=false, show_labels=false) -%}
 <ul class="register register-orders" role="list">
   <li class="register-head" aria-hidden="true"><span>Course</span><span>Reference</span><span>Ordered</span><span>Status</span><span class="num">Total</span><span></span></li>
   {%- if groups %}
   {%- for group in groups if group.orders %}
-  <li class="register-group"><h3 class="register-group-title" id="orders-{{ loop.index }}">{{ group.title }} <span class="sheet-count tabular">{{ group.orders | length }}</span></h3></li>
+  <li class="register-group"><h3 class="register-group-title" id="orders-{{ loop.index }}">{{ group.title }}</h3></li>
   {%- for order in group.orders %}
   <li>{{ order_row(order, from_overview, show_labels) }}</li>
   {%- endfor %}
