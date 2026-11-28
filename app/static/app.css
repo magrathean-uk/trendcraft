@@ -821,6 +821,16 @@ input:is([type="checkbox"], [type="radio"]):checked::before { visibility: visibl
 .sheet-prose > * + * { margin-top: var(--s3); }
 .sheet-prose strong { font-weight: var(--fw-semibold); }
 .sheet-prose-after { border-top: var(--hairline-w) solid var(--hairline); }
+/* The public sign-in panel shares the portal's rules and spacing. */
+.landing-content { padding: var(--s8) var(--pad); }
+.landing-sign-in {
+  max-width: var(--measure);
+  padding: var(--s6);
+  border: var(--rule-w) solid var(--rule);
+}
+.landing-sign-in h2 { font-size: var(--fs-body); font-weight: var(--fw-semibold); }
+.landing-sign-in p { margin-top: var(--s3); color: var(--text-2); }
+.landing-sign-in-button { margin-top: var(--s6); background: var(--accent); color: var(--on-accent); }
 /* A list of statements (a title, then one sentence): the sentence keeps the prose measure. */
 .sheet-statements .sheet-row-sub { max-width: var(--measure); }
 /* A section's actions below its text: rows with a hairline above, the label in the accent colour. */

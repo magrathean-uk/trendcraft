@@ -1519,6 +1519,9 @@ def training_values(page, today):
 
 
 def overview_page(request: Request):
+    # The root is also the public front door. A present header still goes through the usual sign-in gate.
+    if identity.PRINCIPAL_HEADER not in request.headers and not identity.shim_is_enabled():
+        return render_page(request, "landing.html", page_title="Client Portal")
     today = datetime.datetime.now(UK_TIME).date()
     period = activity.month_start(today, -11), today
     caller, user, (page, stamp) = run_customer_request(
