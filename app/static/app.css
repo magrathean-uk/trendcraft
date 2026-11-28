@@ -1568,7 +1568,6 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
   flex-direction: column;
   gap: var(--s2);
   padding: var(--s3) var(--s1);
-  background: var(--surface-2);
   font-size: var(--fs-label);
   line-height: var(--lh-label);
 }
