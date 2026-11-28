@@ -17,7 +17,7 @@ from app import cli, db
 
 DEFAULT_ADMIN_URL = "postgresql:///postgres"
 ACTIVE_CUSTOMER_A = "Larkspur & Vane LLP"
-ACTIVE_CUSTOMER_B = "Ferncastle Chartered Accountants"
+ACTIVE_CUSTOMER_B = "Ferncastle Accountants"
 
 _test_database = {}
 
