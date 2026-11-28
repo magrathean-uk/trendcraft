@@ -1,7 +1,9 @@
 {#- People: the customer's organisation contacts and learners as one register with a live search, and learners by
     role in the side column. Rendered by people_page in app/main.py with the customer's own people only.
     app.js replaces the four data-people regions as the visitor types; without JavaScript the form submits as usual.
-    Without it a buyer could not find a learner or a contact. -#}
+    The figures carry the totals; the tabs and groups count people only while a search narrows them, and a group the
+    search empties is left out. Inside a role group the group row names the role, so the rows do not repeat it and,
+    at full width, the register has no Role column; a contact's role is the second line under their name. -#}
 {% extends "base.html" %}
 {% from "_parts.html" import page_head, figures as figures_strip, sheet_section, meter %}
 
@@ -13,13 +15,17 @@
 {% endblock %}
 
 {% block content %}
-{%- set shown = sections | sum(attribute="people", start=[]) | length %}
+{%- set listed = sections | sum(attribute="people", start=[]) %}
+{%- set shown = listed | length %}
+{#- A portrait slot only when someone in the list has a photo, so names start on one edge either way. -#}
+{%- set portraits = listed | selectattr("portrait") | list | length > 0 %}
+{%- set grouped = view == "all" and sections | selectattr("role_group") | list | length > 0 %}
 <div class="sheet-grid">
 <div class="sheet-main">
   {%- set people_views %}
   <nav class="people-views" aria-label="People views" data-people-views>
     {%- for tab in views %}
-    <a class="people-view press" href="{{ tab.href }}"{% if tab.key == view %} aria-current="page"{% endif %}><span>{{ tab.label }}</span> <span class="learning-people-count tabular">{{ tab.count }}</span></a>
+    <a class="people-view press" href="{{ tab.href }}"{% if tab.key == view %} aria-current="page"{% endif %}><span>{{ tab.label }}</span>{% if query %} <span class="learning-people-count tabular">{{ tab.count }}</span>{% endif %}</a>
     {%- endfor %}
   </nav>
   {%- endset %}
@@ -29,10 +35,10 @@
       <label class="visually-hidden" for="people-search">Search by name or role</label>
       <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
       <input id="people-search" type="search" name="q" value="{{ query }}" placeholder="Search by name or role" autocomplete="off">
-      <button class="text-link press people-search-submit" type="submit">Search</button>
       <span class="people-search-clear" data-people-clear{% if not (query or role) %} hidden{% endif %}>
         {%- if query or role %}<a class="text-link press learning-search-clear" href="{{ clear_href }}">Clear</a>{% endif %}
       </span>
+      <button class="text-link press people-search-submit" type="submit">Search</button>
       {%- if view != "all" %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
       {%- if role %}<input type="hidden" name="role" value="{{ role }}">{% endif %}
     </form>
@@ -42,42 +48,47 @@
     </div>
     <div data-people-results>
       {%- if view == "all" and query and not shown %}
-      <p class="sheet-empty empty-text"><span>No organisation contacts or learners match your search.</span></p>
+      <p class="sheet-empty empty-text"><span>No matching people.</span></p>
       {%- else %}
-      <div class="register register-people">
-        <div class="register-head" aria-hidden="true"><span>Name</span><span>Role</span><span class="num people-programmes">Programmes</span><span class="people-latest">Latest</span><span></span></div>
-        {%- for section in sections %}
+      <div class="register register-people{% if grouped %} register-people-grouped{% endif %}">
+        <div class="register-head" aria-hidden="true"><span>Name</span>{% if not grouped %}<span>Role</span>{% endif %}<span class="num people-programmes">Programmes</span><span class="people-latest">Latest</span><span></span></div>
+        {%- for section in sections if section.people or not (query and view == "all") %}
         <section class="people-group" data-people-key="{{ section.key }}" {% if view == "all" %}aria-labelledby="people-{{ section.key }}"{% else %}aria-label="{{ section.title }}"{% endif %}>
           {%- if view == "all" %}
-          <h3 class="register-group people-group-title" id="people-{{ section.key }}">{{ section.title }} <span class="sheet-count tabular">{{ section.people | length }}</span></h3>
+          <h3 class="register-group people-group-title" id="people-{{ section.key }}">{{ section.title }}{% if query %} <span class="sheet-count tabular">{{ section.people | length }}</span>{% endif %}</h3>
           {%- endif %}
           {%- if section.people %}
           <ul class="people-rows" role="list">
             {%- for person in section.people %}
             <li><a class="register-row learning-person-row press record-return-target" href="{{ person.href }}" id="{{ person.target }}">
-              <span class="people-name"><span class="people-portrait" aria-hidden="true">{% if person.portrait %}<img class="people-portrait-photo" src="{{ person.portrait }}" alt="" width="32" height="32" loading="lazy">{% endif %}</span><span class="sheet-row-title vt-title" data-vt-title>{{ person.name }}</span></span>
+              <span class="people-name">{% if portraits %}<span class="people-portrait" aria-hidden="true">{% if person.portrait %}<img class="people-portrait-photo" src="{{ person.portrait }}" alt="" width="32" height="32" loading="lazy">{% endif %}</span>{% endif %}<span class="sheet-row-title vt-title" data-vt-title>{{ person.name }}</span></span>
+              {%- set in_role_group = section.role_group and view == "all" %}
+              {%- if in_role_group %}
+              <span class="visually-hidden">{% if person.job_title %}Role {{ person.job_title }}{% else %}No role recorded{% endif %}</span>
+              {%- else %}
               <span class="people-role">{% if person.job_title %}<span class="visually-hidden">Role </span>{{ person.job_title }}{% else %}<span class="visually-hidden">No role recorded</span>{% endif %}</span>
+              {%- endif %}
               {%- if person.learner %}
               <span class="num tabular people-programmes"><span class="visually-hidden">Programmes </span>{{ person.programmes }}</span>
               <span class="people-latest">
-                {%- if person.latest and person.latest.date %}<span class="visually-hidden">Latest: completed </span><span class="tabular">{{ person.latest.date }}</span>
+                {%- if person.latest and person.latest.date %}<span class="visually-hidden">Latest: </span><span class="visually-hidden people-latest-label">Completed </span><span class="tabular">{{ person.latest.date }}</span>
                 {%- elif person.latest %}<span class="visually-hidden">Latest: </span><span class="people-latest-word">{{ person.latest.status }}</span>
-                {%- else %}<span class="people-none" aria-hidden="true">-</span><span class="visually-hidden">No enrolments</span>{% endif -%}
+                {%- else %}<span class="people-none" aria-hidden="true">–</span><span class="visually-hidden">No enrolments</span>{% endif -%}
               </span>
               {%- else %}
-              <span class="num people-programmes people-none" aria-hidden="true">-</span>
-              <span class="people-latest people-none" aria-hidden="true">-</span>
+              <span class="num people-programmes people-none" aria-hidden="true">–</span>
+              <span class="people-latest people-none" aria-hidden="true">–</span>
               {%- endif %}
               <svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
             </a></li>
             {%- endfor %}
           </ul>
           {%- elif role and not query %}
-          <p class="sheet-empty empty-text"><span>No learners match this role.</span></p>
+          <p class="sheet-empty empty-text"><span>No matching learners.</span></p>
           {%- elif query %}
-          <p class="sheet-empty empty-text"><span>No {{ section.title | lower }} match your search.</span></p>
+          <p class="sheet-empty empty-text"><span>No matching {{ section.title | lower }}.</span></p>
           {%- else %}
-          <p class="sheet-empty empty-text"><span>No {{ section.title | lower }} are recorded.</span></p>
+          <p class="sheet-empty empty-text"><span>No {{ section.title | lower }} yet.</span></p>
           {%- endif %}
         </section>
         {%- endfor %}

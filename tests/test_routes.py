@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 from starlette.routing import Mount
 
 from app import cli, data, db, identity
-from app.main import create_app, orders_values, overview_programmes, reports_values
+from app.main import create_app, lead_programme, orders_values, overview_figures, overview_programmes, reports_values
 from checks.build_check import customer_tables
 from tests.conftest import as_ops, connect
 
@@ -194,7 +194,7 @@ ID_ROUTES = {
 }
 
 # Staff routes: everyone who is not staff gets the not-found page.
-STAFF_ROUTES = {"/admin", "/admin/audit-rows", "/admin/assign", "/admin/remove", "/admin/access",
+STAFF_ROUTES = {"/admin", "/admin/audit-rows", "/admin/assign", "/admin/access",
                 "/admin/simulate-change", "/admin/sync"}
 
 # Customer forms that name a customer: naming one the caller holds no membership for must change nothing and get
@@ -364,23 +364,20 @@ def test_order_detail_back_destination_matches_exact_overview_context(
             assert (marker in detail.text) == (href == active_href)
 
 
-def test_who_am_i_returns_to_the_allowed_source_and_unknown_sources_use_overview(client, callers):
-    cases = [
-        ("", "/", "Overview", "/"),
-        ("?from=orders", "/orders", "Orders", "/orders"),
-        ("?from=products", "/products", "Products", "/products"),
-        ("?from=people", "/people", "People", "/people"),
-        ("?from=reports", "/reports", "Reports", "/reports"),
-        ("?from=admin", "/", "Overview", "/"),
-        ("?from=unknown", "/", "Overview", "/"),
-    ]
+def test_who_am_i_lights_the_allowed_source_and_no_tab_otherwise(client, callers):
+    cases = [("", None), ("?from=overview", "/"), ("?from=orders", "/orders"), ("?from=products", "/products"),
+             ("?from=people", "/people"), ("?from=reports", "/reports"), ("?from=admin", None), ("?from=unknown", None)]
     nav_hrefs = ("/", "/orders", "/products", "/people", "/reports")
-    for query, back_href, back_label, active_href in cases:
+    for query, active_href in cases:
         reply = client.get("/me" + query, headers=callers["A"])
         assert reply.status_code == 200
         # My account is reached from the account menu; the tab it came from stays lit, and the help links carry it.
-        section = back_href.strip("/") or "overview"
-        assert f'/privacy?from=account&amp;section={section}"' in reply.text
+        # Reached any other way, it belongs to no section, so no tab is lit and the help links carry none.
+        if active_href is None:
+            assert '/privacy?from=account"' in reply.text
+        else:
+            section = active_href.strip("/") or "overview"
+            assert f'/privacy?from=account&amp;section={section}"' in reply.text
         for nav_class in ("nav-item", "tab"):
             for href in nav_hrefs:
                 marker = f'class="{nav_class} press" href="{href}" aria-current="page"'
@@ -388,7 +385,8 @@ def test_who_am_i_returns_to_the_allowed_source_and_unknown_sources_use_overview
 
 
 @pytest.mark.parametrize("method,path", live_routes(), ids=lambda value: str(value))
-def test_route_is_public_or_isolated(method, path, client, callers, canaries, customers, not_found_page):
+def test_route_is_public_or_isolated(method, path, client, callers, canaries, customers, not_found_page,
+                                     not_found_for):
     if path == "/owner/sign-in":
         assert client.request(method, path, follow_redirects=False).status_code == 404
     elif path in PUBLIC_ROUTES or (path in PUBLIC_ROUTES_WHEN_ON and PUBLIC_ROUTES_WHEN_ON[path]()):
@@ -403,15 +401,31 @@ def test_route_is_public_or_isolated(method, path, client, callers, canaries, cu
         assert method == "GET"
         check_person_photo_route(client, callers, customers)
     elif path in STAFF_ROUTES:
-        check_staff_route(client, method, path, callers, not_found_page, customers)
+        check_staff_route(client, method, path, callers, not_found_for, customers)
     elif path in SWITCH_ROUTES:
         assert method == "POST", f"{method} {path} has no switch route test"
-        check_switch_route(client, path, callers, canaries, customers, not_found_page)
+        check_switch_route(client, path, callers, canaries, customers, not_found_for)
     elif path in SELF_ROUTES:
         assert method == "GET", f"{method} {path} has no self route test"
         check_self_route(client, path, callers)
     else:
         pytest.fail(f"{method} {path} is neither public nor covered by an isolation case")
+
+
+@pytest.fixture(scope="module")
+def not_found_for(client):
+    """The reference not-found page for whoever sends these headers: an address that does not exist. A signed-in
+    person keeps their own shell on it, so each person's not-found answers are compared with their own reference."""
+    found = {}
+
+    def reference(headers):
+        key = tuple(sorted(headers.items()))
+        if key not in found:
+            reply = client.get("/no-such-page", headers=headers)
+            assert reply.status_code == 404
+            found[key] = reply.content
+        return found[key]
+    return reference
 
 
 def check_public_route(client, method, path):
@@ -514,7 +528,7 @@ def check_self_route(client, path, callers):
         assert reply.headers["cache-control"] == "private, no-store"
 
 
-def check_switch_route(client, path, callers, canaries, customers, not_found_page):
+def check_switch_route(client, path, callers, canaries, customers, not_found_for):
     """Each member names the other customer, a random ID and a malformed one: the not-found page every time, and
     their next page still shows only their own customer's canaries."""
     same_site = {"Origin": "http://testserver"}
@@ -522,14 +536,14 @@ def check_switch_route(client, path, callers, canaries, customers, not_found_pag
         for value in (str(customers[other]), str(uuid.uuid4()), "not-an-id"):
             reply = client.post(path, data={"customer_id": value, "return_to": "/orders"},
                                 headers={**callers[me], **same_site}, follow_redirects=False)
-            assert (reply.status_code, reply.content) == (404, not_found_page), f"{me} switching to {value}"
+            assert (reply.status_code, reply.content) == (404, not_found_for(callers[me])), f"{me} switching to {value}"
         page = client.get("/orders", headers=callers[me]).text
         assert any(c in page for c in canaries[customers[me]]["orders"]), f"{me} lost its own orders"
         assert not any(c in page for c in canaries[customers[other]]["orders"]), f"{me} sees {other}'s orders"
 
 
 def membership_form(path, callers, customers):
-    if path not in ("/admin/assign", "/admin/remove", "/admin/access"):
+    if path not in ("/admin/assign", "/admin/access"):
         return {}
     target = callers["unassigned" if path.endswith("/assign") else "B"]
     with connect(os.environ["OWNER_DATABASE_URL"]) as conn, as_ops(conn):
@@ -544,41 +558,39 @@ def membership_for(form):
         return conn.execute("SELECT * FROM membership WHERE user_id = %s", [form["user_id"]]).fetchone()
 
 
-def check_staff_route(client, method, path, callers, not_found_page, customers):
+def check_staff_route(client, method, path, callers, not_found_for, customers):
     same_site = {"Origin": "http://testserver"}
     form = membership_form(path, callers, customers)
     before = membership_for(form)
-    if path == "/admin/remove":
-        assert before and before["customer_id"] == customers["B"], "the removal must target a real membership"
     if path == "/admin/assign":
         assert before is None, "the assignment must target an unassigned user"
     for who in ("A", "B", "unassigned"):
         reply = client.request(method, path, headers={**callers[who], **same_site}, data=form, follow_redirects=False)
         assert membership_for(form) == before, f"{method} {path} as {who} changed a membership"
         assert reply.status_code == 404, f"{method} {path} as {who}: {reply.status_code}"
-        assert reply.content == not_found_page, f"{method} {path} as {who} differs from the not-found page"
+        assert reply.content == not_found_for(callers[who]), f"{method} {path} as {who} differs from the not-found page"
     # Staff get through. A form without an Origin stops at the cross-site check.
     staff = client.request(method, path, headers=callers["staff"], follow_redirects=False)
     assert staff.status_code == (200 if method == "GET" else 403), f"{method} {path} as staff: {staff.status_code}"
-    assert staff.content != not_found_page
+    assert staff.content != not_found_for(callers["staff"])
 
 
 @pytest.mark.parametrize("method,path", [(m, p) for m, p in live_routes() if p in STAFF_ROUTES])
-def test_staff_slash_variants_are_unknown(method, path, client, callers, not_found_page):
+def test_staff_slash_variants_are_unknown(method, path, client, callers, not_found_for):
     for headers in callers.values():
         for suffix in ("/", "//"):
             reply = client.request(method, path + suffix, headers=headers, follow_redirects=False)
-            assert (reply.status_code, reply.content) == (404, not_found_page)
+            assert (reply.status_code, reply.content) == (404, not_found_for(headers))
             assert reply.headers["cache-control"] == "private, no-store"
             assert "location" not in reply.headers
 
 
-def test_static_file_slash_variants_are_unknown(client, not_found_page):
+def test_static_file_slash_variants_are_unknown(client, not_found_for):
     path = "/static/tokens.css"
     assert client.get(path).status_code == 200
     for suffix in ("/", "//"):
         reply = client.get(path + suffix, follow_redirects=False)
-        assert (reply.status_code, reply.content) == (404, not_found_page)
+        assert (reply.status_code, reply.content) == (404, not_found_for({}))
         assert "location" not in reply.headers
 
 
@@ -637,19 +649,49 @@ def test_overview_programmes_exclude_inactive_and_handle_zero_enrolments(monkeyp
     running = overview_programmes(programmes)
     assert [programme["reference"] for programme in running] == ["PG-ZERO", "PG-ACCOUNTS", "PG-WINTER"]
     assert running[0]["completion_text"] == "No learners enrolled"
-    assert running[0]["completed_share"] == 0
     assert running[0]["follow_up_text"] is None
     assert running[0]["attendance"] is None
     assert running[0]["register"] is None
     assert running[1]["completion_text"] == "7 of 14"
-    assert running[1]["completed_share"] == 50
     assert running[1]["follow_up_text"] == "7 learners in progress"
-    assert running[1]["end_text"] == "18 December"
     assert running[1]["register"] == (7, 7, 0)
     assert reports_values([{**programmes[3], "average_score": None}], 14)["programmes"][0]["register"] == (7, 7, 0)
-    assert running[2]["end_text"] == "3 January 2027"
     assert running[2]["follow_up_text"] == "1 learner in progress"
     assert running[2]["register"] is None
+
+
+def test_overview_and_reports_follow_up_the_same_programme(monkeypatch):
+    class FixedDateTime(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 11, 26, 12, tzinfo=tz)
+
+    monkeypatch.setattr("app.main.datetime.datetime", FixedDateTime)
+    common = {"starts_on": datetime.date(2026, 1, 12), "ends_on": datetime.date(2026, 12, 18), "withdrawn": 0,
+              "attendance_pct": 80, "average_score": None}
+    programmes = [
+        {**common, "name": "Valuation Essentials", "reference": "PG-A", "programme_id": uuid.uuid4(),
+         "starts_on": datetime.date(2026, 9, 5), "enrolled": 15, "completed": 12, "in_progress": 3},
+        {**common, "name": "Accounting Fundamentals", "reference": "PG-B", "programme_id": uuid.uuid4(),
+         "enrolled": 14, "completed": 7, "in_progress": 7},
+        {**common, "name": "Nobody in progress", "reference": "PG-C", "programme_id": uuid.uuid4(),
+         "ends_on": datetime.date(2026, 12, 1), "enrolled": 2, "completed": 2, "in_progress": 0},
+    ]
+    # One order on both pages: ending soonest first, then by name, whatever order the programmes were read in.
+    expected = ["Nobody in progress", "Accounting Fundamentals", "Valuation Essentials"]
+    running = overview_programmes(programmes)
+    assert [programme["name"] for programme in running] == expected
+    report = reports_values(programmes, 31)
+    assert [programme["name"] for programme in report["programmes"]] == expected
+    assert lead_programme(running)["name"] == report["primary_report"]["name"] == "Accounting Fundamentals"
+
+    # The figures count across every running programme, so they never repeat one programme's section.
+    figures = {figure["label"]: figure for figure in overview_figures(running, 84)}
+    assert (figures["In progress"]["value"], figures["In progress"]["unit"]) == ("10", "learners")
+    assert (figures["Completed"]["value"], figures["Completed"]["unit"]) == ("21", "of 31")
+    assert figures["Average attendance"]["value"] == "84%"
+    assert figures["Days left"]["value"] == str(running[0]["handover"]["remaining_days"])
+    assert all(not figure.get("note") for figure in overview_figures([], None)[:2])
 
 
 def test_reports_omit_course_photography(client, callers):
@@ -689,7 +731,8 @@ def test_order_register_shows_course_names_without_thumbnails(client, callers):
 def test_order_register_keeps_booked_quantities_when_catalogue_format_changes(client, callers, urls):
     def order_line(page):
         assert page.status_code == 200
-        assert re.search(r'<p class="head-meta">\d+ orders · \d+ open</p>', page.text)
+        # The counts are the figures'; the head line does not repeat them.
+        assert '<p class="head-meta">&nbsp;</p>' in page.text
         row = next(row for row in re.findall(r'<a class="row catalogue-order-row\b.*?</a>', page.text, re.S)
                    if "SO-73EQ97" in row)
         assert "Accounting Fundamentals" in row
@@ -697,7 +740,7 @@ def test_order_register_keeps_booked_quantities_when_catalogue_format_changes(cl
         return row
 
     original_row = order_line(client.get("/orders", headers=callers["A"]))
-    original_quantity = re.search(r'<span class="catalogue-purchase-quantity">([\d,]+ booked units?)</span>', original_row)
+    original_quantity = re.search(r'<span class="catalogue-purchase-quantity">([\d,]+ units?)</span>', original_row)
     assert original_quantity is not None
     with connect(urls["owner"]) as conn, as_ops(conn):
         original = conn.execute("SELECT customer_id, format FROM products WHERE reference = %s",
@@ -727,7 +770,7 @@ def test_brindlemoor_order_register_shows_course_names_without_thumbnails(client
                if "SO-VMU4YR" in row)
     assert "Two-day course, per seat" in row
     assert "Blended, four weeks" in row
-    assert len(re.findall(r"[\d,]+ booked units?", row)) == 2
+    assert len(re.findall(r"[\d,]+ units?", row)) == 2
     assert "PO-97059" in row
     names = re.findall(r'<span class="catalogue-purchase-name">([^<]+)</span>', row)
     assert len(names) == 2
@@ -749,6 +792,40 @@ def test_order_help_uses_scoped_contact_and_honours_override(client, callers, mo
     monkeypatch.setattr(data, "read_point_of_contact", lambda conn: None)
     page = client.get("/orders", headers=callers["A"])
     assert 'id="order-help-contact"' not in page.text
+
+
+def test_order_page_states_each_fact_once_and_lists_the_programmes_on_its_courses(client, callers, customers, owner_conn):
+    with as_ops(owner_conn):
+        order = owner_conn.execute("SELECT order_id FROM orders WHERE customer_id = %s AND reference LIKE 'SO-73EQ97%%'",
+                                   [customers["A"]]).fetchone()["order_id"]
+        programmes = {str(row["programme_id"]) for row in owner_conn.execute(
+            """SELECT g.programme_id FROM programmes g JOIN order_lines l USING (customer_id, product_id)
+               WHERE l.order_id = %s""", [order]).fetchall()}
+    page = client.get(f"/orders/{order}", headers=callers["A"]).text
+    labels = re.findall(r'<dt class="figure-label">.*?<span>([^<]+)</span></dt>', page)
+    assert labels == ["Order total", "Ordered", "Status", "Booked units"]
+    assert "Across 2 courses" in page
+    assert ">Programmes on these courses<" in page
+    linked = re.findall(r'href="/programmes/([0-9a-f-]+)\?from=products&amp;order=' + str(order) + '&amp;line=[0-9a-f-]+"', page)
+    assert programmes and set(linked) == programmes
+    # Back from a programme walks through its course on this order.
+    programme = client.get(unescape(re.search(r'href="(/programmes/[^"]+)"', page).group(1)), headers=callers["A"]).text
+    back = programme.split('<a class="back-link press"', 1)[1].split("</a>", 1)[0]
+    assert f"order={order}" in back and "/products/" in back
+
+
+def test_products_leave_the_counts_to_the_figures(client, callers):
+    page = client.get("/products", headers=callers["A"]).text
+    assert '<p class="head-meta">&nbsp;</p>' in page
+    labels = re.findall(r'<dt class="figure-label">.*?<span>([^<]+)</span></dt>', page)
+    assert labels == ["Courses", "Booked units", "Programmes", "List prices"]
+    for heading in ("catalogue-heading", "booked-units"):
+        assert re.search(rf'<h2 class="sheet-title" id="{heading}">[^<]+</h2>', page), heading
+    assert " in total<" not in page
+    # Booked units are the side column's alone; each row's format is its own second line, not a Formats list.
+    assert 'id="formats-heading"' not in page
+    catalogue = page.split('id="catalogue-heading"', 1)[1].split('<aside', 1)[0]
+    assert "Booked units" not in catalogue and "product-units" not in catalogue
 
 
 def test_reports_count_only_the_customers_enrolled_learners(member_of, customers, owner_conn):
@@ -817,11 +894,10 @@ def test_public_help_keeps_only_known_customer_tabs_as_return_destinations(clien
         assert reply.status_code == 200
         if source == "people":
             assert 'class="back-link press" href="/people"' in reply.text
-        elif path == "/privacy":
-            assert 'class="back-link press"' not in reply.text
         else:
-            assert 'class="back-link press" href="/"' in reply.text
-            assert ">Back to portal</span>" in reply.text
+            # Without a known tab to return to, the way back is the sign-in page, not the product name again.
+            assert re.search(r'class="back-link press" href="/">.*?<span>Sign in</span>', reply.text)
+        assert '<a class="band-brand press" href="/">' in reply.text
         assert 'aria-label="Main"' not in reply.text
 
 
@@ -925,14 +1001,18 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
         assert re.search(r'<time\b[^>]*\sdatetime="2026-01-12"[^>]*>12 January</time>', page.text)
         assert re.search(r'<time\b[^>]*\sdatetime="2026-12-18"[^>]*>18 December</time>', page.text)
         assert "22 days left" in page.text
-    calendar = re.search(r'<figure[^>]*aria-labelledby="overview-completions">.*?</figure>', overview.text, re.S)[0]
+    # The completions chart lives on Reports only; Overview links there through its attendance figure.
+    assert 'aria-labelledby="overview-completions"' not in overview.text
+    calendar = re.search(r'<figure[^>]*aria-labelledby="report-completions">.*?</figure>', reports_index.text, re.S)[0]
     assert calendar.count('class="activity-month"') == 12
     assert "June 2026: 15" in calendar
     assert "October 2026: 1" in calendar
     assert "November 2026: 0" in calendar
     assert f'href="{path}?from=overview#attendance"' in overview.text
     assert f'href="{path}?view=roles#roles"' in reports_index.text
-    assert 'In progress by role' in reports_index.text
+    # Both pages follow up the same programme by role and name it in the heading.
+    for page in (reports_index, overview):
+        assert f'In progress by role <span class="sheet-scope">{name}</span>' in page.text
     assert 'Paralegal</span>' in reports_index.text
     assert '<strong>3</strong><span class="visually-hidden"> in progress</span>' in reports_index.text
     assert 'Finance Assistant</span>' in reports_index.text
@@ -973,7 +1053,11 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     assert report.status_code == 200
     assert 'class="back-link press" href="/"' in report.text
     assert f'href="{course_href}"' in report.text
-    assert '<span>12/01/26</span> to <span>18/12/26</span>' in report.text
+    # The head states the programme's course, dates, reference and status once; no details card repeats them.
+    head = report.text.split('<p class="head-meta">', 1)[1].split("</p>", 1)[0]
+    assert f'href="{course_href}"' in head and "12/01/26" in head and "18/12/26" in head
+    assert programme["reference"] in head and 'class="status status-' in head
+    assert report.text.count("12/01/26") == 1 and "Programme details" not in report.text
     profile_href = f"{person_href}?programme={programme['programme_id']}&from=overview"
     assert f'href="{profile_href.replace("&", "&amp;")}"' in report.text
 
@@ -1024,9 +1108,18 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     assert f'href="mailto:{contact["email"]}"' in contact_page.text
     local, domain = contact["email"].split("@", 1)
     assert f'{escape(local)}<wbr>@{"<wbr>.".join(escape(part) for part in domain.split("."))}</a>' in contact_page.text
-    assert "Employer" in contact_page.text
+    assert "<span>Organisation</span>" in contact_page.text and "Employer" not in contact_page.text
     # The fictional Reports excerpt can name the metric. The contact has no learner record section.
     assert 'id="enrolments-heading"' not in contact_page.text
+    # A contact is not in training: the head stands alone, with no learner figures and no generic record links.
+    assert '<header class="head head-alone"' in contact_page.text
+    assert 'class="figures"' not in contact_page.text and "Not recorded" not in contact_page.text
+    assert "Organisation records" not in contact_page.text
+    # The role is the head's line and is not repeated in the details.
+    assert "<span>Role</span>" not in contact_page.text
+    assert "<span>Role</span>" not in profile.text
+    # A learner's attendance and scores are the Enrolments register's alone.
+    assert "Attendance by programme" not in profile.text and "Assessment results" not in profile.text
 
 
 def test_people_search_filters_names_and_roles(client, callers, customers, owner_conn):
@@ -1043,14 +1136,24 @@ def test_people_search_filters_names_and_roles(client, callers, customers, owner
     assert response.status_code == 200
     assert f'href="{href}{suffix}"' in response.text
     assert f'href="/people/{other["person_id"]}?' not in response.text
-    assert "No organisation contacts match your search." in response.text
+    # A group the search empties is left out rather than shown with an empty line.
+    assert "No organisation contacts match your search." not in response.text
+    assert 'id="people-contacts"' not in response.text
     assert 'href="/people">Clear</a>' in response.text
+    # Clear comes before Search, so Search keeps its place when Clear appears.
+    form = response.text.split('class="people-search"', 1)[1].split("</form>", 1)[0]
+    assert form.index("data-people-clear") < form.index("people-search-submit")
+    # Learners by role counts what the search found, and its links keep the search.
+    roles = response.text.split("data-people-roles", 1)[1]
+    assert roles.count('class="sheet-list-link') == 1
+    assert f'aria-label="{escape(person["job_title"])}, 1 learner"' in roles
+    assert urlencode({"q": query.strip()}).replace("&", "&amp;") in roles
     profile = client.get(href + suffix, headers=headers)
     assert f'class="back-link press" href="/people{suffix}#person-' in profile.text
     returned = client.get("/people" + suffix, headers=headers)
     assert f'name="q" value="{escape(query)}"' in returned.text
     none = client.get("/people", params={"q": "no match for this string"}, headers=headers)
-    assert "No organisation contacts or learners match your search." in none.text
+    assert "No matching people." in none.text
     assert f'href="{href}' not in none.text
 
 
@@ -1067,20 +1170,31 @@ def test_people_register_counts_programmes_and_groups_a_long_list_by_role(client
     for learner in learners:
         row = re.search(rf'id="person-{learner["person_id"]}">(.*?)</a>', page, re.S).group(1)
         assert f'<span class="visually-hidden">Programmes </span>{learner["programmes"]}</span>' in row
-    assert page.count('<span class="num people-programmes people-none" aria-hidden="true">-</span>') >= 1
+    assert page.count('<span class="num people-programmes people-none" aria-hidden="true">–</span>') >= 1
     # Latest is a plain word or a date: no status mark in this column.
     for cell in re.findall(r'<span class="people-latest">(.*?)</span>\s*<svg', page, re.S):
         assert 'class="status' not in cell, cell
     roles = sorted({learner["job_title"] for learner in learners}, key=str.casefold)
-    groups = re.findall(r'<h3 class="register-group people-group-title"[^>]*>([^<]+) <span', page)
+    # Without a search the group rows carry no counts: the figures and Learners by role give them.
+    groups = re.findall(r'<h3 class="register-group people-group-title"[^>]*>([^<]+)</h3>', page)
+    assert 'class="sheet-count' not in page.split("data-people-results", 1)[1].split("data-people-roles", 1)[0]
     if len(learners) > 20:
         assert groups == ["Organisation contacts", *roles]
         searched = client.get("/people", params={"q": roles[0]}, headers=headers).text
-        assert re.findall(r'<h3 class="register-group people-group-title"[^>]*>([^<]+) <span', searched)[1:] == [roles[0]]
+        assert re.findall(r'<h3 class="register-group people-group-title"[^>]*>([^<]+) <span', searched) == [roles[0]]
+        # Inside a role group the group row names the role, so the rows keep it for assistive technology only and
+        # the register has no Role column; a contact's role stays visible.
+        learner = next(learner for learner in learners if learner["job_title"])
+        row = re.search(rf'id="person-{learner["person_id"]}">(.*?)</a>', page, re.S).group(1)
+        assert f'<span class="visually-hidden">Role {escape(learner["job_title"])}</span>' in row
+        assert 'class="people-role' not in row
+        assert 'class="register register-people register-people-grouped"' in page
+        assert '<span>Name</span><span class="num people-programmes">' in page
     else:
         assert groups == ["Organisation contacts", "Learners"]
     learners_only = client.get("/people?view=learners", headers=headers).text
     assert "people-group-title" not in learners_only
+    assert "register-people-grouped" not in learners_only and "<span>Name</span><span>Role</span>" in learners_only
 
 
 @pytest.mark.parametrize("customer", ("A", "B"))
@@ -1094,8 +1208,10 @@ def test_people_tabs_filter_and_keep_the_search_and_view(client, callers, custom
     contacts = {person["person_id"] for person in people if person["kind"] == "contact"}
     directory = client.get("/people?view=contacts", headers=headers)
     assert 'href="/people?view=contacts" aria-current="page"' in directory.text
-    for label, count in (("All people", len(people)), ("Contacts", len(contacts))):
-        assert f'<span>{label}</span> <span class="learning-people-count tabular">{count:,}</span>' in directory.text
+    # The figures carry the totals; the tabs count people only while a search narrows them.
+    for label in ("All people", "Contacts", "Learners"):
+        assert f'<span>{label}</span></a>' in directory.text
+    assert "learning-people-count" not in directory.text
     assert not re.search(r"<h[23][^>]*>Organisation contacts <", directory.text)
     assert set(re.findall(r'href="/people/([^?]+)\?view=contacts"', directory.text)) == {str(id_) for id_ in contacts}
 
@@ -1112,7 +1228,7 @@ def test_people_tabs_filter_and_keep_the_search_and_view(client, callers, custom
     assert f'class="back-link press" href="/people?{escape(context)}#person-' in detail.text
     assert "<span>Learners</span></a>" in detail.text
     no_match = client.get("/people", params={"q": "no learner has this name", "view": "learners"}, headers=headers)
-    assert "No learners match your search." in no_match.text
+    assert "No matching learners." in no_match.text
     assert 'href="/people?view=learners">Clear</a>' in no_match.text
     bogus = client.get("/people", params={"view": "//example.invalid"}, headers=headers)
     assert 'href="/people" aria-current="page"' in bogus.text
@@ -1127,10 +1243,12 @@ def test_people_role_filter_matches_the_complete_recorded_role(client, callers):
     results = result.text.split("data-people-results", 1)[1].split("data-people-roles", 1)[0]
     assert "Audit Manager" not in results
     assert 'name="role" value="Graduate Trainee"' in result.text
-    unfiltered = client.get("/people?view=learners", headers=headers)
+    # A search's tab counts are the same with and without the role filter.
+    searched = client.get("/people", params={"view": "learners", "role": "Graduate Trainee", "q": "e"}, headers=headers)
+    unfiltered = client.get("/people", params={"view": "learners", "q": "e"}, headers=headers)
     for label in ("All people", "Contacts", "Learners"):
         count = rf'<span>{label}</span> <span class="learning-people-count tabular">([^<]+)</span>'
-        assert re.search(count, result.text).group(1) == re.search(count, unfiltered.text).group(1)
+        assert re.search(count, searched.text).group(1) == re.search(count, unfiltered.text).group(1)
     assert 'href="/people?view=learners" aria-current="page"' in result.text
 
     profile_path = re.search(r'href="(/people/[0-9a-f-]+\?[^"]+role=Graduate\+Trainee)"', result.text)
@@ -1139,7 +1257,7 @@ def test_people_role_filter_matches_the_complete_recorded_role(client, callers):
     assert 'role=Graduate+Trainee' in profile.text
 
     exact = client.get("/people", params={"view": "learners", "role": "Trainee"}, headers=headers)
-    assert "No learners match this role." in exact.text
+    assert "No matching learners." in exact.text
     partial = client.get("/people", params={"view": "learners", "q": "Trainee"}, headers=headers)
     assert "Graduate Trainee" in partial.text
 
@@ -1171,7 +1289,7 @@ def test_contextual_provider_draft_uses_selected_learner_record(client, callers,
             assert "Accounting Fundamentals 2026" in body
             assert "Jack Jennings" in body
         assert "PG-VNMAQR" in body
-        assert ("Portal last synced" in body) is has_sync
+        assert ("Records last updated" in body) is has_sync
         assert "Score" not in body and "Moodle" not in body
         return body
 
@@ -1230,7 +1348,7 @@ def test_training_provider_returns_to_the_people_view_that_opened_it(client, cal
     for origin, target, label, active_href, link_text in paths:
         start = client.get(origin, headers=headers)
         if origin.startswith("/people/"):
-            assert f'id="provider-contact" class="sheet-list-link press record-return-target" href="{escape(target)}"' in start.text
+            assert f'id="provider-contact" class="sheet-list-link sheet-contact press record-return-target" href="{escape(target)}"' in start.text
         else:
             assert "Contact training provider" not in start.text
         provider = client.get(target, headers=headers)
@@ -1265,8 +1383,8 @@ def test_training_provider_returns_to_the_people_view_that_opened_it(client, cal
     for response in (selected, contextual):
         assert re.search(rf'<span>Learner status</span></dt><dd\b[^>]*>{status}</dd>', response.text)
         assert re.search(rf"<span>Recorded completion date</span></dt><dd>{completion}</dd>", response.text)
-    assert "Portal last synced" not in selected.text
-    assert "Portal last synced" in contextual.text
+    assert "Records last updated" not in selected.text
+    assert "Records last updated" in contextual.text
     assert "Open email draft" in contextual.text
     assert 'aria-label="Your question"' not in client.get(paths[1][1], headers=headers).text
     invalid_programme = client.get(paths[1][1] + "&programme=invalid", headers=headers)
@@ -1276,7 +1394,7 @@ def test_training_provider_returns_to_the_people_view_that_opened_it(client, cal
     assert f'href="{email}"' in foreign_context.text
     assert 'aria-label="Your question"' not in foreign_context.text
     assert "Recorded completion date" not in foreign_context.text
-    assert "Portal last synced" not in foreign_context.text
+    assert "Records last updated" not in foreign_context.text
     unknown_context = client.get(paths[1][1] + "&programme=00000000-0000-0000-0000-000000000000", headers=headers)
     assert f'href="{email}"' in unknown_context.text
     assert 'aria-label="Your question"' not in unknown_context.text
@@ -1370,7 +1488,7 @@ def test_customer_can_follow_course_and_order_records(client, callers, customers
     assert f'{counts["completed"]:,} of {counts["enrolled"]:,}' in row
     for label, key in (("in progress", "in_progress"), ("withdrawn", "withdrawn")):
         assert (f"{counts[key]:,} {label}" in row) == (counts[key] > 0)
-    assert "Portal last synced" in course.text
+    assert "Records last updated" in course.text
     assert 'id="booking-heading"' not in course.text
     assert set(re.findall(r'href="/orders/([a-f0-9-]+)"', course.text)) == orders.keys()
     assert set(re.findall(r'href="/programmes/([a-f0-9-]+)\?from=products"', course.text)) == programmes
@@ -1483,7 +1601,7 @@ def test_course_returns_to_the_exact_line_when_the_receipt_repeats_it(client, ca
             assert header.count(f'href="{receipt}#{anchor}"') == 1
             if line_id == second:
                 booking = detail.text.split('<section class="sheet-section course-booking', 1)[1].split('</section>', 1)[0]
-                assert '<span>Quantity</span></dt><dd>2</dd>' in booking
+                assert '<span>Units</span></dt><dd>2</dd>' in booking
                 assert '<span>Unit price</span></dt><dd><span class="amount-sign">£</span>1</dd>' in booking
                 assert '<span>Amount</span></dt><dd><span class="amount-sign">£</span>2</dd>' in booking
     finally:
@@ -1501,14 +1619,14 @@ def test_learner_metrics_show_zero_as_a_value(client, callers, customers, owner_
     try:
         profile = client.get(f"/people/{enrolled['person_id']}", headers=callers["A"])
         assert profile.status_code == 200
-        assert '<span class="visually-hidden">Attendance </span>0%' in profile.text
-        assert '<span class="visually-hidden">Score </span>0%' in profile.text
+        assert '<span class="roster-figure">0%</span>' in profile.text
+        assert '<span class="visually-hidden enrolment-label">Score </span>0%' in profile.text
         context_profile = client.get(
             f"/people/{enrolled['person_id']}?programme={enrolled['programme_id']}", headers=callers["A"]
         )
         assert context_profile.status_code == 200
         selected = context_profile.text.split('class="learning-selected-enrolment"', 1)[1].split("</li>", 1)[0]
-        assert '<span class="visually-hidden">Attendance </span>0%' in selected
+        assert '<span class="roster-figure">0%</span>' in selected
         assert 'class="meter-fill" style="--meter: 0.0"' in selected
         roster = client.get(f"/programmes/{enrolled['programme_id']}", headers=callers["A"])
         assert roster.status_code == 200
@@ -1634,12 +1752,12 @@ def test_learning_read_returns_no_store_503_after_three_changing_generations(cli
 def test_page_head_has_no_sync_stamp_and_an_overdue_sync_is_one_plain_line(client, callers, monkeypatch):
     import app.main as main
     fresh = client.get("/orders", headers=callers["A"]).text
-    assert "head-stamp" not in fresh and "Sync overdue" not in fresh and "Connected" not in fresh
+    assert "head-stamp" not in fresh and "Records may be out of date" not in fresh and "Connected" not in fresh
     original = data.read_sync_stamp
     monkeypatch.setattr(data, "read_sync_stamp",
                         lambda conn: {**original(conn), "age_seconds": main.SYNC_OVERDUE_SECONDS + 60})
     stale = client.get("/orders", headers=callers["A"]).text
-    assert stale.count("Sync overdue.") == 1
+    assert stale.count("Records may be out of date.") == 1
     assert stale.index('class="sync-overdue') > stale.index("</header>"), "the overdue line is in the page head"
 
 
@@ -1823,5 +1941,51 @@ def test_order_document_links_follow_course_context(client, callers, customers, 
     course = re.search(r'href="(/products/[a-f0-9-]+\?order=[^"]+)"', detail.text)
     assert course
     course_page = client.get(unescape(course.group(1)), headers=callers["A"])
-    assert f'href="/orders/{order_id}/document.pdf"' in course_page.text
-    assert f">{label} · {escape(order['reference'])}</span>" in course_page.text
+    # The booking it was opened from names that order; each row of the Orders register carries its own document,
+    # so this order's document is offered once, in its row.
+    booking = course_page.text.split('<section class="sheet-section course-booking', 1)[1].split("</section>", 1)[0]
+    assert escape(order["reference"]).replace("-", "-<wbr>") in booking
+    assert "/document.pdf" not in booking
+    orders = course_page.text.split('id="course-order-list"', 1)[1].split("</section>", 1)[0]
+    assert orders.count(f'href="/orders/{order_id}/document.pdf"') == 1
+    assert f'<span class="visually-hidden">{label}, {escape(order["reference"])}</span>' in orders
+    assert course_page.text.count(f"/orders/{order_id}/document.pdf") == 1
+    assert course_page.text.count("/document.pdf") == orders.count('class="course-order-document press"')
+    assert "Order documents" not in course_page.text
+
+
+def test_signed_in_shell_names_the_product_without_a_second_heading(client, callers):
+    for path in ("/", "/orders", "/me"):
+        reply = client.get(path, headers=callers["A"])
+        assert reply.status_code == 200
+        assert '<a class="nav-item rail-brand press" href="/">' in reply.text
+        assert '<a class="brand-compact press" href="/" aria-label="TrendCraft">' in reply.text
+        assert "<span>TrendCraft</span></a>" in reply.text
+        assert reply.text.count("<h1") == 1
+
+
+def test_pages_without_the_shell_name_the_product_in_the_band(client, callers):
+    outsider = header_for(REFUSED_TENANT, uuid.uuid4(), "Tester")
+    for path, headers, status in (("/", callers["unassigned"], 200), ("/", outsider, 403), ("/signed-out", {}, 200),
+                                  ("/privacy", {}, 200), ("/faq", {}, 200), ("/no-such-page", {}, 404)):
+        reply = client.get(path, headers=headers)
+        assert reply.status_code == status, path
+        assert 'class="sidebar"' not in reply.text, path
+        assert '<a class="band-brand press" href="/">' in reply.text, path
+        assert "<span>TrendCraft</span></a>" in reply.text, path
+        assert reply.text.count("<h1") == 1, path
+    assert "band-brand" not in client.get("/", headers=callers["A"]).text
+
+
+def test_not_found_keeps_the_signed_in_shell_and_tells_nothing_about_the_address(client, callers, customers):
+    """A signed-in member keeps their rail on the not-found page, with no tab lit; the page is the same bytes for a
+    missing address, a malformed ID and a staff address. Signed out, the page has no shell."""
+    reference = client.get("/no-such-page", headers=callers["A"])
+    assert reference.status_code == 404
+    assert 'class="sidebar"' in reference.text and 'aria-current="page"' not in reference.text
+    for path in ("/orders/not-an-id", f"/orders/{uuid.uuid4()}", "/admin", "/admin/audit-rows"):
+        reply = client.get(path, headers=callers["A"])
+        assert (reply.status_code, reply.content) == (404, reference.content), path
+    assert client.get("/no-such-page", headers=callers["B"]).content != reference.content
+    signed_out = client.get("/no-such-page")
+    assert signed_out.status_code == 404 and 'class="sidebar"' not in signed_out.text

@@ -56,7 +56,7 @@
   font-size: var(--fs-label);
   line-height: var(--lh-label);
 }
-.report-latest-link {
+.latest-completion-link {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -64,10 +64,9 @@
   min-height: var(--hit);
   overflow-wrap: anywhere;
 }
-.report-latest-link[hidden] { display: none; }
-.report-latest-link > span { font-weight: var(--fw-semibold); }
-.report-latest-link time { color: var(--text-2); font-size: var(--fs-chart-figure); }
-.report-latest-link .learning-result-time { color: var(--success); }
+.latest-completion-link > span { font-weight: var(--fw-semibold); }
+.latest-completion-link time { color: var(--text-2); font-size: var(--fs-chart-figure); }
+.latest-completion-link .learning-result-time { color: var(--success); }
 #attendance { scroll-margin-block-start: var(--s4); }
 /* ---------- Reports, programme, People and person on the skeleton ----------
    Built from the shared pieces in app.css (sheet-section, register, facts, meter, status). Only what those pages
@@ -78,10 +77,10 @@
   padding-block: calc((var(--hit) - var(--lh-body)) / 2);
   margin-block: calc((var(--lh-body) - var(--hit)) / 2);
 }
-/* Reports: a programme section's foot holds the latest completion and, once per page, the report check. */
-.report-foot { justify-content: space-between; gap: 0 var(--s4); }
-.report-latest { margin: 0; overflow-wrap: anywhere; }
-.report-latest a {
+/* A programme section's foot (Overview and Reports) holds the latest completion and, once on Reports, the report check. */
+.programme-foot { justify-content: space-between; gap: 0 var(--s4); }
+.programme-latest { margin: 0; overflow-wrap: anywhere; }
+.programme-latest a {
   display: inline-block;
   padding-block: calc((var(--hit) - var(--lh-label)) / 2);
   margin-block: calc((var(--lh-label) - var(--hit)) / 2);
@@ -153,6 +152,8 @@
 .report-worklist-person .num { color: var(--text-2); white-space: nowrap; }
 .report-worklist-person > .record-chevron { padding-top: calc(var(--s3) + (var(--lh-label) - var(--icon-sm)) / 2); }
 .report-learner-name { color: var(--accent); font-weight: var(--fw-semibold); }
+/* A role's learners sit one step in from the role, so the open group reads as the role's own rows. */
+.register-roles .report-worklist-person > .report-learner-name { padding-left: calc(var(--inset) + var(--s6)); }
 @media (hover: hover) and (pointer: fine) {
   .register-roles .register-row:hover::after { opacity: 1; }
 }
@@ -320,9 +321,10 @@
 /* People: Name, Role, Programmes (how many a learner is or was on), Latest (their most recent enrolment's status, or
    the date they completed it), chevron. Contacts have a quiet dash in the last two. */
 .register-people { --register-columns: minmax(0, 4fr) minmax(0, 5fr) var(--col-count) var(--col-status) var(--col-go); }
-/* Keep the name column aligned when a fictional contact has no assigned portrait. */
-.register-people .people-name { display: flex; align-items: center; gap: var(--s2); }
-.people-portrait { flex: none; width: var(--avatar); height: var(--avatar); }
+/* The portrait slot is drawn only when someone listed has a photo (so names start on one edge). The name's line stays
+   level with the other cells' first line, and the portrait is centred on that line, overhanging the row's padding. */
+.register-people .people-name { display: flex; align-items: flex-start; gap: var(--s2); }
+.people-portrait { flex: none; width: var(--avatar); height: var(--avatar); margin-block: calc((var(--lh-body) - var(--avatar)) / 2); }
 .people-portrait-photo { display: block; width: 100%; height: 100%; object-fit: cover; }
 .register-people .register-row > .people-latest { display: flex; align-items: flex-start; }
 .people-none { color: var(--text-3); }
@@ -374,6 +376,20 @@
   .register-people .register-row > .people-programmes { display: none; }
   .register-people .register-row > .people-latest { grid-column: 2; grid-row: 1; justify-self: end; text-align: right; }
   .register-people .register-row > .record-chevron { grid-column: 3; grid-row: 1; }
+  /* Without the column label a lone date would say nothing: it reads "Completed 14/11/26". */
+  .register-people .people-latest-label { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; margin-inline-end: var(--s1); }
+}
+/* Under role groups the group row names each role, so at full width there is no Role column: Name, Programmes,
+   Latest, chevron. A contact's role is the second line under their name. */
+@media (min-width: 1280px) {
+  .register-people-grouped { --register-columns: minmax(0, 1fr) var(--col-count) var(--col-status) var(--col-go); }
+  .register-people-grouped .register-row > .people-name { grid-column: 1; grid-row: 1; }
+  .register-people-grouped .register-row > .people-name:has(~ .people-role) { padding-bottom: 0; }
+  .register-people-grouped .register-row > .people-role { grid-column: 1; grid-row: 2; padding-top: 0; font-size: var(--fs-label); line-height: var(--lh-label); }
+  /* The cells beside the name span both lines, so the first line is only as tall as the name. */
+  .register-people-grouped .register-row > .people-programmes { grid-column: 2; grid-row: 1 / span 2; }
+  .register-people-grouped .register-row > .people-latest { grid-column: 3; grid-row: 1 / span 2; }
+  .register-people-grouped .register-row > .record-chevron { grid-column: 4; grid-row: 1 / span 2; }
 }
 /* The person page: a learner's enrolments as one register (Programme with its dates, Status, Attendance, Score,
    Completed, chevron); the completion record of the programme they came from, their details and who to ask in the
@@ -406,6 +422,7 @@
 }
 .register-enrolments .register-row:focus-visible::after { opacity: 1; }
 .enrolment-completed { color: var(--text-2); }
+.enrolment-on { display: none; }
 @media (hover: hover) and (pointer: fine) {
   .register-enrolments .register-row:hover::after { opacity: 1; }
 }
@@ -417,6 +434,12 @@
   .register-enrolments .register-row > .roster-attendance { grid-column: 1; grid-row: 3; padding-block: var(--s1) var(--s3); }
   .register-enrolments .register-row > .roster-score { grid-column: 2; grid-row: 3; padding-block: var(--s1) var(--s3); }
   .register-enrolments .register-row > .record-chevron { grid-column: 3; grid-row: 1; }
+  /* Stacked, the cells lose their column labels, so Attendance and Score are named above their values and the
+     completion date, beside the status word, reads "on 13/06/26". */
+  .register-enrolments .enrolment-label { position: static; display: block; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; color: var(--text-2); font-size: var(--fs-label); line-height: var(--lh-label); }
+  .register-enrolments .roster-attendance { row-gap: 0; }
+  .register-enrolments .roster-attendance > .enrolment-label { grid-column: 1 / -1; }
+  .register-enrolments .enrolment-on { display: inline; }
 }
 .person-record-notice:empty { display: none; }
 .person-record-notice { margin: 0; padding: var(--s3) var(--pad) 0; font-weight: var(--fw-semibold); color: var(--success); }
@@ -438,13 +461,3 @@
 }
 .learning-review-sequence .learning-review-position { flex-basis: 100%; margin: 0; padding-top: var(--s2); font-weight: var(--fw-regular); color: var(--text-2); overflow-wrap: anywhere; }
 .learning-review-sequence a { display: inline-flex; align-items: center; min-height: var(--hit); }
-.person-records .record-chevron { flex: none; align-self: center; color: var(--text-3); }
-
-/* Recorded attendance and assessment scores on a learner's profile. */
-.person-progress-chart { display: grid; gap: var(--s4); }
-.person-progress-item { display: grid; gap: var(--s1); }
-.person-progress-label { display: flex; justify-content: space-between; gap: var(--s3); align-items: baseline; }
-.person-progress-label span { min-width: 0; overflow-wrap: anywhere; }
-.person-progress-date { color: var(--text-2); font-size: var(--fs-label); line-height: var(--lh-label); }
-.person-assessments .sheet-list-link { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--s3); }
-.person-assessments strong { flex: none; }

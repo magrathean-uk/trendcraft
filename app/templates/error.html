@@ -4,21 +4,23 @@
 
     Context it expects: only base.html's, with no user. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_section, sheet_action %}
+{% from "_parts.html" import page_head, sheet_action %}
 
 {% block band %}
-{{ page_head("Page unavailable", meta="The portal could not finish this request", alone=true) }}
+{{ page_head("Page unavailable", meta=product_name ~ " could not finish this request", alone=true) }}
 {% endblock %}
 
 {% block content %}
-<div class="sheet-grid">
+<div class="sheet-grid sheet-grid-single">
 <div class="sheet-main">
-  {% call sheet_section("What to do", "next-heading") %}
+  <section class="sheet-section" aria-label="Next steps">
     <div class="sheet-prose">
-      <p>The portal could not finish this request, so try again in a moment. If it keeps happening, tell your training provider which page you tried and when.</p>
+      <p>Try again in a moment. If it keeps happening, tell your training provider which page you tried and when.</p>
     </div>
-    <ul class="sheet-list sheet-actions" role="list">{{ sheet_action("/", "Go to overview") }}</ul>
-  {% endcall %}
+    <ul class="sheet-list sheet-actions" role="list">
+      {{ sheet_action("/", "Go to overview") }}
+    </ul>
+  </section>
 </div>
 </div>
 {% endblock %}

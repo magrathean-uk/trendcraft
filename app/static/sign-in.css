@@ -32,7 +32,9 @@
   letter-spacing: var(--sign-in-wordmark-track);
   text-decoration: none;
 }
-.sign-in-wordmark img { display: block; width: var(--sign-in-mark); height: var(--sign-in-mark); }
+.sign-in-wordmark .brand-mark { display: block; flex: none; width: var(--sign-in-mark); height: var(--sign-in-mark); }
+.brand-mark-tile { fill: var(--brand-mark); }
+.brand-mark-lines { stroke: var(--brand-mark-ink); }
 
 .sign-in-main {
   display: grid;

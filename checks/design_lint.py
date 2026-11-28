@@ -146,13 +146,13 @@ def visible_template_text(text):
 
 
 def check_template(text, report, tokens_text):
-    chrome = {token_value(tokens_text, "--chrome-light"), token_value(tokens_text, "--chrome-dark")}
+    chrome = {token_value(tokens_text, name) for name in ("--chrome-light", "--chrome-dark", "--chrome-sign-in")}
     for match in re.finditer(r"<meta\b[^>]*>", text, re.I):
         tag = match.group(0)
         if "theme-color" in tag:
             content = re.search(r'content="([^"]*)"', tag)
             if not content or content.group(1).lower() not in chrome:
-                report(match.start(), "theme-color must equal --chrome-light or --chrome-dark in tokens.css")
+                report(match.start(), "theme-color must equal a --chrome- token in tokens.css")
     without_metas = re.sub(r"<meta\b[^>]*theme-color[^>]*>", lambda m: " " * len(m.group(0)), text, flags=re.I)
     for match in re.finditer(r'\sstyle="([^"]*)"', without_metas):
         for declaration in match.group(1).split(";"):

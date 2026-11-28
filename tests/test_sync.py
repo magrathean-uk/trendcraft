@@ -179,6 +179,22 @@ def test_scheduled_sync_moves_the_stamp(owner_conn):
     assert read_state(owner_conn)["sync"]["synced_at"] > before
 
 
+def timer_rows(owner_conn):
+    with as_ops(owner_conn):
+        return owner_conn.execute("SELECT outcome FROM audit WHERE route = 'timer' ORDER BY at").fetchall()
+
+
+def test_the_timer_audits_a_run_only_when_it_changed_something(staff_user, owner_conn, back_to_snapshot_1):
+    sync.run_scheduled_sync()  # whatever the earlier tests left, the data now matches the snapshot
+    before = timer_rows(owner_conn)
+    assert sync.run_scheduled_sync()["status"] == "done"
+    assert timer_rows(owner_conn) == before, "a quiet run adds no audit row"
+    sync.simulate_upstream_change(staff_user)
+    sync.run_scheduled_sync()
+    added = timer_rows(owner_conn)[len(before):]
+    assert len(added) == 1 and added[0]["outcome"].startswith("applied snapshot 2, ")
+
+
 def test_sync_age_is_reported_for_health():
     age = db.read_sync_age_seconds()
     assert age is not None and 0 <= age < 7200

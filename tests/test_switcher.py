@@ -234,7 +234,7 @@ def test_staff_remove_one_customer_keeps_the_others(client, new_caller, owner_co
     for letter in "AB":
         make_member(owner_conn, person_object, customers[letter])
     user_id = user_id_of(owner_conn, person_object)
-    reply = client.post("/admin/remove", data={"user_id": str(user_id), "customer_id": str(customers["A"])},
+    reply = client.post("/admin/access", data={"user_id": str(user_id), "customer_id": [str(customers["B"])]},
                         headers={**staff, **SAME_SITE}, follow_redirects=False)
     assert reply.status_code == 303
     assert held_by(owner_conn, user_id) == {customers["B"]}
@@ -270,13 +270,12 @@ def test_a_non_staff_caller_cannot_change_access(client, two_customer_caller, ow
     user_id = user_id_of(owner_conn, object_id)
     not_found = client.get("/unknown-address", headers=headers)
     for path, form in (("/admin/access", {"user_id": str(user_id), "customer_id": [str(customers["C"])]}),
-                       ("/admin/assign", {"user_id": str(user_id), "customer_id": str(customers["C"])}),
-                       ("/admin/remove", {"user_id": str(user_id), "customer_id": str(customers["A"])})):
+                       ("/admin/assign", {"user_id": str(user_id), "customer_id": str(customers["C"])})):
         reply = client.post(path, data=form, headers={**headers, **SAME_SITE}, follow_redirects=False)
         assert (reply.status_code, reply.content) == (404, not_found.content), path
     assert held_by(owner_conn, user_id) == {customers["A"], customers["B"]}
     refused = [r["outcome"] for r in audit_rows_for(owner_conn, object_id) if r["event"] == "staff assign"]
-    assert refused == ["staff access refused"] * 3
+    assert refused == ["staff access refused"] * 2
 
 
 # ---------------------------------------------------------------------------
@@ -341,4 +340,4 @@ def test_admin_shows_one_row_per_person_with_a_tick_box_per_customer(client, new
     figures = dict(re.findall(r'<dt class="figure-label">(?:<svg[^>]*><use[^>]*/></svg>)?<span>([^<]+)</span></dt>\s*<dd class="figure-value tabular"[^>]*>'
                               r'(?:<span class="figure-sign">[^<]*</span>)?<span data-roll>([^<]+)</span>', page))
     assert figures["With access"] == f"{with_access:,}" and figures["Waiting"] == f"{waiting:,}"
-    assert f"<span>{with_access} with access</span><span>{waiting} waiting</span>" in page
+    assert "with access</span>" not in page, "the counts are the figures' alone, not repeated under the title"

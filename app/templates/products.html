@@ -1,5 +1,5 @@
-{#- Products: the customer's course catalogue as one register (course and format, reference, list price, booked units),
-    with booked units by course and the formats in the side column.
+{#- Courses: the customer's catalogue as one register (each course with its format, reference and list price),
+    with booked units by course in the side column. The figures carry the counts and the totals.
     Rendered by products_page in app/main.py. Without it a customer could not see what they can book. -#}
 {% extends "base.html" %}
 {% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, meter, id_text, pounds %}
@@ -7,40 +7,37 @@
 {% block sheet_class %}{% endblock %}
 
 {% block band %}
-{{ page_head("Products", meta=summary | join(" · ") if summary else "No products yet") }}
+{{ page_head("Courses", meta=none if products else "No courses yet") }}
 {{ figures_strip(figures) }}
 {% endblock %}
 
 {% block content %}
 <div class="sheet-grid">
 <div class="sheet-main">
-  {% call sheet_section("Course catalogue", "catalogue-heading", count=products | length, section_id="catalogue") %}
+  {% call sheet_section("Catalogue", "catalogue-heading", section_id="catalogue") %}
     {%- if products %}
     <ul class="register register-products" role="list" aria-labelledby="catalogue-heading">
-      <li class="register-head" aria-hidden="true"><span>Course</span><span>Reference</span><span class="num">List price</span><span class="num">Booked units</span><span></span></li>
+      <li class="register-head" aria-hidden="true"><span>Course</span><span>Reference</span><span class="num">List price</span><span></span></li>
       {%- for product in products %}
       <li>
         <a class="register-row press record-return-target" href="{{ product.href }}" id="{{ product.target }}">
           <span class="product-course"><span class="sheet-row-title vt-title" data-vt-title>{{ product.title }}</span><span class="sheet-row-sub">{{ product.format }}</span></span>
           <span class="product-reference"><span class="visually-hidden">Reference </span>{{ id_text(product.reference) }}</span>
-          <span class="product-price num tabular"><span class="visually-hidden">List price </span>{{ pounds(product.amount) }}</span>
-          <span class="product-units num tabular"><span class="visually-hidden">Booked units </span>{{ product.units }}<span class="product-units-word" aria-hidden="true"> booked</span></span>
-          <svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+          <span class="product-price num tabular"><span class="visually-hidden">List price </span>{{ pounds(product.amount) }}</span>          <svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
         </a>
       </li>
       {%- endfor %}
     </ul>
     {%- else %}
-    {{ sheet_empty("No products are available for this account.") }}
+    {{ sheet_empty("No courses yet.") }}
     {%- endif %}
   {% endcall %}
 </div>
 
-{%- if course_usage or formats %}
+{%- if course_usage %}
 <aside class="sheet-aside">
   {%- if course_usage %}
-  {%- set units_total %}<span class="sheet-meta tabular">{{ "{:,}".format(booked_units) }} in total</span>{% endset %}
-  {% call sheet_section("Booked units by course", "booked-units", end=units_total) %}
+  {% call sheet_section("Booked units by course", "booked-units") %}
     <ul class="sheet-list sheet-list-static" role="list" aria-label="Booked units by course" data-chart>
       {%- for item in course_usage["items"] %}
       <li data-course="{{ item.token }}" data-course-name="{{ item.label }}">
@@ -50,17 +47,7 @@
       {%- endfor %}
     </ul>
   {% endcall %}
-  {%- endif %}
-  {%- if formats %}
-  {% call sheet_section("Formats", "formats-heading", count=formats | length) %}
-    <ul class="sheet-list sheet-list-static" role="list" aria-label="Courses by format">
-      {%- for name, count in formats %}
-      <li><span class="sheet-split"><span>{{ name }}</span><span class="tabular sheet-quiet">{{ count }} {{ "course" if count == 1 else "courses" }}</span></span></li>
-      {%- endfor %}
-    </ul>
-  {% endcall %}
-  {%- endif %}
-</aside>
+  {%- endif %}</aside>
 {%- endif %}
 </div>
 {% endblock %}

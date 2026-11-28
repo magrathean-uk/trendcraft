@@ -154,18 +154,7 @@ def read_product(conn, product_id):
            GROUP BY o.order_id
            ORDER BY o.ordered_on DESC, o.reference""",
         [product_id]).fetchall()
-    product["programmes"] = conn.execute(
-        """SELECT g.programme_id, g.reference, g.name, g.starts_on, g.ends_on,
-                  count(e.enrolment_id) AS enrolled,
-                  count(e.enrolment_id) FILTER (WHERE e.status = 'completed') AS completed,
-                  count(e.enrolment_id) FILTER (WHERE e.status = 'in progress') AS in_progress,
-                  count(e.enrolment_id) FILTER (WHERE e.status = 'withdrawn') AS withdrawn
-           FROM programmes g
-           LEFT JOIN enrolments e ON e.customer_id = g.customer_id AND e.programme_id = g.programme_id
-           WHERE g.product_id = %s
-           GROUP BY g.programme_id
-           ORDER BY g.starts_on DESC, g.reference""",
-        [product_id]).fetchall()
+    product["programmes"] = read_course_programmes(conn, [product_id])
     return product
 
 
@@ -222,6 +211,15 @@ def read_programme(conn, programme_id):
            ORDER BY COALESCE(p.directory_display_name, p.full_name), p.reference""",
         [programme_id]).fetchall()
     return programme
+
+
+def read_average_attendance(conn, programme_ids):
+    """Average recorded attendance over every enrolment on the given programmes, rounded; None when none is recorded."""
+    if not programme_ids:
+        return None
+    row = conn.execute("SELECT round(avg(attendance_pct))::int AS attendance FROM enrolments WHERE programme_id = ANY(%s)",
+                       [list(programme_ids)]).fetchone()
+    return row["attendance"]
 
 
 def read_enrolled_learner_count(conn):
@@ -294,7 +292,27 @@ def read_orders_page(conn):
 
 
 def read_order_page(conn, order_id):
-    return {"customer": read_customer(conn), "order": read_order(conn, order_id, order_by_course=True)}
+    order = read_order(conn, order_id, order_by_course=True)
+    programmes = read_course_programmes(conn, [line["product_id"] for line in order["lines"]]) if order else []
+    return {"customer": read_customer(conn), "order": order, "programmes": programmes}
+
+
+def read_course_programmes(conn, product_ids):
+    """The programmes run on the given courses with their enrolment counts, latest start first."""
+    if not product_ids:
+        return []
+    return conn.execute(
+        """SELECT g.programme_id, g.product_id, g.reference, g.name, g.starts_on, g.ends_on,
+                  count(e.enrolment_id) AS enrolled,
+                  count(e.enrolment_id) FILTER (WHERE e.status = 'completed') AS completed,
+                  count(e.enrolment_id) FILTER (WHERE e.status = 'in progress') AS in_progress,
+                  count(e.enrolment_id) FILTER (WHERE e.status = 'withdrawn') AS withdrawn
+           FROM programmes g
+           LEFT JOIN enrolments e ON e.customer_id = g.customer_id AND e.programme_id = g.programme_id
+           WHERE g.product_id = ANY(%s)
+           GROUP BY g.programme_id
+           ORDER BY g.starts_on DESC, g.reference""",
+        [list(product_ids)]).fetchall()
 
 
 def read_products_page(conn):
@@ -303,8 +321,9 @@ def read_products_page(conn):
            FROM order_lines l JOIN orders o USING (customer_id, order_id)
            WHERE o.status <> 'cancelled' GROUP BY l.product_id"""
     ).fetchall()
+    programmes = conn.execute("SELECT count(*) AS n FROM programmes").fetchone()["n"]
     return {"customer": read_customer(conn), "products": read_products(conn),
-            "bookings": {row["product_id"]: row["units"] for row in bookings}}
+            "bookings": {row["product_id"]: row["units"] for row in bookings}, "programmes": programmes}
 
 
 def read_people_page(conn):
@@ -324,7 +343,7 @@ def read_product_page(conn, product_id):
 
 def read_person_page(conn, person_id):
     person = read_person(conn, person_id)
-    contact = read_point_of_contact(conn) if person and person["kind"] == "learner" else None
+    contact = read_point_of_contact(conn) if person else None
     return {"customer": read_customer(conn), "person": person, "contact": contact}
 
 
@@ -347,9 +366,12 @@ def read_who_am_i_page(conn):
 
 def read_users_for_staff(conn):
     """Every signed-in user with the contractor mark (kind) and the customers they hold, earliest granted first.
-    Pending users hold none."""
+    Pending users hold none. display_name is the directory name of the People record linked to the same sign-in
+    (tenant and object ID), or None."""
     return conn.execute(
         """SELECT u.user_id, u.tenant_id, u.object_id, u.first_seen, u.last_seen, u.is_staff, u.kind,
+                  (SELECT p.directory_display_name FROM people p
+                   WHERE p.directory_tenant_id = u.tenant_id AND p.directory_object_id = u.object_id) AS display_name,
                   coalesce(array_agg(c.customer_id ORDER BY m.assigned_at, c.customer_id)
                            FILTER (WHERE c.customer_id IS NOT NULL), '{}') AS customer_ids,
                   coalesce(array_agg(c.name ORDER BY m.assigned_at, c.customer_id)

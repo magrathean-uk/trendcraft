@@ -2,21 +2,23 @@
     Rendered by show_cross_site_refusal in app/main.py (status 403).
     Without it a refused cross-site post would show an error instead of a plain message. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_section, sheet_action %}
+{% from "_parts.html" import page_head, sheet_action %}
 
 {% block band %}
 {{ page_head("Request refused", meta="Nothing was changed", alone=true) }}
 {% endblock %}
 
 {% block content %}
-<div class="sheet-grid">
+<div class="sheet-grid sheet-grid-single">
 <div class="sheet-main">
-  {% call sheet_section("What to do", "next-heading") %}
+  <section class="sheet-section" aria-label="Next steps">
     <div class="sheet-prose">
-      <p>That form came from another website, so nothing was changed. Open the staff page in the portal and try again from there.</p>
+      <p>That form came from another website. Open Admin and try again from there.</p>
     </div>
-    <ul class="sheet-list sheet-actions" role="list">{{ sheet_action("/admin", "Go to admin") }}</ul>
-  {% endcall %}
+    <ul class="sheet-list sheet-actions" role="list">
+      {{ sheet_action("/admin", "Go to admin") }}
+    </ul>
+  </section>
 </div>
 </div>
 {% endblock %}

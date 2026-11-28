@@ -1,5 +1,5 @@
 {#- The staff page: people waiting for access, people with access and the live audit log in the main column; the data
-    sync with its two actions, what the portal holds and what the last sync changed in the side column.
+    sync (its state, what the last sync changed and its two actions) and what the portal holds in the side column.
     Rendered by admin_page in app/main.py, for staff only (everyone else gets not_found.html).
     Without it staff could not give or take away access per customer, run a sync or watch the audit log.
 
@@ -14,11 +14,13 @@
                  time_text, age_text), counts (list: key, label, total, changes_text, changed),
                  changes (list, one per record: key, kind "new", "changed" or "removed", subject ("Order SO-UEMPW3"),
                  detail ("Added", "Removed"), and fields when changed (list: label, old, new))
-      pending    list of user dicts: key, user_id, object_id and tenant_id (both whole), first_seen, last_seen, is_staff,
-                 is_contractor (the contractor mark, shown as the plain word "Contractor"; a label that grants nothing)
+      pending    list of user dicts: key, user_id, object_id and tenant_id (both whole), name (the directory display name
+                 of a People record linked to this sign-in, or None), reference ("Account 22222222", the object ID's
+                 first group, shown when there is no name), first_seen, last_seen, is_staff, is_contractor (the
+                 contractor mark, shown as the plain word "Contractor"; a label that grants nothing)
       members    list of user dicts as pending, plus access (list, one per customer: id, name, held), drawn as one
                  square tick box per customer and saved together, so "access to X but not Y" is one row; the
-                 Contractor tick box sits in its own column before them and is saved with them
+                 Contractor tick box sits in its own Role column before them and is saved with them
       customers  list of dicts: id, name (choices for Assign)
       audit_limit how many audit rows the list keeps (the newest), the same number /admin/audit-rows sends
       audit      list of audit row dicts, newest first (see audit_row in _parts.html) -#}
@@ -29,13 +31,21 @@
 <button class="sheet-button button-busy press{% if extra_class %} {{ extra_class }}{% endif %}" type="submit"><span class="button-label">{{ label }}</span><span class="activity" aria-hidden="true"><span class="activity-fill"></span></span></button>
 {%- endmacro %}
 
-{% macro account_marks(person) -%}
-{% if person.is_staff %}{{ status("Staff", "accent", "access-staff") }}{% endif %}{% if person.is_contractor %}<span class="access-kind">Contractor</span>{% endif %}
+{#- Who the row is: the directory name when the portal has one, else a short account reference; then the role, on
+    every row (Staff, Contractor, both, Member, or New account for someone still waiting). -#}
+{% macro account_marks(person, waiting=false) -%}
+<span class="access-name">{% if person.name %}{{ person.name }}{% else %}{{ person.reference }}{% endif %}</span>
+<span class="access-role">
+  {%- if person.is_staff %}<span class="access-staff">Staff</span>{% endif %}
+  {%- if person.is_staff and person.is_contractor %} · {% endif %}
+  {%- if person.is_contractor %}<span class="access-kind">Contractor</span>{% endif %}
+  {%- if not person.is_staff and not person.is_contractor %}{{ "New account" if waiting else "Member" }}{% endif -%}
+</span>
 {%- endmacro %}
 
 {% macro account_ids(person, seen_label, seen) -%}
 <span class="def-compact"><span class="def-k">{{ seen_label }}</span><span class="def-v">{{ seen }}</span></span>
-<details class="sheet-disclosure access-details">
+<details class="sheet-disclosure row-disclosure access-details">
   <summary class="press"><span>Details</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
   <span class="def-compact admin-account-ids">
     <span class="def-k">Object ID</span><span class="def-v">{{ id_text(person.object_id) }}</span>
@@ -45,9 +55,7 @@
 {%- endmacro %}
 
 {% block band %}
-{%- call page_head("Admin", parent="Staff") -%}
-<span class="facts-line tabular" data-swap="admin-summary"><span>{{ members | length }} with access</span><span>{{ pending | length }} waiting</span></span>
-{%- endcall %}
+{{ page_head("Admin", parent="Staff") }}
 {{ figures_strip(figures) }}
 {% endblock %}
 
@@ -56,11 +64,11 @@
 <p class="admin-unconfirmed sheet-note" data-admin-unconfirmed role="status" hidden><span class="sheet-note-subject">Change not confirmed.</span> The portal did not answer, so this page shows what is saved now. Save again if it is not what you meant.</p>
 <div class="sheet-grid">
 <div class="sheet-main">
-  {% call sheet_section("Waiting for access", "pending-heading", count=pending | length, count_swap="pending-count", section_id="waiting", extra_class="admin-section", heading_extra=icon("clock", "sm")) %}
+  {% call sheet_section("Waiting for access", "pending-heading", section_id="waiting", extra_class="admin-section", heading_extra=icon("clock", "sm")) %}
     <ul class="register register-access" role="list" data-live="pending">
       {%- for person in pending %}
       <li class="access-row" data-key="{{ person.key }}">
-        <div class="access-account">{{ account_marks(person) }}{{ account_ids(person, "First seen", person.first_seen) }}</div>
+        <div class="access-account">{{ account_marks(person, waiting=true) }}{{ account_ids(person, "First seen", person.first_seen) }}</div>
         <form class="assign access-action" method="post" action="/admin/assign" data-live-form>
           <input type="hidden" name="user_id" value="{{ person.user_id }}">
           <select class="select" name="customer_id" aria-label="Customer for object ID {{ person.object_id }}">
@@ -70,12 +78,12 @@
         </form>
       </li>
       {%- else %}
-      <li class="empty">{{ sheet_empty("Nobody is waiting. People appear here after their first sign-in, until staff assign them.") }}</li>
+      <li class="empty">{{ sheet_empty("Nobody is waiting.") }}</li>
       {%- endfor %}
     </ul>
   {% endcall %}
 
-  {% call sheet_section("With access", "users-heading", count=members | length, count_swap="members-count", section_id="members", extra_class="admin-section", heading_extra=icon("user-check", "sm")) %}
+  {% call sheet_section("With access", "users-heading", section_id="members", extra_class="admin-section", heading_extra=icon("user-check", "sm")) %}
     <ul class="register register-access" role="list" data-live="members">
       {%- for person in members %}
       <li class="access-row" data-key="{{ person.key }}">
@@ -83,11 +91,11 @@
         <form class="access-form access-action" method="post" action="/admin/access" data-live-form>
           <input type="hidden" name="user_id" value="{{ person.user_id }}">
           <fieldset class="access-set access-kind-set">
-            <legend class="visually-hidden">Is object ID {{ person.object_id }} a contractor</legend>
+            <legend class="access-legend">Role</legend>
             <label class="sheet-control access-choice"><input type="checkbox" name="kind" value="contractor"{% if person.is_contractor %} checked{% endif %}><span>Contractor</span></label>
           </fieldset>
           <fieldset class="access-set">
-            <legend class="visually-hidden">Customers object ID {{ person.object_id }} can see</legend>
+            <legend class="access-legend">Customers</legend>
             {%- for customer in person.access %}
             <label class="sheet-control access-choice"><input type="checkbox" name="customer_id" value="{{ customer.id }}"{% if customer.held %} checked{% endif %}><span>{{ customer.name }}</span></label>
             {%- endfor %}
@@ -96,7 +104,7 @@
         </form>
       </li>
       {%- else %}
-      <li class="empty">{{ sheet_empty("Nobody has access. Assign someone who is waiting to give them access to a client organisation; tick more here later.") }}</li>
+      <li class="empty">{{ sheet_empty("Nobody has access yet.") }}</li>
       {%- endfor %}
     </ul>
   {% endcall %}
@@ -108,7 +116,7 @@
         {%- for row in audit %}
         {{ audit_row(row) }}
         {%- else %}
-        <li class="empty">{{ sheet_empty("Nothing logged yet. This log records access refusals, unassigned visits, missing order details, membership actions and sync activity.") }}</li>
+        <li class="empty">{{ sheet_empty("Nothing logged yet.") }}</li>
         {%- endfor %}
       </ul>
     </div>
@@ -118,40 +126,27 @@
 <aside class="sheet-aside">
   {%- set sync_actions %}
   <div class="sync-actions">
-    <form method="post" action="/admin/simulate-change" data-live-form>{{ busy_button("Stage next update", "sheet-inline-button") }}</form>
-    <form method="post" action="/admin/sync" data-live-form>{{ busy_button("Sync now") }}</form>
+    <form method="post" action="/admin/simulate-change" data-live-form>{{ busy_button("Simulate a change", "sheet-inline-button") }}</form>
+    <form method="post" action="/admin/sync" data-live-form>{{ busy_button("Update now") }}</form>
   </div>
   {%- endset %}
   {% call sheet_section("Data sync", "sync-heading", section_id="sync", extra_class="admin-section", heading_extra=icon("refresh-cw", "sm")) %}
     <div class="sheet-body sync-note" data-swap="sync-note">
       {%- if sync.pending %}
       {{ status("Changes waiting", "warning") }}
-      <p class="sheet-quiet">Upstream has changes that are not in the portal yet.</p>
+      <p class="sheet-quiet">The source data has changes that are not in {{ product_name }} yet.</p>
       {%- else %}
       {{ status("Up to date", "success") }}
-      <p class="sheet-quiet">The portal matches the upstream systems{% if sync.updated %} as of {{ sync.updated.time_text }}{% endif %}.</p>
       {%- endif %}
     </div>
     <dl class="sheet-facts sync-facts" aria-label="Sync">
-      <div><dt>Upstream</dt><dd data-swap="sync-upstream">{{ sync.upstream }}</dd></div>
-      <div><dt>Portal</dt><dd data-swap="sync-applied">{{ sync.applied }}</dd></div>
-      <div><dt>Synced</dt><dd data-swap="sync-updated">{% if sync.updated %}<time class="age" datetime="{{ sync.updated.iso }}">{{ sync.updated.age_text }}</time>{% else %}never{% endif %}</dd></div>
+      <div><dt>Source data</dt><dd data-swap="sync-upstream">{{ sync.upstream }}</dd></div>
+      <div><dt>In {{ product_name }}</dt><dd data-swap="sync-applied">{{ sync.applied }}</dd></div>
+      <div><dt>Last updated</dt><dd data-swap="sync-updated">{% if sync.updated %}<time class="age" datetime="{{ sync.updated.iso }}">{{ sync.updated.age_text }}</time>{% else %}never{% endif %}</dd></div>
     </dl>
-    {{ sync_actions }}
-  {% endcall %}
-
-  {% call sheet_section("Records in the portal", "counts-heading", section_id="records", extra_class="admin-section", heading_extra=icon("database", "sm")) %}
-    <ul class="sheet-list sheet-list-static admin-counts" role="list" data-live="sync-counts">
-      {%- for count in sync.counts %}
-      <li data-key="{{ count.key }}"><span class="sheet-split"><span>{{ count.label }}</span><strong class="tabular"><span data-roll>{{ count.total }}</span></strong></span>{% if count.changes_text %}<span class="sheet-row-sub tone-accent">{{ count.changes_text }}</span>{% endif %}</li>
-      {%- else %}
-      <li class="empty">{{ sheet_empty("No sync has run yet.") }}</li>
-      {%- endfor %}
-    </ul>
-  {% endcall %}
-
-  {% call sheet_section("Changed by the last sync", "changes-heading", count=sync.changes | length, count_swap="changes-count", section_id="changes", extra_class="admin-section", heading_extra=icon("git-compare-arrows", "sm")) %}
-    <ul class="sheet-list sheet-list-static admin-changes" role="list" data-live="sync-changes">
+    {#- What the last update changed, one row per record; the Changed figure gives the count, so an update that
+        changed nothing shows no list at all (app.css hides it while it has no rows). -#}
+    <ul class="sheet-list sheet-list-static admin-changes" role="list" aria-label="Changed by the last update" data-live="sync-changes">
       {%- for change in sync.changes %}
       <li data-key="{{ change.key }}">
         <span class="sheet-row-title">{{ change.subject }}</span>
@@ -163,8 +158,18 @@
         <span class="sheet-row-sub">{{ status(change.detail, "success" if change.kind == "new" else "danger") }}</span>
         {%- endif %}
       </li>
+      {%- endfor %}
+    </ul>
+    <p class="sheet-foot sheet-quiet" data-swap="changes-cut"{% if sync.changed_total == sync.changes | length %} hidden{% endif %}>Showing the first {{ sync.changes | length }}.</p>
+    {{ sync_actions }}
+  {% endcall %}
+
+  {% call sheet_section("Records in the portal", "counts-heading", section_id="records", extra_class="admin-section", heading_extra=icon("database", "sm")) %}
+    <ul class="sheet-list sheet-list-static admin-counts" role="list" data-live="sync-counts">
+      {%- for count in sync.counts %}
+      <li data-key="{{ count.key }}"><span class="sheet-split"><span>{{ count.label }}</span><strong class="tabular"><span data-roll>{{ count.total }}</span></strong></span>{% if count.changes_text %}<span class="sheet-row-sub tone-accent">{{ count.changes_text }}</span>{% endif %}</li>
       {%- else %}
-      <li class="empty">{{ sheet_empty("Nothing. The portal already matched upstream.") }}</li>
+      <li class="empty">{{ sheet_empty("No update has run yet.") }}</li>
       {%- endfor %}
     </ul>
   {% endcall %}

@@ -1,11 +1,11 @@
-{#- Explains what the portal records about an account and when it is deleted.
+{#- Explains what TrendCraft records about an account and when it is deleted.
     Rendered by privacy_page, with an optional return link to the visitor's account.
     Without it visitors could not see what account information the portal keeps. -#}
 {% extends "base.html" %}
 {% from "_parts.html" import page_head, sheet_section, sheet_action %}
 
 {% block band %}
-{{ page_head("Privacy", back=help_back, meta="How the portal uses your account information", alone=true) }}
+{{ page_head("Privacy", back=help_back, alone=true) }}
 {% endblock %}
 
 {% block content %}
@@ -13,19 +13,18 @@
 <div class="sheet-main">
   {% call sheet_section("What we store", "privacy-stored", section_id="stored") %}
     <div class="sheet-prose">
-      <p>The portal stores your organisation’s Tenant ID and your account’s Object ID from Microsoft sign-in. It also stores your first and last visit, staff status and the client organisations you can access.</p>
-      <p>For the demonstration, linked fictional People records include the display name and profile photo retrieved from the demo directory.</p>
-      <p id="audit-entry">The audit log records access refusals, unavailable pages, staff actions and data syncs. Entries can include the two identifiers, page path and time.</p>
+      <p>{{ product_name }} stores your Organisation ID and Account ID from your Microsoft sign-in. It also stores your first and last visit, whether you are staff and the client organisations you can access.</p>
+      <p id="audit-entry">The audit log records refused access, unavailable pages, staff actions and data updates. An entry can include the two IDs, the page address and the time.</p>
     </div>
   {% endcall %}
   {% call sheet_section("What we do not store", "privacy-not-stored", section_id="not-stored") %}
     <div class="sheet-prose">
-      <p>The name from your sign-in is used for display and is not saved in your portal account or audit log. Your sign-in email address is not stored in your portal account or audit log and does not decide what you can access. The portal does not store your IP address. Contact and learner records can include their own names and email addresses.</p>
+      <p>The name from your sign-in is shown on screen but not saved in your account or the audit log. Your sign-in email address is not stored either, and does not decide what you can access. {{ product_name }} does not store your IP address. Contact and learner records can include their own names and email addresses.</p>
     </div>
   {% endcall %}
   {% call sheet_section("Where it appears", "privacy-where", section_id="where") %}
     <div class="sheet-prose">
-      <p>You can find your identifiers under Support details in My account. Staff can view account access and audit entries in Admin.</p>
+      <p>Your two IDs are under Support details in My account. Staff can see account access and audit entries in Admin.</p>
     </div>
   {% endcall %}
   {% call sheet_section("Deletion", "privacy-deleted", section_id="deletion") %}
@@ -36,7 +35,6 @@
 </div>
 <aside class="sheet-aside">
   {% call sheet_section("Need help?", "privacy-help") %}
-    <div class="sheet-prose"><p>Find answers about sign-in, access and portal records.</p></div>
     <ul class="sheet-list sheet-actions" role="list">{{ sheet_action("/faq" ~ public_help_query, "Open FAQ") }}</ul>
   {% endcall %}
 </aside>

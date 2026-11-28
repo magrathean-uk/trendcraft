@@ -44,6 +44,9 @@ NO_STORE = {"Cache-Control": "private, no-store"}
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
 TEMPLATES = Jinja2Templates(directory=str(APP_DIR / "templates"))
+# The product's name wherever a person sees it: tab titles, the rail, the sign-in page, help e-mails and order PDFs.
+PRODUCT_NAME = order_documents.SUPPLIER  # defined once, in the order PDF module, which cannot import this one
+TEMPLATES.env.globals["product_name"] = PRODUCT_NAME
 # Example exercises are written separately from course records; a course without one shows none.
 _COURSE_SAMPLE_EXERCISES = {
     sample["product_id"]: sample
@@ -74,7 +77,7 @@ SWITCH_REFUSED = "switch refused"
 SWITCH_RETURNS = ("/", "/orders", "/products", "/people", "/reports")
 CROSS_SITE_FORM_REFUSED = "cross-site form refused"
 FORM_BODY_LIMIT = 64 * 1024
-FORM_POST_PATHS = {"/switch", "/admin/assign", "/admin/remove", "/admin/access"}
+FORM_POST_PATHS = {"/switch", "/admin/assign", "/admin/access"}
 
 
 class FormBodyLimit:
@@ -243,7 +246,6 @@ def create_app():
     web.add_api_route("/admin", admin_page, methods=["GET"])
     web.add_api_route("/admin/audit-rows", audit_rows, methods=["GET"])
     web.add_api_route("/admin/assign", assign_user, methods=["POST"])
-    web.add_api_route("/admin/remove", remove_user, methods=["POST"])
     web.add_api_route("/admin/access", set_access, methods=["POST"])
     web.add_api_route("/admin/simulate-change", simulate_change, methods=["POST"])
     web.add_api_route("/admin/sync", sync_now, methods=["POST"])
@@ -587,7 +589,7 @@ def order_row(order):
             "product_names": order.get("product_names", []),
             "purchase_lines": [
                 {**line,
-                 "quantity_label": plural(line["quantity"], "booked unit", "booked units"),
+                 "quantity_label": plural(line["quantity"], "unit", "units"),
                  "unit_price": pounds_text(line["unit_price_pence"])
                  if line.get("unit_price_pence") is not None else None,
                  "line_amount": pounds_text(line["quantity"] * line["unit_price_pence"])
@@ -602,9 +604,6 @@ def order_row(order):
 def orders_values(orders, tokens=None):
     open_rows = [order_row(o) for o in orders if o["status"] in data.OPEN_ORDER_STATUSES]
     closed_rows = [order_row(o) for o in orders if o["status"] not in data.OPEN_ORDER_STATUSES]
-    total = sum(o["total_pence"] for o in orders)
-    open_count = sum(1 for o in orders if o["status"] in data.OPEN_ORDER_STATUSES)
-    summary = [plural(len(orders), "order", "orders"), f"{open_count:,} open"] if orders else None
     has_recorded_prices = any(
         order["show_recorded_prices"] and any(line["unit_price"] is not None for line in order["purchase_lines"])
         for order in closed_rows
@@ -668,16 +667,18 @@ def orders_values(orders, tokens=None):
          ]}
         for course in ranked_courses
     ] if paid_total and paid_total == recorded_paid_total else []
-    return {"summary": summary, "sections": [{"title": "Open", "orders": open_rows},
-                                             {"title": "Closed", "orders": closed_rows,
-                                              "has_recorded_prices": has_recorded_prices}],
+    return {"sections": [{"title": "Open", "orders": open_rows},
+                         {"title": "Closed", "orders": closed_rows, "has_recorded_prices": has_recorded_prices}],
             "has_course_formats": has_course_formats, "paid_spend": paid_spend,
             "paid_spend_total": pounds_text(paid_total) if paid_spend else None}
 
 
-def order_detail_values(order, from_overview):
+def order_detail_values(order, from_overview, programmes=()):
+    """The order page's values; programmes (run on its courses) link through their course's line on this order."""
     look = order_look(order["status"])
     parent = {"order": order["order_id"], "from": "overview" if from_overview else None}
+    line_of = {line["product_id"]: str(line["line_id"]) for line in reversed(order["lines"])}  # a course's first line
+    origin = {"order": str(order["order_id"]), "section": "overview" if from_overview else "orders"}
     lines = [{"title": line["product_name"], "target": f"line-{line['line_id']}",
               "href": learning_href(f"/products/{line['product_id']}", {**parent, "line": line["line_id"]}),
               "reference": line["product_reference"],
@@ -688,19 +689,21 @@ def order_detail_values(order, from_overview):
             "document_href": f"/orders/{order['order_id']}/document.pdf",
             "document_label": "Receipt PDF" if order["status"] == "paid" else "Order PDF",
             "quantity": number_text(sum(line["quantity"] for line in order["lines"])),
-            "line_count": number_text(len(lines)),
+            "courses": plural(len(line_of), "course", "courses"),
+            "course_scope": "this course" if len(line_of) == 1 else "these courses",
             "amount": pounds_text(order["total_pence"]), "date_text": short_date(order["ordered_on"]),
-            "lines": lines}
+            "lines": lines, "programmes": [
+                course_programme_row(g, {**origin, "line": line_of[g["product_id"]]}, f"order-programme-{g['programme_id']}")
+                for g in programmes if g["product_id"] in line_of]}
 
 
 def order_figures(order):
-    """Order total, Ordered, Order items and Booked units, from the order's own lines."""
-    lines = len(order["lines"])
+    """Order total, Ordered, Status and Booked units (across how many courses): each stated here and nowhere below."""
     return [
-        {"label": "Order total", "sign": "£", "value": order["amount"], "note": plural(lines, "order item", "order items")},
-        {"label": "Ordered", "value": order["date_text"], "note": order["status"]},
-        {"label": "Order items", "value": order["line_count"], "note": "Courses on this order"},
-        {"label": "Booked units", "value": order["quantity"], "note": f"Across {plural(lines, 'course', 'courses')}"},
+        {"label": "Order total", "sign": "£", "value": order["amount"]},
+        {"label": "Ordered", "value": order["date_text"]},
+        {"label": "Status", "value": order["status"]},
+        {"label": "Booked units", "value": order["quantity"], "note": "Across " + order["courses"]},
     ]
 
 
@@ -739,7 +742,6 @@ def product_row(product):
 
 
 def product_detail_values(product, origin):
-    today = datetime.datetime.now(UK_TIME).date()
     return {**product_row(product), "orders": [
         {"href": origin["href"] if origin and origin["order"] == str(order["order_id"]) else f"/orders/{order['order_id']}",
          "title": order["reference"],
@@ -749,11 +751,15 @@ def product_detail_values(product, origin):
          "date_text": short_date(order["ordered_on"]),
          "quantity": plural(order["quantity"], "unit", "units"), **order_look(order["status"])}
         for order in product["orders"]
-    ], "programmes": [{**programme_summary(g, today, "products", origin),
-                       "enrolled": number_text(g["enrolled"]), "completed": number_text(g["completed"]),
-                       "has_enrolments": bool(g["enrolled"]),
-                       "in_progress": g["in_progress"], "withdrawn": g["withdrawn"],
-                       "target": f"course-programme-{g['programme_id']}"} for g in product["programmes"]]}
+    ], "programmes": [course_programme_row(g, origin, f"course-programme-{g['programme_id']}")
+                      for g in product["programmes"]]}
+
+
+def course_programme_row(g, origin, target):
+    """A row of the Programmes register on a course or an order: the programme, its state and its learners."""
+    return {**programme_summary(g, datetime.datetime.now(UK_TIME).date(), "products", origin), "target": target,
+            "enrolled": number_text(g["enrolled"]), "completed": number_text(g["completed"]), "has_enrolments": bool(g["enrolled"]),
+            "in_progress": g["in_progress"], "withdrawn": g["withdrawn"]}
 
 
 def product_figures(product):
@@ -927,13 +933,10 @@ ENROLMENT_TONES = {"in progress": "accent", "completed": "success", "withdrawn":
 
 def person_figures(person):
     """A learner's Enrolments, Completed (n of n), Average attendance and Average score, from the enrolments the page
-    lists. An organisation contact has no enrolments, so the same four figures say so rather than show a number."""
+    lists. An organisation contact is not in training, so their page has none: its head stands alone."""
     enrolments = person["enrolments"]
     if person["kind"] != "Learner":
-        none = "Not recorded"
-        return [figure("Enrolments", "0", note="Not enrolled in training"),
-                figure("Completed", "-", note=none), figure("Average attendance", "-", note=none),
-                figure("Average score", "-", note=none)]
+        return []
     total = len(enrolments)
     completed = sum(1 for enrolment in enrolments if enrolment["status"] == "Completed")
     in_progress = sum(1 for enrolment in enrolments if enrolment["status"] == "In progress")
@@ -981,7 +984,7 @@ def programme_checkpoint(row):
 
 SECTION_CRUMBS = {
     "overview": ("/", "Overview"), "orders": ("/orders", "Orders"),
-    "products": ("/products", "Products"), "reports": ("/reports", "Reports"),
+    "products": ("/products", "Courses"), "reports": ("/reports", "Reports"),
 }
 
 
@@ -1060,7 +1063,6 @@ def programme_detail_values(programme, source, origin, role_view=False, selected
             "ends_text": short_date(programme["ends_on"]),
             "product_href": learning_href(f"/products/{programme['product_id']}", course_order_params(origin, "from")),
             "product_name": programme["product_name"],
-            "roster_count": len(programme["roster"]),
             "roles": sorted(roles.values(), key=lambda role: (-role["in_progress"], role["name"].casefold())),
             "role_view": role_view,
             "status_view_href": programme_href(programme["programme_id"], source, origin, course_entry) + "#roster-heading",
@@ -1206,8 +1208,20 @@ def report_role_counts(programme):
             if count]
 
 
+def programme_end_order(programme):
+    """The one order running programmes take on Overview and Reports: ending soonest first, then by name."""
+    ends_on = programme["ends_on"] or datetime.date.max
+    return ends_on, programme["name"].casefold(), programme["name"], programme["reference"]
+
+
+def lead_programme(running):
+    """The running programme whose roles Overview and Reports both follow up: the first, in programme_end_order, with
+    learners in progress. running is already in that order; None when nobody is in progress."""
+    return next((programme for programme in running if programme["follow_up_text"]), None)
+
+
 def overview_programmes(programmes):
-    """Running customer programmes, ending soonest first, with their learner progress."""
+    """Running customer programmes, in programme_end_order, with their learner progress."""
     today = datetime.datetime.now(UK_TIME).date()
     rows = []
     for programme in programmes:
@@ -1217,13 +1231,9 @@ def overview_programmes(programmes):
         enrolled = programme["enrolled"] or 0
         completed = programme["completed"] or 0
         in_progress = programme["in_progress"] or 0
-        end_date = programme["ends_on"]
-        end_text = f"{end_date.day} {end_date:%B}"
-        if end_date.year != today.year:
-            end_text += f" {end_date.year}"
-        rows.append((end_date, programme["reference"], {
+        rows.append((programme_end_order(programme), {
             "name": programme["name"],
-
+            "programme_id": programme["programme_id"],
             "reference": programme["reference"],
             "href": programme_href(programme["programme_id"], "overview"),
             "completion_text": f"{completed:,} of {enrolled:,}" if enrolled else "No learners enrolled",
@@ -1236,12 +1246,12 @@ def overview_programmes(programmes):
             "role_coverage": role_coverage_values(programme, "overview"),
             "latest_completion": latest_completion_values(programme, "overview"),
             "handover": handover,
-            "completed_share": share(completed, enrolled),
-            "end_text": end_text,
+            "dates_text": date_range(programme["starts_on"], programme["ends_on"]),
             "attendance": None if programme["attendance_pct"] is None else int(programme["attendance_pct"]),
+            "score": None if programme.get("average_score") is None else int(programme["average_score"]),
         }))
-    rows.sort(key=lambda row: row[:2])
-    return [row[2] for row in rows]
+    rows.sort(key=lambda row: row[0])
+    return [row[1] for row in rows]
 
 
 def share(part, whole):
@@ -1256,7 +1266,7 @@ COURSE_SLOTS = 6  # --course-1 to --course-6 in tokens.css; a seventh and later 
 
 def course_tokens(products):
     """Each course in the customer's catalogue gets its colour token in catalogue order (name, then reference, as
-    Products lists them), so a course has the same colour on every page that shows it."""
+    Courses lists them), so a course has the same colour on every page that shows it."""
     return {str(product["product_id"]): f"course-{index + 1}" if index < COURSE_SLOTS else "course-other"
             for index, product in enumerate(products)}
 
@@ -1367,7 +1377,10 @@ def reports_values(programmes, learners):
             "starts_iso": g["starts_on"].isoformat() if g["starts_on"] else "",
             "ends_iso": g["ends_on"].isoformat() if g["ends_on"] else "",
             "index": index,
+            "order": programme_end_order(g),
         })
+    # Running programmes lead, in the order Overview uses; the others keep the order they were read in.
+    rows.sort(key=lambda row: (0, row["order"]) if row["state"]["label"] == "Running" else (1, (row["index"],)))
     enrolled = sum(g["enrolled"] or 0 for g in programmes)
     completed = sum(g.get("completed") or 0 for g in programmes)
     totals = [{"label": "Programmes", "value": number_text(len(programmes)), "unit": ""},
@@ -1376,10 +1389,12 @@ def reports_values(programmes, learners):
                "unit": "%" if enrolled else ""}]
     completion_detail = (f"{completed:,} of {plural(enrolled, 'enrolment', 'enrolments')} completed"
                          if enrolled else "No enrolments")
-    primary = next((row for row in rows if row["state"]["label"] == "Running" and row["follow_up_text"]), None)
+    primary = lead_programme([row for row in rows if row["state"]["label"] == "Running"])
+    states = Counter(row["state"]["label"] if row["state"]["label"] in ("Running", "Finished") else "Upcoming"
+                     for row in rows)
+    summary = [f"{states[label]:,} {label.lower()}" for label in ("Running", "Upcoming", "Finished") if states[label]]
     return {"programmes": rows, "primary_report": primary, "totals": totals, "completion_detail": completion_detail, "scale": [100, 75, 50, 25, 0],
-            "summary": [plural(len(programmes), "programme", "programmes"),
-                        plural(learners, "learner", "learners")] if programmes else None}
+            "summary": summary or None}
 
 
 # ---------- the staff page ----------
@@ -1392,8 +1407,8 @@ AUDIT_LOOK = {
     "staff assign": ("Membership change", "user-check", "success"),
     "switch customer": ("Organisation switch", "refresh-cw", "accent"),
     "contractor mark": ("Contractor mark", "user-check", "neutral"),
-    "simulate change": ("Upstream change", "git-compare-arrows", "accent"),
-    "sync": ("Sync", "refresh-cw", "accent"),
+    "simulate change": ("Source change", "git-compare-arrows", "accent"),
+    "sync": ("Data update", "refresh-cw", "accent"),
 }
 AUDIT_OUTCOME_LOOK = {
     STAFF_ACCESS_REFUSED: ("Staff access refused", "shield-x", "danger"),
@@ -1443,10 +1458,13 @@ def detail(label, value, is_id=False):
 
 
 def user_row(row, customers=()):
-    """One person on the staff page. access: one entry per customer (id, name, held), for the tick boxes."""
+    """One person on the staff page. access: one entry per customer (id, name, held), for the tick boxes. name is the
+    directory display name of the People record linked to this sign-in, if any; reference tells people apart
+    without one: the object ID's first group, which staff can match against the ID the person sees."""
     held = set(row["customer_ids"] or [])
     names = list(row["customer_names"] or [])
     return {"key": str(row["user_id"]), "user_id": str(row["user_id"]), "object_id": str(row["object_id"]),
+            "name": row.get("display_name"), "reference": "Account " + str(row["object_id"]).split("-", 1)[0],
             "tenant_id": str(row["tenant_id"]), "first_seen": short_date_time(row["first_seen"]),
             "last_seen": short_date_time(row["last_seen"]), "customer": ", ".join(names),
             "access": [{"id": str(c["customer_id"]), "name": c["name"], "held": c["customer_id"] in held}
@@ -1467,9 +1485,12 @@ def sync_values(report):
     if report["synced_at"] is not None:
         age = int((datetime.datetime.now(datetime.timezone.utc) - report["synced_at"]).total_seconds())
     pending = report["upstream_snapshot"] != report["applied_snapshot"]
-    return {"upstream": f"snapshot {report['upstream_snapshot']}",
-            "applied": f"snapshot {report['applied_snapshot']}" if report["applied_snapshot"] else "nothing yet",
+    # The list of changes keeps at most sync.LONGEST_DIFF_KEPT records; the total comes from the per-table counts.
+    changed_total = sum(count.get(kind) or 0 for count in (report["counts"] or {}).values() for kind in changes_word)
+    return {"upstream": f"version {report['upstream_snapshot']}",
+            "applied": f"version {report['applied_snapshot']}" if report["applied_snapshot"] else "nothing yet",
             "pending": pending, "updated": updated_values(report["synced_at"], age), "counts": counts,
+            "changed_total": changed_total,
             # Entries from before records were grouped were plain text; the next sync replaces them.
             "changes": [change_for_screen(entry) for entry in (report["diff"] or []) if isinstance(entry, dict)]}
 
@@ -1552,15 +1573,15 @@ def how_it_works_page(request: Request):
     helpdesk_href = email_action(helpdesk_email)
     if not helpdesk_href:
         helpdesk_email = ""
-        helpdesk_href = "mailto:?subject=" + quote("Client Portal help", safe="")
+        helpdesk_href = "mailto:?subject=" + quote(f"{PRODUCT_NAME} help", safe="")
     else:
-        helpdesk_href += "?subject=" + quote("Client Portal help", safe="")
+        helpdesk_href += "?subject=" + quote(f"{PRODUCT_NAME} help", safe="")
     return render_page(request, "how_it_works.html", page_title="FAQ",
                        helpdesk_email=helpdesk_email, helpdesk_href=helpdesk_href)
 
 
 def signed_out_page(request: Request):
-    response = render_page(request, "signed_out.html", page_title="Portal sign-out")
+    response = render_page(request, "signed_out.html", page_title="Signed out")
     response.delete_cookie(owner_auth.COOKIE, path="/", secure=True, httponly=True, samesite="strict")
     return response
 
@@ -1635,38 +1656,31 @@ def switch_local_user(label: str):
 # ---------------------------------------------------------------------------
 
 def overview_meta(running):
-    """"1 programme running · 14 learners enrolled" under the Overview title."""
+    """"2 programmes running" under the Overview title: the scope of the four figures, which count across them."""
     if not running:
         return "No programmes running"
-    learners = sum(programme["enrolled"] for programme in running)
-    return (f"{plural(len(running), 'programme', 'programmes')} running · "
-            f"{plural(learners, 'learner', 'learners')} enrolled")
+    return f"{plural(len(running), 'programme', 'programmes')} running"
 
 
-def overview_figures(running):
-    """The four Overview figures, all about the programme ending soonest (the one the first section shows)."""
-    lead = running[0] if running else None
-    if lead is None:
-        none = "No programme running"
-        return [{"label": "In progress", "value": "0", "unit": "learners", "note": none},
-                {"label": "Completed", "value": "0", "unit": "learners", "note": none},
-                {"label": "Average attendance", "value": "-", "note": none},
-                {"label": "Days left", "value": "-", "note": none}]
-    dates = lead["handover"]
-    attendance = lead["attendance"]
+def overview_figures(running, attendance):
+    """The four Overview figures, each across every running programme; each programme's own figures are in its section.
+    attendance is the average recorded attendance over those programmes' enrolments, or None."""
+    in_progress = sum(programme["in_progress"] for programme in running)
+    completed = sum(programme["completed"] for programme in running)
+    enrolled = sum(programme["enrolled"] for programme in running)
+    remaining = [programme["handover"]["remaining_days"] for programme in running if programme["handover"]]
     return [
-        {"label": "In progress", "value": f"{lead['in_progress']:,}",
-         "unit": "learner" if lead["in_progress"] == 1 else "learners", "note": lead["name"]},
-        {"label": "Completed", "value": f"{lead['completed']:,}", "unit": f"of {lead['enrolled']:,}",
-         "meter": {"share": lead["completed_share"], "series": "success",
-                   "label": f"{lead['completed']:,} of {lead['enrolled']:,} learners completed"}},
+        {"label": "In progress", "value": f"{in_progress:,}", "unit": "learner" if in_progress == 1 else "learners"},
+        {"label": "Completed", "value": f"{completed:,}", "unit": f"of {enrolled:,}",
+         "meter": {"share": share(completed, enrolled), "series": "success",
+                   "label": f"{completed:,} of {enrolled:,} learners completed"}},
         {"label": "Average attendance", "value": "-" if attendance is None else f"{attendance}%",
          "href": "/reports#attendance", "link_label": "Average attendance, by completion month in Reports",
          **({"note": "Not recorded"} if attendance is None else
             {"meter": {"share": attendance, "series": "series-attendance",
                        "label": f"{attendance}% average attendance"}})},
-        {"label": "Days left", "value": f"{dates['remaining_days']:,}" if dates else "-",
-         "note": f"Ends {lead['end_text']}"},
+        {"label": "Days left", "value": f"{min(remaining):,}" if remaining else "-",
+         "note": "Until the next programme ends" if remaining else None},
     ]
 
 
@@ -1691,19 +1705,21 @@ def overview_page(request: Request):
     if (identity.PRINCIPAL_HEADER not in request.headers and not identity.shim_is_enabled()
             and owner_auth.session_identity(request.cookies) is None):
         return render_page(request, "landing.html", page_title="Sign in")
-    today = datetime.datetime.now(UK_TIME).date()
-    period = activity.month_start(today, -11), today
-    caller, user, (page, stamp) = run_customer_request(
-        request, lambda conn: read_consistent_learning(conn, lambda c: with_course_months(c, data.read_overview_page(c, period))))
+    def read(conn):
+        page = data.read_overview_page(conn)
+        page["running"] = overview_programmes(page["programmes"])
+        page["attendance"] = data.read_average_attendance(conn, [row["programme_id"] for row in page["running"]])
+        return page
+
+    caller, user, (page, stamp) = run_customer_request(request, lambda conn: read_consistent_learning(conn, read))
     next_session = os.environ.get("PORTAL_NEXT_SESSION", "").strip()
-    running = overview_programmes(page["programmes"])
+    running = page["running"]
     return render_page(
         request, "overview.html", **signed_in_values(caller, user, page["customer"], "overview", "Overview"),
         sync_overdue=overdue_values(stamp),
-        figures=overview_figures(running), head_meta=overview_meta(running),
+        figures=overview_figures(running, page["attendance"]), head_meta=overview_meta(running),
         recent_orders=[order_row(o) for o in page["recent_orders"]],
-        running_programmes=running,
-        training=training_values(page, today),
+        running_programmes=running, lead=lead_programme(running),
         contact=contact_values(contact_override() or page["contact"]),
         next_session={"title": next_session} if next_session else None)
 
@@ -1719,7 +1735,7 @@ def orders_figures(orders):
          "note": f"Latest {short_date(max(dates))}" if dates else "None placed yet"},
         {"label": "Open", "value": f"{open_count:,}", "unit": f"of {len(orders):,}",
          "meter": {"share": share(open_count, len(orders)), "label": f"{open_count:,} of {len(orders):,} orders open"}},
-        {"label": "Total value", "sign": "£", "value": pounds_text(total), "note": "All orders"},
+        {"label": "Total value", "sign": "£", "value": pounds_text(total)},
         {"label": "Paid", "sign": "£", "value": pounds_text(paid),
          "meter": {"share": share(paid, total), "series": "success",
                    "label": f"£{pounds_text(paid)} of £{pounds_text(total)} paid"}},
@@ -1775,7 +1791,7 @@ def order_page(request: Request, order_id: str):
         db.write_audit("detail not found", "not-found page shown", route_of(request),
                        caller.tenant_id, caller.object_id, user.customer_id, order_id)
         raise NotFound()
-    order = order_detail_values(page["order"], from_overview)
+    order = order_detail_values(page["order"], from_overview, page["programmes"])
     section = "overview" if from_overview else "orders"
     crumbs = [SECTION_CRUMBS["overview"]] if from_overview else [(f"/orders#{order['target']}", "Orders")]
     paid_return_href = None
@@ -1829,29 +1845,20 @@ def products_page(request: Request):
     caller, user, (page, stamp) = run_customer_request(
         request, lambda conn: (data.read_products_page(conn), data.read_sync_stamp(conn)))
     products = page["products"]
-    booked = [product for product in products if page["bookings"].get(product["product_id"])]
     units = sum(page["bookings"].get(product["product_id"]) or 0 for product in products)
-    formats = {product["format"] for product in products if product["format"]}
+    prices = sorted({product["price_pence"] for product in products})
     figures = [
-        figure("Products", number_text(len(products)), note="In your catalogue"),
-        figure("Booked", number_text(len(booked)), f"of {len(products):,}",
-               meter={"share": share(len(booked), len(products)), "label": f"{len(booked):,} of {len(products):,} products booked"}),
+        figure("Courses", number_text(len(products)), note="In your catalogue"),
         figure("Booked units", number_text(units), note="Across all orders not cancelled"),
-        figure("Formats", number_text(len(formats)), note="Ways the courses are delivered"),
+        figure("Programmes", number_text(page["programmes"]), note="Run on these courses"),
+        figure("List prices", pounds_text(prices[0]) if prices else "-", f"to £{pounds_text(prices[-1])}" if len(prices) > 1 else None,
+               sign="£" if prices else None, note=None if len(prices) > 1 else "Per learner"),
     ]
-    rows = [{**product_row(product), "units": number_text(page["bookings"].get(product["product_id"]) or 0)}
-            for product in products]
-    format_counts = {}
-    for product in products:
-        name = product["format"] or "Format not specified"
-        format_counts[name] = format_counts.get(name, 0) + 1
     return render_page(request, "products.html",
-                       **signed_in_values(caller, user, page["customer"], "products", "Products"),
-                       sync_overdue=overdue_values(stamp), figures=figures, products=rows,
-                       course_usage=course_usage(products, page["bookings"]),
-                       booked_units=units,
-                       formats=sorted(format_counts.items(), key=lambda item: (-item[1], item[0])),
-                       summary=[plural(len(products), "product", "products")] if products else None)
+                       **signed_in_values(caller, user, page["customer"], "products", "Courses"),
+                       sync_overdue=overdue_values(stamp), figures=figures,
+                       products=[product_row(product) for product in products],
+                       course_usage=course_usage(products, page["bookings"]))
 
 
 def product_page(request: Request, product_id: str):
@@ -1874,7 +1881,7 @@ def product_page(request: Request, product_id: str):
     if origin:
         crumbs = [SECTION_CRUMBS[active_nav], (origin["href"], origin["reference"])]
     else:
-        crumbs = [(f"/products#{product_view['target']}", "Products")]
+        crumbs = [(f"/products#{product_view['target']}", "Courses")]
     return render_page(request, "product_detail.html",
                        **signed_in_values(caller, user, page["customer"], active_nav, product["name"]),
                        crumbs=crumbs, product=product_view, booking=origin,
@@ -1896,7 +1903,7 @@ def people_page(request: Request):
     learner_roles = {(person["job_title"] or "").strip().casefold() for person in page["learners"]
                      if (person["job_title"] or "").strip()}
     people_figures = [
-        figure("People", number_text(len(page["contacts"]) + len(page["learners"])), note="Contacts and learners"),
+        figure("People", number_text(len(page["contacts"]) + len(page["learners"]))),
         figure("Contacts", number_text(len(page["contacts"])), note="People you work with"),
         figure("Learners", number_text(len(page["learners"])), note="Enrolled in training"),
         figure("Roles", number_text(len(learner_roles)), note="Recorded learner roles"),
@@ -1910,6 +1917,7 @@ def people_page(request: Request):
     ]
     counts = {section["key"]: len(section["people"]) for section in sections}
     counts["all"] = sum(counts.values())
+    searched_learners = sections[1]["people"]
     role_people = person_rows(page["learners"], context, history) if context["role"] else []
     if context["role"]:
         sections[1]["people"] = role_people
@@ -1923,11 +1931,12 @@ def people_page(request: Request):
     elif len(page["learners"]) > PEOPLE_ROLE_GROUPS_FROM and sections[1]["people"]:
         # A long register gets landmarks: the learners split by role; a role with no match is left out.
         sections = [sections[0], *role_sections(sections[1]["people"])]
-    role_counts = Counter(recorded_role(person["job_title"]) for person in page["learners"])
+    # Learners by role counts the learners the search found, and each role keeps the search when it filters.
+    role_counts = Counter(recorded_role(person["job_title"]) for person in searched_learners)
     most = max(role_counts.values(), default=0)
     learners_by_role = [
         {"name": name, "count": count, "share": share(count, most), "current": name.casefold() == context["role"].casefold(),
-         "href": learning_href("/people", {"view": "learners", "role": name}) if name != "No role recorded" else None}
+         "href": learning_href("/people", {"q": query, "view": "learners", "role": name}) if name != "No role recorded" else None}
         for name, count in sorted(role_counts.items(), key=lambda item: (-item[1], item[0].casefold()))
     ]
     return render_page(request, "people.html", **signed_in_values(caller, user, page["customer"], "people", "People"),
@@ -1993,7 +2002,7 @@ def person_page(request: Request, person_id: str):
         crumbs[-1] = (f"{crumbs[-1][0]}#{person_target(wanted)}", crumbs[-1][1])
     provider_href = None
     provider = contact_values(contact_override() or page["contact"])
-    if person["kind"] == "learner" and provider:
+    if provider:
         provider_href = learning_href("/contact", {"from": "people", "person": wanted, **provider_context})
     person_values = person_detail_values(person, programme_id, programme_return)
     return render_page(request, "person_detail.html",
@@ -2085,7 +2094,7 @@ def reports_figures(totals, learners, completion_detail):
     completion = by_label["Completion"]
     share_value = int(completion["value"]) if completion["unit"] == "%" else None
     return [
-        figure("Programmes", by_label["Programmes"]["value"], note="Running and finished"),
+        figure("Programmes", by_label["Programmes"]["value"]),
         figure("Enrolments", by_label["Enrolments"]["value"], note="Across programmes"),
         figure("Completion", completion["value"] + completion["unit"],
                meter={"share": share_value, "series": "success", "label": completion_detail}
@@ -2112,8 +2121,8 @@ def contact_page(request: Request):
         context = people_context(request)
         active_nav, crumbs = "people", people_crumbs(context)
         person = page["person"]
-        if person and person["kind"] == "learner":
-            if programme:
+        if person:
+            if programme and person["kind"] == "learner":
                 question_context = {"programme": programme["name"], "learner": person["full_name"],
                                     **programme_checkpoint(programme),
                                     "completed_on": short_date(programme["completed_on"]) if programme["completed_on"] else None,
@@ -2140,16 +2149,17 @@ def contact_page(request: Request):
                 f"Programme: {' '.join(question_context['programme'].split())}",
                 f"Programme reference: {' '.join(reference.split())}",
                 f"Learner: {' '.join(question_context['learner'].split())}",
-                f"Portal status: {question_context['status']}",
+                f"Recorded status: {question_context['status']}",
                 f"Recorded completion date: {question_context['completed_on'] or 'Not recorded'}",
             ]
             if stamp and stamp["synced_at"]:
                 synced = uk_time(stamp["synced_at"]).strftime("%d/%m/%y %H:%M %Z")
-                draft_lines.append(f"Portal last synced: {synced}")
+                draft_lines.append(f"Records last updated: {synced}")
             draft_body = "\n".join(draft_lines + ["", "Thank you"])
             draft_href = contact_email_href + "&body=" + quote(draft_body.replace("\n", "\r\n"), safe="")
     return render_page(request, "contact.html",
-                       **signed_in_values(caller, user, page["customer"], active_nav, "Point of contact"),
+                       **signed_in_values(caller, user, page["customer"], active_nav,
+                                          contact["name"] if contact else "Point of contact"),
                        crumbs=crumbs, contact=contact, contact_email_href=contact_email_href,
                        question_context=question_context, draft_body=draft_body, draft_href=draft_href,
                        learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"]) if question_context and stamp else None)
@@ -2160,21 +2170,14 @@ def who_am_i_page(request: Request):
     with db.customer_request(caller.tenant_id, caller.object_id) as (conn, user):
         page = data.read_who_am_i_page(conn) if user.customer_id is not None else {"customer": None}
         stamp = data.read_sync_stamp(conn) if user.customer_id is not None else None
-    destinations = {
-        "overview": ("overview", "/", "Overview"),
-        "orders": ("orders", "/orders", "Orders"),
-        "products": ("products", "/products", "Products"),
-        "people": ("people", "/people", "People"),
-        "reports": ("reports", "/reports", "Reports"),
-        "admin": ("admin", "/admin", "Admin"),
-    }
-    source = request.query_params.get("from", "overview")
-    if source not in destinations or (source == "admin" and not user.is_staff):
-        source = "overview"
-    active_nav, back_href, back_label = destinations[source]
+    # The section the account menu was opened from stays lit and the help links carry it; opened any other way,
+    # no section is lit, because My account belongs to none of them.
+    source = request.query_params.get("from")
+    if source not in ("overview", "orders", "products", "people", "reports", "admin") or (
+            source == "admin" and not user.is_staff):
+        source = None
     return render_page(request, "me.html",
-                       **signed_in_values(caller, user, page["customer"], active_nav, "My account"),
-                       back_href=back_href, back_label=back_label,
+                       **signed_in_values(caller, user, page["customer"], source, "My account"),
                        learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"])
                        if stamp else None)
 
@@ -2214,7 +2217,7 @@ def switch_customer(request: Request, customer_id: str = Form(""), return_to: st
     """Make another of the caller's customers the one their pages show. The form names the customer by ID; the
     database stores the choice on the caller's own user row and refuses any customer they hold no membership
     for. A refusal, of whatever kind, gets the not-found page and an audit row; a switch gets an audit row and
-    returns to the same section (Overview, Orders, Products, People or Reports), or else to Overview."""
+    returns to the same section (Overview, Orders, Courses, People or Reports), or else to Overview."""
     caller = signed_in_caller(request)
     if not is_same_origin(request):
         db.write_audit("switch customer", CROSS_SITE_FORM_REFUSED, route_of(request), caller.tenant_id, caller.object_id)
@@ -2254,7 +2257,7 @@ def admin_page(request: Request):
         figure("Customers", number_text(len(customers)), note="Client organisations in the portal"),
         {**figure("With access", number_text(len(values["members"])), note=members_note(values["members"])), "swap": "figure-members"},
         {**figure("Waiting", number_text(len(values["pending"])), note="Signed in, not yet assigned"), "swap": "figure-pending"},
-        {**figure("Changed", number_text(len(values["sync"]["changes"])), note="Records the last sync changed"), "swap": "figure-changes"},
+        {**figure("Changed", number_text(values["sync"]["changed_total"]), note="Records the last update changed"), "swap": "figure-changes"},
     ]
     return render_page(request, "admin.html", **signed_in_values(caller, user, own_customer, "admin", "Admin"),
                        figures=figures,
@@ -2297,30 +2300,6 @@ def assign_user(request: Request, user_id: str = Form(""), customer_id: str = Fo
         granted = db.assign_user_to_customer(conn, user_id, customer_id)
         db.insert_audit(conn, "staff assign", "membership assigned" if granted else "membership already held",
                         route_of(request), caller.tenant_id, caller.object_id, customer_id, user_id)
-    return RedirectResponse("/admin", status_code=303, headers=NO_STORE)
-
-
-def remove_user(request: Request, user_id: str = Form(""), customer_id: str = Form("")):
-    """Staff: take away a person's access to one customer, or to every customer when none is named. With none
-    left they return to "not yet assigned". One audit row per membership removed, committed with the removal. An
-    unknown person or customer changes nothing and gets the not-found page."""
-    reject_control_ids(user_id, customer_id)
-    caller, staff = staff_form_caller(request)
-    user_id = data.uuid_text_or_none(user_id)
-    one_customer = data.uuid_text_or_none(customer_id) if customer_id else None
-    if user_id is None or (customer_id and one_customer is None):
-        raise NotFound()
-    with db.staff_transaction(staff, web_request=True) as conn:
-        if not (data.user_exists_for_staff(conn, user_id)
-                and (one_customer is None or data.customer_exists_for_staff(conn, one_customer))):
-            raise NotFound()
-        removed = db.remove_membership(conn, user_id, one_customer)
-        for lost in removed:
-            db.insert_audit(conn, "staff assign", "membership removed", route_of(request),
-                            caller.tenant_id, caller.object_id, lost, user_id)
-        if not removed:
-            db.insert_audit(conn, "staff assign", "no membership to remove", route_of(request),
-                            caller.tenant_id, caller.object_id, None, user_id)
     return RedirectResponse("/admin", status_code=303, headers=NO_STORE)
 
 
@@ -2390,8 +2369,32 @@ def show_not_yet_assigned(request: Request, problem: NotYetAssigned):
 
 
 def show_not_found(request: Request, _problem):
-    """The one not-found page. The same bytes whatever the reason, so nothing can be learnt from it."""
-    return render_page(request, "not_found.html", status=404, page_title="Page not found")
+    """The one not-found page: every missing, malformed or other customer's address, and every staff address asked
+    for by anyone who is not staff. For one person it is the same bytes whatever the reason, so nothing can be
+    learnt from it. A signed-in person with a customer, and staff, keep their own shell, built only from who is
+    asking (not_found_shell, just below); anyone else, and any failure while finding out who
+    is asking, gets the page with no shell. The organisation switcher is left out of that shell, because its return
+    address would echo the address asked for."""
+    return render_page(request, "not_found.html", status=404, page_title="Page not found",
+                       **not_found_shell(request))
+
+
+def not_found_shell(request):
+    """The not-found page's shell values: {"user": ...} or {}. Writes nothing (no audit row, no visit) and never
+    raises."""
+    try:
+        caller = None if identity.shim_is_enabled() else owner_auth.session_identity(request.cookies)
+        request.state.owner_session = caller is not None
+        caller = caller or identity.who_is_calling(request.headers, request.cookies)
+        if not identity.tenant_is_allowed(caller.tenant_id):
+            return {}
+        with db.existing_user_request(caller.tenant_id, caller.object_id) as (conn, user):
+            customer = data.read_who_am_i_page(conn)["customer"] if user and user.customer_id is not None else None
+        if user is None or (customer is None and not user.is_staff):
+            return {}
+        return {"user": {**account_values(caller, user, customer), "organisations": []}}
+    except Exception:
+        return {}
 
 
 def show_cross_site_refusal(request: Request, _problem):
@@ -2424,8 +2427,8 @@ def bare_error_page(status, extra_headers=None):
     """The error page with no template, for when even the designed page cannot be drawn."""
     headers = {**NO_STORE, **SECURITY_HEADERS, **(extra_headers or {})}
     return HTMLResponse("<!doctype html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><title>Page unavailable"
-                        "</title></head><body><h1>Page unavailable</h1><p>The portal could not finish this "
-                        "request, so try again in a moment.</p></body></html>", status_code=status, headers=headers)
+                        "</title></head><body><h1>Page unavailable</h1><p>" + PRODUCT_NAME + " could not finish this "
+                        "request. Try again in a moment.</p></body></html>", status_code=status, headers=headers)
 
 
 def generic_server_error(request: Request, problem: Exception):

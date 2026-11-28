@@ -5,11 +5,10 @@
     Context it reads: user (signed-in shell or none), active_nav, page_title, theme ("light" or "dark", from the
     theme cookie; light when nothing is stored) and sign_out_url. -#}
 {%- set theme = theme if theme in ("light", "dark") else "light" -%}
-{%- set portal_name = portal_name or "Client Portal" -%}
 {%- set shell_navigation = [
     {"key": "overview", "label": "Overview", "href": "/", "icon": "layout-grid"},
     {"key": "orders", "label": "Orders", "href": "/orders", "icon": "receipt-text"},
-    {"key": "products", "label": "Products", "href": "/products", "icon": "graduation-cap"},
+    {"key": "products", "label": "Courses", "href": "/products", "icon": "graduation-cap"},
     {"key": "people", "label": "People", "href": "/people", "icon": "users"},
     {"key": "reports", "label": "Reports", "href": "/reports", "icon": "chart-column"}
 ] -%}
@@ -31,10 +30,14 @@
 {%- elif not user and navigation_source.value and is_public_help -%}
   {%- set help_back = (navigation_source.value.href, navigation_source.value.label) -%}
   {%- set public_help_query = "?from=" ~ help_from -%}
+{%- elif not user and is_public_help -%}
+  {#- Opened from nowhere in particular (the sign-in page's footer, a bookmark): the way back is the sign-in page, named
+      for what it is, since the wordmark above already says the product's name. -#}
+  {%- set help_back = ("/", "Sign in") -%}
 {%- else -%}
   {%- set help_back = none -%}
 {%- endif -%}
-{%- from "_parts.html" import account_avatar, sync_overdue_line, organisation_switcher -%}
+{%- from "_parts.html" import account_avatar, brand_mark, sync_overdue_line, organisation_switcher -%}
 <!doctype html>
 <html lang="en-GB" class="skip-entrance" data-theme="{{ theme }}">
 <head>
@@ -42,17 +45,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="{{ theme }}">
 {%- if theme == "dark" %}
-<meta name="theme-color" content="#0E151A">
 <style>
   html { color-scheme: dark; background-color: Canvas; color: CanvasText; }
 </style>
-{%- else %}
-<meta name="theme-color" content="#F2F8FA">
 {%- endif %}
-<title>{% if page_title %}{{ page_title }} · {% endif %}{{ portal_name }}</title>
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-<link rel="icon" href="/static/favicon.png" type="image/png" sizes="32x32">
-<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+{% with chrome = theme %}{% include "_head.html" %}{% endwith %}
 <link rel="stylesheet" href="{{ static_url('tokens.css') }}">
 <link rel="stylesheet" href="{{ static_url('app.css') }}">
 <link rel="stylesheet" href="{{ static_url('learning.css') }}">
@@ -66,6 +63,7 @@
 <div class="shell">
   {%- if user %}
   <nav class="sidebar" aria-label="Main">
+    <a class="nav-item rail-brand press" href="/">{{ brand_mark() }}<span>{{ product_name }}</span></a>
     {%- if user.is_assigned %}
     <ul class="sidebar-list">
       {%- for item in shell_navigation %}
@@ -94,13 +92,16 @@
 
   <main class="page" id="content">
     {%- if user %}
+    <a class="brand-compact press" href="/" aria-label="{{ product_name }}">{{ brand_mark() }}</a>
     <button class="account-button account-button-compact press" type="button" aria-label="Account" aria-haspopup="dialog" aria-expanded="false" aria-controls="account-popover" data-popover-for="account-popover">
       {{ account_avatar(user) }}
     </button>
     {%- endif %}
     {%- set band = self.band() %}
     {%- if band | trim %}
-    <div class="band"><div class="wrap">{{ band }}</div></div>
+    <div class="band"><div class="wrap">
+      {%- if not user %}<a class="band-brand press" href="/">{{ brand_mark() }}<span>{{ product_name }}</span></a>{% endif %}
+      {{ band }}</div></div>
     {%- endif %}
     <div class="worksheet{% block sheet_class %}{% endblock %}"><div class="wrap portal-content">
     {%- if sync_overdue %}{{ sync_overdue_line(sync_overdue) }}{% endif %}

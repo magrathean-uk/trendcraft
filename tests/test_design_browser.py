@@ -51,7 +51,7 @@ Then, one at a time:
   page returns at #provider-contact with the link on screen and focused (three engines at 390px with JavaScript,
   Chromium at 320px without).
 - test_admin_live_updates (last, because it changes data and resets it): assigning moves a row from "Waiting for
-  access" to "With access", "Stage next update" and "Sync now" swap to the activity bar and bring the page up
+  access" to "With access", "Simulate a change" and "Update now" swap to the activity bar and bring the page up
   to date in place (the side panel's sync time with them), a new audit row slides in at the top
   on its own while the page is open, and the page after a sync (snapshot 2) still has no clipped or shortened text.
 
@@ -1302,8 +1302,11 @@ def test_account_menu(portal, browsers, engine, width, who):
     assert button.evaluate("el => document.activeElement === el")
     page.keyboard.press("Enter")
     page.keyboard.press("Enter")
-    page.wait_for_url("**/me?from=" + ("admin" if who in ("staff", "staff_only") else "overview" if who == "newcomer" else "orders"))
-    expect(page.get_by_role("heading", level=1)).to_have_text(PEOPLE[who])
+    # Opened from a section, My account keeps it; the newcomer opened it from the not-assigned page, which is in none.
+    section = "admin" if who in ("staff", "staff_only") else None if who == "newcomer" else "orders"
+    from_section = "?from=" + section if section else ""
+    page.wait_for_url("**/me" + from_section)
+    expect(page.get_by_role("heading", level=1)).to_have_text("My account")
     if who in ("newcomer", "staff_only"):
         assert page.locator(".tabbar, .sidebar-list a[href='/orders']").count() == 0
     assert page.get_by_role("region", name="Account details").get_by_text(PEOPLE[who], exact=True).is_visible()
@@ -1314,13 +1317,12 @@ def test_account_menu(portal, browsers, engine, width, who):
     support.locator("summary").click()
     expect(support).to_have_attribute("open", "")
     expect(tenant).to_be_visible()
-    section = "admin" if who in ("staff", "staff_only") else "overview" if who == "newcomer" else "orders"
     for label, path in (("Privacy", "/privacy"), ("FAQ", "/faq")):
         page.get_by_role("link", name=label).click()
-        page.wait_for_url("**" + path + "?from=account&section=" + section)
+        page.wait_for_url("**" + path + "?from=account" + ("&section=" + section if section else ""))
         page.get_by_role("link", name="My account").click()
-        page.wait_for_url("**/me?from=" + section)
-        expect(page.get_by_role("heading", level=1)).to_have_text(PEOPLE[who])
+        page.wait_for_url("**/me" + from_section)
+        expect(page.get_by_role("heading", level=1)).to_have_text("My account")
     assert disallowed_animations(page.evaluate("window.__animations")) == []
     context.close()
 
@@ -1341,7 +1343,7 @@ def test_account_support_details_copy_and_fallback(portal, browsers):
         copy.click()
         expect(support.get_by_role("status")).to_have_text("Support details copied.")
         assert page.evaluate("window.copiedSupport") == (
-            f"Tenant ID: {ALLOWED_TENANT}\nObject ID: {portal['object_ids']['a']}"
+            f"Organisation ID: {ALLOWED_TENANT}\nAccount ID: {portal['object_ids']['a']}"
         )
         page.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(new Error('denied')); }")
         copy.click()
@@ -1444,7 +1446,7 @@ def test_contractor_word(portal, browsers, engine, customers):
             "the word sits on the line under the name, at its left edge"
         assert page.evaluate(CLIPPED_TEXT) == []
         page.goto(base + "/me")
-        expect(page.locator(".head-meta")).to_have_text(line)
+        expect(page.get_by_role("heading", level=1)).to_have_text("My account")
         access = page.get_by_role("region", name="Account details").locator("dt:has(span:text-is('Access')) + dd")
         expect(access).to_have_text(line)
         assert ("Contractor" in page.locator("body").inner_text()) is (who == "contractor")
@@ -1672,7 +1674,7 @@ def test_faq(portal, browsers, engine, javascript):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_learner_profile_shows_recorded_progress(portal, browsers, urls, customers, engine):
-    """Attendance and assessment sections reflect the selected learner's stored enrolments."""
+    """The Enrolments register is the one place a learner's stored attendance and scores appear."""
     context, base = new_context(browsers(engine), portal, "a", 1440)
     try:
         learner_id = portal["learner"].rsplit("/", 1)[1]
@@ -1686,20 +1688,19 @@ def test_learner_profile_shows_recorded_progress(portal, browsers, urls, custome
             ).fetchall()
         page = context.new_page()
         page.goto(base + portal["learner"])
-        expect(page.get_by_role("heading", name="Attendance by programme")).to_be_visible()
-        expect(page.get_by_role("heading", name="Assessment results")).to_be_visible()
+        expect(page.get_by_role("heading", name="Enrolments")).to_be_visible()
+        expect(page.get_by_role("heading", name="Attendance by programme")).to_have_count(0)
+        expect(page.get_by_role("heading", name="Assessment results")).to_have_count(0)
         for row in recorded:
+            enrolment = page.locator(".enrolment-row").filter(has_text=row["name"])
+            expect(enrolment).to_have_count(1)
             if row["attendance_pct"] is not None:
-                progress = page.locator(".person-progress-item").filter(has_text=row["name"])
-                expect(progress).to_have_count(1)
-                expect(progress).to_contain_text(f'{row["attendance_pct"]}%')
+                expect(enrolment.locator(".roster-figure")).to_contain_text(f'{row["attendance_pct"]}%')
             if row["score"] is not None:
-                score = page.locator(".person-assessments a").filter(has_text=row["name"])
-                expect(score).to_have_count(1)
-                expect(score).to_contain_text(f'{row["score"]}%')
+                expect(enrolment.locator(".roster-score")).to_contain_text(f'{row["score"]}%')
         expect(page.locator(".person-record-foot .learning-sync-status")).to_have_count(0)
         page.goto(base + "/me")
-        expect(page.locator("#account-sync-heading")).to_be_visible()
+        expect(page.get_by_role("region", name="Account details").locator(".learning-sync-status")).to_be_visible()
         expect(page.locator(".learning-sync-status")).to_have_count(1)
         page.goto(base + portal["contact"])
         expect(page.locator("#person-attendance-heading, #person-assessments-heading")).to_have_count(0)
@@ -1917,7 +1918,7 @@ def test_report_check_compares_recorded_completion(portal, browsers, urls, engin
             for _ in range(2):
                 with fallback.expect_navigation():
                     fallback.get_by_role("link", name="Check for updates", exact=True).press("Enter")
-                expect(fallback.get_by_role("heading", name="Accounting Fundamentals 2026")).to_be_visible()
+                expect(fallback.get_by_role("heading", name="Accounting Fundamentals 2026", exact=True)).to_be_visible()
         finally:
             no_script.close()
         admin = staff.new_page()
@@ -2152,7 +2153,7 @@ def test_admin_live_updates(portal, browsers, urls, customers, engine):
         assert page.locator("[data-live='sync-changes'] > .live-arrive").count() >= 1, "new changes did not slide in"
         assert page.locator("[data-swap='sync-updated'].swap-in").count() == 1, "the Updated stamp was not replaced"
         assert side_time.get_attribute("datetime") > side_before, "the sync time did not advance"
-        assert page.locator("[data-live='audit'] > [data-key] .audit-event").first.inner_text() == "Sync"
+        assert page.locator("[data-live='audit'] > [data-key] .audit-event").first.inner_text() == "Data update"
 
         # The audit list fills itself: another visitor's refusal arrives at the top within a few seconds.
         refused = urllib.request.Request(portal["url"] + "/", headers={"Cookie": f"{identity.LOCAL_COOKIE}=outsider"})
@@ -2269,7 +2270,7 @@ KICKER_CONTRAST = """
 @pytest.mark.parametrize("width", (1440, 1920))
 def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
     """The page is one ruled sheet. No page head carries a data stamp. The band is one height on the five root pages and on every record page (order,
-    programme, learner, organisation contact). The two outer lines are at the same x on every page, run from the top
+    programme, learner); an organisation contact's profile has the head alone in its band, as a service page does. The two outer lines are at the same x on every page, run from the top
     of the page through the band to its foot, and sit 12px outside the 1128px grid; the column divider is at the same
     x on every page on the skeleton and reaches the foot; the four figures end on the band's edge with their rule
     from line to line; main and side heading lines start directly under the band at one y; every text edge is 24px
@@ -2291,20 +2292,27 @@ def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
             assert page.evaluate(CLIPPED_TEXT) == [], path
             # The head has no data stamp beside or under the title.
             assert page.locator(".head > :not(.head-text)").count() == 0, path
-            assert not re.search(r"Connected|synced|Sync overdue", page.locator(".head").inner_text()), path
+            assert not re.search(r"Connected|synced|last updated|out of date", page.locator(".head").inner_text()), path
             if path in ("/", "/orders", "/products", "/people", "/reports"):
                 expect(page.locator(".head-parent")).to_have_count(0)
-            bands.add(round(page.locator(".band").bounding_box()["height"], 1))
-            assert page.locator(".figures .figure").count() == 4, path
             sheet = page.evaluate(LATTICE)
+            head_alone = path == portal["contact"]
+            if head_alone:
+                # A contact is not in training: the band holds the head alone, its edge 20px under the head.
+                assert sheet["figureCount"] == 0 and sheet["headAlone"], path
+                assert abs(sheet["bandWrapBottom"] - sheet["headBottom"] - 20) < 1, (path, sheet)
+            else:
+                bands.add(round(page.locator(".band").bounding_box()["height"], 1))
+                assert sheet["figureCount"] == 4 and not sheet["headAlone"], path
             # The outer lines: one x through band and worksheet, drawn from the top of the page to its foot.
             assert abs(sheet["bandLeft"] - sheet["sheetLeft"]) < 1 and abs(sheet["bandRight"] - sheet["sheetRight"]) < 1, path
             assert sheet["bandLines"] != "none" and sheet["sheetLines"] != "none", path
             assert abs(sheet["bandTop"]) < 1 and abs(sheet["sheetBottom"] - sheet["pageBottom"]) < 1, (path, sheet)
             lines.add((round(sheet["sheetLeft"], 1), round(sheet["sheetRight"], 1)))
             # The figures: their rule runs from line to line and the row ends on the band's edge.
-            assert abs(sheet["figuresLeft"] - sheet["sheetLeft"]) < 1 and abs(sheet["figuresRight"] - sheet["sheetRight"]) < 1, path
-            assert abs(sheet["figuresBottom"] - sheet["bandWrapBottom"]) < 1, (path, sheet)
+            if not head_alone:
+                assert abs(sheet["figuresLeft"] - sheet["sheetLeft"]) < 1 and abs(sheet["figuresRight"] - sheet["sheetRight"]) < 1, path
+                assert abs(sheet["figuresBottom"] - sheet["bandWrapBottom"]) < 1, (path, sheet)
             # Text 24px inside the line: page head and every figure's label.
             for selector in (".head-parent", ".head-title", ".figure:first-child .figure-label"):
                 assert all(abs(x - sheet["sheetLeft"] - 24) < 1 for x in left_text(selector)), (path, selector)
@@ -2360,7 +2368,8 @@ def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
 
 
 # The two band forms. Data pages carry the head and four figures; service pages carry the head alone.
-DATA_PAGES = ("overview", "overview-two-customers", "orders", "order-detail", "contact-detail", "learner-detail", "programme-detail",
+# An organisation contact's profile is the person page without figures: a contact is not in training.
+DATA_PAGES = ("overview", "overview-two-customers", "orders", "order-detail", "learner-detail", "programme-detail",
               "course-detail", "products", "people", "reports", "admin")
 SERVICE_PAGES = tuple(name for name in PAGES if name not in DATA_PAGES)
 
@@ -2504,7 +2513,9 @@ def test_narrow_skeleton_stacks_the_same_zones(portal, browsers, width):
             figures = page.locator(".figures .figure").evaluate_all(
                 "nodes => nodes.map(node => [node.getBoundingClientRect().left, node.getBoundingClientRect().top])")
             rows = {round(top) for _left, top in figures}
-            assert len(rows) == (2 if width < 768 else 1), (path, figures)
+            head_alone = path == portal["contact"]  # a contact is not in training: the head alone, no figures
+            assert len(rows) == (0 if head_alone else 2 if width < 768 else 1), (path, figures)
+            assert page.evaluate(LATTICE)["headAlone"] == head_alone, path
             assert page.locator(".figure-label").evaluate_all(
                 "labels => labels.every(label => label.scrollWidth <= label.clientWidth + 1)"
             ), path
@@ -2514,7 +2525,7 @@ def test_narrow_skeleton_stacks_the_same_zones(portal, browsers, width):
             assert page.locator(".sheet-aside").evaluate("node => parseFloat(getComputedStyle(node).borderTopWidth)") == 1, path
             sheet = page.evaluate(LATTICE)
             if width < 768:
-                assert abs(sheet["figuresLeft"]) < 1 and sheet["sheetLines"] == "none", path
+                assert (head_alone or abs(sheet["figuresLeft"]) < 1) and sheet["sheetLines"] == "none", path
                 assert abs(page.locator(".head-title").bounding_box()["x"] - 16) < 1, path
             else:
                 assert sheet["sheetLines"] != "none" and abs(sheet["sheetBottom"] - sheet["pageBottom"]) < 1, path
@@ -2619,12 +2630,13 @@ def test_detail_values_follow_fixed_columns(portal, browsers, width):
     try:
         page = context.new_page()
         page.goto(base + portal["order"])
-        # The order total closes the Order items register, so it shares the amounts' right edge at every width.
-        amounts = page.locator(".catalogue-line-amount, .catalogue-receipt-total-value")
+        # The line amounts share one right edge at every width (the fixture order has two lines), and a long amount
+        # stays on one line at the edge the other line's amount keeps.
+        amounts = page.locator(".catalogue-line-amount")
         amount_edges = amounts.evaluate_all("cells => cells.map(cell => cell.getBoundingClientRect().right)")
         assert len(amount_edges) >= 2
         assert max(amount_edges) - min(amount_edges) < 1, (width, amount_edges)
-        long_amount = page.locator(".catalogue-receipt-total-value").evaluate(
+        long_amount = amounts.first.evaluate(
             """value => {
                 value.textContent = '£1,234,567';
                 const range = document.createRange();
@@ -2633,7 +2645,7 @@ def test_detail_values_follow_fixed_columns(portal, browsers, width):
             }"""
         )
         assert long_amount["lines"] == 1
-        assert abs(long_amount["right"] - amount_edges[0]) < 1
+        assert abs(long_amount["right"] - amount_edges[-1]) < 1
         assert page.evaluate("document.documentElement.scrollWidth") == width
 
         page.goto(base + "/me")
@@ -3029,6 +3041,23 @@ def switch_elsewhere(context, base, customer_id):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
+def test_people_search_status_counts_the_rows_left(portal, browsers, engine):
+    """The status read to screen readers counts the rows the live search left, not the rows it moved out of its
+    reply (which always came to none)."""
+    context, base = new_context(browsers(engine), portal, "a", 1440, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        page.goto(base + "/people")
+        page.locator("#people-search").press_sequentially("an")
+        status = page.locator("[data-people-search-status]")
+        expect(status).to_have_text(re.compile(r"^[1-9][0-9]* results?$"))
+        shown = page.locator(".learning-person-row").count()
+        expect(status).to_have_text(f"{shown} result" + ("" if shown == 1 else "s"))
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("engine", ENGINES)
 def test_people_search_after_a_switch_in_another_tab_reloads_the_whole_page(portal, browsers, urls, customers, engine):
     dual_starts_in_customer_a(urls, portal)
     names = customer_names(urls, customers)
@@ -3147,6 +3176,45 @@ def test_admin_waits_for_a_save_before_accepting_another(portal, browsers, urls,
         context.close()
         with connect(urls["owner"]) as conn, as_ops(conn):
             db.remove_membership(conn, user_id)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_an_admin_save_keeps_the_focus_and_other_rows_unsaved_ticks(portal, browsers, urls, customers, engine):
+    """Saving one row from the keyboard leaves the focus on that row's Save button, even when the row is drawn again,
+    and a tick not yet saved in another row is still there afterwards (and still unsaved)."""
+    saved_object, other_object = str(uuid.uuid4()), str(uuid.uuid4())
+    saved_user, other_user = record_user(ALLOWED_TENANT, saved_object), record_user(ALLOWED_TENANT, other_object)
+    with connect(urls["owner"]) as conn, as_ops(conn):
+        for user_id in (saved_user, other_user):
+            db.assign_user_to_customer(conn, user_id, customers["A"])
+    context, base = new_context(browsers(engine), portal, "staff", 1440, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        page.goto(base + "/admin")
+        settle(page)
+        saved = page.locator("#members .access-row", has_text=saved_object)
+        other = page.locator("#members .access-row", has_text=other_object)
+        unsaved = other.locator(f"input[name='customer_id'][value='{customers['B']}']")
+        unsaved.check()
+        saved.locator("input[name='kind']").check()  # the role line changes, so the saved row is drawn again
+        save = saved.get_by_role("button", name=f"Save access for object ID {saved_object}")
+        save.focus()
+        page.keyboard.press("Enter")
+        expect(saved.locator(".access-kind")).to_have_text("Contractor")
+        expect(saved.locator("input[name='kind']")).to_be_enabled()
+        focused = page.evaluate("""() => { const el = document.activeElement;
+            return [el.tagName, el.getAttribute('type'), el.closest('[data-key]')?.getAttribute('data-key')]; }""")
+        assert focused == ["BUTTON", "submit", str(saved_user)], focused
+        expect(unsaved).to_be_checked()
+        page.reload()
+        expect(page.locator("#members .access-row", has_text=other_object)
+               .locator(f"input[name='customer_id'][value='{customers['B']}']")).not_to_be_checked()
+    finally:
+        context.close()
+        with connect(urls["owner"]) as conn, as_ops(conn):
+            for user_id in (saved_user, other_user):
+                db.remove_membership(conn, user_id)
+            db.set_user_kind(conn, saved_user, "member")
 
 
 @pytest.mark.parametrize("engine", ENGINES)

@@ -2,7 +2,7 @@
     Rendered by orders_page in app/main.py with the customer's own orders only.
     Without it a customer could not find an order, its status or what has been paid.
 
-    Context it expects, on top of base.html's: figures, summary, sections (Open and Closed, each with orders),
+    Context it expects, on top of base.html's: figures, sections (Open and Closed, each with orders),
     has_course_formats, order_activity, paid_spend, paid_spend_total, paid_source and order_contact. -#}
 {% extends "base.html" %}
 {% from "_parts.html" import page_head, figures as figures_strip, sheet_section, meter, pounds, course_bars, icon %}
@@ -11,8 +11,8 @@
 {% block sheet_class %}{% endblock %}
 
 {% block band %}
-{{ page_head("Orders",
-             meta=summary | join(" · ") if summary else "No orders yet") }}
+{#- The counts are the figures' and the register's; the head line speaks only when there is nothing to count. -#}
+{{ page_head("Orders", meta=none if sections | sum(attribute="orders", start=[]) else "No orders yet") }}
 {{ figures_strip(figures) }}
 {% endblock %}
 
@@ -28,11 +28,11 @@
   </label>
   {%- endif %}
   {%- endset %}
-  {% call sheet_section("All orders", "orders-register", count=all_orders | length, end=price_control, extra_class="orders-register") %}
+  {% call sheet_section("All orders", "orders-register", end=price_control, extra_class="orders-register") %}
     {%- if all_orders %}
     {{ order_register(groups=sections, show_labels=true) }}
     {%- else %}
-    <p class="sheet-empty empty-text"><span>No orders are available for this account.</span></p>
+    <p class="sheet-empty empty-text"><span>No orders yet.</span></p>
     {%- endif %}
   {% endcall %}
 </div>

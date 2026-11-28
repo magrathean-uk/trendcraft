@@ -300,7 +300,8 @@ def test_the_word_shows_under_a_contractors_name_and_not_a_members(contractor, c
         page = client.get(path, headers=headers).text
         assert menu_role(page) == expected, path
         assert ("Contractor" in page) is contractor, path
-    assert account_page_lines(client.get("/me", headers=headers).text) == (expected, expected)
+    # My account's head names the organisation; the role is the Access line.
+    assert account_page_lines(client.get("/me", headers=headers).text)[1] == expected
 
 
 def test_staff_and_waiting_contractors_keep_the_rest_of_their_line(client, new_caller, owner_conn, customers):
@@ -311,7 +312,7 @@ def test_staff_and_waiting_contractors_keep_the_rest_of_their_line(client, new_c
     for object_id in (staff_object, waiting_object):
         mark(owner_conn, user_id_of(owner_conn, object_id))
     assert menu_role(client.get("/admin", headers=staff).text) == "Staff and contractor"
-    assert account_page_lines(client.get("/me", headers=waiting).text) == ("Contractor, awaiting access",) * 2
+    assert account_page_lines(client.get("/me", headers=waiting).text) == ("Not assigned", "Contractor, awaiting access")
     assert "not yet assigned" in client.get("/", headers=waiting).text, "the mark grants no access"
 
 

@@ -7,7 +7,7 @@ import re
 import pytest
 from reportlab.pdfbase import pdfmetrics
 
-from app import order_documents
+from app import main, order_documents
 
 # Letters that Helvetica's Latin-1 encoding cannot print: Hungarian, Polish and Czech.
 WIDE_NAME = "Ferncastle Könyvelő Kft., Łódź, Přehled ű ć"
@@ -77,3 +77,28 @@ def test_long_orders_run_on_with_the_total_once():
     pdf = order_documents.render_order_document({"name": "Brindlemoor Tax Advisers", "city": None},
                                                 order("invoiced", lines=[line] * 60))
     assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") >= 2
+
+
+def flowable_text(flowable):
+    """Every word a flowable prints, read from the document's own parts: the embedded font stores glyph numbers, not letters."""
+    if isinstance(flowable, (list, tuple)):
+        return " ".join(flowable_text(part) for part in flowable)
+    if hasattr(flowable, "getPlainText"):
+        return flowable.getPlainText()
+    if hasattr(flowable, "_cellvalues"):
+        return " ".join(flowable_text(row) for row in flowable._cellvalues)
+    return ""
+
+
+def test_order_document_is_headed_with_the_product_name():
+    order = {"reference": "SO-X1001", "status": "confirmed", "ordered_on": datetime.date(2026, 3, 2),
+             "purchase_order": None, "total_pence": 120000,
+             "lines": [{"product_name": "Valuation Essentials", "quantity": 2, "unit_price_pence": 60000,
+                        "line_pence": 120000}]}
+    customer = {"name": "Larkspur & Vane LLP"}
+    text = flowable_text(order_documents.head(customer, order, order_documents.document_type(order["status"])))
+    assert main.PRODUCT_NAME == "TrendCraft"
+    assert "TrendCraft" in text and "Order confirmation" in text
+    assert "Ordered" in text and "2 Mar 2026" in text and "02 March" not in text
+    assert "Client Portal" not in text
+    assert b"Client Portal" not in order_documents.render_order_document(customer, order)

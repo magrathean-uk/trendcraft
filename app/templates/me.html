@@ -1,4 +1,4 @@
-{#- My account: what the portal knows about the signed-in person, the same facts as the account menu, as a page.
+{#- My account: what TrendCraft knows about the signed-in person, the same facts as the account menu, as a page.
     Rendered by who_am_i_page in app/main.py (/me). Shows the two identifiers whole, never raw sign-in claims.
     Without it there would be no plain address to show which identity and customer the portal sees.
 
@@ -8,7 +8,7 @@
 {% from "_parts.html" import page_head, sheet_section, sheet_action, account_avatar, id_text, theme_control, learning_sync_status, icon %}
 
 {% block band %}
-{{ page_head(user.display_name or "My account", meta=user.role_label, alone=true) }}
+{{ page_head("My account", meta=user.customer_name, alone=true) }}
 {% endblock %}
 
 {% block content %}
@@ -18,30 +18,27 @@
   {% call sheet_section("Account details", "account-heading") %}
     <dl class="sheet-facts" aria-label="Account">
       <div><dt>{{ icon("user", "sm") }}<span>Name</span></dt><dd class="account-name">{{ account_avatar(user, "avatar account-photo") }}<span>{{ user.display_name or "Signed in" }}</span></dd></div>
-      <div><dt>{{ icon("building-2", "sm") }}<span>Organisation</span></dt><dd>{{ user.customer_name }}</dd></div>
       <div><dt>{{ icon("briefcase", "sm") }}<span>Access</span></dt><dd>{{ user.role_label }}</dd></div>
     </dl>
     <details class="sheet-disclosure service-account-identifiers">
       <summary class="press"><span>Support details</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
       <dl class="sheet-facts">
-        <div><dt>{{ icon("hash", "sm") }}<span>Tenant ID</span></dt><dd>{{ id_text(user.tenant_id) }}</dd></div>
-        <div><dt>{{ icon("hash", "sm") }}<span>Object ID</span></dt><dd>{{ id_text(user.object_id) }}</dd></div>
+        <div><dt>{{ icon("hash", "sm") }}<span>Organisation ID</span></dt><dd>{{ id_text(user.tenant_id) }}</dd></div>
+        <div><dt>{{ icon("hash", "sm") }}<span>Account ID</span></dt><dd>{{ id_text(user.object_id) }}</dd></div>
       </dl>
       <div class="account-copy">
         <button class="sheet-button sheet-inline-button press" type="button" data-copy-support hidden>Copy support details</button>
         <p class="sheet-quiet" role="status" aria-live="polite" data-copy-support-status></p>
       </div>
     </details>
+    <div class="sheet-foot">{{ learning_sync_status(learning_sync) }}</div>
   {% endcall %}
   {% call sheet_section("Appearance", "appearance-heading") %}
     <div class="sheet-body">{{ theme_control(theme) }}</div>
   {% endcall %}
-  {% call sheet_section("Data sync", "account-sync-heading") %}
-    <div class="sheet-body">{{ learning_sync_status(learning_sync) }}</div>
-  {% endcall %}
   {% call sheet_section("Session", "session-heading") %}
     <div class="sheet-prose">
-      <p>Signing out ends your session on this device. On a shared computer, close the browser as well.</p>
+      <p>Signing out ends your session on this device.</p>
     </div>
     <ul class="sheet-list sheet-actions" role="list">{{ sheet_action(sign_out_url, "Sign out") }}</ul>
   {% endcall %}
@@ -51,7 +48,7 @@
   {% call sheet_section("Help and privacy", "help-heading") %}
     <ul class="sheet-list" role="list" aria-label="Help and privacy">
       <li><a class="sheet-list-link press" href="/faq{{ help_query }}"><span class="sheet-row-title">FAQ</span><span class="sheet-row-sub">Answers about access, records and support</span></a></li>
-      <li><a class="sheet-list-link press" href="/privacy{{ help_query }}"><span class="sheet-row-title">Privacy</span><span class="sheet-row-sub">What the portal stores about you</span></a></li>
+      <li><a class="sheet-list-link press" href="/privacy{{ help_query }}"><span class="sheet-row-title">Privacy</span><span class="sheet-row-sub">What {{ product_name }} stores about you</span></a></li>
     </ul>
   {% endcall %}
 </aside>

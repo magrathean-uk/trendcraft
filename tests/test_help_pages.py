@@ -166,9 +166,10 @@ def test_faq_retains_existing_links_and_supports_a_configured_helpdesk(client, m
     for path in ("/faq", "/how-it-works"):
         reply = client.get(path)
         assert reply.status_code == 200
-        assert "<title>FAQ · Client Portal</title>" in reply.text
-        assert 'href="mailto:?subject=Client%20Portal%20help"' in reply.text
-        assert "Add its address" in reply.text
+        assert "<title>FAQ · TrendCraft</title>" in reply.text
+        assert reply.text.count('<meta name="description"') == 1 and reply.text.count('<meta name="theme-color"') == 1
+        assert 'href="mailto:?subject=TrendCraft%20help"' in reply.text
+        assert "ready for their address" in reply.text
         for target in ("steps", "access-help", "training-link-example", "hiw-audit-section",
                        "access-sign-in", "access-assigned", "access-refused", "access-not-found", "shared-links"):
             assert f'id="{target}"' in reply.text
@@ -176,12 +177,12 @@ def test_faq_retains_existing_links_and_supports_a_configured_helpdesk(client, m
 
     monkeypatch.setenv("PORTAL_HELPDESK_EMAIL", "support@training.test")
     configured = client.get("/faq")
-    assert 'href="mailto:support@training.test?subject=Client%20Portal%20help"' in configured.text
-    assert "Add its address" not in configured.text
+    assert 'href="mailto:support@training.test?subject=TrendCraft%20help"' in configured.text
+    assert "ready for their address" not in configured.text
 
     monkeypatch.setenv("PORTAL_HELPDESK_EMAIL", "bad address")
     invalid = client.get("/faq")
-    assert 'href="mailto:?subject=Client%20Portal%20help"' in invalid.text
+    assert 'href="mailto:?subject=TrendCraft%20help"' in invalid.text
 
 
 def test_privacy_keeps_account_and_retention_details_without_a_sample_log(client):
@@ -190,7 +191,7 @@ def test_privacy_keeps_account_and_retention_details_without_a_sample_log(client
     for target in ("stored", "not-stored", "audit-entry", "where", "deletion"):
         assert f'id="{target}"' in reply.text
     text = page_text(reply.text)
-    for statement in ("Tenant ID", "Object ID", "audit log", "email address", "IP address", "31/12/26"):
+    for statement in ("Organisation ID", "Account ID", "audit log", "email address", "IP address", "31/12/26"):
         assert statement in text
     assert "Example" not in text
     assert "register-audit" not in reply.text
