@@ -8,10 +8,12 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/lib.sh"
 
 GRAPH_APP_ID="00000003-0000-0000-c000-000000000000"
-# The three Microsoft Graph delegated permissions we ask for. Checked against Graph itself on every real run.
+# The four Microsoft Graph delegated permissions we ask for. Checked against Graph itself on every real run.
+# User.Read is there only so the server can read the signed-in person's own photo (GET /me/photo in app/photo.py).
 OPENID_ID="37f7f235-527c-4136-accd-4a02d197296e"
 PROFILE_ID="14dad69e-099b-42c9-810b-d002981feec1"
 EMAIL_ID="64a6cdd6-aab1-4aaf-94b8-3cc8405e90d0"
+USER_READ_ID="e1fe6dd8-ba31-4d61-89e7-88639da4683d"
 SECRET_SETTING="MICROSOFT_PROVIDER_AUTHENTICATION_SECRET"
 KEY_VAULT_SECRET_NAME="portal-signin-client-secret"
 
@@ -72,18 +74,20 @@ check_graph_permission_id() {
   capture found "$expected" az ad sp show --id "$GRAPH_APP_ID" --query "oauth2PermissionScopes[?value=='${scope}'].id | [0]" --output tsv
   [ "$found" = "$expected" ] || fail "Graph permission '$scope' has a different ID from the one in this script. Stop and check."
 }
-note "Checking the Graph permission IDs (openid, profile, email)"
+note "Checking the Graph permission IDs (openid, profile, email, User.Read)"
 check_graph_permission_id openid "$OPENID_ID"
 check_graph_permission_id profile "$PROFILE_ID"
 check_graph_permission_id email "$EMAIL_ID"
+check_graph_permission_id User.Read "$USER_READ_ID"
 
-# 2. The permissions the registration asks for: these three, delegated, and nothing else (no User.Read).
+# 2. The permissions the registration asks for: these four, delegated, and nothing else.
 RESOURCES_FILE="$WORKDIR/required-resource-accesses.json"
 cat >"$RESOURCES_FILE" <<JSON
 [{"resourceAppId":"${GRAPH_APP_ID}","resourceAccess":[
   {"id":"${OPENID_ID}","type":"Scope"},
   {"id":"${PROFILE_ID}","type":"Scope"},
-  {"id":"${EMAIL_ID}","type":"Scope"}]}]
+  {"id":"${EMAIL_ID}","type":"Scope"},
+  {"id":"${USER_READ_ID}","type":"Scope"}]}]
 JSON
 
 # 3. Locate by stable tag, adopting a uniquely named legacy registration once.
@@ -227,12 +231,12 @@ else
   unset SECRET SETTING_VALUE escaped
 fi
 
-# 6. Check the result: exactly three permissions, so no User.Read has crept in.
-note "Checking the registration holds only openid, profile and email"
-capture ACTUAL_IDS "$(printf '%s\n%s\n%s' "$EMAIL_ID" "$OPENID_ID" "$PROFILE_ID")" az ad app show --id "$CLIENT_ID" --query "requiredResourceAccess[].resourceAccess[].id" --output tsv
-EXPECTED_SORTED="$(printf '%s\n%s\n%s\n' "$OPENID_ID" "$PROFILE_ID" "$EMAIL_ID" | sort)"
+# 6. Check the result: exactly these four permissions, so nothing wider has crept in.
+note "Checking the registration holds only openid, profile, email and User.Read"
+capture ACTUAL_IDS "$(printf '%s\n%s\n%s\n%s' "$EMAIL_ID" "$OPENID_ID" "$PROFILE_ID" "$USER_READ_ID")" az ad app show --id "$CLIENT_ID" --query "requiredResourceAccess[].resourceAccess[].id" --output tsv
+EXPECTED_SORTED="$(printf '%s\n%s\n%s\n%s\n' "$OPENID_ID" "$PROFILE_ID" "$EMAIL_ID" "$USER_READ_ID" | sort)"
 ACTUAL_SORTED="$(printf '%s\n' "$ACTUAL_IDS" | sort)"
-[ "$ACTUAL_SORTED" = "$EXPECTED_SORTED" ] || fail "The registration holds permissions other than openid, profile and email."
+[ "$ACTUAL_SORTED" = "$EXPECTED_SORTED" ] || fail "The registration holds permissions other than openid, profile, email and User.Read."
 
 note "App registration '$NAME' is ready. Redirect address: $REDIRECT_URI"
 dry_run_footer
