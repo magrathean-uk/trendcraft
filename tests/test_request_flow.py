@@ -1,6 +1,7 @@
 # What it is for: proves the request flow end to end through HTTP: refusal, "not yet assigned", audit rows after a 404, staff assignment, sync, caching, health and cross-site protection.
 # What uses it: pytest, through ./check.sh, on every commit and pull request.
 # What would break without it: the sign-in gate, the audit trail or the staff actions could quietly stop working before the demo.
+import asyncio
 import base64
 import json
 import os
@@ -19,6 +20,41 @@ REFUSED_TENANT = str(uuid.uuid4())
 CHANGED_ORDER = "SO-UEMPW3"  # the order whose status snapshot 2 changes (customer B)
 CUSTOMER_PAGES = ("/", "/orders", "/products", "/people", "/reports", "/contact", "/me")
 SAME_SITE = {"Origin": "http://testserver"}
+
+
+@pytest.mark.parametrize("path", ["/switch", "/admin/assign", "/admin/remove", "/admin/access"])
+@pytest.mark.parametrize("root", ["", "/portal"])
+@pytest.mark.parametrize("content_type", ["application/x-www-form-urlencoded", "multipart/form-data; boundary=example"])
+@pytest.mark.parametrize("extra", [0, 1])
+def test_form_body_limit_counts_streamed_bytes_before_parsing(path, root, content_type, extra):
+    async def exercise():
+        body = b"x" * (main.FORM_BODY_LIMIT + extra)
+        messages = iter([
+            {"type": "http.request", "body": body[:100], "more_body": True},
+            {"type": "http.request", "body": body[100:], "more_body": False},
+        ])
+        sent = []
+        parsed = []
+
+        async def receive():
+            return next(messages)
+
+        async def send(message):
+            sent.append(message)
+
+        async def parser(scope, receive, send):
+            parsed.append((await receive())["body"])
+
+        scope = {"type": "http", "method": "POST", "path": root + path, "root_path": root,
+                 "headers": [(b"content-type", content_type.encode())]}
+        await main.FormBodyLimit(parser)(scope, receive, send)
+        if extra:
+            assert not parsed
+            assert sent[0]["status"] == 413
+        else:
+            assert parsed == [body]
+
+    asyncio.run(exercise())
 
 
 def header_for(tenant_id, object_id, first_name="Tester"):
