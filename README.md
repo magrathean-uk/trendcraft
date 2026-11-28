@@ -73,7 +73,7 @@ export PORTAL_LOCAL_IDENTITY="staff=11111111-1111-4111-8111-111111111111:2222222
 
 Open [the client switch](http://127.0.0.1:8000/local/switch/client) first. Alex is signed in but not yet assigned. Visit [the staff switch](http://127.0.0.1:8000/local/switch/staff), open Admin and assign Alex to a customer. Visit the client switch again to see that customer's pages. The local users work only when `ENV` is `local` and the app refuses to start with them on Azure.
 
-In People, search for a contact or learner and open their profile. Learner enrolments link to programme rosters, which are also available from Reports and the running programmes on Overview. A course in Products opens its related orders and programmes. Order receipts link to the courses on their lines. Open My account from the account button to find help, privacy and your own Support details. The portal follows your device's light or dark appearance.
+In People, search for a contact or learner and open their profile. Learner enrolments link to programme rosters, which are also available from Reports and the running programmes on Overview. A course in Products opens its related orders and programmes. Order receipts link to the courses on their lines. Open My account from the account button to find help, privacy and your own Support details. The portal opens in light mode; choose Light or Dark in the side rail (in My account on a phone) and the choice is kept for later visits in that browser.
 
 ## Deploy
 

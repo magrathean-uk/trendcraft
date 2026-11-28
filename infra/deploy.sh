@@ -266,7 +266,7 @@ upload() {
   run az webapp deploy --resource-group "$PORTAL_RG" --name "$APP" --src-path "$WORKDIR/site.zip" --type zip --restart true --output none
   # Set only after the new files are in place: changing a setting restarts the app, so any process that reports
   # this version started after the upload and runs the new code. Set before, the old code could report it.
-  note "4. Set the version shown in the footer and in /healthz to ${COMMIT}"
+  note "4. Set the version /healthz reports to ${COMMIT}"
   run az webapp config appsettings set --resource-group "$PORTAL_RG" --name "$APP" --settings "APP_VERSION=${COMMIT}" --output none
 }
 
