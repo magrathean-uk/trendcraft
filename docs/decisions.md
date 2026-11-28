@@ -265,3 +265,5 @@ One line per decision, newest last. Date, decision, reason.
 - 28/11/26: Show the six assigned fictional contact portraits in People. Process Microsoft authentication on the home page in owner-access mode so the existing session reaches the portal after sign-in.
 
 - 28/11/26: Pair the fictional People records with their existing or dedicated disabled home-directory profiles. Refresh their display names and portraits through the existing directory administrator connection, and serve them through the customer-scoped portal.
+
+- 28 November 2026. Give the public homepage a standalone centred sign-in screen with Microsoft as its only visible sign-in action. Keep the independent owner form at its direct address.

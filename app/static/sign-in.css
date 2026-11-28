@@ -17,8 +17,6 @@
   -webkit-text-size-adjust: 100%;
 }
 
-.sign-in-page a { color: inherit; }
-
 .sign-in-header,
 .sign-in-footer {
   padding: var(--s6) var(--s6);
@@ -108,6 +106,7 @@
 }
 .sign-in-footer a {
   display: inline-flex;
+  color: inherit;
   align-items: center;
   min-height: var(--hit);
   text-decoration: none;

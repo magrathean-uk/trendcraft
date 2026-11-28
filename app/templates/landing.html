@@ -6,7 +6,7 @@
 <html lang="en-GB" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>{% if page_title %}{{ page_title }} · {% endif %}{{ portal_name or "Client Portal" }}</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
@@ -23,7 +23,10 @@
   <section class="sign-in-panel" id="portal-sign-in" aria-labelledby="sign-in-title">
     <h1 class="sign-in-title" id="sign-in-title">Sign in</h1>
     <p class="sign-in-copy">Use your work account to access your organisation's portal.</p>
-    <a class="sign-in-button" href="/.auth/login/aad?post_login_redirect_uri=%2F"><span class="sign-in-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span><span>Sign in with Microsoft</span></a>
+    <a class="sign-in-button" href="/.auth/login/aad?post_login_redirect_uri=%2F">
+      <span class="sign-in-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+      <span>Sign in with Microsoft</span>
+    </a>
   </section>
 </main>
 <footer class="sign-in-footer">

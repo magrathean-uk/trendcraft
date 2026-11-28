@@ -50,7 +50,7 @@ Step by step:
 
 **Why the portal can trust the header.** Microsoft's App Service documentation ("Work with user identities in AuthN/AuthZ") says external requests are not allowed to set these headers, so they are present only if the platform set them. A visitor therefore cannot send their own header to pretend to be someone else. This is a property of the platform, not of our code.
 
-**Optional owner sign-in.** When configured, the landing page also links to `/owner/sign-in`. This portal form checks the separate owner password against a configured verifier and sets a signed session cookie. The Microsoft flow still works in this mode, with the portal checking access to protected pages.
+**Optional owner sign-in.** When configured, the direct `/owner/sign-in` address is available to the owner. This portal form checks the separate owner password against a configured verifier and sets a signed session cookie. The Microsoft flow still works in this mode, with the portal checking access to protected pages.
 
 **On a laptop** there is no Microsoft sign-in. A stand-in called the **local identity shim** plays invented users. The README's setup uses `/local/switch/client` and `/local/switch/staff` to change between them. It works only when the setting `ENV` is exactly `local`, and the app refuses to start at all if the shim is switched on while running on Azure (`app/identity.py`, `refuse_to_start_if_shim_is_unsafe`).
 

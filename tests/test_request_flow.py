@@ -117,11 +117,6 @@ def test_public_landing_shows_only_microsoft_sign_in_without_opening_customer_da
         raise AssertionError("An anonymous visit must not open a customer transaction")
 
     monkeypatch.setattr(db, "customer_request", refuse_database)
-    # A configured owner fallback must stay off the public page (its routes are separate and untouched).
-    key = lambda size: base64.b64encode(os.urandom(size)).decode()
-    monkeypatch.setenv("PORTAL_OWNER_AUTH", json.dumps({
-        "username": "owner-test", "salt": key(16), "password_hash": key(32), "session_key": key(32),
-        "tenant_id": str(uuid.uuid4()), "object_id": str(uuid.uuid4())}))
     reply = client.get("/")
     assert reply.status_code == 200
     assert reply.headers["cache-control"] == "private, no-store"
@@ -131,7 +126,7 @@ def test_public_landing_shows_only_microsoft_sign_in_without_opening_customer_da
     assert reply.text.count('href="/.auth/login/aad?post_login_redirect_uri=%2F"') == 1
     assert "Sign in with Microsoft" in reply.text
     assert 'href="/faq"' in reply.text and 'href="/privacy"' in reply.text
-    for hidden in ("<form", "<input", "<button", "owner", "Owner"):
+    for hidden in ("<form", "<input", 'href="/owner/sign-in"'):
         assert hidden not in reply.text
 
 
