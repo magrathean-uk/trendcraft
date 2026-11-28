@@ -160,7 +160,7 @@ The budget has thresholds at 50, 80 and 100 percent of £15 a month, in the subs
 - Not every refusal is an audit row: a missing or unreadable sign-in header is written to the server log only, and a staff form with an unknown user or customer gets the not-found page with no row. The staff page shows the newest 12 rows.
 - The audit row for a missing order keeps up to 200 characters of what was typed in the address, which could be anything a person types there.
 - The server log records the error type and the request path; the platform's own log may hold more.
-- `requirements.txt` pins the eight packages the app names; the packages they pull in are not pinned.
+- `requirements.txt` pins the listed runtime packages, including Starlette. Their other dependencies resolve at install time.
 - A push to `main` starts nothing. `./check.sh` is run by hand before each commit and each deployment; nothing enforces it. `infra/deploy.sh` says so first, refuses a dirty checkout, any branch but `main`, and prod unless test passes the full smoke check on the same commit; the owner deploys and may deploy their own change.
 - `./check.sh` resets the local `portal_app` and `portal_owner` passwords (see "Run it locally").
 

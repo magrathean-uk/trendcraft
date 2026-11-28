@@ -72,6 +72,51 @@ SWITCH_REFUSED = "switch refused"
 # The pages a switch may return to, as themselves; any other page returns to Overview.
 SWITCH_RETURNS = ("/", "/orders", "/products", "/people", "/reports")
 CROSS_SITE_FORM_REFUSED = "cross-site form refused"
+FORM_BODY_LIMIT = 64 * 1024
+FORM_POST_PATHS = {"/switch", "/admin/assign", "/admin/remove", "/admin/access"}
+
+
+class FormBodyLimit:
+    """Read bounded form bodies before FastAPI passes them to a parser."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] != "POST":
+            await self.app(scope, receive, send)
+            return
+        path = scope["path"]
+        root = scope.get("root_path", "")
+        if root and path.startswith(root + "/"):
+            path = path[len(root):]
+        if path not in FORM_POST_PATHS:
+            await self.app(scope, receive, send)
+            return
+        buffered = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            if len(buffered) + len(chunk) > FORM_BODY_LIMIT:
+                await Response("Request body too large", status_code=413, media_type="text/plain")(scope, receive, send)
+                return
+            buffered.extend(chunk)
+            if not message.get("more_body", False):
+                break
+
+        body = bytes(buffered)
+        delivered = False
+
+        async def replay():
+            nonlocal delivered
+            if delivered:
+                return await receive()
+            delivered = True
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        await self.app(scope, replay, send)
 
 
 class TenantRefused(Exception):
@@ -116,6 +161,7 @@ def create_app():
     photo.refuse_to_start_if_local_photos_are_unsafe()
     web = FastAPI(debug=False, docs_url=None, redoc_url=None, openapi_url=None,
                   redirect_slashes=False, lifespan=run_sync_timer_while_app_runs)
+    web.add_middleware(FormBodyLimit)
 
     # Public: no sign-in, no database (except the health check).
     web.add_api_route("/healthz", healthz, methods=["GET"])
