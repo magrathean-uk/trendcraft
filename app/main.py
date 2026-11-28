@@ -35,7 +35,7 @@ from starlette.concurrency import run_in_threadpool
 
 import psycopg
 
-from app import activity, data, db, identity, owner_auth, photo, sync
+from app import activity, data, db, identity, order_documents, owner_auth, photo, sync
 
 log = logging.getLogger("portal")
 
@@ -131,6 +131,7 @@ def create_app():
     web.add_api_route("/", overview_page, methods=["GET"])
     web.add_api_route("/orders", orders_page, methods=["GET"])
     web.add_api_route("/orders/{order_id}", order_page, methods=["GET"])
+    web.add_api_route("/orders/{order_id}/document.pdf", order_document, methods=["GET"])
     web.add_api_route("/products", products_page, methods=["GET"])
     web.add_api_route("/products/{product_id}", product_page, methods=["GET"])
     web.add_api_route("/people", people_page, methods=["GET"])
@@ -588,6 +589,8 @@ def order_detail_values(order, from_overview):
               "unit_price": pounds_text(line["unit_price_pence"]),
               "amount": pounds_text(line["line_pence"])} for line in order["lines"]]
     return {"title": order["reference"], "target": f"order-{order['order_id']}", **look, "purchase_order": order["purchase_order"],
+            "document_href": f"/orders/{order['order_id']}/document.pdf",
+            "document_label": "Download receipt (PDF)" if order["status"] == "paid" else "Download order confirmation (PDF)",
             "quantity": number_text(sum(line["quantity"] for line in order["lines"])),
             "line_count": number_text(len(lines)),
             "amount": pounds_text(order["total_pence"]), "date_text": short_date(order["ordered_on"]),
@@ -644,6 +647,9 @@ def product_detail_values(product, origin):
     return {**product_row(product), "orders": [
         {"href": origin["href"] if origin and origin["order"] == str(order["order_id"]) else f"/orders/{order['order_id']}",
          "title": order["reference"],
+         "order_id": str(order["order_id"]),
+         "document_href": f"/orders/{order['order_id']}/document.pdf",
+         "document_label": "Download receipt" if order["status"] == "paid" else "Download order confirmation",
          "date_text": short_date(order["ordered_on"]),
          "quantity": plural(order["quantity"], "unit", "units"), **order_look(order["status"])}
         for order in product["orders"]
@@ -1671,6 +1677,25 @@ def order_page(request: Request, order_id: str):
                        crumbs=crumbs, order=order, paid_line=page["paid_line"], paid_return_href=paid_return_href,
                        sync_overdue=overdue_values(page["stamp"]), figures=order_figures(order),
                        order_contact=contact_values(contact_override() or page["contact"]))
+
+
+def order_document(request: Request, order_id: str):
+    """Download one order from the same customer-scoped read as its detail page."""
+    reject_control_ids(order_id)
+    wanted = data.uuid_text_or_none(order_id)
+    caller, user, page = run_customer_request(request, lambda conn: data.read_order_page(conn, wanted))
+    if page["order"] is None:
+        db.write_audit("detail not found", "not-found page shown", route_of(request),
+                       caller.tenant_id, caller.object_id, user.customer_id, order_id)
+        raise NotFound()
+    order = page["order"]
+    content = order_documents.render_order_document(page["customer"], order)
+    reference = re.sub(r"[^A-Za-z0-9_-]+", "-", order["reference"]).strip("-_")[:80] or str(wanted)
+    prefix = "receipt" if order["status"] == "paid" else "order"
+    return Response(content, media_type="application/pdf", headers={
+        **NO_STORE,
+        "Content-Disposition": f'attachment; filename="{prefix}-{reference}.pdf"',
+    })
 
 
 def figure(label, value, unit=None, note=None, meter=None, sign=None):

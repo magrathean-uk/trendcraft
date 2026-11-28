@@ -61,22 +61,36 @@
     </div>
     {%- if sample.worked and sample.worked.choices %}
     {%- set worked = sample.worked %}
-    <fieldset class="course-decision">
+    {%- macro decision_answer(choice, heading_id=none) -%}
+      <h4{% if heading_id %} id="{{ heading_id }}"{% endif %}>{{ choice.label }} <span class="tabular course-decision-change">{{ choice.change }}</span></h4>
+      <p>{{ choice.explanation }}</p>
+      <p><strong>Next step.</strong> {{ choice.next }}</p>
+    {%- endmacro %}
+    <fieldset class="course-decision course-decision-enhanced">
       <legend class="sheet-prose">Which change would you investigate first?</legend>
       {%- for choice in worked.choices %}
       <label class="course-decision-choice">
-        <input type="radio" name="handoff-decision" value="{{ loop.index }}" aria-controls="handoff-result-{{ loop.index }}">
+        <input type="checkbox" name="handoff-decision" value="{{ loop.index }}" aria-controls="handoff-result-{{ loop.index }}">
         <span>{{ choice.label }}</span>
       </label>
       {%- endfor %}
       {%- for choice in worked.choices %}
       <section class="sheet-prose course-decision-result" id="handoff-result-{{ loop.index }}" aria-labelledby="handoff-result-heading-{{ loop.index }}">
-        <h4 id="handoff-result-heading-{{ loop.index }}">{{ choice.label }} <span class="tabular course-decision-change">{{ choice.change }}</span></h4>
-        <p>{{ choice.explanation }}</p>
-        <p><strong>Next step.</strong> {{ choice.next }}</p>
+        {{ decision_answer(choice, "handoff-result-heading-" ~ loop.index) }}
       </section>
       {%- endfor %}
     </fieldset>
+    <noscript>
+      <div class="course-decision">
+        <p class="sheet-prose"><strong>Which change would you investigate first?</strong></p>
+        {%- for choice in worked.choices %}
+        <details class="sheet-disclosure" name="handoff-decision">
+          <summary class="press"><span>{{ choice.label }}</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
+          <div class="sheet-prose">{{ decision_answer(choice) }}</div>
+        </details>
+        {%- endfor %}
+      </div>
+    </noscript>
     {%- elif sample.worked %}
     <details class="sheet-disclosure course-worked">
       <summary class="press"><span>Show a worked response</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
@@ -158,6 +172,15 @@
       <div><dt>{{ icon("tag", "sm") }}<span>List price</span></dt><dd class="tabular">{{ pounds(product.amount) }}</dd></div>
     </dl>
   {% endcall %}
+  {%- if product.orders %}
+  {% call sheet_section("Order documents", "course-documents-title") %}
+    <ul class="sheet-list sheet-actions" role="list">
+      {%- for order in product.orders if not booking or booking.order == order.order_id %}
+      {{ sheet_action(order.document_href, order.document_label ~ " " ~ order.title ~ " (PDF)") }}
+      {%- endfor %}
+    </ul>
+  {% endcall %}
+  {%- endif %}
   {%- if course_contact %}
   {{ point_of_contact(course_contact, "course-contact-title") }}
   {%- endif %}

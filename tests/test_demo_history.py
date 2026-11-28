@@ -5,6 +5,7 @@
 import hashlib
 import json
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 from app.demo_history import populate_history
@@ -36,7 +37,10 @@ def identifiers(added):
 
 def test_generated_identifiers_never_change():
     for snapshot in (1, 2):
-        text = "\n".join(sorted(identifiers(generated(snapshot)[2]))) + "\n"
+        added = generated(snapshot)[2]
+        # Extra orders use their own reference series, so the original identifier digest remains a guard.
+        original = {**added, "orders": [row for row in added["orders"] if not row["reference"].startswith("SO-X")]}
+        text = "\n".join(sorted(identifiers(original))) + "\n"
         assert hashlib.sha256(text.encode()).hexdigest() == IDENTIFIERS_SHA256
     assert generated(1)[2] == generated(1)[2]
 
@@ -55,3 +59,29 @@ def test_generated_learners_have_distinct_ordinary_names():
         for person in added["learners"]:
             first, last = person["full_name"].lower().split(" ", 1)
             assert person["email"] == f"{first}.{last}@training.example.invalid"
+
+
+def test_both_customers_have_varied_orders_and_a_running_programme():
+    today = date(2026, 11, 28)
+    for snapshot in (1, 2):
+        crm, learning, added = generated(snapshot)
+        for account in crm["accounts"]:
+            account_id = account["account_id"]
+            orders = [row for row in added["orders"] if row["account_id"] == account_id]
+            counts = Counter(row["ordered_on"][:7] for row in orders)
+            assert len(counts) == 12
+            assert min(counts.values()) == 1 and max(counts.values()) >= 3
+            assert {"paid", "delivered", "invoiced", "confirmed"} <= {row["status"] for row in orders}
+            programmes = [row for row in added["programmes"] if row["account_id"] == account_id]
+            running = [row for row in programmes if date.fromisoformat(row["starts_on"]) <= today
+                       <= date.fromisoformat(row["ends_on"])]
+            assert running
+            enrolments = [row for row in added["enrolments"] if row["programme_id"] in
+                          {programme["programme_id"] for programme in running}]
+            assert {"completed", "in progress"} <= {row["completion"] for row in enrolments}
+            assert all(row["completed_on"] is None and row["grade"] is None
+                       for row in enrolments if row["completion"] == "in progress")
+        for kind, id_key in (("orders", "order_id"), ("programmes", "programme_id"),
+                             ("learners", "learner_id"), ("enrolments", "enrolment_id")):
+            ids = [row[id_key] for row in added[kind]]
+            assert len(ids) == len(set(ids))

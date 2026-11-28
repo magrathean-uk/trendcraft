@@ -164,11 +164,19 @@ a.row:focus-visible::after,
 /* Every page, with the rail or without it (public and refusal pages), is the same ruled sheet: the band, then the
    worksheet. */
 .band {
-  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  padding: 0 env(safe-area-inset-right) var(--rule-w) env(safe-area-inset-left);
   background: var(--frame);
-  border-bottom: var(--rule-w) solid var(--edge);
 }
-.band > .wrap { padding-top: max(var(--s4), env(safe-area-inset-top)); }
+.band > .wrap { position: relative; padding-top: max(var(--s4), env(safe-area-inset-top)); }
+/* The rule fills the strip below the sheet without crossing its outside gutters. */
+.band > .wrap::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 100%;
+  border-block-start: var(--rule-w) solid var(--edge);
+  pointer-events: none;
+}
 /* The service form of the band: the head alone, the band's edge directly under it, as far below the head as the
    figures' rule is on a data page. */
 .band > .wrap:has(> .head-alone) { padding-bottom: var(--s5); }
@@ -263,6 +271,28 @@ a.row:focus-visible::after,
   border-radius: var(--radius-hover);
   color: var(--text-2);
 }
+.theme-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: var(--theme-button-w);
+  padding: var(--s1);
+  border: var(--control-border-w) solid var(--text-2);
+  border-radius: var(--radius-hover);
+}
+.theme-track .icon { position: relative; z-index: 1; width: var(--s3); height: var(--s3); }
+.theme-thumb {
+  position: absolute;
+  left: var(--s1);
+  width: var(--s3);
+  height: var(--s3);
+  border-radius: var(--radius-dot);
+  background: var(--text-2);
+}
+.theme-button[aria-checked="true"] .theme-thumb { left: auto; right: var(--s1); }
+.theme-button[aria-checked="false"] .theme-sun,
+.theme-button[aria-checked="true"] .theme-moon { color: var(--frame); }
 @media (hover: hover) and (pointer: fine) {
   .theme-button { min-height: var(--rail-row-h); }
   .theme-button:hover { background: var(--tint-hover); color: var(--text); }
@@ -270,7 +300,6 @@ a.row:focus-visible::after,
 @media (any-pointer: coarse) {
   .theme-button { min-height: var(--hit); }
 }
-.theme-button[aria-pressed="true"] { background: var(--tint-hover); color: var(--text); }
 /* On a phone the control lives on My account instead of the rail. */
 .account-theme .theme-button { min-height: var(--hit); }
 @media (min-width: 768px) {
@@ -716,7 +745,7 @@ a.row:focus-visible::after,
    The native input stays (keyboard, arrow keys between radios, form value); only its drawing changes: a 16px square
    with a 1.5px line and square corners, and when chosen the line and a drawn tick in the accent colour, so the state
    is read from the tick, never from colour alone. The label around it is the 44px target. */
-input:is([type="checkbox"], [type="radio"]) {
+input[type="checkbox"] {
   appearance: none;
   display: inline-grid;
   place-content: center;
@@ -730,7 +759,7 @@ input:is([type="checkbox"], [type="radio"]) {
   color: var(--accent);
   cursor: pointer;
 }
-input:is([type="checkbox"], [type="radio"])::before {
+input[type="checkbox"]::before {
   content: "";
   width: var(--tick-mark);
   height: var(--tick-mark);
@@ -738,16 +767,16 @@ input:is([type="checkbox"], [type="radio"])::before {
   clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
   visibility: hidden;
 }
-input:is([type="checkbox"], [type="radio"]):checked { border-color: var(--accent); }
-input:is([type="checkbox"], [type="radio"]):checked::before { visibility: visible; }
+input[type="checkbox"]:checked { border-color: var(--accent); }
+input[type="checkbox"]:checked::before { visibility: visible; }
 @media (forced-colors: active) {
-  input:is([type="checkbox"], [type="radio"]) {
+  input[type="checkbox"] {
     forced-color-adjust: none;
     border-color: var(--forced-tick-line);
     background: var(--forced-tick-ground);
     color: var(--forced-tick-on);
   }
-  input:is([type="checkbox"], [type="radio"]):checked { border-color: var(--forced-tick-on); }
+  input[type="checkbox"]:checked { border-color: var(--forced-tick-on); }
 }
 .sheet-body { padding: var(--s4) var(--pad); }
 .sheet-foot {
@@ -902,6 +931,7 @@ input:is([type="checkbox"], [type="radio"]):checked::before { visibility: visibl
 /* Point of contact */
 .contact-method .sheet-row-title { color: var(--accent); }
 .contact-method .sheet-row-sub { font-weight: var(--fw-medium); }
+.contact-reach { padding-bottom: 0; }
 .contact-draft-preview { white-space: pre-line; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
 .register-guide { --register-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr) var(--col-go); }
 .register-guide .guide-where { color: var(--text-2); }
@@ -983,14 +1013,6 @@ input:is([type="checkbox"], [type="radio"]):checked::before { visibility: visibl
   font-weight: var(--fw-semibold);
   white-space: nowrap;
 }
-.status::before {
-  content: "";
-  flex: none;
-  width: var(--status-dot);
-  height: var(--status-dot);
-  border-radius: var(--radius-dot);
-  background: currentColor;
-}
 .status-accent { color: var(--info); }
 .status-success { color: var(--success); }
 .status-warning { color: var(--warning); }
@@ -1065,6 +1087,11 @@ input:is([type="checkbox"], [type="radio"]):checked::before { visibility: visibl
 /* Cells of the order register */
 .catalogue-order-course { color: var(--text); }
 .catalogue-purchase-lines { display: grid; gap: var(--s2); }
+.catalogue-purchase-extra { display: none; }
+.catalogue-purchase-line:has(.catalogue-purchase-more) .catalogue-purchase-format { display: none; }
+.sheet-section:has(.catalogue-price-toggle:checked) .catalogue-purchase-lines:has(.catalogue-purchase-unit-price) .catalogue-purchase-extra { display: block; }
+.sheet-section:has(.catalogue-price-toggle:checked) .catalogue-purchase-lines:has(.catalogue-purchase-unit-price) .catalogue-purchase-more { display: none; }
+.sheet-section:has(.catalogue-price-toggle:checked) .catalogue-purchase-lines:has(.catalogue-purchase-unit-price) .catalogue-purchase-format { display: inline; }
 .catalogue-purchase-name { display: block; font-weight: var(--fw-semibold); }
 .catalogue-purchase-details, .catalogue-order-po { display: block; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); font-weight: var(--fw-medium); }
 .catalogue-order-amount { text-align: right; font-weight: var(--fw-semibold); }
@@ -1113,7 +1140,9 @@ input:is([type="checkbox"], [type="radio"]):checked::before { visibility: visibl
 .course-evidence dt { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
 .course-evidence dd { font-size: var(--fs-metric); line-height: var(--lh-metric); font-weight: var(--fw-semibold); letter-spacing: var(--track-title); }
 .course-evidence-quote { border-top: var(--hairline-w) solid var(--hairline); }
-/* The decision: two choices as rows with a tick box (a one-answer radio group), the chosen one's result under them (shown in full without :has). */
+/* The decision shows one answer at a time, with a disclosure fallback when JavaScript is unavailable. */
+.course-decision-enhanced { display: none; }
+.js .course-decision-enhanced { display: block; }
 .course-decision { min-width: 0; margin: 0; padding: 0; border: 0; border-top: var(--hairline-w) solid var(--hairline); }
 .course-decision > legend { float: left; width: 100%; padding: var(--s3) var(--pad); font-weight: var(--fw-semibold); } /* a row of the sheet, padded like the choices under it */
 .course-decision-choice {
@@ -1222,19 +1251,14 @@ input:is([type="checkbox"], [type="radio"]):checked::before { visibility: visibl
 .audit-date { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
 .audit-what { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); }
 .audit-title, .audit-class { display: inline-flex; align-items: center; gap: var(--s2); }
-.audit-title::before, .audit-class::before {
-  content: "";
-  flex: none;
-  width: var(--status-dot);
-  height: var(--status-dot);
-  border-radius: var(--radius-dot);
-  background: currentColor;
-}
 .audit-event { color: var(--text); font-weight: var(--fw-semibold); }
 .audit-outcome, .audit-class { font-size: var(--fs-label); line-height: var(--lh-label); }
 .audit-outcome { color: var(--text-2); }
 .audit-outcome:empty, .audit-class[hidden] { display: none; }
 .audit-details .id { font-size: inherit; line-height: inherit; }
+.audit-details-wrap summary { min-height: var(--hit); align-content: center; color: var(--accent); cursor: pointer; }
+.audit-details-wrap .audit-details { margin-top: var(--s2); }
+.audit-details-wrap:has(.audit-details[hidden]) { visibility: hidden; }
 /* ---------- How it works: five steps, one at a time ----------
    A track of five marks joined by a line, each lit as its step is reached; under it the current step. Without
    JavaScript every step is listed in full. */

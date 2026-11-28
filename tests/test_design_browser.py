@@ -18,7 +18,7 @@ The sweep (run once, in parallel, one browser per thread) opens every page in ev
 Then, one at a time:
 - test_first_paint_follows_the_stored_theme: with the stylesheets held back, a stored dark choice paints dark at
   once, and with nothing stored the page is light even when the system is dark.
-- test_theme_control_switches_and_is_remembered: Light / Dark above the account button, aria-pressed, remembered.
+- test_theme_control_switches_and_is_remembered: the dark mode switch above the account button is remembered.
 - test_skeleton_holds_every_page_on_one_grid and test_narrow_skeleton_stacks_the_same_zones: the ruled sheet holds
   (outer lines and column divider at one x on every page and reaching the foot, figures ending on the band's edge,
   heading lines level, text 24px inside its line, the twelve-month chart in one row);
@@ -37,8 +37,8 @@ Then, one at a time:
   the records are the other customer's, with nothing of the first left on the page. One customer: no switcher.
 - test_how_it_works_steps and test_how_it_works_without_javascript: Next lights a node and draws its connector at the
   600ms showcase speed, Back reverses it, and with JavaScript off every step is on the page.
-- test_every_choice_is_a_square_tick_box: every radio and checkbox is a 16px square with square corners inside a 44px
-  label, shows its tick only when chosen, and the exercise's radios still move with the arrow keys (three engines).
+- test_every_choice_is_a_square_tick_box: each checkbox is square, inside a 44px label, and the exercise shows one
+  selected answer at a time (three engines).
 - test_charts_draw_once: stacked bars and meters grow at 600ms once seen.
 - test_course_colours_reach_three_to_one: every course colour reaches 3:1 on the worksheet in both themes.
 - test_a_year_of_records_holds_its_shape (its own app on a database reset with PORTAL_DEMO_HISTORY=1, Chromium at
@@ -814,7 +814,7 @@ def test_first_paint_follows_the_stored_theme(portal, browsers, engine, case):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_theme_control_switches_and_is_remembered(portal, browsers, engine):
-    """Light / Dark sits above the account button with aria-pressed; the choice is stored for the next page."""
+    """The dark mode switch sits above the account button and remembers the choice across pages."""
     context, base = new_context(browsers(engine), portal, "a", 1440, "light", reduced_motion="reduce")
     try:
         page = context.new_page()
@@ -824,17 +824,45 @@ def test_theme_control_switches_and_is_remembered(portal, browsers, engine):
         assert control.bounding_box()["y"] + control.bounding_box()["height"] <= account.bounding_box()["y"] + 1
         assert account.bounding_box()["height"] >= 35.5
         expect(account).to_contain_text(PEOPLE["a"])
-        light, dark = control.get_by_role("button", name="Light"), control.get_by_role("button", name="Dark")
-        expect(light).to_have_attribute("aria-pressed", "true")
-        dark.click()
-        expect(dark).to_have_attribute("aria-pressed", "true")
-        expect(light).to_have_attribute("aria-pressed", "false")
+        switch = control.get_by_role("switch", name="Dark mode")
+        expect(switch).to_have_attribute("aria-checked", "false")
+        # Delay a transition callback until two clicks have selected dark, then light again.
+        # The delayed callback must apply the latest selection rather than the old one.
+        rapid = page.evaluate("""() => {
+          const original = document.startViewTransition;
+          const callbacks = [];
+          document.startViewTransition = callback => { callbacks.push(callback); };
+          const button = document.querySelector('.sidebar [data-theme-toggle]');
+          button.click();
+          button.click();
+          callbacks.forEach(callback => callback());
+          document.startViewTransition = original;
+          return {
+            callbacks: callbacks.length,
+            theme: document.documentElement.dataset.theme,
+            controls: [...document.querySelectorAll('[data-theme-toggle]')].map(item => item.getAttribute('aria-checked')),
+            cookie: document.cookie.split('; ').find(item => item.startsWith('theme=')),
+            scheme: document.querySelector('meta[name="color-scheme"]').content,
+            colour: document.querySelector('meta[name="theme-color"]').content,
+            expectedColour: getComputedStyle(document.documentElement).getPropertyValue('--chrome-light').trim(),
+          };
+        }""")
+        assert rapid["callbacks"] == 1
+        assert rapid["theme"] == rapid["scheme"] == "light"
+        assert rapid["controls"] and all(value == "false" for value in rapid["controls"])
+        assert rapid["cookie"] == "theme=light"
+        assert rapid["colour"] == rapid["expectedColour"]
+        switch.click()
+        expect(switch).to_have_attribute("aria-checked", "true")
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")  # applied as the crossfade runs
         page.goto(base + "/")
         assert page.evaluate("document.documentElement.dataset.theme") == "dark"
         assert is_dark(page.evaluate("getComputedStyle(document.querySelector('.worksheet')).backgroundColor"))
-        page.locator(".sidebar [data-theme-control]").get_by_role("button", name="Light").click()
-        expect(page.locator(".sidebar [data-theme-control]").get_by_role("button", name="Light")).to_have_attribute("aria-pressed", "true")
+        switch = page.locator(".sidebar [data-theme-control]").get_by_role("switch", name="Dark mode")
+        expect(switch).to_have_attribute("aria-checked", "true")
+        switch.focus()
+        page.keyboard.press("Space")
+        expect(switch).to_have_attribute("aria-checked", "false")
         page.goto(base + "/me")
         assert page.evaluate("document.documentElement.dataset.theme") == "light"
     finally:
@@ -845,7 +873,13 @@ def test_theme_control_switches_and_is_remembered(portal, browsers, engine):
         page.goto(base + "/me")
         control = page.locator(".account-theme")
         expect(control).to_be_visible()
-        assert control.get_by_role("button", name="Dark").bounding_box()["height"] >= 43.95
+        switch = control.get_by_role("switch", name="Dark mode")
+        assert switch.bounding_box()["height"] >= 43.95
+        expect(switch).to_have_attribute("aria-checked", "false")
+        switch.click()
+        expect(switch).to_have_attribute("aria-checked", "true")
+        page.goto(base + "/orders")
+        assert page.evaluate("document.documentElement.dataset.theme") == "dark"
     finally:
         phone.close()
 
@@ -922,11 +956,18 @@ def is_dark(css_colour):
 def test_page_transitions_run_both_ways(portal, browsers, engine):
     context, base = new_context(browsers(engine), portal, "a", 390)
     page = context.new_page()
+    page.add_init_script("""(() => {
+      window.__rollingOccurred = false;
+      new MutationObserver(() => {
+        if (document.querySelector('.roll-strip')) window.__rollingOccurred = true;
+      }).observe(document, {childList: true, subtree: true});
+    })();""")
     page.goto(base + "/")
     settle(page)
     page.get_by_role("link", name="Orders", exact=True).first.click()
     page.wait_for_url(base + "/orders")
     settle(page)
+    assert not page.evaluate("window.__rollingOccurred"), "Orders metrics rolled after arriving from Overview"
 
     def fade_signature():
         animations = page.evaluate("window.__animations")
@@ -1033,7 +1074,7 @@ def test_page_transitions_run_both_ways(portal, browsers, engine):
     context.close()
 
 
-# Every radio and checkbox on a page as drawn: corners, box size, whether it is native-drawn and whether its tick shows.
+# Every choice on a page as drawn: corners, box size, whether it is native-drawn and whether its tick shows.
 TICK_BOXES = """() => [...document.querySelectorAll('input[type=radio], input[type=checkbox]')].map(input => {
   const style = getComputedStyle(input), box = input.getBoundingClientRect(), label = input.closest('label');
   return {type: input.type, checked: input.checked, appearance: style.appearance,
@@ -1046,9 +1087,7 @@ TICK_BOXES = """() => [...document.querySelectorAll('input[type=radio], input[ty
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_every_choice_is_a_square_tick_box(portal, browsers, engine):
-    """Every radio and checkbox (the course page's one-answer exercise, Orders' unit-price toggle) is a 16px square
-    with square corners and no native drawing, inside a 44px label; choosing one shows its tick and no other, and the
-    radios keep their one-answer arrow-key behaviour."""
+    """Choices are square tick boxes in 44px labels, and the exercise shows one selected answer at a time."""
     sample = next(item for item in json.loads((REPO / "app" / "course-sample-exercises.json").read_text())["samples"]
                   if (item.get("worked") or {}).get("choices"))
     context, base = new_context(browsers(engine), portal, "a", 1440, reduced_motion="reduce")
@@ -1064,13 +1103,12 @@ def test_every_choice_is_a_square_tick_box(portal, browsers, engine):
     try:
         page = context.new_page()
         page.goto(base + f"/products/{sample['product_id']}")
-        assert [box["type"] for box in boxes(page, "course")] == ["radio", "radio"]
+        assert [box["type"] for box in boxes(page, "course")] == ["checkbox", "checkbox"]
         page.locator(".course-decision-choice").first.click()
         assert [box["checked"] for box in boxes(page, "course")] == [True, False]
         expect(page.locator("#handoff-result-1")).to_be_visible()
         expect(page.locator("#handoff-result-2")).to_be_hidden()
-        page.locator("input[name=handoff-decision]").first.focus()
-        page.keyboard.press("ArrowDown")
+        page.locator(".course-decision-choice").nth(1).click()
         assert [box["checked"] for box in boxes(page, "course")] == [False, True]
         expect(page.locator("#handoff-result-2")).to_be_visible()
         page.goto(base + "/orders")
@@ -2937,18 +2975,29 @@ def test_no_view_transition_runs_across_a_switch(portal, browsers, urls, custome
         page.get_by_role("link", name="Orders", exact=True).first.click()
         page.wait_for_url(base + "/orders")
         settle(page)
-        if page.evaluate("window.__reveal") != "ran":
-            pytest.skip(f"{engine} runs no document transition between pages")
+        native_transition = page.evaluate("window.__reveal") == "ran"
+        fallback_class = re.compile(r"\borders-fade-in\b")
+        if not native_transition:
+            expect(page.locator("html")).to_have_class(fallback_class)
         switcher = page.locator(".org-switch-rail")
         switcher.locator("summary").click()
-        # Without JavaScript nothing can skip it, so while the list is open nothing on the page is captured.
-        assert page.evaluate("""() => [document.documentElement, document.querySelector('.sidebar')]
-            .map(el => getComputedStyle(el).viewTransitionName)""") == ["none", "none"]
+        if native_transition:
+            # While the list is open, CSS prevents the capture even without scripting.
+            assert page.evaluate("""() => [document.documentElement, document.querySelector('.sidebar')]
+                .map(el => getComputedStyle(el).viewTransitionName)""") == ["none", "none"]
         with page.expect_navigation():
             switcher.locator(".org-option", has_text=names["B"]).click()
-        page.wait_for_function("() => window.__reveal !== 'pending'")
-        assert page.evaluate("window.__reveal") in ("none", "skipped"), "A's page crossfaded into B's"
         expect(page.locator(".head-parent")).to_have_text(names["B"])
+        if native_transition:
+            page.wait_for_function("() => window.__reveal !== 'pending'")
+            assert page.evaluate("window.__reveal") in ("none", "skipped"), "A's page crossfaded into B's"
+        else:
+            expect(page.locator("html")).not_to_have_class(fallback_class)
+            page.locator(".sidebar").get_by_role("link", name="Overview", exact=True).click()
+            page.wait_for_url(base + "/")
+            page.locator(".sidebar").get_by_role("link", name="Orders", exact=True).click()
+            page.wait_for_url(base + "/orders")
+            expect(page.locator("html")).to_have_class(fallback_class)
     finally:
         context.close()
         dual_starts_in_customer_a(urls, portal)

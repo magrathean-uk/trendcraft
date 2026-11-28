@@ -64,6 +64,7 @@
   min-height: var(--hit);
   overflow-wrap: anywhere;
 }
+.report-latest-link[hidden] { display: none; }
 .report-latest-link > span { font-weight: var(--fw-semibold); }
 .report-latest-link time { color: var(--text-2); font-size: var(--fs-chart-figure); }
 .report-latest-link .learning-result-time { color: var(--success); }

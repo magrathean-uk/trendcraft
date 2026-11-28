@@ -3,12 +3,10 @@
     Imported by base.html and the page templates; never rendered on its own. Without it each page would compose
     its own head and sections and the pages would drift apart, which is the problem the skeleton exists to solve. -#}
 
-{#- Light / Dark in the rail (and on My account on phones). Two plain buttons with aria-pressed; app.js stores the
-    choice in the theme cookie, which the server reads, so the next page paints in the right theme at once. -#}
+{#- The theme switch appears in the rail and on My account on phones. app.js stores the choice in a cookie. -#}
 {% macro theme_control(theme, extra_class="") -%}
 <div class="theme-control{% if extra_class %} {{ extra_class }}{% endif %}" role="group" aria-label="Appearance" data-theme-control>
-  <button class="theme-button press" type="button" aria-label="Light" aria-pressed="{{ 'false' if theme == 'dark' else 'true' }}" data-theme-value="light"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-sun"/></svg></button>
-  <button class="theme-button press" type="button" aria-label="Dark" aria-pressed="{{ 'true' if theme == 'dark' else 'false' }}" data-theme-value="dark"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-moon"/></svg></button>
+  <button class="theme-button press" type="button" role="switch" aria-label="Dark mode" aria-checked="{{ 'true' if theme == 'dark' else 'false' }}" data-theme-toggle><span class="theme-track" aria-hidden="true"><svg class="icon icon-sm theme-sun"><use href="#i-sun"/></svg><svg class="icon icon-sm theme-moon"><use href="#i-moon"/></svg><span class="theme-thumb"></span></span></button>
 </div>
 {%- endmacro %}
 
@@ -164,9 +162,12 @@
     <span class="audit-outcome" data-field="outcome">{{ row.outcome }}</span>
     <span class="audit-class tone-{{ row.classification_tone }}" data-field="classification" data-field-tone="classification_tone"{% if not row.classification %} hidden{% endif %}>{{ row.classification }}</span>
   </span>
-  <span class="def-compact audit-details" data-details="details"{% if not row.details %} hidden{% endif %}>
-    {%- for item in row.details %}<span class="def-k">{{ item.label }}</span><span class="def-v">{% if item.is_id %}{{ id_text(item.value) }}{% else %}{{ item.value }}{% endif %}</span>{% endfor -%}
-  </span>
+  <details class="audit-details-wrap">
+    <summary>View details</summary>
+    <span class="def-compact audit-details" data-details="details"{% if not row.details %} hidden{% endif %}>
+      {%- for item in row.details %}<span class="def-k">{{ item.label }}</span><span class="def-v">{% if item.is_id %}{{ id_text(item.value) }}{% else %}{{ item.value }}{% endif %}</span>{% endfor -%}
+    </span>
+  </details>
 </li>
 {%- endmacro %}
 

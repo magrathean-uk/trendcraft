@@ -58,6 +58,19 @@
     } catch (error) { return false; }
   }
 
+  // Where a browser cannot run a cross-document transition, fade the freshly rendered Orders content when arriving
+  // from Overview. Do not prefetch customer HTML or replay this effect when a page is restored from history.
+  function revealOrdersWithoutTransition() {
+    if (returning || !navigation || !("type" in navigation) || navigation.type !== "navigate" ||
+        !referrer || referrer.origin !== location.origin || referrer.pathname !== "/" ||
+        location.pathname !== "/orders") return;
+    root.classList.add("orders-fade-in");
+  }
+
+  if (!("onpagereveal" in window)) {
+    if (!arrivedBySwitch()) revealOrdersWithoutTransition();
+  }
+
   // Finish an interrupted reveal before the outgoing page is captured.
   window.addEventListener("pageswap", function (event) {
     if (activeReveal) {
@@ -70,7 +83,10 @@
   // The document crossfade replaces individual arrival animations on navigation.
   window.addEventListener("pagereveal", function (event) {
     var bySwitch = arrivedBySwitch();
-    if (!event.viewTransition) return;
+    if (!event.viewTransition) {
+      if (!bySwitch) revealOrdersWithoutTransition();
+      return;
+    }
     if (bySwitch) {
       event.viewTransition.skipTransition();
       return;

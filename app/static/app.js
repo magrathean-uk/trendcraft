@@ -13,6 +13,19 @@
   var root = document.documentElement;
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
+  // A worked exercise shows the explanation for one selected answer at a time.
+  document.querySelectorAll(".course-decision").forEach(function (exercise) {
+    var choices = exercise.querySelectorAll('input[type="checkbox"][name="handoff-decision"]');
+    choices.forEach(function (choice) {
+      choice.addEventListener("change", function () {
+        if (!(choice instanceof HTMLInputElement) || !choice.checked) return;
+        choices.forEach(function (other) {
+          if (other instanceof HTMLInputElement && other !== choice) other.checked = false;
+        });
+      });
+    });
+  });
+
   // A page shows one customer. A background read answers for whichever customer the person is working in now, which
   // another tab may have changed. A reply drawn for another customer is never used: the whole page reloads, so the
   // heading, figures and rows all come from one customer again. A reply drawn for no customer holds no customer's
@@ -375,10 +388,10 @@
 
   function rollMetricsWhenSeen() {
     var metrics = document.querySelectorAll("[data-roll]");
-    if (!metrics.length || reduceMotion.matches || !("IntersectionObserver" in window)) return;
+    if (!metrics.length || reduceMotion.matches || root.classList.contains("skip-entrance") || !("IntersectionObserver" in window)) return;
     var observer = new IntersectionObserver(function (entries) {
-      // A page that slid in has already moved as a whole; its numbers stay still rather than move twice.
-      if (root.classList.contains("vt-slide")) { observer.disconnect(); return; }
+      // Navigation can begin a page transition after the observer has been installed.
+      if (root.classList.contains("skip-entrance")) { observer.disconnect(); return; }
       entries.forEach(function (entry) {
         if (!entry.isIntersecting || document.hidden) return;
         if (!(entry.target instanceof HTMLElement)) return;
@@ -598,7 +611,7 @@
     if (event.persisted) organisationSwitchers().forEach(function (switcher) { switcher.open = false; });
   });
 
-  /* ---------- Theme: Light / Dark ---------- */
+  /* ---------- Theme ---------- */
   // The choice goes into the theme cookie, which the server reads, so the next page paints in it with no flash.
   // The page crossfades at swap speed (motion.css) where the browser has view transitions.
 
@@ -607,12 +620,12 @@
     return getComputedStyle(root).getPropertyValue(name).trim();
   }
 
-  // The pressed button and the stored choice change at once, so the click answers immediately; the colours
+  // The switch and the stored choice change at once, so the click answers immediately; the colours
   // follow in the crossfade, which may first wait for the browser to capture the page.
   /** @param {string} theme */
   function markTheme(theme) {
-    document.querySelectorAll("[data-theme-value]").forEach(function (button) {
-      button.setAttribute("aria-pressed", button.getAttribute("data-theme-value") === theme ? "true" : "false");
+    document.querySelectorAll("[data-theme-toggle]").forEach(function (button) {
+      button.setAttribute("aria-checked", theme === "dark" ? "true" : "false");
     });
     document.cookie = "theme=" + theme + "; path=/; max-age=31536000; samesite=lax";
   }
@@ -627,16 +640,17 @@
     });
   }
 
-  document.querySelectorAll("[data-theme-value]").forEach(function (button) {
+  // A view transition can defer its callback until after a later click has changed the selection.
+  var selectedTheme = root.dataset.theme === "dark" ? "dark" : "light";
+  document.querySelectorAll("[data-theme-toggle]").forEach(function (button) {
     button.addEventListener("click", function () {
-      var theme = button.getAttribute("data-theme-value") === "dark" ? "dark" : "light";
-      markTheme(theme);
-      // Choosing the theme already shown confirms it (and refreshes the stored cookie) without a crossfade.
-      if (root.dataset.theme === theme || !document.startViewTransition || document.hidden) {
-        applyTheme(theme);
+      selectedTheme = button.getAttribute("aria-checked") === "true" ? "light" : "dark";
+      markTheme(selectedTheme);
+      if (root.dataset.theme === selectedTheme || !document.startViewTransition || document.hidden) {
+        applyTheme(selectedTheme);
         return;
       }
-      document.startViewTransition(function () { applyTheme(theme); });
+      document.startViewTransition(function () { applyTheme(selectedTheme); });
     });
   });
 

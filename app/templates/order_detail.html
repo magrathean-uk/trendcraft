@@ -2,7 +2,7 @@
     Rendered by order_page in app/main.py; the order is read inside the customer's own transaction.
     Without it an order reference in the register would lead nowhere. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, id_text, pounds, icon %}
+{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_action, status, id_text, pounds, icon %}
 
 {% block sheet_class %}{% endblock %}
 
@@ -49,6 +49,7 @@
       <div><dt>{{ icon("users", "sm") }}<span>Quantity</span></dt><dd class="tabular">{{ order.quantity }}</dd></div>
       <div><dt>{{ icon("flag", "sm") }}<span>Status</span></dt><dd>{{ status(order.status, order.tone) }}</dd></div>
     </dl>
+    <ul class="sheet-list sheet-actions" role="list">{{ sheet_action(order.document_href, order.document_label) }}</ul>
   {% endcall %}
 
   {%- if order_contact %}

@@ -29,6 +29,8 @@
 @keyframes progress-fill { from { transform: scaleX(0); } }
 @keyframes register-mark-in { from { transform: scaleY(0); } }
 @media (prefers-reduced-motion: no-preference) {
+  /* Browsers without a cross-document transition still reveal Orders as one completed page. */
+  :root.orders-fade-in #content { animation: fade-in var(--dur-swap) var(--ease-out) both; }
   /* Every document and theme change uses the same swap-speed crossfade. */
   ::view-transition-group(*) {
     animation-duration: var(--dur-swap);
@@ -113,6 +115,7 @@
 }
 /* Reduced motion: every change is a 120ms opacity fade. Nothing moves, nothing loops, nothing snaps. */
 @media (prefers-reduced-motion: reduce) {
+  :root.orders-fade-in #content { animation: fade-in var(--dur-reduce) var(--ease-out) both; }
   ::view-transition-group(*) { animation: none; }
   ::view-transition-old(*) { animation: var(--dur-reduce) var(--ease-out) both fade-out; }
   ::view-transition-new(*) { animation: var(--dur-reduce) var(--ease-out) both fade-in; }

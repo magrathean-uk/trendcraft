@@ -12,9 +12,9 @@
     {%- if show_labels and order.purchase_lines %}
     <span class="catalogue-purchase-lines">
       {%- for line in order.purchase_lines %}
-      <span class="catalogue-purchase-line">
+      <span class="catalogue-purchase-line{% if not loop.first %} catalogue-purchase-extra{% endif %}">
         <span class="catalogue-purchase-name">{{ line.name }}</span>
-        <span class="catalogue-purchase-details">{% if line.format %}<span>{{ line.format }}</span><span aria-hidden="true"> · </span>{% endif %}<span class="catalogue-purchase-quantity">{{ line.quantity_label }}</span></span>
+        <span class="catalogue-purchase-details">{% if line.format %}<span class="catalogue-purchase-format">{{ line.format }}</span><span class="catalogue-purchase-format" aria-hidden="true"> · </span>{% endif %}<span class="catalogue-purchase-quantity">{{ line.quantity_label }}</span>{% if loop.first and order.purchase_lines | length > 1 %}<span class="catalogue-purchase-more"> · {{ order.purchase_lines | length - 1 }} more {{ 'course' if order.purchase_lines | length == 2 else 'courses' }}</span>{% endif %}</span>
         {%- if order.show_recorded_prices and line.unit_price is not none %}<span class="catalogue-purchase-unit-price">{{ pounds(line.unit_price) }} each{% if line.quantity > 1 %} · {{ pounds(line.line_amount) }} line total{% endif %}</span>{% endif %}
       </span>
       {%- endfor %}

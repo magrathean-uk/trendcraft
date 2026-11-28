@@ -187,6 +187,7 @@ LIST_ROUTES = {
 # Customer pages that take an ID, with the table the ID comes from.
 ID_ROUTES = {
     "/orders/{order_id}": "orders",
+    "/orders/{order_id}/document.pdf": "orders",
     "/products/{product_id}": "products",
     "/people/{person_id}": "people",
     "/programmes/{programme_id}": "programmes",
@@ -438,6 +439,16 @@ def check_id_route(client, path, callers, canaries, customers, not_found_page):
 
     own = client.get(path.replace(parameter, str(own_id)), headers=callers["A"])
     assert own.status_code == 200
+    if path.endswith("/document.pdf"):
+        assert own.headers["content-type"] == "application/pdf"
+        assert own.headers["cache-control"] == "private, no-store"
+        assert own.headers["content-disposition"].startswith("attachment;")
+        assert own.content.startswith(b"%PDF-")
+        for value in (str(other_id), str(other_id).upper(), str(uuid.uuid4()), "not-an-id"):
+            reply = client.get(path.replace(parameter, value), headers=callers["A"])
+            assert (reply.status_code, reply.content) == (404, not_found_page)
+        assert client.get(path.replace(parameter, str(own_id))).status_code >= 400
+        return
     assert any(word in own.text for word in canaries[customers["A"]][table])
     if table == "orders":
         lines = own.text.split('aria-labelledby="lines-heading"', 1)
@@ -1758,3 +1769,13 @@ def test_roster_by_role_shows_each_learners_status_or_completion_date(client, ca
         with as_ops(owner_conn):
             owner_conn.execute("UPDATE enrolments SET completed_on = %s WHERE enrolment_id = %s",
                                [enrolment["completed_on"], enrolment["enrolment_id"]])
+
+
+def test_order_document_links_follow_course_context(client, callers, customers):
+    order_id = first_id("orders", "order_id", customers["A"])
+    detail = client.get(f"/orders/{order_id}", headers=callers["A"])
+    assert f'href="/orders/{order_id}/document.pdf"' in detail.text
+    course = re.search(r'href="(/products/[a-f0-9-]+\?order=[^"]+)"', detail.text)
+    assert course
+    course_page = client.get(unescape(course.group(1)), headers=callers["A"])
+    assert f'href="/orders/{order_id}/document.pdf"' in course_page.text
