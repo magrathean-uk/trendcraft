@@ -11,11 +11,12 @@ SECRET_SETTING="MICROSOFT_PROVIDER_AUTHENTICATION_SECRET"
 
 usage() {
   cat <<'USAGE'
-Usage: sign-in.sh [--dry-run] [--only test|prod] [--issuer organizations|common] <prefix>
+Usage: sign-in.sh [--dry-run] [--only test|prod] [--issuer organizations|common] [--owner-access] <prefix>
 
   <prefix>     the same prefix environments.sh was run with
   --issuer     the sign-in issuer to write into the settings (default: organizations; use what the 25 November 2026 sign-in trial proved)
   --only       set up one app
+  --owner-access  allow requests through to the app after checking its owner access Key Vault reference
   --dry-run    print the commands without running anything
 
 Needs az signed in as a Global Administrator of the home tenant (it grants admin consent for openid, profile, email and User.Read only).
@@ -25,10 +26,11 @@ USAGE
   exit 2
 }
 
-ONLY="" PREFIX="" ISSUER_CHOICE="organizations"
+ONLY="" PREFIX="" ISSUER_CHOICE="organizations" OWNER_ACCESS=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
+    --owner-access) OWNER_ACCESS=1 ;;
     --only) ONLY="${2:-}"; shift; check_environment_name "$ONLY" ;;
     --issuer) ISSUER_CHOICE="${2:-}"; shift ;;
     -h | --help) usage ;;
@@ -49,6 +51,27 @@ if [ -n "$ONLY" ]; then ENVIRONMENTS=("$ONLY"); else ENVIRONMENTS=(test prod); f
 need_tool az
 need_tool jq
 need_az_login
+
+# Owner access may only be switched on after the existing app resolves its own exact Key Vault reference.
+# Check every selected environment before mutating any registration or authentication configuration.
+check_owner_reference() {
+  local env="$1" app expected actual status
+  app="$(app_name_for "$env")"
+  expected="@Microsoft.KeyVault(VaultName=${PORTAL_VAULT};SecretName=${env}-owner-auth)"
+  capture actual "$expected" az webapp config appsettings list --resource-group "$PORTAL_RG" --name "$app" \
+    --query "[?name=='PORTAL_OWNER_AUTH'].value | [0]" --output tsv
+  [ "$actual" = "$expected" ] || fail "The ${env} app does not have the expected PORTAL_OWNER_AUTH Key Vault reference."
+  capture status "Resolved" az rest --method get --output tsv \
+    --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/${PORTAL_RG}/providers/Microsoft.Web/sites/${app}/config/configreferences/appsettings/PORTAL_OWNER_AUTH?api-version=2022-03-01" \
+    --query properties.status
+  [ "$status" = Resolved ] || fail "The ${env} app cannot resolve its PORTAL_OWNER_AUTH Key Vault reference."
+}
+
+if [ "$OWNER_ACCESS" = 1 ]; then
+  for environment in "${ENVIRONMENTS[@]}"; do
+    check_owner_reference "$environment"
+  done
+fi
 
 sign_in_for() {
   local env="$1" app registration display_name host secret_name vault_id principal client_id auth_file dry_flag=()
@@ -74,8 +97,10 @@ sign_in_for() {
   capture client_id "<client-id>" az ad app list --query "[?contains(tags, 'portal:${PREFIX}-${env}')].appId" --output tsv
   [ "$(printf '%s' "$client_id" | grep -c . || true)" -eq 1 ] || fail "Expected exactly one tagged registration."
   auth_file="$WORKDIR/authsettings-${env}.json"
-  jq --arg issuer "$ISSUER_URL" --arg client "$client_id" --arg secret "$SECRET_SETTING" \
-    'walk(if type == "string" then gsub("__ISSUER__"; $issuer) | gsub("__CLIENT_ID__"; $client) | gsub("__SECRET_SETTING_NAME__"; $secret) else . end)' \
+  jq --arg issuer "$ISSUER_URL" --arg client "$client_id" --arg secret "$SECRET_SETTING" --argjson owner "$OWNER_ACCESS" \
+    'walk(if type == "string" then gsub("__ISSUER__"; $issuer) | gsub("__CLIENT_ID__"; $client) | gsub("__SECRET_SETTING_NAME__"; $secret) else . end)
+     | if $owner == 1 then .properties.globalValidation.requireAuthentication = false
+         | .properties.globalValidation.unauthenticatedClientAction = "AllowAnonymous" else . end' \
     "$HERE/authsettings.json" >"$auth_file"
   run az rest --method put --output none \
     --url "https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/${PORTAL_RG}/providers/Microsoft.Web/sites/${app}/config/authsettingsv2?api-version=2022-03-01" \
@@ -84,7 +109,12 @@ sign_in_for() {
   run az webapp restart --resource-group "$PORTAL_RG" --name "$app" --output none
   note "4. ${app} must be able to read its sign-in secret from the vault (the role above can take minutes to work)"
   wait_for_vault_reference "$app" "$SECRET_SETTING" "@Microsoft.KeyVault(VaultName=${PORTAL_VAULT};SecretName=${secret_name})"
-  note "   Everything except the public paths in authsettings.json now redirects to Microsoft sign-in. PORTAL_ALLOWED_TENANTS is separate and is not touched here."
+  if [ "$OWNER_ACCESS" = 1 ]; then
+    note "   Owner access is enabled; the app enforces sign-in on its protected routes."
+  else
+    note "   Everything except the public paths in authsettings.json now redirects to Microsoft sign-in."
+  fi
+  note "   PORTAL_ALLOWED_TENANTS is separate and is not touched here."
 }
 
 for environment in "${ENVIRONMENTS[@]}"; do
