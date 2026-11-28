@@ -1056,10 +1056,11 @@ def test_customer_record_links_keep_the_path_and_restore_the_selected_row(portal
         ):
             page.goto(base + root)
             if root == "/reports":
+                # Each running programme's View programme ends on one edge (finished ones are register rows).
                 arrow_edges = page.locator(first).evaluate_all(
                     "links => links.map(link => link.getBoundingClientRect().right)"
                 )
-                assert len(arrow_edges) >= 2 and max(arrow_edges) - min(arrow_edges) < 1
+                assert arrow_edges and max(arrow_edges) - min(arrow_edges) < 1
             parent = page.locator(first).first
             parent_url = base + parent.get_attribute("href")
             parent.click()

@@ -1536,7 +1536,7 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
   box-shadow: 0 0 0 var(--s1) var(--worksheet);
 }
 /* An empty month is quiet: its paper is fainter still, so it does not read as a column of marks. */
-.month-bars .activity-month[data-empty] .activity-plot::before { opacity: var(--o-quiet); }
+.month-bars :is(.activity-month[data-empty], .activity-month-missing) .activity-plot::before { opacity: var(--o-quiet); }
 /* Course colours. Each course in the catalogue has one token (--course-1 to --course-6, then --course-other); a
    stacked bar's parts, a meter's fill and the square mark in a legend take it as --course-ink. */
 .course-stack { display: flex; flex-direction: column-reverse; background: none; }
