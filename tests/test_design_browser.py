@@ -37,6 +37,10 @@ Then, one at a time:
 - test_people_with_a_year_of_records (the same app, 1440 and 390px): no sideways scroll, learners grouped by role in
   alphabetical order, column labels on one line, every row one height whatever its Latest cell holds, and live search
   hides a role group whose rows all drop out.
+- test_point_of_contact_returns_to_the_learner: from a learner's Point of contact (direct, or through Reports'
+  in-progress and completed rosters) to the contact page and back by its back link and by browser Back, the learner
+  page returns at #provider-contact with the link on screen and focused (three engines at 390px with JavaScript,
+  Chromium at 320px without).
 - test_admin_live_updates (last, because it changes data and resets it): assigning moves a row from "Waiting for
   access" to "With access", "Simulate upstream change" and "Sync now" swap to the activity bar and bring the page up
   to date in place (the head's sync stamp and the side panel's together), a new audit row slides in at the top
@@ -1690,6 +1694,44 @@ def test_report_check_shows_role_changes_when_completion_total_is_unchanged(port
     finally:
         context.close()
         cli.reset(urls["owner"])
+
+
+@pytest.mark.parametrize("engine,width,javascript", [(engine, 390, True) for engine in ENGINES] + [("chromium", 320, False)])
+@pytest.mark.parametrize("group", ("in-progress", "completed", "direct"))
+def test_point_of_contact_returns_to_the_learner(portal, browsers, engine, width, javascript, group):
+    """From a learner's Point of contact to the contact page and back, by its back link and by browser Back: the
+    learner page comes back at #provider-contact with that link focused (on screen, without JavaScript)."""
+    context, base = new_context(browsers(engine), portal, "a", width, reduced_motion="reduce", javascript=javascript)
+    try:
+        page = context.new_page()
+        if group == "direct":
+            page.goto(base + portal["learner"] + "?view=learners")
+        else:
+            page.goto(base + "/reports")
+            page.locator(f'a[href$="#roster-{group}"]').first.press("Enter")
+            page.locator(f'[aria-labelledby="roster-{group}"] a.learning-roster-row').first.press("Enter")
+        trigger = page.locator("#provider-contact")
+        expect(page.get_by_role("region", name="Point of contact").locator("#provider-contact")).to_have_count(1)
+        expect(trigger).to_have_attribute("aria-label", re.compile(r"^Contact \S"))
+        return_url = page.url.split("#", 1)[0] + "#provider-contact"
+        provider_url = base + trigger.get_attribute("href")
+        trigger.press("Enter")
+        expect(page).to_have_url(provider_url)
+        page.locator("a.back-link").press("Enter")
+        expect(page).to_have_url(return_url)
+        expect(trigger).to_be_in_viewport()
+        if javascript:
+            expect(trigger).to_be_focused()
+
+        trigger.press("Enter")
+        expect(page).to_have_url(provider_url)
+        page.go_back()
+        expect(page).to_have_url(return_url)
+        expect(trigger).to_be_in_viewport()
+        if javascript:
+            expect(trigger).to_be_focused()
+    finally:
+        context.close()
 
 
 @pytest.mark.parametrize("engine", ("chromium", "webkit", "firefox"))
