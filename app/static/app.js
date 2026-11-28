@@ -1,4 +1,4 @@
-// Small page behaviours: digit roll, account menu, theme control, "Updated" age, chart draw-in and readout,
+// Small page behaviours: digit roll, account menu, theme control, "Updated" age, chart draw-in,
 // the How It Works steps, and the live staff page (background forms, rows that move in place, the polled audit list).
 // Loaded by base.html with defer, so it runs once the page is parsed and before anyone can click.
 // Without it every page still works as plain HTML and forms, but nothing rolls, draws, steps or updates in place.
@@ -603,7 +603,7 @@
     return /ms$/.test(value) ? number : number * 1000;
   }
 
-  /* ---------- Charts: draw in once when first seen, and a readout that follows the pointer ---------- */
+  /* ---------- Charts: draw in once when first seen ---------- */
 
   function drawChartsWhenSeen() {
     var charts = document.querySelectorAll("[data-chart]");
@@ -620,37 +620,6 @@
       });
     }, { threshold: 0.3 });
     charts.forEach(function (chart) { observer.observe(chart); });
-  }
-
-  // The rule sits exactly under the pointer and the label names the programme beneath it. Nothing is animated.
-  /** @param {HTMLElement} plot */
-  function followPointer(plot) {
-    var columns = plot.querySelectorAll(".chart-column");
-    const rule = plot.querySelector("[data-chart-rule]");
-    const readout = plot.querySelector("[data-chart-readout]");
-    if (!columns.length || !(rule instanceof HTMLElement) || !(readout instanceof HTMLElement)) return;
-    const title = readout.querySelector(".chart-readout-title");
-    const text = readout.querySelector(".chart-readout-text");
-    if (!title || !text) return;
-    /** @param {PointerEvent} event */
-    const show = function (event) {
-      var box = plot.getBoundingClientRect();
-      if (box.width <= 0) return;
-      var x = Math.max(0, Math.min(box.width, event.clientX - box.left));
-      var column = columns[Math.min(columns.length - 1, Math.floor(x / (box.width / columns.length)))];
-      if (!(column instanceof HTMLElement)) return;
-      title.textContent = column.dataset.readoutTitle || "";
-      text.textContent = column.dataset.readoutText || "";
-      var readoutWidth = readout.offsetWidth;
-      var room = box.width - readoutWidth;
-      var left = x + readoutWidth + 8 > box.width ? x - readoutWidth - 8 : x + 8;
-      rule.style.transform = "translateX(" + x + "px)";
-      readout.style.transform = "translateX(" + Math.max(0, Math.min(room, left)) + "px)";
-      plot.classList.add("is-reading");
-    };
-    plot.addEventListener("pointermove", show);
-    plot.addEventListener("pointerdown", show);
-    plot.addEventListener("pointerleave", function () { plot.classList.remove("is-reading"); });
   }
 
   /* ---------- How It Works: one step at a time, Next and Back ---------- */
@@ -1021,9 +990,6 @@
 
   rollMetricsWhenSeen();
   drawChartsWhenSeen();
-  document.querySelectorAll("[data-chart-plot]").forEach(function (candidate) {
-    if (candidate instanceof HTMLElement) followPointer(candidate);
-  });
   document.querySelectorAll("[data-journey]").forEach(function (candidate) {
     if (candidate instanceof HTMLElement) setUpJourney(candidate);
   });
