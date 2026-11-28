@@ -29,8 +29,9 @@ GRAPH_TIMEOUT_SECONDS = 3.0
 
 TOKEN_HEADER = "X-MS-TOKEN-AAD-ACCESS-TOKEN"
 EXPIRES_HEADER = "X-MS-TOKEN-AAD-EXPIRES-ON"
-# A JWT access token: base64url parts and dots. Anything else is not sent anywhere.
-TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_\-]+(\.[A-Za-z0-9_\-]*){1,4}")
+# The token is opaque to the portal (Microsoft may issue one that is not a JWT), so only its shape as a bearer
+# value is checked: the characters RFC 6750 allows. Anything else, a space or a line break included, is sent nowhere.
+TOKEN_PATTERN = re.compile(r"[A-Za-z0-9._~+/\-]+=*")
 MAX_TOKEN_CHARS = 16384
 
 # A 96x96 photo is a few kilobytes. Anything bigger than this is refused, not cut short.

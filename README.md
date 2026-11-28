@@ -73,7 +73,7 @@ export PORTAL_LOCAL_IDENTITY="staff=11111111-1111-4111-8111-111111111111:2222222
 
 Open [the client switch](http://127.0.0.1:8000/local/switch/client) first. Alex is signed in but not yet assigned. Visit [the staff switch](http://127.0.0.1:8000/local/switch/staff), open Admin and assign Alex to a customer. Visit the client switch again to see that customer's pages. Back on Admin, tick a second customer for Alex and save: Alex now has the organisation switcher above their name in the rail. The local users work only when `ENV` is `local` and the app refuses to start with them on Azure.
 
-The account slot shows each person's own Microsoft profile photo on Azure (the server fetches it from Microsoft Graph with the session's token; the browser never holds a Graph token and can only ever get its own photo), else their initial. Locally, to show a photo, name an image file per local user before starting, for example `export PORTAL_LOCAL_PHOTOS="client=/path/to/alex.jpg"` (JPEG or PNG, at most 256 KB; off when unset, refused outside `ENV=local` and on Azure).
+The account slot shows each person's own Microsoft profile photo on Azure (the server fetches it from Microsoft Graph with the session's token; the portal never sends that token to the browser, and a session can only ever get its own photo), else their initial. Locally, to show a photo, name an image file per local user before starting, for example `export PORTAL_LOCAL_PHOTOS="client=/path/to/alex.jpg"` (JPEG or PNG, at most 256 KB; off when unset, refused outside `ENV=local` and on Azure).
 
 To give a local user two customers from the command line instead (customer references as in `fixtures/crm-snapshot-1.json`; the first listed is the one they land in):
 

@@ -244,8 +244,10 @@ Still open:
 ## Microsoft account photos
 
 The account slot shows the signed-in person's own Microsoft profile photo, or their initial when there is none.
-**The browser never holds a Graph token and can only ever get its own photo:** the token stays inside App Service and
-the portal's server, and `GET /me/photo` takes no parameter, so the session alone decides whose photo comes back.
+**The portal never sends the Graph token to the browser, and a session can only ever get its own photo:** `GET /me/photo`
+takes no parameter, so the session alone decides whose photo comes back. App Service's own `/.auth/me` endpoint can
+return the token to the same signed-in person; it carries `User.Read` only, which reads that person's own profile, so
+it gives them nothing they could not already see.
 
 ### How it works
 

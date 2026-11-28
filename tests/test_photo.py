@@ -179,7 +179,7 @@ def test_a_timeout_or_broken_connection_answers_an_empty_404(monkeypatch, caplog
     ("", {}),
     ("not a token\r\nX-Injected: 1", {}),
     (TOKEN, {photo.EXPIRES_HEADER: "2020-01-01T00:00:00.0000000Z"}),
-], ids=["absent", "empty", "malformed", "expired"])
+], ids=["absent", "empty", "malformed", "expired"])  # an opaque token without dots is usable: see the test below
 def test_without_a_usable_token_graph_is_never_called(monkeypatch, token, extra):
     stub = graph(monkeypatch, FakeResponse(200, JPEG, {"Content-Type": "image/jpeg"}))
     reply = client().get("/me/photo", headers=signed_in(token, **extra))
@@ -228,9 +228,12 @@ def test_local_stand_in_serves_each_local_user_their_own_photo_and_never_calls_g
 
 
 def test_local_stand_in_stops_the_app_starting_on_app_service(monkeypatch, tmp_path):
+    # Only the photo setting is present, so the identity shim's own guard cannot be what stops the start.
     local_settings(monkeypatch, tmp_path)
+    monkeypatch.delenv("PORTAL_LOCAL_IDENTITY")
+    monkeypatch.setenv("ENV", "production")
     monkeypatch.setenv("WEBSITE_SITE_NAME", "portal-test")
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match="PORTAL_LOCAL_PHOTOS is set on App Service"):
         create_app()
 
 
@@ -241,3 +244,12 @@ def test_local_stand_in_stops_the_app_starting_outside_env_local(monkeypatch, tm
     with pytest.raises(RuntimeError):
         create_app()
     assert photo.local_photos() == {}
+
+
+def test_a_token_that_is_not_a_jwt_is_still_sent_to_graph(monkeypatch):
+    stub = graph(monkeypatch, FakeResponse(200, JPEG, {"Content-Type": "image/jpeg"}))
+    opaque = "EwBIA8l6BAAUopaqueTokenWithNoDots+/abc=="
+    reply = client().get("/me/photo", headers=signed_in(opaque))
+    assert reply.status_code == 200
+    [call] = stub.calls
+    assert call["headers"]["Authorization"] == "Bearer " + opaque
