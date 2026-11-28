@@ -109,9 +109,15 @@ if [ "$CHECKED_COMMIT_GIVEN" = 1 ]; then
 fi
 # Only a committed, clean main is deployed for real. A dry run changes nothing, so it runs in any checkout.
 problem=""
-[ "$(git -C "$ROOT" symbolic-ref --quiet --short HEAD || true)" = main ] || problem="Deploy from main only. Check out main and run this again."
-[ -n "$problem" ] || [ -z "$(git -C "$ROOT" status --porcelain)" ] \
-  || problem="The checkout has uncommitted or untracked changes. Commit or remove them, run ./check.sh, then run this again."
+# An unreadable status is a refusal, not a clean tree; --untracked-files=all overrides a configuration that hides them.
+tree_status=""
+if [ "$(git -C "$ROOT" symbolic-ref --quiet --short HEAD || true)" != main ]; then
+  problem="Deploy from main only. Check out main and run this again."
+elif ! tree_status="$(git -C "$ROOT" status --porcelain --untracked-files=all 2>/dev/null)"; then
+  problem="Could not read the checkout's status (git status failed). Fix the checkout, run ./check.sh, then run this again."
+elif [ -n "$tree_status" ]; then
+  problem="The checkout has uncommitted or untracked changes. Commit or remove them, run ./check.sh, then run this again."
+fi
 if [ -n "$problem" ]; then
   [ "$DRY_RUN" = 1 ] || fail "$problem"
   note "(Dry run in a checkout a real run would refuse: ${problem})"
@@ -140,13 +146,31 @@ SERVER="$(server_name_for "$ENVIRONMENT")"
 HOST="${APP}.azurewebsites.net"
 BROWSER='Mozilla/5.0 (smoke test)'
 
+# The flag is cleared only once the lock is really gone; a failed removal is reported by the caller.
 release_lock() {
-  if [ "$LOCK_HELD" = 1 ]; then rm -rf "$LOCK_DIR"; LOCK_HELD=0; fi
+  if [ "$LOCK_HELD" = 1 ]; then
+    rm -rf "$LOCK_DIR" || return 1
+    LOCK_HELD=0
+  fi
 }
 # The rule is closed however the script ends: a failed step, an error, or Ctrl-C. Its cleanup runs last of the
 # noisy steps, so a warning that it may still be open is the last line printed. The lock is held until that cleanup
 # has finished (release_lock is quiet), so a retry cannot start and open a rule this run is still about to delete.
-trap 'app_cleanup_on_exit; rm -rf "$WORKDIR"; firewall_rule_cleanup_on_exit; release_lock' EXIT
+# Each step is allowed to fail without stopping the ones after it (an exit trap runs under set -e): a scratch folder that
+# cannot be removed must not leave the database firewall rule open or the lock held. If the lock cannot be removed the
+# script says so and exits non-zero, even when the deployment itself succeeded.
+exit_cleanup() {
+  local status=$?
+  app_cleanup_on_exit || true
+  rm -rf "$WORKDIR" || true
+  firewall_rule_cleanup_on_exit || true
+  if ! release_lock; then
+    printf '%s\n' "The deployment lock could not be removed. If no deployment is running, remove the folder ${LOCK_DIR} before the next run." >&2
+    [ "$status" != 0 ] || status=1
+  fi
+  exit "$status"
+}
+trap exit_cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 

@@ -11,15 +11,17 @@ SECRET_SETTING="MICROSOFT_PROVIDER_AUTHENTICATION_SECRET"
 
 usage() {
   cat <<'USAGE'
-Usage: sign-in.sh [--dry-run] [--issuer organizations|common] [--owner-access] <prefix>
+Usage: sign-in.sh [--dry-run] [--issuer organizations|common] [--owner-access] [--prune-callbacks] <prefix>
 
   <prefix>     the same prefix environments.sh was run with
   --issuer     the sign-in issuer to write into the settings (default: organizations)
   --owner-access  allow requests through to the app after checking its owner access Key Vault reference
+  --prune-callbacks  remove sign-in callbacks that are not bound to the web app and are not the custom domain's
+                  (without it every callback already on the registration is kept)
   --dry-run    print the commands without running anything
 
 Optional, read from your environment:
-  PORTAL_CUSTOM_DOMAIN     the custom domain whose sign-in callback the registration always keeps (default: trendcraft.hu)
+  PORTAL_CUSTOM_DOMAIN     another custom domain whose sign-in callback the registration also keeps; https://trendcraft.hu's is always kept
 
 Needs az signed in as a Global Administrator of the home tenant (it grants admin consent for openid, profile, email and User.Read only).
 The client secret is stored in the Key Vault as 'prod-signin-client-secret'; the app may read that one secret and nothing else added here.
@@ -28,11 +30,12 @@ USAGE
   exit 2
 }
 
-PREFIX="" ISSUER_CHOICE="organizations" OWNER_ACCESS=0
+PREFIX="" ISSUER_CHOICE="organizations" OWNER_ACCESS=0 PRUNE_CALLBACKS=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
     --owner-access) OWNER_ACCESS=1 ;;
+    --prune-callbacks) PRUNE_CALLBACKS=1 ;;
     --issuer) ISSUER_CHOICE="${2:-}"; shift ;;
     -h | --help) usage ;;
     -*) fail "Unknown option $1" ;;
@@ -47,7 +50,8 @@ case "$ISSUER_CHOICE" in
 esac
 check_prefix "$PREFIX"
 set_environment_names "$PREFIX"
-CUSTOM_DOMAIN="${PORTAL_CUSTOM_DOMAIN:-trendcraft.hu}"
+DEFAULT_CUSTOM_DOMAIN="trendcraft.hu"
+CUSTOM_DOMAIN="${PORTAL_CUSTOM_DOMAIN:-$DEFAULT_CUSTOM_DOMAIN}"
 
 need_tool az
 need_tool jq
@@ -81,12 +85,16 @@ sign_in() {
   registration="${PREFIX}-${ENVIRONMENT}-signin"
   secret_name="${ENVIRONMENT}-signin-client-secret"
   if [ "$DRY_RUN" = 1 ]; then dry_flag=(--dry-run); fi
+  # The public domain's callback is always asked for, even when PORTAL_CUSTOM_DOMAIN names another domain.
+  local registration_flags=(--extra-host "$DEFAULT_CUSTOM_DOMAIN")
+  if [ "$CUSTOM_DOMAIN" != "$DEFAULT_CUSTOM_DOMAIN" ]; then registration_flags+=(--extra-host "$CUSTOM_DOMAIN"); fi
+  if [ "$PRUNE_CALLBACKS" = 1 ]; then registration_flags+=(--prune-callbacks); fi
 
   note "1. App registration '${DISPLAY_NAME}' (work accounts from any organisation, openid profile email User.Read only, admin consent)"
   capture host "${app}.azurewebsites.net" az webapp show --resource-group "$PORTAL_RG" --name "$app" --query defaultHostName --output tsv
   INFRA_NESTED=1 "$HERE/app-registration.sh" "${dry_flag[@]}" --webapp-rg "$PORTAL_RG" --webapp "$app" \
     --key-vault "$PORTAL_VAULT" --secret-name "$secret_name" --registration-key "${PREFIX}-${ENVIRONMENT}" --legacy-name "$registration" \
-    --extra-host "$CUSTOM_DOMAIN" "$DISPLAY_NAME" "$host"
+    "${registration_flags[@]}" "$DISPLAY_NAME" "$host"
 
   note "2. ${app} may read its own sign-in secret '${secret_name}' from the vault"
   capture vault_id "/subscriptions/<subscription-id>/resourceGroups/${PORTAL_RG}/providers/Microsoft.KeyVault/vaults/${PORTAL_VAULT}" \
