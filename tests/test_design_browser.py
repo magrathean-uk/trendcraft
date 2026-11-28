@@ -27,6 +27,9 @@ Then, one at a time:
   Firefox 142 has no cross-document view transitions, so it navigates plainly and is skipped.
 - test_account_menu: the account menu and account page support keyboard navigation and keep identifiers private.
 - test_staff_see_admin_and_members_do_not.
+- test_contractor_word: a contractor holding two customers reads "Contractor" on the line under their name in the
+  account menu and on My account, a member does not, and staff see the plain word and a ticked Contractor box beside
+  that person's two ticked customers on Admin, every identifier whole on one line (three engines at 1440px).
 - test_organisation_switcher: a person with two customers switches from the rail with the keyboard alone (three
   engines at 1440px, with and without JavaScript) and from the phone's account menu (three engines at 390px); the
   switcher sits under Light / Dark and over the account button at the account button's height, the current
@@ -92,7 +95,8 @@ OTHER_TENANT = str(uuid.uuid4())
 # The invented people the local identity shim plays. Staff is listed first, so it is the default identity:
 # a cross-site form post carries no cookie, and must still come from staff to reach the cross-site check.
 PEOPLE = {"staff": "Tamsin", "staff_only": "Morgan", "a": "Maren", "newcomer": "Kit", "outsider": "Rory",
-          "dual": "Ines"}  # dual holds customers A (granted first) and B
+          "dual": "Ines", "contractor": "Noor"}  # dual holds customers A (granted first) and B; contractor holds A
+# and B and is marked a contractor
 
 # Every page: who opens it, how, and the status it must answer with.
 #   who: a label from PEOPLE, None for nobody (public pages), or "plain" for the second app with no shim.
@@ -395,13 +399,15 @@ def record_user(tenant_id, object_id):
 def portal(urls, customers):
     """Starts both apps and returns their addresses, the people and the first order of customer A."""
     object_ids = {label: str(uuid.uuid4()) for label in PEOPLE}
-    for label in ("staff", "staff_only", "a", "newcomer", "dual"):
+    for label in ("staff", "staff_only", "a", "newcomer", "dual", "contractor"):
         user_id = record_user(ALLOWED_TENANT, object_ids[label])
         with connect(urls["owner"]) as conn, as_ops(conn):
-            if label in ("staff", "a", "dual"):
+            if label in ("staff", "a", "dual", "contractor"):
                 db.assign_user_to_customer(conn, user_id, customers["A"])
-            if label == "dual":
+            if label in ("dual", "contractor"):
                 db.assign_user_to_customer(conn, user_id, customers["B"])
+            if label == "contractor":
+                db.set_user_kind(conn, user_id, "contractor")
             if label in ("staff", "staff_only"):
                 conn.execute("UPDATE app_users SET is_staff = true WHERE user_id = %s", [user_id])
     with connect(urls["owner"]) as conn, as_ops(conn):
@@ -1348,6 +1354,50 @@ def test_staff_see_admin_and_members_do_not(portal, browsers, engine):
     page.goto(base + "/")
     assert page.locator(".sidebar a[href='/admin']").count() == 0
     assert page.goto(base + "/admin").status == 404
+    context.close()
+
+
+ONE_LINE_IDS = """
+row => [...row.querySelectorAll('.def-v')].filter(v => /^[0-9a-f-]{36}$/.test(v.textContent.trim()))
+  .map(v => { const r = document.createRange(); r.selectNodeContents(v);
+              return new Set([...r.getClientRects()].filter(x => x.width).map(x => Math.round(x.top))).size; })
+"""
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_contractor_word(portal, browsers, engine, customers):
+    for who, line in (("contractor", "Contractor"), ("a", "Customer member")):
+        context, base = new_context(browsers(engine), portal, who, 1440)
+        page = context.new_page()
+        page.goto(base + "/")
+        page.locator(".account-button-wide").click()
+        name, role = page.locator("#account-popover .menu-name"), page.locator("#account-popover .menu-role")
+        expect(role).to_have_text(line)
+        name_box, role_box = name.bounding_box(), role.bounding_box()
+        assert role_box["y"] > name_box["y"] + name_box["height"] / 2 and abs(role_box["x"] - name_box["x"]) < 1, \
+            "the word sits on the line under the name, at its left edge"
+        assert page.evaluate(CLIPPED_TEXT) == []
+        page.goto(base + "/me")
+        expect(page.locator(".head-meta")).to_have_text(line)
+        access = page.get_by_role("region", name="Account details").locator("dt:text-is('Access') + dd")
+        expect(access).to_have_text(line)
+        assert ("Contractor" in page.locator("body").inner_text()) is (who == "contractor")
+        context.close()
+    context, base = new_context(browsers(engine), portal, "staff", 1440)
+    page = context.new_page()
+    page.goto(base + "/admin")
+    row = page.locator("#members .access-row", has_text=portal["object_ids"]["contractor"])
+    expect(row.locator(".access-kind")).to_have_text("Contractor")
+    assert row.locator(".access-kind").evaluate("el => getComputedStyle(el).color") == \
+        page.locator("body").evaluate("el => getComputedStyle(el).color"), "the word is plain text, no colour"
+    expect(row.locator("input[name='kind']")).to_be_checked()
+    ticked = row.locator("input[name='customer_id']:checked")
+    assert sorted(ticked.evaluate_all("els => els.map(e => e.value)")) == sorted([str(customers["A"]), str(customers["B"])])
+    assert row.evaluate(ONE_LINE_IDS) == [1, 1], "the object and tenant IDs each stay whole on one line"
+    member = page.locator("#members .access-row", has_text=portal["object_ids"]["a"])
+    expect(member.locator(".access-kind")).to_have_count(0)
+    expect(member.locator("input[name='kind']")).not_to_be_checked()
+    assert page.evaluate(CLIPPED_TEXT) == []
     context.close()
 
 

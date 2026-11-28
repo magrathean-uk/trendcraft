@@ -1,8 +1,10 @@
 # What it is for: proves the contractor mark is a label and nothing more: the database holds only member or contractor, only staff (portal_ops) can change it, it changes no row anyone can read, and the portal shows the word where it shows who someone is.
 # What uses it: pytest, through ./check.sh.
 # What would break without it: a person could mark themselves, a stray value could be stored, the mark could quietly start to grant access, or a staff change could go unrecorded, and every other test would still pass.
+import re
 import shutil
 import uuid
+from html import unescape
 
 import psycopg
 import pytest
@@ -12,6 +14,8 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from app import cli, db
 from tests.conftest import as_ops, connect
 from tests.test_db_isolation import customer_tables_from_catalogue
+from tests.test_request_flow import (SAME_SITE, audit_rows_for, client, header_for, make_member, make_staff,  # noqa: F401
+                                     new_caller, user_id_of, ALLOWED_TENANT)
 
 
 def kind_of(owner_conn, user_id):
@@ -152,6 +156,163 @@ def test_every_existing_user_becomes_a_member(database_before_the_mark):
     with connect(owner_url) as conn, as_ops(conn):
         kinds = [r["kind"] for r in conn.execute("SELECT kind FROM app_users")]
     assert kinds == ["member"] * 3
+
+
+# ---------------------------------------------------------------------------
+# Admin
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def staff_and_person(new_caller, owner_conn, customers):
+    """Staff headers and object ID, then a person holding A: headers, object ID, user ID."""
+    staff, staff_object = new_caller()
+    make_staff(owner_conn, staff_object)
+    person, person_object = new_caller()
+    make_member(owner_conn, person_object, customers["A"])
+    return staff, staff_object, person, person_object, user_id_of(owner_conn, person_object)
+
+
+def save_access(client, headers, user_id, letters, customers, contractor, extra=SAME_SITE):
+    form = {"user_id": str(user_id), "customer_id": [str(customers[letter]) for letter in letters]}
+    if contractor:
+        form["kind"] = contractor if isinstance(contractor, str) else "contractor"
+    return client.post("/admin/access", data=form, headers={**headers, **extra}, follow_redirects=False)
+
+
+def held_by(owner_conn, user_id):
+    with as_ops(owner_conn):
+        return {r["customer_id"] for r in owner_conn.execute("SELECT customer_id FROM membership WHERE user_id = %s",
+                                                             [user_id])}
+
+
+def mark_rows(owner_conn, object_id):
+    return [(r["outcome"], r["customer_id"], r["target_id"]) for r in audit_rows_for(owner_conn, object_id)
+            if r["event"] == "contractor mark"]
+
+
+def test_staff_set_and_clear_the_mark_each_with_an_audit_row(client, staff_and_person, owner_conn, customers):
+    staff, staff_object, _person, _object, user_id = staff_and_person
+    for contractor, expected in ((True, "contractor"), (True, "contractor"), (False, "member"), (False, "member")):
+        reply = save_access(client, staff, user_id, "A", customers, contractor)
+        assert (reply.status_code, reply.headers["location"]) == (303, "/admin")
+        assert kind_of(owner_conn, user_id) == expected
+        assert held_by(owner_conn, user_id) == {customers["A"]}, "the mark alone changes no membership"
+    u = str(user_id)
+    assert mark_rows(owner_conn, staff_object) == [("marked as contractor", None, u), ("contractor mark cleared", None, u)]
+    assert not [r for r in audit_rows_for(owner_conn, staff_object) if r["event"] == "staff assign"]
+    # Saved together with the customers: one Save gives B and marks, each change its own row.
+    assert save_access(client, staff, user_id, "AB", customers, True).status_code == 303
+    assert (kind_of(owner_conn, user_id), held_by(owner_conn, user_id)) == ("contractor", {customers["A"], customers["B"]})
+    rows = [(r["event"], r["outcome"]) for r in audit_rows_for(owner_conn, staff_object)][-2:]
+    assert rows == [("staff assign", "membership assigned"), ("contractor mark", "marked as contractor")]
+
+
+@pytest.mark.parametrize("value", ["staff", "Contractor", "member\n", "1"])
+def test_an_unknown_kind_changes_nothing(value, client, staff_and_person, owner_conn, customers):
+    staff, staff_object, _person, _object, user_id = staff_and_person
+    reply = save_access(client, staff, user_id, "AB", customers, value)
+    assert reply.status_code == 404
+    assert (kind_of(owner_conn, user_id), held_by(owner_conn, user_id)) == ("member", {customers["A"]})
+    assert mark_rows(owner_conn, staff_object) == []
+
+
+def test_a_non_staff_caller_cannot_mark_anyone(client, staff_and_person, owner_conn, customers):
+    _staff, _staff_object, person, person_object, user_id = staff_and_person
+    not_found = client.get("/unknown-address", headers=person)
+    reply = save_access(client, person, user_id, "A", customers, True)
+    assert (reply.status_code, reply.content) == (404, not_found.content)
+    assert kind_of(owner_conn, user_id) == "member"
+    assert [r["outcome"] for r in audit_rows_for(owner_conn, person_object)
+            if r["event"] in ("staff assign", "contractor mark")] == ["staff access refused"]
+
+
+@pytest.mark.parametrize("extra", [{}, {"Origin": "https://elsewhere.example.invalid"}, {"Sec-Fetch-Site": "cross-site"}])
+def test_a_cross_site_mark_is_refused_audited_and_changes_nothing(extra, client, staff_and_person, owner_conn, customers):
+    staff, staff_object, _person, _object, user_id = staff_and_person
+    mark(owner_conn, user_id)
+    for contractor in (True, False):
+        reply = save_access(client, staff, user_id, "A", customers, contractor, extra=extra)
+        assert reply.status_code == 403
+    assert kind_of(owner_conn, user_id) == "contractor"
+    assert mark_rows(owner_conn, staff_object) == []
+    assert [r["outcome"] for r in audit_rows_for(owner_conn, staff_object)] == ["cross-site form refused"] * 2
+
+
+def register_row(page, user_id):
+    rows = re.findall(rf'<li class="access-row" data-key="{user_id}">.*?</li>', page, re.S)
+    assert len(rows) == 1
+    return rows[0]
+
+
+def test_admin_shows_the_word_for_contractors_and_a_tick_box_for_everyone(client, staff_and_person, new_caller,
+                                                                           owner_conn, customers):
+    staff, _staff_object, _person, _object, member_id = staff_and_person
+    _headers, contractor_object = new_caller()
+    make_member(owner_conn, contractor_object, customers["A"])
+    make_member(owner_conn, contractor_object, customers["B"])
+    contractor_id = user_id_of(owner_conn, contractor_object)
+    mark(owner_conn, contractor_id)
+    _headers, waiting_object = new_caller()
+    mark(owner_conn, user_id_of(owner_conn, waiting_object))
+    page = client.get("/admin", headers=staff).text
+    tick = r'<input type="checkbox" name="kind" value="contractor"( checked)?>'
+    contractor_row, member_row = register_row(page, contractor_id), register_row(page, member_id)
+    assert '<span class="access-kind">Contractor</span>' in contractor_row
+    assert re.findall(tick, contractor_row) == [" checked"]
+    assert "access-kind\">" not in member_row and re.findall(tick, member_row) == [""]
+    ticked = set(re.findall(r'<input type="checkbox" name="customer_id" value="([^"]+)" checked>', contractor_row))
+    assert ticked == {str(customers["A"]), str(customers["B"])}, "the row reads: a contractor with access to A and B, not C"
+    # Someone still waiting shows the word too, without a tick box (staff give access first).
+    waiting_row = register_row(page, user_id_of(owner_conn, waiting_object))
+    assert '<span class="access-kind">Contractor</span>' in waiting_row and 'name="kind"' not in waiting_row
+    with as_ops(owner_conn):
+        contractors = owner_conn.execute("""SELECT count(*) AS n FROM app_users u WHERE kind = 'contractor'
+                                            AND EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.user_id)""").fetchone()["n"]
+    assert contractors >= 1
+    note = f"Including {contractors:,} contractor" + ("" if contractors == 1 else "s")
+    assert re.search(r'<dt class="figure-label">With access</dt>.*?' + re.escape(note), page, re.S)
+    assert page.count('class="figure-label"') == 4, "the count fits the four figures; no fifth"
+
+
+# ---------------------------------------------------------------------------
+# The person's own view
+# ---------------------------------------------------------------------------
+
+def menu_role(page):
+    return unescape(re.search(r'<span class="menu-role">([^<]*)</span>', page).group(1))
+
+
+def account_page_lines(page):
+    head = unescape(re.search(r'<p class="head-meta">([^<]*)</p>', page).group(1))
+    access = unescape(re.search(r'<dt>Access</dt><dd>([^<]*)</dd>', page).group(1))
+    return head, access
+
+
+@pytest.mark.parametrize("contractor", [False, True])
+def test_the_word_shows_under_a_contractors_name_and_not_a_members(contractor, client, new_caller, owner_conn, customers):
+    headers, object_id = new_caller()
+    make_member(owner_conn, object_id, customers["A"])
+    make_member(owner_conn, object_id, customers["B"])
+    if contractor:
+        mark(owner_conn, user_id_of(owner_conn, object_id))
+    expected = "Contractor" if contractor else "Customer member"
+    for path in ("/", "/orders", "/me"):
+        page = client.get(path, headers=headers).text
+        assert menu_role(page) == expected, path
+        assert ("Contractor" in page) is contractor, path
+    assert account_page_lines(client.get("/me", headers=headers).text) == (expected, expected)
+
+
+def test_staff_and_waiting_contractors_keep_the_rest_of_their_line(client, new_caller, owner_conn, customers):
+    staff, staff_object = new_caller()
+    make_staff(owner_conn, staff_object)
+    make_member(owner_conn, staff_object, customers["A"])
+    waiting, waiting_object = new_caller()
+    for object_id in (staff_object, waiting_object):
+        mark(owner_conn, user_id_of(owner_conn, object_id))
+    assert menu_role(client.get("/admin", headers=staff).text) == "Staff and contractor"
+    assert account_page_lines(client.get("/me", headers=waiting).text) == ("Contractor, awaiting access",) * 2
+    assert "not yet assigned" in client.get("/", headers=waiting).text, "the mark grants no access"
 
 
 # ---------------------------------------------------------------------------

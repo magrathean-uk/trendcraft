@@ -14,9 +14,11 @@
                  time_text, age_text), counts (list: key, label, total, changes_text, changed),
                  changes (list, one per record: key, kind "new", "changed" or "removed", subject ("Order SO-UEMPW3"),
                  detail ("Added", "Removed"), and fields when changed (list: label, old, new))
-      pending    list of user dicts: key, user_id, object_id and tenant_id (both whole), first_seen, last_seen, is_staff
+      pending    list of user dicts: key, user_id, object_id and tenant_id (both whole), first_seen, last_seen, is_staff,
+                 is_contractor (the contractor mark, shown as the plain word "Contractor"; a label that grants nothing)
       members    list of user dicts as pending, plus access (list, one per customer: id, name, held), drawn as one
-                 square tick box per customer and saved together, so "access to X but not Y" is one row
+                 square tick box per customer and saved together, so "access to X but not Y" is one row; the
+                 Contractor tick box sits in its own column before them and is saved with them
       customers  list of dicts: id, name (choices for Assign)
       audit_limit how many audit rows the list keeps (the newest), the same number /admin/audit-rows sends
       audit      list of audit row dicts, newest first (see audit_row in _parts.html) -#}
@@ -25,6 +27,10 @@
 
 {% macro busy_button(label, extra_class="") -%}
 <button class="sheet-button button-busy press{% if extra_class %} {{ extra_class }}{% endif %}" type="submit"><span class="button-label">{{ label }}</span><span class="activity" aria-hidden="true"><span class="activity-fill"></span></span></button>
+{%- endmacro %}
+
+{% macro account_marks(person) -%}
+{% if person.is_staff %}{{ status("Staff", "accent", "access-staff") }}{% endif %}{% if person.is_contractor %}<span class="access-kind">Contractor</span>{% endif %}
 {%- endmacro %}
 
 {% macro account_ids(person, seen_label, seen) -%}
@@ -49,7 +55,7 @@
     <ul class="register register-access" role="list" data-live="pending">
       {%- for person in pending %}
       <li class="access-row" data-key="{{ person.key }}">
-        <span class="access-account">{% if person.is_staff %}{{ status("Staff", "accent", "access-staff") }}{% endif %}{{ account_ids(person, "First seen", person.first_seen) }}</span>
+        <span class="access-account">{{ account_marks(person) }}{{ account_ids(person, "First seen", person.first_seen) }}</span>
         <form class="assign access-action" method="post" action="/admin/assign" data-live-form>
           <input type="hidden" name="user_id" value="{{ person.user_id }}">
           <select class="select" name="customer_id" aria-label="Customer for object ID {{ person.object_id }}">
@@ -68,9 +74,13 @@
     <ul class="register register-access" role="list" data-live="members">
       {%- for person in members %}
       <li class="access-row" data-key="{{ person.key }}">
-        <span class="access-account">{% if person.is_staff %}{{ status("Staff", "accent", "access-staff") }}{% endif %}{{ account_ids(person, "Last seen", person.last_seen) }}</span>
+        <span class="access-account">{{ account_marks(person) }}{{ account_ids(person, "Last seen", person.last_seen) }}</span>
         <form class="access-form access-action" method="post" action="/admin/access" data-live-form>
           <input type="hidden" name="user_id" value="{{ person.user_id }}">
+          <fieldset class="access-set access-kind-set">
+            <legend class="visually-hidden">Is object ID {{ person.object_id }} a contractor</legend>
+            <label class="sheet-control access-choice"><input type="checkbox" name="kind" value="contractor"{% if person.is_contractor %} checked{% endif %}><span>Contractor</span></label>
+          </fieldset>
           <fieldset class="access-set">
             <legend class="visually-hidden">Customers object ID {{ person.object_id }} can see</legend>
             {%- for customer in person.access %}

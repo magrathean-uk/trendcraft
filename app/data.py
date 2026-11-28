@@ -346,9 +346,10 @@ def read_who_am_i_page(conn):
 # ---------------------------------------------------------------------------
 
 def read_users_for_staff(conn):
-    """Every signed-in user with the customers they hold, earliest granted first. Pending users hold none."""
+    """Every signed-in user with the contractor mark (kind) and the customers they hold, earliest granted first.
+    Pending users hold none."""
     return conn.execute(
-        """SELECT u.user_id, u.tenant_id, u.object_id, u.first_seen, u.last_seen, u.is_staff,
+        """SELECT u.user_id, u.tenant_id, u.object_id, u.first_seen, u.last_seen, u.is_staff, u.kind,
                   coalesce(array_agg(c.customer_id ORDER BY m.assigned_at, c.customer_id)
                            FILTER (WHERE c.customer_id IS NOT NULL), '{}') AS customer_ids,
                   coalesce(array_agg(c.name ORDER BY m.assigned_at, c.customer_id)

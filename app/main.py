@@ -343,6 +343,12 @@ def organisation_choices(caller, user):
 
 
 def role_of(user):
+    """The line under the person's name. A contractor reads "contractor" where a member reads "customer member";
+    the mark is a label only, so the rest of the line (staff, awaiting access) is the same for both."""
+    if user.is_contractor:
+        if user.is_staff:
+            return "staff and contractor"
+        return "contractor" if user.customer_id is not None else "contractor, awaiting access"
     if user.is_staff and user.customer_id is not None:
         return "staff and customer member"
     if user.is_staff:
@@ -1263,6 +1269,7 @@ AUDIT_LOOK = {
     "detail not found": ("Detail not found", "search-x", "accent"),
     "staff assign": ("Membership change", "user-check", "success"),
     "switch customer": ("Organisation switch", "refresh-cw", "accent"),
+    "contractor mark": ("Contractor mark", "user-check", "neutral"),
     "simulate change": ("Upstream change", "git-compare-arrows", "accent"),
     "sync": ("Sync", "refresh-cw", "accent"),
 }
@@ -1273,6 +1280,8 @@ AUDIT_OUTCOME_LOOK = {
     "membership already held": ("Membership unchanged", "user-check", "neutral"),
     "membership removed": ("Membership removed", "user-minus", "warning"),
     SWITCH_REFUSED: ("Switch refused", "shield-x", "danger"),
+    db.CONTRACTOR_OUTCOMES[True]: ("Marked as contractor", "user-plus", "accent"),
+    db.CONTRACTOR_OUTCOMES[False]: ("Contractor mark cleared", "user-minus", "neutral"),
 }
 CLASSIFICATION_TONES = {"another customer's record": "danger", "unknown ID": "warning", "own record": "neutral"}
 
@@ -1320,7 +1329,7 @@ def user_row(row, customers=()):
             "last_seen": short_date_time(row["last_seen"]), "customer": ", ".join(names),
             "access": [{"id": str(c["customer_id"]), "name": c["name"], "held": c["customer_id"] in held}
                        for c in customers],
-            "is_staff": row["is_staff"]}
+            "is_staff": row["is_staff"], "is_contractor": row["kind"] == "contractor"}
 
 
 def sync_values(report):
@@ -2002,13 +2011,21 @@ def admin_page(request: Request):
     values = admin_values(users, customers, audit, report)
     figures = [
         figure("Customers", number_text(len(customers)), note="Client organisations in the portal"),
-        {**figure("With access", number_text(len(values["members"])), note="Linked to one or more customers"), "swap": "figure-members"},
+        {**figure("With access", number_text(len(values["members"])), note=members_note(values["members"])), "swap": "figure-members"},
         {**figure("Waiting", number_text(len(values["pending"])), note="Signed in, not yet assigned"), "swap": "figure-pending"},
         {**figure("Changed", number_text(len(values["sync"]["changes"])), note="Records the last sync changed"), "swap": "figure-changes"},
     ]
     return render_page(request, "admin.html", **signed_in_values(caller, user, own_customer, "admin", "Admin"),
                        figures=figures,
                        **values)
+
+
+def members_note(members):
+    """The With access figure's note: how many of them are contractors, when any are."""
+    contractors = sum(1 for person in members if person["is_contractor"])
+    if not contractors:
+        return "Linked to one or more customers"
+    return "Including " + plural(contractors, "contractor", "contractors")
 
 
 def audit_rows(request: Request):
@@ -2061,24 +2078,30 @@ def remove_user(request: Request, user_id: str = Form(""), customer_id: str = Fo
     return RedirectResponse("/admin", status_code=303, headers=NO_STORE)
 
 
-def set_access(request: Request, user_id: str = Form(""), customer_id: list[str] = Form([])):
-    """Staff: make a person's memberships exactly the ticked customers. Each grant and each removal is its own
-    audit row; an unknown person or customer changes nothing and gets the not-found page."""
-    reject_control_ids(user_id, *customer_id)
+def set_access(request: Request, user_id: str = Form(""), customer_id: list[str] = Form([]), kind: str = Form("member")):
+    """Staff: make a person's memberships exactly the ticked customers, and mark them a contractor when the
+    Contractor box is ticked (an unticked box sends nothing, which reads as a member). Each grant, each removal
+    and a change of the mark is its own audit row; an unknown person, customer or kind changes nothing and gets
+    the not-found page. The mark grants nothing: the ticked customers alone decide what the person sees."""
+    reject_control_ids(user_id, kind, *customer_id)
     caller, staff = staff_form_caller(request)
     user_id = data.uuid_text_or_none(user_id)
     wanted = [data.uuid_text_or_none(value) for value in customer_id]
     with db.staff_transaction(staff) as conn:
-        if not (user_id and data.user_exists_for_staff(conn, user_id) and all(wanted)
+        if not (user_id and kind in db.USER_KINDS and data.user_exists_for_staff(conn, user_id) and all(wanted)
                 and all(data.customer_exists_for_staff(conn, value) for value in wanted)):
             raise NotFound()
         granted, removed = db.set_user_access(conn, user_id, wanted)
+        marked = db.set_user_kind(conn, user_id, kind)
     for gained in granted:
         db.write_audit("staff assign", "membership assigned", route_of(request),
                        caller.tenant_id, caller.object_id, gained, user_id)
     for lost in removed:
         db.write_audit("staff assign", "membership removed", route_of(request),
                        caller.tenant_id, caller.object_id, lost, user_id)
+    if marked:
+        db.write_audit("contractor mark", db.CONTRACTOR_OUTCOMES[kind == "contractor"], route_of(request),
+                       caller.tenant_id, caller.object_id, None, user_id)
     return RedirectResponse("/admin", status_code=303, headers=NO_STORE)
 
 
