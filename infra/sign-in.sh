@@ -4,7 +4,7 @@
 # Without it the two apps would answer everyone without asking who they are, because App Service authentication would be off.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=lib.sh
+# shellcheck source-path=SCRIPTDIR source=lib.sh
 source "$HERE/lib.sh"
 
 SECRET_SETTING="MICROSOFT_PROVIDER_AUTHENTICATION_SECRET"

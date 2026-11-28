@@ -4,7 +4,7 @@
 # Without it the web app has nothing to sign people in against, and the permissions would have to be clicked together by hand.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=lib.sh
+# shellcheck source-path=SCRIPTDIR source=lib.sh
 source "$HERE/lib.sh"
 
 GRAPH_APP_ID="00000003-0000-0000-c000-000000000000"

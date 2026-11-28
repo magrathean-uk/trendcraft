@@ -4,7 +4,7 @@
 # Without it there is nowhere to deploy the portal, and the database passwords would have to be made and pasted by hand.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=lib.sh
+# shellcheck source-path=SCRIPTDIR source=lib.sh
 source "$HERE/lib.sh"
 
 PYTHON="${PYTHON:-python3}"

@@ -4,7 +4,7 @@
 # Without it the plans, web apps and database servers keep costing money, and the budget, vault name and role would be left behind.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=lib.sh
+# shellcheck source-path=SCRIPTDIR source=lib.sh
 source "$HERE/lib.sh"
 
 usage() {

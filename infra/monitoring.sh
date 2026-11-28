@@ -4,7 +4,7 @@
 # Without it a web app could go down unnoticed, and spending could pass the limit without an email.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=lib.sh
+# shellcheck source-path=SCRIPTDIR source=lib.sh
 source "$HERE/lib.sh"
 
 BUDGET_AMOUNT=15
