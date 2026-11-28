@@ -162,7 +162,7 @@ updates") sits once, in the running programme's foot. "Compare results" is the h
 band holds its course, dates and reference; its side column has Average attendance by role and Programme details. A
 person's side column has the completion record of the programme they were opened from (with Previous / Next while
 reviewing learners in progress), their details and the point of contact. People's side column is Learners by role,
-each row a link to that role's filter. People displays the assigned fictional contact portraits beside their names.
+each row a link to that role's filter. People displays directory profile photos beside names when available.
 
 **Two band forms, and only two.** Data pages (Overview, Orders, an order, Products, a course, People, a person,
 Reports, a programme, Admin) have the head and four figures. Service pages (Point of contact, My account, How it
@@ -231,7 +231,7 @@ which is also the browser chrome colour (`theme-color`).
 **Shape.** No boxes, borders or rounded shapes around text, and no pill shapes. Surfaces have a 0 radius. The only
 rounded shape is the hover tint (10px), as wide as its row or column. Meters and bars are square-ended; the status
 mark is a 6px dot. Frost only where content really passes under something: the phone tab bar, the account menu on
-wide screens and the sticky roster labels. Pictures appear in account photos and beside assigned fictional contacts on People.
+wide screens and the sticky roster labels. Pictures appear in account photos and beside People with directory profile photos.
 
 **Space.** 4, 8, 12, 16 and 20px inside components. Wide screens add 24, 32 and 40px on the same 4px grid for page
 gutters and the white space under a section (32px), which the phone scale has no step for. 12 between tiles, 44px minimum

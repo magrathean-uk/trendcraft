@@ -203,6 +203,7 @@ SWITCH_ROUTES = {"/switch"}
 
 # The caller's own data from outside the database (the Microsoft photo): no customer data, no parameter, sign-in needed.
 SELF_ROUTES = {"/me/photo"}
+PHOTO_ROUTES = {"/people/{person_id}/photo"}
 
 # The column that carries the canary in each customer table. Numbers for order lines, which have no text.
 CANARY_COLUMNS = {
@@ -398,6 +399,9 @@ def test_route_is_public_or_isolated(method, path, client, callers, canaries, cu
     elif path in ID_ROUTES:
         assert method == "GET", f"{method} {path} has no customer route test"
         check_id_route(client, path, callers, canaries, customers, not_found_page)
+    elif path in PHOTO_ROUTES:
+        assert method == "GET"
+        check_person_photo_route(client, callers, customers)
     elif path in STAFF_ROUTES:
         check_staff_route(client, method, path, callers, not_found_page, customers)
     elif path in SWITCH_ROUTES:
@@ -473,6 +477,31 @@ def first_id(table, key, customer_id):
     with connect(os.environ["OWNER_DATABASE_URL"]) as conn, as_ops(conn):
         return conn.execute(f"SELECT {key} FROM {table} WHERE customer_id = %s ORDER BY {key} LIMIT 1",
                             [customer_id]).fetchone()[key]
+
+
+def check_person_photo_route(client, callers, customers):
+    own_id = first_id("people", "person_id", customers["A"])
+    other_id = first_id("people", "person_id", customers["B"])
+    png = b"\x89PNG\r\n\x1a\n" + b"test-image"
+    with connect(os.environ["OWNER_DATABASE_URL"]) as conn, as_ops(conn):
+        conn.execute(
+            "UPDATE people SET directory_tenant_id = %s, directory_object_id = %s, "
+            "directory_display_name = %s, directory_photo = %s, directory_photo_type = %s WHERE person_id = %s",
+            [uuid.uuid4(), uuid.uuid4(), "Directory Person", png, "image/png", own_id],
+        )
+    response = client.get(f"/people/{own_id}/photo", headers=callers["A"])
+    assert response.status_code == 200 and response.content == png
+    assert response.headers["cache-control"] == "private, no-store"
+    hidden = client.get(f"/people/{own_id}/photo", headers=callers["B"])
+    missing = client.get(f"/people/{uuid.uuid4()}/photo", headers=callers["B"])
+    assert (hidden.status_code, hidden.content) == (missing.status_code, missing.content) == (404, b"")
+    assert client.get(f"/people/{other_id}/photo", headers=callers["A"]).content == b""
+    assert "Directory Person" in client.get("/people", headers=callers["A"]).text
+    assert "Directory Person" not in client.get("/people", headers=callers["B"]).text
+    with connect(os.environ["OWNER_DATABASE_URL"]) as conn, as_ops(conn):
+        conn.execute("UPDATE people SET directory_tenant_id = NULL, directory_object_id = NULL, "
+                     "directory_display_name = NULL, directory_photo = NULL, directory_photo_type = NULL "
+                     "WHERE person_id = %s", [own_id])
 
 
 def check_self_route(client, path, callers):

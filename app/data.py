@@ -134,8 +134,8 @@ def read_products(conn):
 def read_people(conn, kind):
     """The fictional client contacts or learners. Never the sign-in table."""
     return conn.execute(
-        """SELECT person_id, reference, full_name, job_title FROM people
-           WHERE kind = %s ORDER BY full_name, reference""",
+        """SELECT person_id, reference, COALESCE(directory_display_name, full_name) AS full_name, job_title, (directory_photo IS NOT NULL) AS has_photo FROM people
+           WHERE kind = %s ORDER BY COALESCE(directory_display_name, full_name), reference""",
         [kind]).fetchall()
 
 
@@ -183,7 +183,7 @@ def read_course_order_line(conn, product_id, order_id, line_id):
 def read_person(conn, person_id):
     """One contact or learner. The learner's enrolments come from actual programme membership."""
     person = conn.execute(
-        "SELECT kind, reference, full_name, job_title, email FROM people WHERE person_id = %s",
+        "SELECT kind, reference, COALESCE(directory_display_name, full_name) AS full_name, job_title, email FROM people WHERE person_id = %s",
         [person_id]).fetchone()
     if person is None or person["kind"] != "learner":
         return person
@@ -215,11 +215,11 @@ def read_programme(conn, programme_id):
     if programme is None:
         return None
     programme["roster"] = conn.execute(
-        """SELECT p.person_id, p.full_name, p.job_title, e.status, e.attendance_pct, e.score, e.completed_on
+        """SELECT p.person_id, COALESCE(p.directory_display_name, p.full_name) AS full_name, p.job_title, e.status, e.attendance_pct, e.score, e.completed_on
            FROM enrolments e
            JOIN people p ON p.customer_id = e.customer_id AND p.person_id = e.person_id
            WHERE e.programme_id = %s AND p.kind = 'learner'
-           ORDER BY p.full_name, p.reference""",
+           ORDER BY COALESCE(p.directory_display_name, p.full_name), p.reference""",
         [programme_id]).fetchall()
     return programme
 
@@ -231,7 +231,7 @@ def read_enrolled_learner_count(conn):
 
 def read_programme_reports(conn, include_latest=False):
     """Attendance, completion and scores per programme, worked out from the enrolments."""
-    latest = """, (SELECT json_build_object('name', p.full_name, 'person_id', e2.person_id,
+    latest = """, (SELECT json_build_object('name', COALESCE(p.directory_display_name, p.full_name), 'person_id', e2.person_id,
                                            'completed_on', e2.completed_on)
                    FROM enrolments e2
                    JOIN people p ON p.customer_id = e2.customer_id AND p.person_id = e2.person_id

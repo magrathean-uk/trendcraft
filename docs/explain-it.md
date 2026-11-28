@@ -77,7 +77,7 @@ Open:
 - `check.sh` line 59 (`new_password`, random passwords per run) and lines 77-78 (`new_password`, used for both logins).
 - `infra/deploy.sh` (usage and `migrate_and_check_database`: `OWNER_DATABASE_URL` is held only by the subshell that waits, migrates and runs the build check).
 - `infra/README.md` lines 33-37 (`Key Vault` reference for owner sign-in).
-- `app/main.py` lines 2345-2354 (`generic_server_error` logs the error type and page path, then serves a generic error page).
+- `app/main.py` lines 2350-2359 (`generic_server_error` logs the error type and page path, then serves a generic error page).
 
 ## 9. What would you change for production?
 
