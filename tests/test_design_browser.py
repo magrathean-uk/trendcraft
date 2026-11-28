@@ -122,7 +122,7 @@ PAGES = {
     "faq": (None, "/faq", 200),
     "signed-out": (None, "/signed-out", 200),
     "sign-in-problem": ("plain", "/orders", 401),
-    "error": ("plain-signed-in", "/", 500),
+    "error": ("plain-signed-in", "/", 503),  # the database cannot be reached
 }
 
 # Installed before any page script: records every animation's keyframe properties, layout boxes at load,
@@ -2137,14 +2137,14 @@ def test_admin_live_updates(portal, browsers, urls, customers, engine):
 
         # Simulate, then Sync now: busy bar, then the page updates in place.
         page.locator("form[action='/admin/simulate-change'] button").click()
-        page.wait_for_function("document.querySelector(\"[data-swap='sync-upstream']\").textContent.includes('2')")
+        page.wait_for_function("() => document.querySelector(\"[data-swap='sync-upstream']\").textContent.includes('2')")
         sync_button = page.locator("form[action='/admin/sync'] button")
         side_time = page.locator("[data-swap='sync-updated'] time")
         side_before = side_time.get_attribute("datetime")
         page.wait_for_timeout(1100)  # stamps are to the second: make sure the sync's is a later one
         sync_button.click()
         assert "is-busy" in sync_button.get_attribute("class")
-        page.wait_for_function("document.querySelector(\"[data-swap='sync-applied']\").textContent.includes('2')",
+        page.wait_for_function("() => document.querySelector(\"[data-swap='sync-applied']\").textContent.includes('2')",
                                timeout=8000)
         page.wait_for_timeout(200)
         assert "is-busy" not in sync_button.get_attribute("class")
@@ -2159,7 +2159,7 @@ def test_admin_live_updates(portal, browsers, urls, customers, engine):
         with pytest.raises(urllib.error.HTTPError) as reply:
             urllib.request.urlopen(refused)
         assert reply.value.code == 403
-        page.wait_for_function("document.querySelector(\"[data-live='audit'] > [data-key]\").textContent.includes('Tenant refused')",
+        page.wait_for_function("() => document.querySelector(\"[data-live='audit'] > [data-key]\").textContent.includes('Tenant refused')",
                                timeout=12000)
         assert "live-arrive" in page.locator("[data-live='audit'] > [data-key]").first.get_attribute("class")
         assert disallowed_animations(page.evaluate("window.__animations")) == []

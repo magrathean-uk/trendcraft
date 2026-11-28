@@ -20,6 +20,14 @@ USER_KINDS = ("member", "contractor")
 CONTRACTOR_OUTCOMES = {True: "marked as contractor", False: "contractor mark cleared"}
 LONGEST_TARGET_ID_KEPT = 200
 
+# A connection attempt gives up after 5 seconds, and TCP keepalives let a silently dropped connection fail fast
+# instead of hanging. These bind connections only: statement and lock timeouts are set per web transaction
+# (bound_web_transaction), so the sync keeps its own, longer rules.
+CONNECTION_SETTINGS = {"connect_timeout": 5, "keepalives": 1, "keepalives_idle": 30, "keepalives_interval": 10,
+                       "keepalives_count": 3, "tcp_user_timeout": 15000}
+WEB_STATEMENT_TIMEOUT_MS = 15000
+WEB_LOCK_TIMEOUT_MS = 5000
+
 _pool = None
 
 
@@ -51,12 +59,19 @@ def open_pool(database_url=None, max_size=5):
             min_size=1,
             max_size=max_size,
             timeout=3,
-            kwargs={"autocommit": True, "row_factory": dict_row},
+            kwargs={"autocommit": True, "row_factory": dict_row, **CONNECTION_SETTINGS},
             configure=check_portal_app_login,
             reset=reset_connection_on_return,
             open=True,
         )
     return _pool
+
+
+def bound_web_transaction(conn):
+    """Inside an open transaction opened for a web request: give a slow statement and a lock wait a limit, for
+    this transaction only. A request that hits a limit fails and the person sees the 503 page."""
+    conn.execute("SELECT set_config('statement_timeout', %s, true), set_config('lock_timeout', %s, true)",
+                 [str(WEB_STATEMENT_TIMEOUT_MS), str(WEB_LOCK_TIMEOUT_MS)])
 
 
 def check_portal_app_login(conn):
@@ -135,6 +150,7 @@ def customer_request(tenant_id, object_id):
     (connection, PortalUser). Commits on success, rolls back on any error."""
     with get_pool().connection() as conn:
         with conn.transaction():
+            bound_web_transaction(conn)
             user = identify_user_in_transaction(conn, tenant_id, object_id)
             yield conn, user
 
@@ -160,6 +176,7 @@ def read_organisation_names(tenant_id, object_id, customer_ids):
     with get_pool().connection() as conn:
         for customer_id in customer_ids:
             with conn.transaction():
+                bound_web_transaction(conn)
                 conn.execute("SELECT set_config('app.user_key', %s, true)", [user_key_for(tenant_id, object_id)])
                 conn.execute("SELECT set_config('app.customer_id', %s, true)", [str(customer_id)])
                 row = conn.execute(
@@ -182,20 +199,24 @@ def switch_to_ops_role(conn):
 
 
 @contextmanager
-def staff_transaction(user):
+def staff_transaction(user, web_request=False):
     """Run staff work as portal_ops in one transaction. Refuses anyone whose
-    staff flag is not set; the flag is read by customer_request."""
+    staff flag is not set; the flag is read by customer_request. Staff pages ask for the web limits
+    (web_request=True); the sync actions do not, so they keep the sync's own rules."""
     if not (user and user.is_staff):
         raise PermissionError("staff only")
-    with ops_transaction() as conn:
+    with ops_transaction(web_request=web_request) as conn:
         yield conn
 
 
 @contextmanager
-def ops_transaction():
-    """Run system work (the sync timer, sync now) as portal_ops in one transaction."""
+def ops_transaction(web_request=False):
+    """Run system work (the sync timer, sync now) as portal_ops in one transaction. A web request (staff work)
+    asks for the web limits; the sync does not, so a long reconcile is not cut short."""
     with get_pool().connection() as conn:
         with conn.transaction():
+            if web_request:
+                bound_web_transaction(conn)
             switch_to_ops_role(conn)
             yield conn
 

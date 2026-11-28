@@ -17,6 +17,7 @@
         "/how-it-works",
         "/signed-out",
         "/favicon.ico",
+        "/robots.txt",
         "/static/*"
       ]
     },

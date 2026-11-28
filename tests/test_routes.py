@@ -168,7 +168,7 @@ def test_paid_spend_groups_recorded_lines_and_excludes_unpaid_orders():
     assert [source["reference"] for source in other_source] == ["SO-NEW", "SO-OLD"]
 
 # Routes anyone may open without signing in. Nothing on them depends on a customer.
-PUBLIC_ROUTES = {"/healthz", "/healthz/", "/privacy", "/faq", "/how-it-works", "/signed-out", "/favicon.ico", "/static"}
+PUBLIC_ROUTES = {"/healthz", "/healthz/", "/privacy", "/faq", "/how-it-works", "/signed-out", "/favicon.ico", "/robots.txt", "/static"}
 
 # Public only while the setting that adds it is on (off under the tests).
 PUBLIC_ROUTES_WHEN_ON = {"/local/switch/{label}": identity.shim_is_enabled}
