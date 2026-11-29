@@ -83,11 +83,12 @@ async def owner_sign_in(request: Request):
     except (UnicodeError, ValueError):
         return render_page(request, "system/owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
     reservation = owner_auth.allow_attempt(address)
-    if not reservation or not await run_in_threadpool(owner_auth.credentials_match, settings, username, password):
+    account = await run_in_threadpool(owner_auth.account_for, settings, username, password) if reservation else None
+    if account is None:
         return render_page(request, "system/owner_sign_in.html", status=401, page_title="Owner sign-in", error=True)
     owner_auth.forgive_attempt(address, reservation)
     response = RedirectResponse("/", status_code=303, headers=NO_STORE)
-    response.set_cookie(owner_auth.COOKIE, owner_auth.make_session(settings), max_age=owner_auth.LIFETIME,
+    response.set_cookie(owner_auth.COOKIE, owner_auth.make_session(settings, account), max_age=owner_auth.LIFETIME,
                         secure=True, httponly=True, samesite="strict", path="/")
     return response
 
