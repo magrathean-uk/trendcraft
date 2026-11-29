@@ -6,7 +6,7 @@ import psycopg
 from fastapi import Form, Request
 from fastapi.responses import RedirectResponse, Response
 
-from app import data, db, photo
+from app import db, profile_photo, queries
 from app.web.errors import CrossSiteRequest, NotFound
 from app.web.formatting import updated_values
 from app.web.gate import CROSS_SITE_FORM_REFUSED, SWITCH_REFUSED, is_same_origin, route_of, signed_in_caller
@@ -19,8 +19,8 @@ SWITCH_RETURNS = ("/", "/orders", "/products", "/people", "/reports")
 def who_am_i_page(request: Request):
     caller = signed_in_caller(request)
     with db.customer_request(caller.tenant_id, caller.object_id) as (conn, user):
-        page = data.read_who_am_i_page(conn) if user.customer_id is not None else {"customer": None}
-        stamp = data.read_sync_stamp(conn) if user.customer_id is not None else None
+        page = queries.read_who_am_i_page(conn) if user.customer_id is not None else {"customer": None}
+        stamp = queries.read_sync_stamp(conn) if user.customer_id is not None else None
     # The section the account menu was opened from stays lit and the help links carry it; opened any other way,
     # no section is lit, because My account belongs to none of them.
     source = request.query_params.get("from")
@@ -39,7 +39,7 @@ def my_photo(request: Request):
     signed_in_caller(request)
     if getattr(request.state, "owner_session", False):
         return Response(status_code=404, headers=PHOTO_MISS_HEADERS)
-    found = photo.photo_for_session(request.headers, request.cookies)
+    found = profile_photo.photo_for_session(request.headers, request.cookies)
     if found is None:
         return Response(status_code=404, headers=PHOTO_MISS_HEADERS)
     return Response(found.body, media_type=found.content_type, headers=PHOTO_MISS_HEADERS)
@@ -54,7 +54,7 @@ def switch_customer(request: Request, customer_id: str = Form(""), return_to: st
     if not is_same_origin(request):
         db.write_audit("switch customer", CROSS_SITE_FORM_REFUSED, route_of(request), caller.tenant_id, caller.object_id)
         raise CrossSiteRequest()
-    wanted = data.uuid_text_or_none(customer_id)
+    wanted = queries.uuid_text_or_none(customer_id)
     stored = False
     try:
         with db.customer_request(caller.tenant_id, caller.object_id) as (conn, user):

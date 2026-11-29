@@ -13,7 +13,7 @@ The database does: every customer table has forced row-level security with one p
 Open:
 - `migrations/0002_isolation.sql` lines 10-12 (`current_customer_id`, the shared helper) and lines 35-39 (`customers_customer_isolation`, the policy and grants on `customers`; every customer table repeats them).
 - `app/db.py` lines 94-133 (`identify_user_in_transaction` and `customer_request`: the customer comes from membership only).
-- `app/data.py` lines 5-7 (`never filter on customer_id`, the rule for customer queries).
+- `app/queries.py` lines 5-7 (`never filter on customer_id`, the rule for customer queries).
 
 ## 2. How do you know the tests are not vacuous?
 
@@ -38,7 +38,7 @@ Open:
 Filtering in the application means every query, now and in future, must remember the right `WHERE customer_id = ...`, and one forgotten condition leaks a whole table. With row-level security the filter is applied by the database to every query on every customer table, including queries nobody has written yet, so the app's queries are deliberately written without it. The isolation tests then connect as the real app login and ask outright for B's rows, rows that are not A's, and everything, and check A gets exactly its own count.
 
 Open:
-- `app/data.py` lines 5-7 (`never filter on customer_id`) and lines 63-96 (`_read_orders_with_product_names` joins each order to its own lines and products using customer keys).
+- `app/queries.py` lines 5-7 (`never filter on customer_id`) and lines 63-96 (`_read_orders_with_product_names` joins each order to its own lines and products using customer keys).
 - `tests/db/test_db_isolation.py` lines 104-116 (`test_customer_a_reads_none_of_customer_bs_rows`).
 
 ## 5. What if someone adds a table and forgets the policy?

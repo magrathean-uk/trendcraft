@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from app import cli, data, db
+from app import cli, db, queries
 from app.dates import short_date
 from app.web import charts, formatting, render
 from app.web.routes import reports as reports_module
@@ -26,7 +26,7 @@ def test_reports_count_only_the_customers_enrolled_learners(member_of, customers
     for letter in ("A", "B"):
         tenant_id, object_id, _ = member_of(customers[letter])
         with db.customer_request(tenant_id, object_id) as (conn, _user):
-            shown = data.read_reports_page(conn)["learners"]
+            shown = queries.read_reports_page(conn)["learners"]
         with as_ops(owner_conn):
             own = owner_conn.execute(
                 "SELECT count(DISTINCT person_id) AS n FROM enrolments WHERE customer_id = %s",
@@ -41,12 +41,12 @@ def test_selected_learner_context_uses_the_scoped_reports_attendance(member_of, 
         with db.customer_request(tenant_id, object_id) as (conn, _user):
             reports = {
                 row["programme_id"]: row["attendance_pct"]
-                for row in data.read_programme_reports(conn)
+                for row in queries.read_programme_reports(conn)
             }
             learner = conn.execute(
                 "SELECT person_id FROM enrolments WHERE attendance_pct IS NOT NULL ORDER BY person_id LIMIT 1"
             ).fetchone()
-            enrolments = data.read_person(conn, learner["person_id"])["enrolments"]
+            enrolments = queries.read_person(conn, learner["person_id"])["enrolments"]
             assert enrolments
             for enrolment in enrolments:
                 assert enrolment["programme_attendance_pct"] == reports[enrolment["programme_id"]]
@@ -62,7 +62,7 @@ def test_learning_sync_and_status_context(client, callers, customers, owner_conn
     completed = next(row for row in rows if row["status"] == "completed")
     contexts = []
     original_render = render.render_page
-    original_stamp = data.read_sync_stamp
+    original_stamp = queries.read_sync_stamp
     stamp_reads = []
 
     def capture_render(request, template, **values):
@@ -74,7 +74,7 @@ def test_learning_sync_and_status_context(client, callers, customers, owner_conn
         return original_stamp(conn)
 
     patch_render_page(monkeypatch, capture_render)
-    monkeypatch.setattr(data, "read_sync_stamp", capture_stamp)
+    monkeypatch.setattr(queries, "read_sync_stamp", capture_stamp)
     headers = callers["A"]
     assert client.get("/reports", headers=headers).status_code == 200
     assert set(contexts[-1]["learning_sync"]) == {"iso", "time_text", "age_text"}
@@ -106,7 +106,7 @@ def test_learning_read_retries_when_sync_commits_mid_request(client, callers, ur
 
     person = "59bf1b6f-439a-4336-97c1-145dc71506f5"
     programme = "a4c7b49e-8dbb-47a0-891b-424a4e0f7805"
-    original_read = data.read_programme
+    original_read = queries.read_programme
     original_render = render.render_page
     contexts = []
     applied = []
@@ -124,7 +124,7 @@ def test_learning_read_retries_when_sync_commits_mid_request(client, callers, ur
         contexts.append(values)
         return original_render(request, template, **values)
 
-    monkeypatch.setattr(data, "read_programme", sync_before_roster)
+    monkeypatch.setattr(queries, "read_programme", sync_before_roster)
     patch_render_page(monkeypatch, capture_render)
     try:
         response = client.get(f"/people/{person}?programme={programme}", headers=callers["A"])
@@ -144,7 +144,7 @@ def test_learning_read_retries_when_sync_commits_mid_request(client, callers, ur
 
 @pytest.mark.parametrize("path", ["/reports", "/"])
 def test_learning_read_returns_no_store_503_after_three_changing_generations(client, callers, monkeypatch, path):
-    original = data.read_sync_stamp
+    original = queries.read_sync_stamp
     reads = []
 
     def changing_stamp(conn):
@@ -152,7 +152,7 @@ def test_learning_read_returns_no_store_503_after_three_changing_generations(cli
         reads.append(True)
         return {**stamp, "applied_snapshot": len(reads)}
 
-    monkeypatch.setattr(data, "read_sync_stamp", changing_stamp)
+    monkeypatch.setattr(queries, "read_sync_stamp", changing_stamp)
     response = client.get(path, headers=callers["A"])
     assert len(reads) == 6
     assert response.status_code == 503
@@ -163,8 +163,8 @@ def test_learning_read_returns_no_store_503_after_three_changing_generations(cli
 def test_page_head_has_no_sync_stamp_and_an_overdue_sync_is_one_plain_line(client, callers, monkeypatch):
     fresh = client.get("/orders", headers=callers["A"]).text
     assert "head-stamp" not in fresh and "Records may be out of date" not in fresh and "Connected" not in fresh
-    original = data.read_sync_stamp
-    monkeypatch.setattr(data, "read_sync_stamp",
+    original = queries.read_sync_stamp
+    monkeypatch.setattr(queries, "read_sync_stamp",
                         lambda conn: {**original(conn), "age_seconds": formatting.SYNC_OVERDUE_SECONDS + 60})
     stale = client.get("/orders", headers=callers["A"]).text
     assert stale.count("Records may be out of date.") == 1

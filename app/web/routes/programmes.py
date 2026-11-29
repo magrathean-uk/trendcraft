@@ -9,7 +9,7 @@ from urllib.parse import quote
 
 from fastapi import Request
 
-from app import data
+from app import queries
 from app.dates import MISSING, long_date, short_date
 from app.web.charts import attendance_by_role
 from app.web.errors import NotFound
@@ -289,12 +289,12 @@ def lead_programme(running):
 
 def programme_page(request: Request, programme_id: str):
     reject_control_ids(programme_id)
-    wanted = data.uuid_text_or_none(programme_id)
+    wanted = queries.uuid_text_or_none(programme_id)
     source = programme_source(request.query_params.get("from"))
     course_entry = request.query_params.get("course_entry")
 
     def read(conn):
-        page = data.read_programme_page(conn, wanted)
+        page = queries.read_programme_page(conn, wanted)
         programme = page["programme"]
         origin = None
         if programme and source == "products":
@@ -315,7 +315,7 @@ def programme_page(request: Request, programme_id: str):
                        attendance_by_role=attendance_by_role(programme["roster"]),
                        programme=programme_detail_values(programme, source, origin,
                                                          role_view=request.query_params.get("view") == "roles",
-                                                         selected=data.uuid_text_or_none(request.query_params.get("selected")),
+                                                         selected=queries.uuid_text_or_none(request.query_params.get("selected")),
                                                          requested_role=request.query_params.get("role"),
                                                          course_entry=course_entry),
                        learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"]))

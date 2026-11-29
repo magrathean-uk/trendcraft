@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app import photo  # noqa: E402
+from app import profile_photo  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 # Invented IDs and an invented token. They belong to nobody.
@@ -34,7 +34,7 @@ def principal(object_id=OBJECT_A):
 def signed_in(token=TOKEN, **extra):
     headers = {"X-MS-CLIENT-PRINCIPAL": principal()}
     if token is not None:
-        headers[photo.TOKEN_HEADER] = token
+        headers[profile_photo.TOKEN_HEADER] = token
     headers.update(extra)
     return headers
 
@@ -89,7 +89,7 @@ def clean_settings(monkeypatch):
 
 def graph(monkeypatch, response=None, error=None):
     stub = GraphStub(response, error)
-    monkeypatch.setattr(photo.http.client, "HTTPSConnection", stub)
+    monkeypatch.setattr(profile_photo.http.client, "HTTPSConnection", stub)
     return stub
 
 
@@ -145,8 +145,8 @@ def test_nothing_from_the_request_changes_where_the_call_goes(monkeypatch):
     FakeResponse(401, b'{"error":{"code":"InvalidAuthenticationToken","message":"' + TOKEN.encode() + b'"}}'),
     FakeResponse(500, b"<html>trace</html>", {"Content-Type": "text/html"}),
     FakeResponse(302, b"", {"Location": "https://evil.example/photo.jpg"}),
-    FakeResponse(200, JPEG + b"\x00" * photo.MAX_PHOTO_BYTES, {"Content-Type": "image/jpeg"}),
-    FakeResponse(200, JPEG, {"Content-Type": "image/jpeg", "Content-Length": str(photo.MAX_PHOTO_BYTES + 1)}),
+    FakeResponse(200, JPEG + b"\x00" * profile_photo.MAX_PHOTO_BYTES, {"Content-Type": "image/jpeg"}),
+    FakeResponse(200, JPEG, {"Content-Type": "image/jpeg", "Content-Length": str(profile_photo.MAX_PHOTO_BYTES + 1)}),
     FakeResponse(200, b"<html><script>alert(1)</script></html>", {"Content-Type": "image/jpeg"}),
     FakeResponse(200, JPEG, {"Content-Type": "text/html"}),
     FakeResponse(200, PNG, {"Content-Type": "image/jpeg"}),
@@ -178,7 +178,7 @@ def test_a_timeout_or_broken_connection_answers_an_empty_404(monkeypatch, caplog
     (None, {}),
     ("", {}),
     ("not a token\r\nX-Injected: 1", {}),
-    (TOKEN, {photo.EXPIRES_HEADER: "2020-01-01T00:00:00.0000000Z"}),
+    (TOKEN, {profile_photo.EXPIRES_HEADER: "2020-01-01T00:00:00.0000000Z"}),
 ], ids=["absent", "empty", "malformed", "expired"])  # an opaque token without dots is usable: see the test below
 def test_without_a_usable_token_graph_is_never_called(monkeypatch, token, extra):
     stub = graph(monkeypatch, FakeResponse(200, JPEG, {"Content-Type": "image/jpeg"}))
@@ -189,9 +189,9 @@ def test_without_a_usable_token_graph_is_never_called(monkeypatch, token, extra)
 
 def test_an_unauthenticated_caller_gets_the_sign_in_problem_page_and_no_call(monkeypatch):
     stub = graph(monkeypatch, FakeResponse(200, JPEG, {"Content-Type": "image/jpeg"}))
-    reply = client().get("/me/photo", headers={photo.TOKEN_HEADER: TOKEN})
-    assert reply.status_code == client().get("/me", headers={photo.TOKEN_HEADER: TOKEN}).status_code
-    assert reply.status_code != 200 and not reply.content.startswith(photo.JPEG_MAGIC)
+    reply = client().get("/me/photo", headers={profile_photo.TOKEN_HEADER: TOKEN})
+    assert reply.status_code == client().get("/me", headers={profile_photo.TOKEN_HEADER: TOKEN}).status_code
+    assert reply.status_code != 200 and not reply.content.startswith(profile_photo.JPEG_MAGIC)
     assert stub.calls == []
 
 
@@ -199,9 +199,9 @@ def test_an_unauthenticated_caller_gets_the_sign_in_problem_page_and_no_call(mon
 
 
 def test_the_flag_is_off_without_a_token_and_on_with_one():
-    assert photo.session_can_have_photo({}, {}) is False
-    assert photo.session_can_have_photo({photo.TOKEN_HEADER: ""}, {}) is False
-    assert photo.session_can_have_photo({photo.TOKEN_HEADER: TOKEN}, {}) is True
+    assert profile_photo.session_can_have_photo({}, {}) is False
+    assert profile_photo.session_can_have_photo({profile_photo.TOKEN_HEADER: ""}, {}) is False
+    assert profile_photo.session_can_have_photo({profile_photo.TOKEN_HEADER: TOKEN}, {}) is True
 
 
 # ---------- the local stand-in ----------
@@ -219,11 +219,11 @@ def test_local_stand_in_serves_each_local_user_their_own_photo_and_never_calls_g
     local_settings(monkeypatch, tmp_path)
     stub = graph(monkeypatch, FakeResponse(200, PNG, {"Content-Type": "image/png"}))
     web = client()
-    reply = web.get("/me/photo", cookies={"portal_local_user": "alex"}, headers={photo.TOKEN_HEADER: TOKEN})
+    reply = web.get("/me/photo", cookies={"portal_local_user": "alex"}, headers={profile_photo.TOKEN_HEADER: TOKEN})
     assert reply.status_code == 200 and reply.content == JPEG
-    assert_empty_miss(web.get("/me/photo", cookies={"portal_local_user": "sam"}, headers={photo.TOKEN_HEADER: TOKEN}))
-    assert photo.session_can_have_photo({}, {"portal_local_user": "alex"}) is True
-    assert photo.session_can_have_photo({photo.TOKEN_HEADER: TOKEN}, {"portal_local_user": "sam"}) is False
+    assert_empty_miss(web.get("/me/photo", cookies={"portal_local_user": "sam"}, headers={profile_photo.TOKEN_HEADER: TOKEN}))
+    assert profile_photo.session_can_have_photo({}, {"portal_local_user": "alex"}) is True
+    assert profile_photo.session_can_have_photo({profile_photo.TOKEN_HEADER: TOKEN}, {"portal_local_user": "sam"}) is False
     assert stub.calls == []
 
 
@@ -243,7 +243,7 @@ def test_local_stand_in_stops_the_app_starting_outside_env_local(monkeypatch, tm
     monkeypatch.setenv("ENV", env)
     with pytest.raises(RuntimeError):
         create_app()
-    assert photo.local_photos() == {}
+    assert profile_photo.local_photos() == {}
 
 
 def test_a_token_that_is_not_a_jwt_is_still_sent_to_graph(monkeypatch):

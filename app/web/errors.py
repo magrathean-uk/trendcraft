@@ -7,7 +7,7 @@ import logging
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 
-from app import data, db, identity, owner_auth
+from app import db, identity, owner_auth, queries
 from app.web.middleware import SECURITY_HEADERS
 from app.web.render import NO_STORE, PRODUCT_NAME, account_values, render_page
 
@@ -78,7 +78,7 @@ def not_found_shell(request):
         if not identity.tenant_is_allowed(caller.tenant_id):
             return {}
         with db.existing_user_request(caller.tenant_id, caller.object_id) as (conn, user):
-            customer = data.read_who_am_i_page(conn)["customer"] if user and user.customer_id is not None else None
+            customer = queries.read_who_am_i_page(conn)["customer"] if user and user.customer_id is not None else None
         if user is None or (customer is None and not user.is_staff):
             return {}
         return {"user": {**account_values(caller, user, customer), "organisations": []}}

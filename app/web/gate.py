@@ -4,7 +4,7 @@
 
 from urllib.parse import urlsplit
 
-from app import data, db, identity, owner_auth
+from app import db, identity, owner_auth, queries
 from app.web.errors import CrossSiteRequest, LearningDataChanging, NotFound, NotYetAssigned, TenantRefused
 
 # How a customer page is served (see run_customer_request below):
@@ -57,9 +57,9 @@ def run_customer_request(request, read_page):
 def read_consistent_learning(conn, read_page):
     """Keep the applied sync generation and all page reads together without locking the sync."""
     for _ in range(3):
-        before = data.read_sync_stamp(conn)
+        before = queries.read_sync_stamp(conn)
         page = read_page(conn)
-        after = data.read_sync_stamp(conn)
+        after = queries.read_sync_stamp(conn)
         if (before["applied_snapshot"], before["synced_at"]) == (after["applied_snapshot"], after["synced_at"]):
             return page, after
     raise LearningDataChanging()
@@ -96,7 +96,7 @@ def is_same_origin(request):
     origin = request.headers.get("origin")
     if origin is None:
         return fetch_site == "same-origin"
-    if not origin or any(ch.isspace() for ch in origin) or data.has_control_characters(origin):
+    if not origin or any(ch.isspace() for ch in origin) or queries.has_control_characters(origin):
         return False
     try:
         supplied = urlsplit(origin)
@@ -116,5 +116,5 @@ def origin_key(url):
 
 
 def reject_control_ids(*values):
-    if any(data.has_control_characters(value) for value in values):
+    if any(queries.has_control_characters(value) for value in values):
         raise NotFound()

@@ -6,7 +6,7 @@ import json
 
 from fastapi import Request
 
-from app import data
+from app import queries
 from app.dates import MISSING, short_date
 from app.paths import APP_DIR
 from app.web.charts import course_usage
@@ -60,7 +60,7 @@ def product_figures(product):
 
 def products_page(request: Request):
     caller, user, (page, stamp) = run_customer_request(
-        request, lambda conn: (data.read_products_page(conn), data.read_sync_stamp(conn)))
+        request, lambda conn: (queries.read_products_page(conn), queries.read_sync_stamp(conn)))
     products = page["products"]
     units = sum(page["bookings"].get(product["product_id"]) or 0 for product in products)
     prices = sorted({product["price_pence"] for product in products})
@@ -80,12 +80,12 @@ def products_page(request: Request):
 
 def product_page(request: Request, product_id: str):
     reject_control_ids(product_id)
-    wanted = data.uuid_text_or_none(product_id)
+    wanted = queries.uuid_text_or_none(product_id)
 
     def read(conn):
-        page = data.read_product_page(conn, wanted)
+        page = queries.read_product_page(conn, wanted)
         origin = read_course_order_context(conn, request, wanted, "from") if page["product"] else None
-        contact = data.read_point_of_contact(conn) if page["product"] else None
+        contact = queries.read_point_of_contact(conn) if page["product"] else None
         return page, origin, contact
 
     caller, user, ((page, origin, contact), stamp) = run_customer_request(

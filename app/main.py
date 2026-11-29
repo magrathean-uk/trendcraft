@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import identity, photo
+from app import identity, profile_photo
 from app.paths import STATIC_DIR
 from app.sync_timer import run_sync_timer_while_app_runs
 from app.web.errors import (
@@ -51,7 +51,7 @@ from app.web.routes.reports import reports_page
 def create_app():
     """Build the portal after checking the local identity setting and host."""
     identity.refuse_to_start_if_shim_is_unsafe()
-    photo.refuse_to_start_if_local_photos_are_unsafe()
+    profile_photo.refuse_to_start_if_local_photos_are_unsafe()
     web = FastAPI(debug=False, docs_url=None, redoc_url=None, openapi_url=None,
                   redirect_slashes=False, lifespan=run_sync_timer_while_app_runs)
     web.add_middleware(FormBodyLimit)

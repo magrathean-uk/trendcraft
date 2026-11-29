@@ -9,7 +9,7 @@ from urllib.parse import quote, urlencode
 
 import pytest
 
-from app import data
+from app import queries
 from app.dates import short_date
 from tests.conftest import as_ops
 from tests.web.conftest import first_id
@@ -248,7 +248,7 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
                       if f'id="{manager_heading}"' in section)
     assert 'Jack Jennings' in manager_role
 
-    read_overview = data.read_overview_page
+    read_overview = queries.read_overview_page
 
     def same_day_overview(conn, period=None):
         page = read_overview(conn, period)
@@ -258,7 +258,7 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
         return page
 
     with monkeypatch.context() as same_day:
-        same_day.setattr(data, "read_overview_page", same_day_overview)
+        same_day.setattr(queries, "read_overview_page", same_day_overview)
         reply = client.get("/", headers=headers)
         assert reply.status_code == 200
         assert all(f'href="{link}"' in reply.text for link in role_links)

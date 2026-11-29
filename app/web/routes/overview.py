@@ -7,7 +7,7 @@ import os
 
 from fastapi import Request
 
-from app import data, identity, owner_auth
+from app import identity, owner_auth, queries
 from app.dates import MISSING
 from app.web.formatting import UK_TIME, date_range, overdue_values, plural, share
 from app.web.gate import read_consistent_learning, run_customer_request
@@ -92,9 +92,9 @@ def overview_page(request: Request):
             and owner_auth.session_identity(request.cookies) is None):
         return render_page(request, "landing.html", page_title="Sign in")
     def read(conn):
-        page = data.read_overview_page(conn)
+        page = queries.read_overview_page(conn)
         page["running"] = overview_programmes(page["programmes"])
-        page["attendance"] = data.read_average_attendance(conn, [row["programme_id"] for row in page["running"]])
+        page["attendance"] = queries.read_average_attendance(conn, [row["programme_id"] for row in page["running"]])
         return page
 
     caller, user, (page, stamp) = run_customer_request(request, lambda conn: read_consistent_learning(conn, read))

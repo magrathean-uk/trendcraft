@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from fastapi import Request
 from fastapi.responses import Response
 
-from app import data, db, order_documents
+from app import db, order_documents, queries
 from app.dates import short_date
 from app.web.charts import course_months, course_tokens, orders_by_course
 from app.web.errors import NotFound
@@ -42,8 +42,8 @@ def order_row(order):
 
 
 def orders_values(orders, tokens=None):
-    open_rows = [order_row(o) for o in orders if o["status"] in data.OPEN_ORDER_STATUSES]
-    closed_rows = [order_row(o) for o in orders if o["status"] not in data.OPEN_ORDER_STATUSES]
+    open_rows = [order_row(o) for o in orders if o["status"] in queries.OPEN_ORDER_STATUSES]
+    closed_rows = [order_row(o) for o in orders if o["status"] not in queries.OPEN_ORDER_STATUSES]
     has_recorded_prices = any(
         order["show_recorded_prices"] and any(line["unit_price"] is not None for line in order["purchase_lines"])
         for order in closed_rows
@@ -72,7 +72,7 @@ def orders_values(orders, tokens=None):
                 "date": short_date(order["ordered_on"]), "amount": 0, "line_ids": [],
             })
             source["amount"] += amount
-            source["line_ids"].append(data.uuid_text_or_none(str(line.get("line_id") or "")))
+            source["line_ids"].append(queries.uuid_text_or_none(str(line.get("line_id") or "")))
     ranked_courses = sorted(paid_courses.values(), key=lambda course: (-course["amount"], course["name"]))
     if len(ranked_courses) > 4:
         other_sources = {}
@@ -151,7 +151,7 @@ def orders_figures(orders):
     """Orders, Open, Total value and Paid, from the customer's own orders."""
     total = sum(o["total_pence"] for o in orders)
     paid = sum(o["total_pence"] for o in orders if o["status"] == "paid")
-    open_count = sum(1 for o in orders if o["status"] in data.OPEN_ORDER_STATUSES)
+    open_count = sum(1 for o in orders if o["status"] in queries.OPEN_ORDER_STATUSES)
     dates = [o["ordered_on"] for o in orders if o["ordered_on"]]
     return [
         {"label": "Orders", "value": f"{len(orders):,}",
@@ -167,7 +167,7 @@ def orders_figures(orders):
 
 def orders_page(request: Request):
     caller, user, (page, stamp, products) = run_customer_request(
-        request, lambda conn: (data.read_orders_page(conn), data.read_sync_stamp(conn), data.read_products(conn)))
+        request, lambda conn: (queries.read_orders_page(conn), queries.read_sync_stamp(conn), queries.read_products(conn)))
     values = orders_values(page["orders"], course_tokens(products))
     today = datetime.datetime.now(UK_TIME).date()
     requested_source = request.query_params.get("paid_source")
@@ -189,19 +189,19 @@ def order_page(request: Request, order_id: str):
     """One order. A malformed ID, a missing ID and another customer's ID all give the same not-found page."""
     from_overview = request.query_params.get("from") == "overview"
     reject_control_ids(order_id)
-    wanted = data.uuid_text_or_none(order_id)
+    wanted = queries.uuid_text_or_none(order_id)
     raw_course = request.query_params.get("paid_course")
-    course = "other" if raw_course == "other" else data.uuid_text_or_none(raw_course)
+    course = "other" if raw_course == "other" else queries.uuid_text_or_none(raw_course)
 
     def read(conn):
-        page = data.read_order_page(conn, wanted)
-        page["stamp"] = data.read_sync_stamp(conn)
-        page["contact"] = data.read_point_of_contact(conn) if page["order"] else None
+        page = queries.read_order_page(conn, wanted)
+        page["stamp"] = queries.read_sync_stamp(conn)
+        page["contact"] = queries.read_point_of_contact(conn) if page["order"] else None
         page["paid_source"] = None
         page["paid_line"] = None
         if not from_overview and course and page["order"] and page["order"]["status"] == "paid":
             target = f"paid-spend-{course}-{wanted}"
-            values = orders_values(data.read_orders(conn))
+            values = orders_values(queries.read_orders(conn))
             source = next((source for group in values["paid_spend"] for source in group["sources"]
                            if source["target"] == target), None)
             if source:
@@ -233,9 +233,9 @@ def order_page(request: Request, order_id: str):
 def order_document(request: Request, order_id: str):
     """Download one order from the same customer-scoped read as its detail page."""
     reject_control_ids(order_id)
-    wanted = data.uuid_text_or_none(order_id)
+    wanted = queries.uuid_text_or_none(order_id)
     caller, user, page = run_customer_request(
-        request, lambda conn: {**data.read_order_page(conn, wanted), "contact": data.read_point_of_contact(conn)})
+        request, lambda conn: {**queries.read_order_page(conn, wanted), "contact": queries.read_point_of_contact(conn)})
     if page["order"] is None:
         db.write_audit("detail not found", "not-found page shown", route_of(request),
                        caller.tenant_id, caller.object_id, user.customer_id, order_id)

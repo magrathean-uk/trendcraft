@@ -7,7 +7,7 @@ import os
 
 from fastapi.templating import Jinja2Templates
 
-from app import db, identity, order_documents, photo
+from app import db, identity, order_documents, profile_photo
 from app.paths import STATIC_DIR, TEMPLATES_DIR
 
 # Every page goes through render_page with a template name and plain display values. Everything a template shows is
@@ -52,7 +52,7 @@ def render_page(request, template, status=200, **values):
     values["theme"] = theme if theme in THEMES else "light"
     # The account slot asks for /me/photo only when this session can have one (a Graph token, or the local stand-in).
     if isinstance(values.get("user"), dict):
-        values["user"]["profile_photo_enabled"] = not owner_session and photo.session_can_have_photo(request.headers, request.cookies)
+        values["user"]["profile_photo_enabled"] = not owner_session and profile_photo.session_can_have_photo(request.headers, request.cookies)
     return TEMPLATES.TemplateResponse(request, template, values, status_code=status, headers=NO_STORE)
 
 

@@ -5,7 +5,7 @@
 from collections import Counter, defaultdict
 from datetime import date
 
-from app import data
+from app import queries
 
 
 # Missing observations stay distinguishable from recorded zero values.
@@ -151,8 +151,8 @@ def orders_by_course(orders, products, today):
 def with_course_months(conn, page):
     """Adds what the completions chart needs to split each month by course: the catalogue (for the colours) and
     every programme's roster, read through the same customer-scoped reads as the programme page."""
-    page["products"] = data.read_products(conn)
-    page["rosters"] = [programme for programme in (data.read_programme(conn, row["programme_id"])
+    page["products"] = queries.read_products(conn)
+    page["rosters"] = [programme for programme in (queries.read_programme(conn, row["programme_id"])
                                                    for row in page["programmes"]) if programme]
     return page
 

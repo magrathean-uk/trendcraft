@@ -8,7 +8,7 @@ from collections import Counter
 from fastapi import Request
 from fastapi.responses import Response
 
-from app import data, db, photo
+from app import db, profile_photo, queries
 from app.dates import MISSING, short_date
 from app.web.errors import NotFound
 from app.web.formatting import (
@@ -53,9 +53,9 @@ def people_context(request):
     query = request.query_params.get("q", "").strip()
     view = request.query_params.get("view")
     role = request.query_params.get("role", "").strip()
-    return {"q": "" if data.has_control_characters(query) else query,
+    return {"q": "" if queries.has_control_characters(query) else query,
             "view": view if view in ("contacts", "learners") else "",
-            "role": role if view == "learners" and not data.has_control_characters(role) else ""}
+            "role": role if view == "learners" and not queries.has_control_characters(role) else ""}
 
 
 def people_crumbs(context):
@@ -66,7 +66,7 @@ def people_crumbs(context):
 
 
 def learner_programme(person, programme_id):
-    wanted = data.uuid_text_or_none(programme_id)
+    wanted = queries.uuid_text_or_none(programme_id)
     if not wanted or not person:
         return None
     return next((row for row in person.get("enrolments", ()) if str(row["programme_id"]) == wanted), None)
@@ -185,11 +185,11 @@ def person_figures(person):
 
 def people_page(request: Request):
     def read(conn):
-        page = data.read_people_page(conn)
-        programmes = data.read_programme_reports(conn)
-        rosters = [programme for programme in (data.read_programme(conn, row["programme_id"]) for row in programmes)
+        page = queries.read_people_page(conn)
+        programmes = queries.read_programme_reports(conn)
+        rosters = [programme for programme in (queries.read_programme(conn, row["programme_id"]) for row in programmes)
                    if programme]
-        return page, learner_history(programmes, rosters), data.read_sync_stamp(conn)
+        return page, learner_history(programmes, rosters), queries.read_sync_stamp(conn)
 
     caller, user, (page, history, stamp) = run_customer_request(request, read)
     context = people_context(request)
@@ -252,18 +252,18 @@ def read_person_programme_context(conn, request, person, source_key):
 
 def person_page(request: Request, person_id: str):
     reject_control_ids(person_id)
-    wanted = data.uuid_text_or_none(person_id)
-    requested_programme = data.uuid_text_or_none(request.query_params.get("programme"))
+    wanted = queries.uuid_text_or_none(person_id)
+    requested_programme = queries.uuid_text_or_none(request.query_params.get("programme"))
     role_view = request.query_params.get("roster_view") == "roles"
     course_entry = request.query_params.get("course_entry")
 
     def read(conn):
-        page = data.read_person_page(conn, wanted)
+        page = queries.read_person_page(conn, wanted)
         lineage = read_person_programme_context(conn, request, page["person"], "from")
         selected, source, origin = lineage
         review = None
         if selected and selected["status"] == "in progress":
-            programme_page = data.read_programme(conn, selected["programme_id"])
+            programme_page = queries.read_programme(conn, selected["programme_id"])
             if programme_page:
                 review = learner_review(programme_page["roster"], wanted, selected["programme_id"], source, origin, role_view, course_entry)
         return page, lineage, review
@@ -313,14 +313,14 @@ def person_page(request: Request, person_id: str):
 def person_photo(request: Request, person_id: str):
     """Serve a customer-scoped directory portrait with the same miss for unknown and inaccessible people."""
     caller = signed_in_caller(request)
-    person_uuid = data.uuid_text_or_none(person_id)
+    person_uuid = queries.uuid_text_or_none(person_id)
     if person_uuid is None:
         return Response(status_code=404, headers=PHOTO_MISS_HEADERS)
     with db.customer_request(caller.tenant_id, caller.object_id) as (conn, user):
         row = conn.execute(
             "SELECT directory_photo, directory_photo_type FROM people WHERE person_id = %s", [person_uuid]
         ).fetchone() if user.customer_id is not None else None
-    found = photo.checked_photo(bytes(row["directory_photo"]), row["directory_photo_type"]) if row and row["directory_photo"] else None
+    found = profile_photo.checked_photo(bytes(row["directory_photo"]), row["directory_photo_type"]) if row and row["directory_photo"] else None
     if found is None:
         return Response(status_code=404, headers=PHOTO_MISS_HEADERS)
     return Response(found.body, media_type=found.content_type, headers=PHOTO_MISS_HEADERS)

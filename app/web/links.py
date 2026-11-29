@@ -4,15 +4,15 @@
 
 from urllib.parse import quote, urlencode
 
-from app import data
+from app import queries
 from app.web.formatting import number_text, pounds_text
 
 def read_course_order_context(conn, request, product_id, source_key):
-    order_id = data.uuid_text_or_none(request.query_params.get("order"))
+    order_id = queries.uuid_text_or_none(request.query_params.get("order"))
     if not product_id or not order_id:
         return None
-    line_id = data.uuid_text_or_none(request.query_params.get("line"))
-    order = data.read_course_order_line(conn, product_id, order_id, line_id)
+    line_id = queries.uuid_text_or_none(request.query_params.get("line"))
+    order = queries.read_course_order_line(conn, product_id, order_id, line_id)
     if order is None:
         return None
     overview = request.query_params.get(source_key) == "overview"
@@ -49,7 +49,7 @@ def person_target(person_id):
 
 def email_action(email):
     local, _, domain = email.partition("@")
-    if local and domain and "@" not in domain and not data.has_control_characters(email) and not any(
+    if local and domain and "@" not in domain and not queries.has_control_characters(email) and not any(
             char.isspace() for char in email):
         return "mailto:" + quote(email, safe="@.+")
     return ""

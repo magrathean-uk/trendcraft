@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 from fastapi import Request
 
-from app import data
+from app import queries
 from app.dates import long_date, short_date
 from app.web.formatting import uk_time, updated_values
 from app.web.gate import read_consistent_learning, run_customer_request
@@ -17,14 +17,14 @@ from app.web.routes.programmes import programme_checkpoint
 
 def contact_page(request: Request):
     from_people = request.query_params.get("from") == "people"
-    person_id = data.uuid_text_or_none(request.query_params.get("person")) if from_people else None
+    person_id = queries.uuid_text_or_none(request.query_params.get("person")) if from_people else None
 
     def read(conn):
-        page = data.read_contact_page(conn, person_id)
+        page = queries.read_contact_page(conn, person_id)
         lineage = read_person_programme_context(conn, request, page["person"], "programme_from")
         return page, lineage
 
-    requested_programme = data.uuid_text_or_none(request.query_params.get("programme")) if person_id else None
+    requested_programme = queries.uuid_text_or_none(request.query_params.get("programme")) if person_id else None
     caller, user, ((page, (programme, source, origin)), stamp) = run_customer_request(
         request, lambda conn: read_consistent_learning(conn, read) if requested_programme else (read(conn), None))
     active_nav, crumbs = "overview", [SECTION_CRUMBS["overview"]]
@@ -52,7 +52,7 @@ def contact_page(request: Request):
     draft_href = None
     if contact_email_href and question_context:
         reference = question_context["reference"]
-        if not data.has_control_characters(reference):
+        if not queries.has_control_characters(reference):
             contact_email_href += "?subject=" + quote("Question about " + reference, safe="")
             draft_lines = [
                 "Hello,",

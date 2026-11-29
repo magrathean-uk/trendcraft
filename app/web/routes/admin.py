@@ -9,7 +9,7 @@ import json
 from fastapi import Form, Request
 from fastapi.responses import RedirectResponse, Response
 
-from app import data, db, sync
+from app import db, queries, sync
 from app.dates import MISSING, short_date
 from app.web.errors import NotFound
 from app.web.formatting import (
@@ -74,7 +74,7 @@ def audit_row_for_screen(row, customer_names):
     else:
         details = [detail("Started by", first_upper(row["route"]))]
     if row["target_id"]:
-        target = data.uuid_text_or_none(row["target_id"])
+        target = queries.uuid_text_or_none(row["target_id"])
         details.append(detail("Record ID", target, is_id=True) if target else detail("Record ID", "Not a valid ID"))
     if row["tenant_id"]:
         details.append(detail("Tenant ID", row["tenant_id"], is_id=True))
@@ -183,8 +183,8 @@ def admin_values(users, customers, audit, report):
 def admin_page(request: Request):
     caller, user = staff_caller(request)
     with db.staff_transaction(user, web_request=True) as conn:
-        users = data.read_users_for_staff(conn)
-        customers = data.read_customers_for_staff(conn)
+        users = queries.read_users_for_staff(conn)
+        customers = queries.read_customers_for_staff(conn)
         audit = db.read_audit_for_staff(conn)
         report = sync.read_sync_report_for_staff(conn)
     own_customer = next((row for row in customers if row["customer_id"] == user.customer_id), None)
@@ -213,7 +213,7 @@ def audit_rows(request: Request):
     _caller, user = staff_caller(request)
     with db.staff_transaction(user, web_request=True) as conn:
         audit = db.read_audit_for_staff(conn)
-        names = {row["customer_id"]: row["name"] for row in data.read_customers_for_staff(conn)}
+        names = {row["customer_id"]: row["name"] for row in queries.read_customers_for_staff(conn)}
     rows = [audit_row_for_screen(row, names) for row in audit[:AUDIT_ROWS_SHOWN]]
     body = json.dumps(rows, separators=(",", ":"))
     etag = '"' + hashlib.sha256(body.encode("utf-8")).hexdigest()[:32] + '"'
@@ -228,10 +228,10 @@ def assign_user(request: Request, user_id: str = Form(""), customer_id: str = Fo
     audit row commit together."""
     reject_control_ids(user_id, customer_id)
     caller, staff = staff_form_caller(request)
-    user_id, customer_id = data.uuid_text_or_none(user_id), data.uuid_text_or_none(customer_id)
+    user_id, customer_id = queries.uuid_text_or_none(user_id), queries.uuid_text_or_none(customer_id)
     with db.staff_transaction(staff, web_request=True) as conn:
-        if not (user_id and customer_id and data.user_exists_for_staff(conn, user_id)
-                and data.customer_exists_for_staff(conn, customer_id)):
+        if not (user_id and customer_id and queries.user_exists_for_staff(conn, user_id)
+                and queries.customer_exists_for_staff(conn, customer_id)):
             raise NotFound()
         granted = db.assign_user_to_customer(conn, user_id, customer_id)
         db.insert_audit(conn, "staff assign", "membership assigned" if granted else "membership already held",
@@ -247,11 +247,11 @@ def set_access(request: Request, user_id: str = Form(""), customer_id: list[str]
     whole save (db.lock_user). The mark grants nothing: the ticked customers alone decide what the person sees."""
     reject_control_ids(user_id, kind, *customer_id)
     caller, staff = staff_form_caller(request)
-    user_id = data.uuid_text_or_none(user_id)
-    wanted = [data.uuid_text_or_none(value) for value in customer_id]
+    user_id = queries.uuid_text_or_none(user_id)
+    wanted = [queries.uuid_text_or_none(value) for value in customer_id]
     with db.staff_transaction(staff, web_request=True) as conn:
-        if not (user_id and kind in db.USER_KINDS and data.user_exists_for_staff(conn, user_id) and all(wanted)
-                and all(data.customer_exists_for_staff(conn, value) for value in wanted)):
+        if not (user_id and kind in db.USER_KINDS and queries.user_exists_for_staff(conn, user_id) and all(wanted)
+                and all(queries.customer_exists_for_staff(conn, value) for value in wanted)):
             raise NotFound()
         granted, removed = db.set_user_access(conn, user_id, wanted)
         marked = db.set_user_kind(conn, user_id, kind)

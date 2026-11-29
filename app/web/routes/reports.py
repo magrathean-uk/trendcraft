@@ -7,7 +7,7 @@ from collections import Counter
 
 from fastapi import Request
 
-from app import data
+from app import queries
 from app.dates import MISSING
 from app.web.charts import month_start, training_values, with_course_months
 from app.web.formatting import UK_TIME, figure, number_text, overdue_values, plural, share, updated_values
@@ -79,12 +79,12 @@ def reports_page(request: Request):
     period = month_start(today, -11), today
 
     def read(conn):
-        page = with_course_months(conn, data.read_reports_page(conn, period))
+        page = with_course_months(conn, queries.read_reports_page(conn, period))
         values = reports_values(page["programmes"], page["learners"])
         primary = values["primary_report"]
         # The existing register limit bounds this preview and keeps large rosters on their own page.
         if primary and primary["register"]:
-            programme = data.read_programme(conn, primary["programme_id"])
+            programme = queries.read_programme(conn, primary["programme_id"])
             if programme:
                 groups = {}
                 for row in programme["roster"]:

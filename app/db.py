@@ -11,7 +11,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-from app import data
+from app import queries
 
 AUDIT_EVENTS = ("refused tenant", "unassigned visit", "detail not found", "staff assign", "simulate change", "sync",
                 "switch customer", "contractor mark")
@@ -240,7 +240,7 @@ def insert_audit(conn, event, outcome, route, tenant_id=None, object_id=None, cu
         raise ValueError(f"unknown audit event: {event}")
     if target_id is not None:
         target_id = str(target_id)
-        target_id = None if data.has_control_characters(target_id) else target_id[:LONGEST_TARGET_ID_KEPT]
+        target_id = None if queries.has_control_characters(target_id) else target_id[:LONGEST_TARGET_ID_KEPT]
     conn.execute(
         """INSERT INTO audit (event, outcome, route, tenant_id, object_id, customer_id, target_id)
            VALUES (%s, %s, %s, %s, %s, %s, %s)""",
@@ -250,7 +250,7 @@ def insert_audit(conn, event, outcome, route, tenant_id=None, object_id=None, cu
 
 def find_order_owner(conn, target_id):
     """As portal_ops: find the owner of a UUID accepted by the order route."""
-    order_id = data.uuid_text_or_none(target_id)
+    order_id = queries.uuid_text_or_none(target_id)
     if order_id is None:
         return None
     row = conn.execute("SELECT customer_id FROM orders WHERE order_id = %s", [order_id]).fetchone()

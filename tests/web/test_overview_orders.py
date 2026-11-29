@@ -7,7 +7,7 @@ import re
 import uuid
 from html import unescape
 
-from app import data, db
+from app import db, queries
 from app.web.routes.orders import orders_values
 from tests.conftest import as_ops, connect
 from tests.web.conftest import ALLOWED_TENANT, first_id, header_for, object_id_in
@@ -159,7 +159,7 @@ def test_overview_counts_only_the_customers_own_rows(member_of, customers, owner
     for letter in ("A", "B"):
         tenant_id, object_id, _user_id = member_of(customers[letter])
         with db.customer_request(tenant_id, object_id) as (conn, _user):
-            shown = data.read_overview_metrics(conn)
+            shown = queries.read_overview_metrics(conn)
         with as_ops(owner_conn):
             own = owner_conn.execute(
                 """SELECT (SELECT count(*) FROM orders WHERE customer_id = %(c)s) AS orders,
@@ -178,12 +178,12 @@ def test_overview_counts_only_the_customers_own_rows(member_of, customers, owner
 def test_recent_overview_orders_show_the_three_latest_orders_with_their_course_names(member_of, customers):
     tenant_id, object_id, _user_id = member_of(customers["A"])
     with db.customer_request(tenant_id, object_id) as (conn, _user):
-        orders = data.read_orders(conn)
-        recent = data.read_recent_orders(conn)
+        orders = queries.read_orders(conn)
+        recent = queries.read_recent_orders(conn)
         assert len(recent) == 3
         assert [order["order_id"] for order in recent] == [order["order_id"] for order in orders[:3]]
         for order in orders:
-            lines = data.read_order(conn, order["order_id"])["lines"]
+            lines = queries.read_order(conn, order["order_id"])["lines"]
             assert order["product_names"] == sorted({line["product_name"] for line in lines})
             assert order["product_ids"] == [line["product_id"] for line in lines]
             assert sorted((line["name"], line["quantity"]) for line in order["purchase_lines"]) == sorted(
@@ -263,7 +263,7 @@ def test_order_help_uses_scoped_contact_and_honours_override(client, callers, mo
     assert "<span class=\"sheet-row-title\">Alternative Contact</span>" in page.text
     assert 'brindlemoor-orders-hannah.webp' not in page.text
     monkeypatch.delenv("PORTAL_CONTACT_OVERRIDE")
-    monkeypatch.setattr(data, "read_point_of_contact", lambda conn: None)
+    monkeypatch.setattr(queries, "read_point_of_contact", lambda conn: None)
     page = client.get("/orders", headers=callers["A"])
     assert 'id="order-help-contact"' not in page.text
 
