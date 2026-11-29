@@ -94,7 +94,7 @@ The design system itself is in [`DESIGN.md`](../DESIGN.md); these are the choice
 - **The audit list shows the newest 12 rows and asks for new ones every five seconds while the page is visible.** Staff see probes as they happen without the page growing.
 - **Dates are written 15 Nov 2026 in registers and 15 November 2026 in sentences, times on the 24-hour clock.** One format on every page (app/dates.py).
 - **A page only ever shows one customer: every signed-in page carries its customer, a reply drawn for another reloads the page, and a switch never crossfades.** Two customers' data never share the screen, even for a moment.
-- **Help pages use made-up examples, checked against every customer's records.** A shared page must not show one customer's references.
+- **Help pages use fictional examples, checked against every customer's records.** A shared page must not show one customer's references.
 - **The public help page is the FAQ at `/faq`; `/how-it-works` still answers.** Old links keep working.
 - **When the last sync is more than two hours old, one plain "Records may be out of date" line runs across the top of the worksheet.** A stamp on every page head repeated itself; the warning appears only when it matters.
 - **Use representative browser combinations for the page sweep.** Every page still gets layout, first-click and reduced-motion checks across all three engines. Run focused tests during a fix and `./check.sh` for a release.

@@ -114,7 +114,7 @@ About £23.50 a month at list price: the B1 App Service plan (£9.86), the B1ms 
 
 - The database server's admin login can grant itself the portal roles or reset their passwords. That is an administrative privilege outside the app; the build check stops only the portal's own roles from gaining access.
 - The app's login may switch to the staff role `portal_ops`; the app does so only for one transaction on staff pages and the sync ([`docs/database.md`](docs/database.md)).
-- Sign-in from a second organisation has yet to be verified. It depends on that organisation's consent settings.
+- Authenticated pages have been verified through Cloudflare with an existing session. A fresh Microsoft sign-in through Cloudflare and sign-in from a second organisation remain unverified.
 - The password form's attempt count lives in the memory of the one web process, so a restart clears it.
 - The password form counts attempts per connecting address; through the Cloudflare proxy that is a Cloudflare edge address, so visitors behind one edge share a count.
 - Not every refusal is an audit row: a missing or unreadable sign-in header goes to the server log only, and a staff form naming an unknown user or customer gets the not-found page with no row. The audit row for a missing order keeps up to 200 characters of what was typed in the address.
