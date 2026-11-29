@@ -27,9 +27,7 @@ import psycopg
 from fastapi import FastAPI, Form, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
-from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
-from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import activity, data, db, identity, order_documents, owner_auth, photo, sync
@@ -53,11 +51,11 @@ from app.web.formatting import (
     uk_time,
     updated_values,
 )
+from app.web.middleware import SECURITY_HEADERS, STATIC_OTHER_CACHE, FormBodyLimit, PortalStaticFiles, SecurityHeaders
 from app.web.render import (
     NO_STORE,
     PHOTO_MISS_HEADERS,
     PRODUCT_NAME,
-    STATIC_VERSIONS,
     account_values,
     contact_override,
     contact_values,
@@ -82,51 +80,6 @@ SWITCH_REFUSED = "switch refused"
 # The pages a switch may return to, as themselves; any other page returns to Overview.
 SWITCH_RETURNS = ("/", "/orders", "/products", "/people", "/reports")
 CROSS_SITE_FORM_REFUSED = "cross-site form refused"
-FORM_BODY_LIMIT = 64 * 1024
-FORM_POST_PATHS = {"/switch", "/admin/assign", "/admin/access"}
-
-
-class FormBodyLimit:
-    """Read bounded form bodies before FastAPI passes them to a parser."""
-
-    def __init__(self, app):
-        self.app = app
-
-    async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["method"] != "POST":
-            await self.app(scope, receive, send)
-            return
-        path = scope["path"]
-        root = scope.get("root_path", "")
-        if root and path.startswith(root + "/"):
-            path = path[len(root):]
-        if path not in FORM_POST_PATHS:
-            await self.app(scope, receive, send)
-            return
-        buffered = bytearray()
-        while True:
-            message = await receive()
-            if message["type"] == "http.disconnect":
-                return
-            chunk = message.get("body", b"")
-            if len(buffered) + len(chunk) > FORM_BODY_LIMIT:
-                await Response("Request body too large", status_code=413, media_type="text/plain")(scope, receive, send)
-                return
-            buffered.extend(chunk)
-            if not message.get("more_body", False):
-                break
-
-        body = bytes(buffered)
-        delivered = False
-
-        async def replay():
-            nonlocal delivered
-            if delivered:
-                return await receive()
-            delivered = True
-            return {"type": "http.request", "body": body, "more_body": False}
-
-        await self.app(scope, replay, send)
 
 
 class TenantRefused(Exception):
@@ -154,54 +107,7 @@ class CrossSiteRequest(Exception):
     """A staff form was posted from another site."""
 
 
-# Sent with every response. The pages load only their own scripts, styles, images and forms; the one inline style
-# block and the style attributes need 'unsafe-inline' for styles, and nothing else is allowed to run or load.
-SECURITY_HEADERS = {
-    "Content-Security-Policy": ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-                                "img-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; "
-                                "base-uri 'none'; form-action 'self'"),
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "strict-origin-when-cross-origin",
-    "X-Frame-Options": "DENY",
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-}
-STATIC_FINGERPRINTED_CACHE = "public, max-age=31536000, immutable"
-STATIC_OTHER_CACHE = "public, max-age=3600"
 ROBOTS_TXT = "User-agent: *\nDisallow: /\n"
-
-
-class SecurityHeaders:
-    """Adds the security headers to every response."""
-
-    def __init__(self, app):
-        self.app = app
-
-    async def __call__(self, scope, receive, send):
-        if scope["type"] != "http":
-            await self.app(scope, receive, send)
-            return
-
-        async def send_with_headers(message):
-            if message["type"] == "http.response.start":
-                headers = MutableHeaders(scope=message)
-                for name, value in SECURITY_HEADERS.items():
-                    headers[name] = value
-            await send(message)
-
-        await self.app(scope, receive, send_with_headers)
-
-
-class PortalStaticFiles(StaticFiles):
-    async def get_response(self, path, scope):
-        if scope["path"].endswith("/"):
-            raise StarletteHTTPException(404)
-        response = await super().get_response(path, scope)
-        if response.status_code in (200, 304):
-            # A file asked for under its own current fingerprint never changes; any other URL is checked hourly.
-            asked = parse_qsl(scope.get("query_string", b"").decode("latin-1"))
-            fingerprinted = ("v", STATIC_VERSIONS.get(path)) in asked
-            response.headers["Cache-Control"] = STATIC_FINGERPRINTED_CACHE if fingerprinted else STATIC_OTHER_CACHE
-        return response
 
 
 # ---------------------------------------------------------------------------

@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app import db, main
 from app.main import create_app
+from app.web import middleware
 from tests.web.test_request_flow import ALLOWED_TENANT
 
 
@@ -52,4 +53,4 @@ def test_a_slow_query_gets_the_503_page_with_retry_after(monkeypatch):
     assert reply.headers["retry-after"] == "5"
     assert reply.headers["cache-control"] == "private, no-store"
     assert "Page unavailable" in reply.text and "QueryCanceled" not in reply.text
-    assert reply.headers["content-security-policy"] == main.SECURITY_HEADERS["Content-Security-Policy"]
+    assert reply.headers["content-security-policy"] == middleware.SECURITY_HEADERS["Content-Security-Policy"]

@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from app import db, main, paths
 from app.main import create_app
 from app.web import render
+from app.web import middleware
 from tests.web.test_request_flow import ALLOWED_TENANT, header_for
 
 
@@ -36,15 +37,15 @@ def test_every_kind_of_response_carries_the_security_headers(client):
 
     web.add_api_route("/boom", explode, methods=["GET"])
     crashing = TestClient(web, raise_server_exceptions=False)
-    too_large = client.post("/switch", content=b"x" * (main.FORM_BODY_LIMIT + 1),
+    too_large = client.post("/switch", content=b"x" * (middleware.FORM_BODY_LIMIT + 1),
                             headers={"Content-Type": "application/x-www-form-urlencoded"})
     replies = [client.get("/faq"), client.get("/nowhere"), client.get("/orders"), client.get("/robots.txt"),
                client.get("/static/app.css"), crashing.get("/boom"), too_large]
     assert [r.status_code for r in replies] == [200, 404, 401, 200, 200, 500, 413]
     for reply in replies:
-        for name, value in main.SECURITY_HEADERS.items():
+        for name, value in middleware.SECURITY_HEADERS.items():
             assert reply.headers.get_list(name) == [value], (reply.url, name)
-    policy = main.SECURITY_HEADERS["Content-Security-Policy"]
+    policy = middleware.SECURITY_HEADERS["Content-Security-Policy"]
     assert "script-src 'self';" in policy and "frame-ancestors 'none'" in policy
     assert "img-src 'self';" in policy and "data:" not in policy
     assert "object-src 'none'" in policy and "base-uri 'none'" in policy

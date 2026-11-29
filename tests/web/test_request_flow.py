@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from app import cli, db, identity, main
 from app.main import create_app
+from app.web import middleware
 from tests.conftest import as_ops, connect
 
 ALLOWED_TENANT = str(uuid.uuid4())
@@ -28,7 +29,7 @@ SAME_SITE = {"Origin": "http://testserver"}
 @pytest.mark.parametrize("extra", [0, 1])
 def test_form_body_limit_counts_streamed_bytes_before_parsing(path, root, content_type, extra):
     async def exercise():
-        body = b"x" * (main.FORM_BODY_LIMIT + extra)
+        body = b"x" * (middleware.FORM_BODY_LIMIT + extra)
         messages = iter([
             {"type": "http.request", "body": body[:100], "more_body": True},
             {"type": "http.request", "body": body[100:], "more_body": False},
@@ -47,7 +48,7 @@ def test_form_body_limit_counts_streamed_bytes_before_parsing(path, root, conten
 
         scope = {"type": "http", "method": "POST", "path": root + path, "root_path": root,
                  "headers": [(b"content-type", content_type.encode())]}
-        await main.FormBodyLimit(parser)(scope, receive, send)
+        await middleware.FormBodyLimit(parser)(scope, receive, send)
         if extra:
             assert not parsed
             assert sent[0]["status"] == 413
