@@ -1,5 +1,5 @@
 # Works out who is calling: reads the sign-in header the platform adds, or the local test identity.
-# Used by app/main.py on every request, and by the tests; the tenant allow-list decision also lives here.
+# Used by app/web/gate.py on every request, and by the tests; the tenant allow-list decision also lives here.
 # Without it the portal cannot tell users apart, or would trust something it must not (a name or an email).
 import base64
 import binascii

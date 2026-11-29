@@ -7,8 +7,8 @@ from datetime import date
 
 from app import data
 
-# Missing observations stay distinguishable from recorded zero values.
 
+# Missing observations stay distinguishable from recorded zero values.
 def month_start(day, offset=0):
     year, month = divmod(day.year * 12 + day.month - 1 + offset, 12)
     return date(year, month + 1, 1)

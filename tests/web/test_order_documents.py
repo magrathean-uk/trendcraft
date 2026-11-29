@@ -7,7 +7,7 @@ import re
 import pytest
 from reportlab.pdfbase import pdfmetrics
 
-from app import main, order_documents
+from app import order_documents
 from app.web import render
 
 # Letters that Helvetica's Latin-1 encoding cannot print: Hungarian, Polish and Czech.

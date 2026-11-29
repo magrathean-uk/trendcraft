@@ -53,8 +53,6 @@ def test_selected_learner_context_uses_the_scoped_reports_attendance(member_of, 
 
 
 def test_learning_sync_and_status_context(client, callers, customers, owner_conn, monkeypatch):
-    import app.main as main
-
     with as_ops(owner_conn):
         rows = owner_conn.execute(
             """SELECT e.person_id, e.programme_id, e.status, e.completed_on
@@ -104,7 +102,6 @@ def test_learning_sync_and_status_context(client, callers, customers, owner_conn
 
 
 def test_learning_read_retries_when_sync_commits_mid_request(client, callers, urls, monkeypatch):
-    import app.main as main
     from app import sync
 
     person = "59bf1b6f-439a-4336-97c1-145dc71506f5"
@@ -164,7 +161,6 @@ def test_learning_read_returns_no_store_503_after_three_changing_generations(cli
 
 
 def test_page_head_has_no_sync_stamp_and_an_overdue_sync_is_one_plain_line(client, callers, monkeypatch):
-    import app.main as main
     fresh = client.get("/orders", headers=callers["A"]).text
     assert "head-stamp" not in fresh and "Records may be out of date" not in fresh and "Connected" not in fresh
     original = data.read_sync_stamp
@@ -176,8 +172,6 @@ def test_page_head_has_no_sync_stamp_and_an_overdue_sync_is_one_plain_line(clien
 
 
 def test_reports_latest_completion_is_scoped_and_uses_recorded_dates(client, callers, customers, owner_conn, urls, monkeypatch):
-    import app.main as main
-
     with as_ops(owner_conn):
         programmes = owner_conn.execute(
             """SELECT programme_id FROM enrolments WHERE customer_id = %s
@@ -294,8 +288,6 @@ def test_reports_can_check_a_programme_that_has_just_finished(client, callers, c
 
 
 def test_reports_always_has_the_attendance_section(client, callers, monkeypatch):
-    import app.main as main
-
     for letter in ("A", "B"):
         assert 'id="attendance"' in client.get("/reports", headers=callers[letter]).text
     real = charts.training_values

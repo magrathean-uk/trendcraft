@@ -1,5 +1,5 @@
 # What it is for: the Orders list, one order's page with its lines and programmes, and the order PDF.
-# What uses it: the route table in app/web/main.py (app/main.py); the overview module reuses order_row for the recent-orders card.
+# What uses it: the route table in app/main.py; the overview module reuses order_row for the recent-orders card.
 # What would break without it: no one could see, open or download an order.
 
 import datetime

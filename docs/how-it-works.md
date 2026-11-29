@@ -62,7 +62,7 @@ flowchart TD
 ```
 *A request that fails a step stops there. Staff pages need no membership: they check the staff flag instead.*
 
-**Allowed organisations.** `PORTAL_ALLOWED_TENANTS` lists the organisations whose people may use the portal at all; empty means nobody. Anyone else gets the refusal page (403) and an audit row (`app/main.py`, `signed_in_caller`). The list is an app setting set from the operator's own shell, never logged.
+**Allowed organisations.** `PORTAL_ALLOWED_TENANTS` lists the organisations whose people may use the portal at all; empty means nobody. Anyone else gets the refusal page (403) and an audit row (`app/web/gate.py`, `signed_in_caller`). The list is an app setting set from the operator's own shell, never logged.
 
 **Memberships.** Being from an allowed organisation is not enough: staff must tick, on the Admin page, which customers each person may see. Each tick is a **membership**, one per person and customer, and memberships are the only way a customer user reaches customer data. Someone signed in but not yet assigned sees a "not yet assigned" page and nothing else.
 
@@ -72,7 +72,7 @@ flowchart TD
 
 ### Why another customer's record looks exactly like a missing one
 
-Order, course, person and programme links use the records' stored IDs. The database hides another customer's record, so requesting it produces the same "not found" page, byte for byte, as requesting a missing record (`app/main.py`, `show_not_found`).
+Order, course, person and programme links use the records' stored IDs. The database hides another customer's record, so requesting it produces the same "not found" page, byte for byte, as requesting a missing record (`app/web/errors.py`, `show_not_found`).
 
 A failed order lookup writes a "detail not found" audit row with the address pattern and the ID as typed (up to 200 characters). Later, the staff audit page looks each such row up with full access and labels it "another customer's record", "unknown ID" or "own record" (`app/db.py`, `classify_not_found`). That is how staff can see someone probing for other customers' data without the customer-facing page ever telling the prober anything.
 
@@ -132,7 +132,7 @@ flowchart TD
 
 ## 5. The health check
 
-`/healthz` is open without sign-in. It answers "ok" (status 200) with the seconds since the last sync and the running commit, but only when the database hands over a connection within 3 seconds, answers within a further 3 seconds, and the last sync is less than 2 hours old. Otherwise it answers "degraded" (status 503) and nothing else (`app/main.py`, `healthz`). So it catches both "the database is down" and "the sync has stopped". Every release smoke-tests it; nothing else calls it on a schedule.
+`/healthz` is open without sign-in. It answers "ok" (status 200) with the seconds since the last sync and the running commit, but only when the database hands over a connection within 3 seconds, answers within a further 3 seconds, and the last sync is less than 2 hours old. Otherwise it answers "degraded" (status 503) and nothing else (`app/web/routes/health.py`, `healthz`). So it catches both "the database is down" and "the sync has stopped". Every release smoke-tests it; nothing else calls it on a schedule.
 
 The app sends no telemetry from inside itself. Errors go to the server log with the error type and the request path, never the error's message.
 

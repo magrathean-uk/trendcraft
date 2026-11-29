@@ -11,7 +11,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
-from app import cli, db, identity, main
+from app import cli, db, identity
 from app.main import create_app
 from app.web import middleware
 from app.web.routes import health

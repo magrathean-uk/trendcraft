@@ -5,7 +5,7 @@ import uuid
 
 from fastapi.testclient import TestClient
 
-from app import db, main
+from app import db
 from app.main import create_app
 from app.web import middleware
 from tests.web.test_request_flow import ALLOWED_TENANT

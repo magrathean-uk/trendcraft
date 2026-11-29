@@ -1,5 +1,5 @@
 # What it is for: every database conversation the web app has: the connection pool, the customer request transaction, the staff transaction and the audit writer.
-# What uses it: app/main.py for each request and the admin page, app/sync.py for the reconcile, and the database tests.
+# What uses it: app/web/gate.py for each request and app/web/routes/admin.py for the admin page, app/sync.py for the reconcile, and the database tests.
 # What would break without it: no page could read data, and nothing would tell the database which customer is asking.
 
 import os

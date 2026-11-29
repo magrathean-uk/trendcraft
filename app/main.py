@@ -1,15 +1,6 @@
-# What it is for: the web app's front door: every route, the sign-in gate in front of each page, the error pages and the 30-minute sync timer.
+# What it is for: builds the web application: the route table, the request wrappers and the error handlers; `app = create_app()` is what the server runs.
 # What uses it: gunicorn on Azure (app.main:app), `uvicorn app.main:app` on the Mac, and the route and request-flow tests.
-# What would break without it: nothing would answer web requests, and nothing would decide which customer's data a person may see.
-#
-# How a customer page is served (see run_customer_request below):
-#   1. Read who is calling from the platform's sign-in header (or the local shim when ENV=local).
-#   2. A tenant not on the allow-list gets the refusal page (403) and an audit row.
-#   3. One database transaction records the visit, reads the caller's memberships and, if there are any,
-#      sets one customer for that transaction (the choice stored on their own user row, or the earliest
-#      membership); the page's queries run inside it.
-#   4. No membership: the "signed in, not yet assigned" page and an audit row. Nothing else is reachable.
-#   5. Audit rows are written only after the transaction has ended, so a rolled-back request keeps them.
+# What would break without it: nothing would answer web requests, because every route and error handler is registered here.
 
 import psycopg
 from fastapi import FastAPI
@@ -56,9 +47,6 @@ from app.web.routes.public import (
 )
 from app.web.routes.reports import reports_page
 
-# ---------------------------------------------------------------------------
-# Building the app
-# ---------------------------------------------------------------------------
 
 def create_app():
     """Build the portal after checking the local identity setting and host."""
@@ -124,56 +112,6 @@ def create_app():
     web.add_exception_handler(RequestValidationError, show_not_found)
     web.add_exception_handler(Exception, generic_server_error)
     return web
-
-
-# ---------------------------------------------------------------------------
-# The sign-in gate and the request transaction
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# Rendering. Every page goes through render_page with a template name and plain
-# display values. Everything a template shows is formatted here first (dates, from app/dates.py, as
-# "15 Nov 2026", pounds, numbers, labels in sentence case), so templates only lay it out.
-# Identifiers are passed whole; templates show them whole and let them wrap.
-# ---------------------------------------------------------------------------
-
-
-# ---------- formatting values for screens ----------
-
-
-# ---------- page by page ----------
-
-
-# ---------- course colours ----------
-
-
-# ---------- the staff page ----------
-
-
-# ---------------------------------------------------------------------------
-# Public routes
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# Customer pages
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# Staff pages and actions
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# Error and refusal pages
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# The 30-minute sync timer
-# ---------------------------------------------------------------------------
 
 
 app = create_app()

@@ -7,7 +7,7 @@ import psycopg_pool
 import pytest
 from fastapi.testclient import TestClient
 
-from app import db, main, paths
+from app import db, paths
 from app.main import create_app
 from app.web import middleware, render
 from tests.web.test_request_flow import ALLOWED_TENANT, header_for
