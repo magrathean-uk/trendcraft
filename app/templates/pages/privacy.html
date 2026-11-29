@@ -13,7 +13,7 @@
 <div class="sheet-main">
   {% call sheet_section("What we store", "privacy-stored", section_id="stored") %}
     <div class="sheet-prose">
-      <p>{{ product_name }} stores your Organisation ID and Account ID, taken from your Microsoft sign-in or, for a password account, from its configuration. It also stores your first and last visit, whether you are staff, whether staff have marked you as a contractor, the client organisations you can access and the one you are working in.</p>
+      <p>{{ product_name }} stores your Organisation ID and Account ID, taken from your Microsoft sign-in or, for a password account, from its configuration. It also stores your account status, first and last visit, whether you are staff, whether staff have marked you as a contractor, the client organisations you can access and the one you are working in.</p>
       <p id="audit-entry">The audit log records refused access, visits before access is assigned, records not found, staff actions, organisation switches and data updates. An entry can include the two IDs, the organisation you were working in, the kind of page, the record ID asked for and the time.</p>
     </div>
   {% endcall %}
@@ -25,7 +25,7 @@
   {% endcall %}
   {% call sheet_section("Where it appears", "privacy-where", section_id="where") %}
     <div class="sheet-prose">
-      <p>Your two IDs are under Support details in My account. Staff can see account access and audit entries in Admin.</p>
+      <p>Your two IDs are under Support details in My account. Staff can see account access in Admin and audit entries in Operations.</p>
     </div>
   {% endcall %}
   {% call sheet_section("Photos", "privacy-photos", section_id="photos") %}

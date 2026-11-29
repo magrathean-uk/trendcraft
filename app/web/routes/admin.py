@@ -9,7 +9,7 @@ import json
 from fastapi import Form, Request
 from fastapi.responses import RedirectResponse, Response
 
-from app import db, queries, sync
+from app import db, owner_auth, queries, sync
 from app.dates import MISSING, short_date
 from app.web.errors import NotFound
 from app.web.formatting import (
@@ -96,14 +96,20 @@ def detail(label, value, is_id=False):
     return {"label": label, "value": str(value), "is_id": is_id}
 
 
-def user_row(row, customers=()):
+def user_row(row, customers=(), password_accounts=(), own_id=None, own_name=None):
     """One person on the staff page. access: one entry per customer (id, name, held), for the tick boxes. name is the
     directory display name of the People record linked to this sign-in, if any; reference tells people apart
     without one: the object ID's first group, which staff can match against the ID the person sees."""
     held = set(row["customer_ids"] or [])
     names = list(row["customer_names"] or [])
-    return {"key": str(row["user_id"]), "user_id": str(row["user_id"]), "object_id": str(row["object_id"]),
-            "name": row.get("display_name"), "reference": "Account " + str(row["object_id"]).split("-", 1)[0],
+    password = next((a for a in password_accounts if (str(row["tenant_id"]), str(row["object_id"])) == (str(a["tenant_id"]), str(a["object_id"]))), None)
+    name = ((own_name if str(row["user_id"]) == str(own_id) else None)
+            or row.get("display_name") or (password and password["display_name"]) or "Name unavailable")
+    role = " · ".join(filter(None, ["Staff" if row["is_staff"] else "", "Contractor" if row["kind"] == "contractor" else ""])) or "Member"
+    return {"identity_method": "Password" if password else "Microsoft or other sign-in", "role": role,
+            "disabled": bool(row.get("disabled_at")), "is_self": str(row["user_id"]) == str(own_id),
+            "key": str(row["user_id"]), "user_id": str(row["user_id"]), "object_id": str(row["object_id"]),
+            "name": name, "reference": "Account " + str(row["object_id"]).split("-", 1)[0],
             "tenant_id": str(row["tenant_id"]), "first_seen": short_date_time(row["first_seen"]),
             "last_seen": short_date_time(row["last_seen"]), "customer": ", ".join(names),
             "access": [{"id": str(c["customer_id"]), "name": c["name"], "held": c["customer_id"] in held}
@@ -180,7 +186,52 @@ def admin_values(users, customers, audit, report):
             "sync": sync_values(report)}
 
 
+def password_accounts():
+    return (owner_auth.config() or {}).get("accounts", ())
+
+
 def admin_page(request: Request):
+    caller, user = staff_caller(request)
+    with db.staff_transaction(user, web_request=True) as conn:
+        users = queries.read_users_for_staff(conn)
+        customers = queries.read_customers_for_staff(conn)
+    own_customer = next((row for row in customers if row["customer_id"] == user.customer_id), None)
+    accounts = password_accounts()
+    people = [user_row(row, customers, accounts, user.user_id, caller.display_name) for row in users]
+    return render_page(request, "pages/admin.html", **signed_in_values(caller, user, own_customer, "admin", "Admin"), users=people)
+
+
+def admin_user_page(request: Request, user_id: str):
+    caller, user = staff_caller(request)
+    user_id = queries.uuid_text_or_none(user_id)
+    with db.staff_transaction(user, web_request=True) as conn:
+        users = queries.read_users_for_staff(conn)
+        customers = queries.read_customers_for_staff(conn)
+    row = next((row for row in users if str(row["user_id"]) == user_id), None)
+    if row is None:
+        raise NotFound()
+    own_customer = next((row for row in customers if row["customer_id"] == user.customer_id), None)
+    person = user_row(row, customers, password_accounts(), user.user_id, caller.display_name)
+    return render_page(request, "pages/admin_user.html", **signed_in_values(caller, user, own_customer, "admin", person["name"]), person=person)
+
+
+def set_account_state(request: Request, user_id: str = Form(""), disabled: str = Form(""), confirm: str = Form("")):
+    reject_control_ids(user_id, disabled, confirm)
+    caller, staff = staff_form_caller(request)
+    user_id = queries.uuid_text_or_none(user_id)
+    if not user_id or disabled not in ("true", "false") or confirm != "yes" or (disabled == "true" and user_id == str(staff.user_id)):
+        raise NotFound()
+    with db.staff_transaction(staff, web_request=True) as conn:
+        if not queries.user_exists_for_staff(conn, user_id):
+            raise NotFound()
+        changed = db.set_user_disabled(conn, user_id, disabled == "true")
+        if changed:
+            db.insert_audit(conn, "account state", "account disabled" if disabled == "true" else "account enabled",
+                            route_of(request), caller.tenant_id, caller.object_id, None, user_id)
+    return RedirectResponse(f"/admin/users/{user_id}", status_code=303, headers=NO_STORE)
+
+
+def operations_page(request: Request):
     caller, user = staff_caller(request)
     with db.staff_transaction(user, web_request=True) as conn:
         users = queries.read_users_for_staff(conn)
@@ -195,7 +246,7 @@ def admin_page(request: Request):
         {**figure("Waiting", number_text(len(values["pending"])), note="Signed in, not yet assigned"), "swap": "figure-pending"},
         {**figure("Changed", number_text(values["sync"]["changed_total"]), ), "swap": "figure-changes"},
     ]
-    return render_page(request, "pages/admin.html", **signed_in_values(caller, user, own_customer, "admin", "Admin"),
+    return render_page(request, "pages/operations.html", **signed_in_values(caller, user, own_customer, "admin", "Operations"),
                        figures=figures,
                        **values)
 
@@ -239,7 +290,7 @@ def assign_user(request: Request, user_id: str = Form(""), customer_id: str = Fo
     return RedirectResponse("/admin", status_code=303, headers=NO_STORE)
 
 
-def set_access(request: Request, user_id: str = Form(""), customer_id: list[str] = Form([]), kind: str = Form("member")):
+def set_access(request: Request, user_id: str = Form(""), customer_id: list[str] = Form([]), kind: str = Form("member"), return_to_user: str = Form("")):
     """Staff: make a person's memberships exactly the ticked customers, and mark them a contractor when the
     Contractor box is ticked (an unticked box sends nothing, which reads as a member). Each grant, each removal
     and a change of the mark is its own audit row, committed in the same transaction as the change; an unknown
@@ -264,18 +315,19 @@ def set_access(request: Request, user_id: str = Form(""), customer_id: list[str]
         if marked:
             db.insert_audit(conn, "contractor mark", db.CONTRACTOR_OUTCOMES[kind == "contractor"], route_of(request),
                             caller.tenant_id, caller.object_id, None, user_id)
-    return RedirectResponse("/admin", status_code=303, headers=NO_STORE)
+    destination = f"/admin/users/{user_id}" if return_to_user == "yes" else "/admin"
+    return RedirectResponse(destination, status_code=303, headers=NO_STORE)
 
 
 def simulate_change(request: Request):
     """Staff: the upstream systems move to snapshot 2. Nothing changes on screen until a sync."""
     _caller, staff = staff_form_caller(request)
     sync.simulate_upstream_change(staff, route_of(request))
-    return RedirectResponse("/admin", status_code=303, headers=NO_STORE)
+    return RedirectResponse("/admin/operations", status_code=303, headers=NO_STORE)
 
 
 def sync_now(request: Request):
     """Staff: apply the current upstream snapshot now."""
     _caller, staff = staff_form_caller(request)
     sync.sync_now(staff, route_of(request))
-    return RedirectResponse("/admin", status_code=303, headers=NO_STORE)
+    return RedirectResponse("/admin/operations", status_code=303, headers=NO_STORE)

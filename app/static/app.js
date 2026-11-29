@@ -1099,8 +1099,8 @@
       credentials: "same-origin"
     }).then(function (reply) {
       if (!reply.ok) throw new Error("refused");
-      if (reply.redirected && /\/admin$/.test(new URL(reply.url).pathname)) return reply;
-      return fetch("/admin", { credentials: "same-origin", headers: { "Accept": "text/html" } });
+      if (reply.redirected && /\/admin\/operations$/.test(new URL(reply.url).pathname)) return reply;
+      return fetch("/admin/operations", { credentials: "same-origin", headers: { "Accept": "text/html" } });
     }).then(function (reply) {
       if (!reply.ok) throw new Error("page");
       return reply.text();
@@ -1122,7 +1122,7 @@
       // takes another press of Save.
       setBusy(button, false);
       try { sessionStorage.setItem(ADMIN_UNCONFIRMED, "1"); } catch (_) { /* The reload still shows the saved state. */ }
-      location.assign("/admin");
+      location.assign("/admin/operations");
     });
   }
 

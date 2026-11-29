@@ -308,7 +308,7 @@ def test_staff_assigns_a_pending_user_then_removes_them(client, new_caller, owne
     make_staff(owner_conn, staff_object)
     pending, pending_object = new_caller()
     assert "not yet assigned" in client.get("/", headers=pending).text
-    assert str(pending_object)[-4:] in client.get("/admin", headers=staff).text
+    assert str(pending_object) not in client.get("/admin", headers=staff).text
 
     user_id = user_id_of(owner_conn, pending_object)
     form = {"user_id": str(user_id), "customer_id": str(customers["A"])}

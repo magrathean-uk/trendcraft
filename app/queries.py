@@ -354,9 +354,9 @@ def read_users_for_staff(conn):
     Pending users hold none. display_name is the directory name of the People record linked to the same sign-in
     (tenant and object ID), or None."""
     return conn.execute(
-        """SELECT u.user_id, u.tenant_id, u.object_id, u.first_seen, u.last_seen, u.is_staff, u.kind,
-                  (SELECT p.directory_display_name FROM people p
-                   WHERE p.directory_tenant_id = u.tenant_id AND p.directory_object_id = u.object_id) AS display_name,
+        """SELECT u.user_id, u.tenant_id, u.object_id, u.first_seen, u.last_seen, u.is_staff, u.kind, u.disabled_at,
+                  (SELECT coalesce(nullif(p.directory_display_name, ''), p.full_name) FROM people p
+                   WHERE p.directory_tenant_id = u.tenant_id AND p.directory_object_id = u.object_id LIMIT 1) AS display_name,
                   coalesce(array_agg(c.customer_id ORDER BY m.assigned_at, c.customer_id)
                            FILTER (WHERE c.customer_id IS NOT NULL), '{}') AS customer_ids,
                   coalesce(array_agg(c.name ORDER BY m.assigned_at, c.customer_id)

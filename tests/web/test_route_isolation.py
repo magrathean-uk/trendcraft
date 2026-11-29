@@ -52,7 +52,8 @@ ID_ROUTES = {
 }
 
 # Staff routes: everyone who is not staff gets the not-found page.
-STAFF_ROUTES = {"/admin", "/admin/audit-rows", "/admin/assign", "/admin/access",
+STAFF_ROUTES = {"/admin", "/admin/operations", "/admin/users/{user_id}", "/admin/state",
+                "/admin/audit-rows", "/admin/assign", "/admin/access",
                 "/admin/simulate-change", "/admin/sync"}
 
 # Customer forms that name a customer: naming one the caller holds no membership for must change nothing and get
@@ -254,6 +255,10 @@ def membership_for(form):
 
 
 def check_staff_route(client, method, path, callers, not_found_for, customers):
+    if path == "/admin/users/{user_id}":
+        with connect(os.environ["OWNER_DATABASE_URL"]) as conn, as_ops(conn):
+            row = conn.execute("SELECT user_id FROM app_users WHERE object_id = %s", [object_id_in(callers["staff"])]).fetchone()
+        path = path.replace("{user_id}", str(row["user_id"]))
     same_site = {"Origin": "http://testserver"}
     form = membership_form(path, callers, customers)
     before = membership_for(form)
@@ -272,6 +277,8 @@ def check_staff_route(client, method, path, callers, not_found_for, customers):
 
 @pytest.mark.parametrize("method,path", [(m, p) for m, p in live_routes() if p in STAFF_ROUTES])
 def test_staff_slash_variants_are_unknown(method, path, client, callers, not_found_for):
+    if path == "/admin/users/{user_id}":
+        path = path.replace("{user_id}", str(uuid.uuid4()))
     for headers in callers.values():
         for suffix in ("/", "//"):
             reply = client.request(method, path + suffix, headers=headers, follow_redirects=False)

@@ -1,0 +1,24 @@
+{# Staff account settings, rendered by admin_user_page. Forms work without JavaScript. #}
+{% extends "base.html" %}
+{% from "partials/_parts.html" import page_head, sheet_section, status %}
+{% block band %}{{ page_head(person.name, parent="Admin") }}{% endblock %}
+{% block content %}
+<p><a href="/admin">Back to users</a></p>
+{% call sheet_section("Account", "account-heading", extra_class="admin-section") %}
+<div class="sheet-body"><p>{{ status("Disabled" if person.disabled else "Active", "warning" if person.disabled else "success") }}</p>
+<p>{{ person.identity_method }} · {{ person.role }}</p><p>Last seen: {{ person.last_seen }}</p>
+<details><summary>Account identifiers</summary><p>Organisation ID: {{ person.tenant_id }}</p><p>Account ID: {{ person.object_id }}</p></details>
+{% if not person.is_self %}
+<form method="post" action="/admin/state"><input type="hidden" name="user_id" value="{{ person.user_id }}"><input type="hidden" name="disabled" value="{{ 'false' if person.disabled else 'true' }}">
+<label class="sheet-control"><input type="checkbox" name="confirm" value="yes" required><span>Confirm {{ 'enable' if person.disabled else 'disable' }} account</span></label>
+<button class="sheet-button press" type="submit">{{ 'Enable account' if person.disabled else 'Disable account' }}</button></form>
+{% else %}<p>You cannot disable your own account.</p>{% endif %}</div>
+{% endcall %}
+{% call sheet_section("Organisation memberships", "membership-heading", extra_class="admin-section") %}
+<form class="sheet-body" method="post" action="/admin/access"><input type="hidden" name="user_id" value="{{ person.user_id }}"><input type="hidden" name="return_to_user" value="yes">
+<fieldset class="access-set"><legend class="access-legend">Organisations</legend>
+{% for customer in person.access %}<label class="sheet-control access-choice"><input type="checkbox" name="customer_id" value="{{ customer.id }}"{% if customer.held %} checked{% endif %}><span>{{ customer.name }}</span></label>{% endfor %}</fieldset>
+<label class="sheet-control"><input type="checkbox" name="kind" value="contractor"{% if person.is_contractor %} checked{% endif %}><span>Contractor</span></label>
+<button class="sheet-button press" type="submit">Save memberships</button></form>
+{% endcall %}
+{% endblock %}

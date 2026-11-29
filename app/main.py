@@ -28,7 +28,8 @@ from app.web.errors import (
 from app.web.middleware import FormBodyLimit, PortalStaticFiles, SecurityHeaders, stylesheet_bundle_route
 from app.web.stylesheets import BUNDLES
 from app.web.routes.account import my_photo, switch_customer, who_am_i_page
-from app.web.routes.admin import admin_page, assign_user, audit_rows, set_access, simulate_change, sync_now
+from app.web.routes.admin import (admin_page, admin_user_page, operations_page, set_account_state,
+                                  assign_user, audit_rows, set_access, simulate_change, sync_now)
 from app.web.routes.contact import contact_page
 from app.web.routes.health import healthz
 from app.web.routes.orders import order_document, order_page, orders_page
@@ -92,6 +93,9 @@ def create_app():
 
     # Staff only. Everyone else gets the not-found page.
     web.add_api_route("/admin", admin_page, methods=["GET"])
+    web.add_api_route("/admin/operations", operations_page, methods=["GET"])
+    web.add_api_route("/admin/users/{user_id}", admin_user_page, methods=["GET"])
+    web.add_api_route("/admin/state", set_account_state, methods=["POST"])
     web.add_api_route("/admin/audit-rows", audit_rows, methods=["GET"])
     web.add_api_route("/admin/assign", assign_user, methods=["POST"])
     web.add_api_route("/admin/access", set_access, methods=["POST"])
