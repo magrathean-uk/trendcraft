@@ -8,10 +8,8 @@ import re
 import pytest
 
 from app import cli, data, db
-from app.web import formatting
-from app.web import render
-from app.web import charts
-from tests.conftest import as_ops, connect
+from app.web import charts, formatting, render
+from tests.conftest import as_ops, connect, patch_render_page
 from tests.web.conftest import first_id
 
 
@@ -75,7 +73,7 @@ def test_learning_sync_and_status_context(client, callers, customers, owner_conn
         stamp_reads.append(True)
         return original_stamp(conn)
 
-    monkeypatch.setattr(main, "render_page", capture_render)
+    patch_render_page(monkeypatch, capture_render)
     monkeypatch.setattr(data, "read_sync_stamp", capture_stamp)
     headers = callers["A"]
     assert client.get("/reports", headers=headers).status_code == 200
@@ -128,7 +126,7 @@ def test_learning_read_retries_when_sync_commits_mid_request(client, callers, ur
         return original_render(request, template, **values)
 
     monkeypatch.setattr(data, "read_programme", sync_before_roster)
-    monkeypatch.setattr(main, "render_page", capture_render)
+    patch_render_page(monkeypatch, capture_render)
     try:
         response = client.get(f"/people/{person}?programme={programme}", headers=callers["A"])
         assert response.status_code == 200 and applied
@@ -211,7 +209,7 @@ def test_reports_latest_completion_is_scoped_and_uses_recorded_dates(client, cal
         contexts.append(values)
         return original_render(request, template, **values)
 
-    monkeypatch.setattr(main, "render_page", capture)
+    patch_render_page(monkeypatch, capture)
     try:
         assert client.get("/reports", headers=callers["A"]).status_code == 200
         programmes_a = {row["href"]: row for row in contexts[-1]["programmes"]}

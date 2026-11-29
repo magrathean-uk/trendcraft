@@ -9,8 +9,7 @@ from fastapi.testclient import TestClient
 
 from app import db, main, paths
 from app.main import create_app
-from app.web import render
-from app.web import middleware
+from app.web import middleware, render
 from tests.web.test_request_flow import ALLOWED_TENANT, header_for
 
 
