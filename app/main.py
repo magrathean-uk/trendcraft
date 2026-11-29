@@ -37,8 +37,8 @@ from app.web.routes.people import people_page, person_page, person_photo
 from app.web.routes.products import product_page, products_page
 from app.web.routes.programmes import programme_page
 from app.web.routes.public import (
+    faq_page,
     favicon,
-    how_it_works_page,
     owner_sign_in,
     owner_sign_in_page,
     privacy_page,
@@ -59,12 +59,13 @@ def create_app():
     # Added after the form limit, so it wraps it and sees every response, including the 413 above.
     web.add_middleware(SecurityHeaders)
 
-    # Public: no sign-in, no database (except the health check).
+    # Public: no sign-in needed. The health check reads the database; the help pages read it only to show a signed-in visitor their own navigation.
     web.add_api_route("/healthz", healthz, methods=["GET"])
     web.add_api_route("/healthz/", healthz, methods=["GET"])
     web.add_api_route("/privacy", privacy_page, methods=["GET"])
-    web.add_api_route("/faq", how_it_works_page, methods=["GET"])
-    web.add_api_route("/how-it-works", how_it_works_page, methods=["GET"])
+    web.add_api_route("/faq", faq_page, methods=["GET"])
+    # The FAQ's earlier address, kept so old links still work.
+    web.add_api_route("/how-it-works", faq_page, methods=["GET"])
     web.add_api_route("/signed-out", signed_out_page, methods=["GET"])
     web.add_api_route("/owner/sign-in", owner_sign_in_page, methods=["GET"])
     web.add_api_route("/owner/sign-in", owner_sign_in, methods=["POST"])
