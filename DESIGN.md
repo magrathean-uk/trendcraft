@@ -41,7 +41,7 @@ One system font (`system-ui, -apple-system, "Segoe UI", sans-serif`), 400 for re
 | Form fields on touch screens | 16 / 20 | 400 |
 
 - **Small capitals**: the system font at 12px, regular, upper case, .04em tracking, for exactly four things: the head's parent line (in the accent), register column labels, register group rows and the month letters under charts.
-- **Numbers** are split from their unit: the value in the figure style, the unit smaller and in the secondary colour. Dates are dd/MM/yy and times HH:mm everywhere, the staff audit log included.
+- **Numbers** are split from their unit: the value in the figure style, the unit smaller and in the secondary colour. Dates are written 15 Nov 2026 in registers and figures and 15 November 2026 in sentences (`app/dates.py`); times use the 24-hour clock, the staff audit log included.
 - **Identifiers** (tenant ID, object ID, record ID) are shown whole at 12/16, with a break allowed after each hyphen.
 - **Prose** in a cell keeps a measure of about 72 characters (`--measure`).
 
@@ -59,11 +59,11 @@ Overview, Orders, Courses, People and Reports use the title alone. Counts, actio
 
 - **Sections.** A rule from line to line, a 48px heading line (title and count on the left, one action or meta on the right), a hairline, then content, with the white space inside the section under it. Sections stack with no gap; the first in each column is opened by the band's edge.
 - **Nothing recorded.** An empty section shows the hatch (`--hatch`) with one plain line on a solid patch, so it reads at full contrast. The hatch is used nowhere else.
-- **Notes.** A foot's note is one sentence: its subject in ink, the rest in grey ("Latest recorded completion. Isla Cole, 16/10/26").
+- **Notes.** A foot's note is one sentence: its subject in ink, the rest in grey ("Latest recorded completion. Isla Cole, 16 Oct 2026").
 - **Figures.** Exactly four per data page, four equal cells sharing their dividers under one rule and ending on the band's edge (two by two below 768px): label, value with its unit smaller, then a caption or a 6px meter. Values come from the page's data; none is invented. A figure that opens another page is a link as large as the figure, with a 12px chevron.
 - **Register.** One column per kind of value, fixed widths shared between lists of the same kind, top-aligned rows, group rows on the frame colour, hairlines from line to line, column labels on one line. The whole row is the link; its hover tint has 10px corners and stops 12px short of the lines. Focus returns to the row on Back.
 - **Status.** A word with a 6px mark in the same colour, never colour alone.
-- **Charts.** Twelve months always in one row (a narrow chart labels months by initial), each value above its bar, faint graph-paper dots behind, drawn on the server so they are complete without JavaScript. A month chart split by course stacks each bar by course colour.
+- **Charts.** Twelve months always in one row (a narrow chart labels months by initial), each value above its bar and only a baseline behind, drawn on the server so they are complete without JavaScript. A month chart split by course stacks each bar by course colour; an order with several courses counts under the course the Orders list shows first.
 - **Actions.** A record opens from its full row. A secondary action within a heading or note is an inline link. A standalone section action is a row with an accent label and a chevron. Links, rows, buttons and disclosures share the rail's hover tint on pointer devices. Entry fields use a neutral keyboard focus indicator. A mouse click or tap in People search highlights the edge of its row.
 - **Tick boxes.** Every choice, one answer or several, is a square tick box: 16px, a 1.5px line in the secondary text colour, square corners. Chosen, the line and a drawn tick turn the accent, so the tick, not the colour, says it is chosen. The label is the 44px target. Forced-colors mode draws it in the system's colours.
 - **Icons.** Material Symbols Rounded, filled in the colour of their text, `aria-hidden`. An icon sits beside its word and never replaces it: before every figure label (the same icon for the same meaning on every page), before every row of a fact list (all rows or none), before a contact's email and phone, before "Check for updates" and receipt links, and after a section's "View" or "All" link. 14px beside captions, 16px beside body text; never on register rows, never in a box.

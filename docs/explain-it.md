@@ -17,7 +17,7 @@ Open:
 
 ## 2. How do you know the tests are not vacuous?
 
-Every per-table isolation test first proves, through the owner connection, that customer B really has rows in that table, so "A sees none of B's rows" can never pass on an empty table. The build check's 18 rules face 66 deliberately broken copies of the database (a dropped policy, an open policy through an inherited role, a widened expression, a stray grant and so on), and the suite fails unless the check names each one. The route test reads the app's live list of routes, and any route that is neither on the public list nor covered by an isolation case fails the build.
+Every per-table isolation test first proves, through the owner connection, that customer B really has rows in that table, so "A sees none of B's rows" can never pass on an empty table. Every build check rule faces deliberately broken copies of the database (a dropped policy, an open policy through an inherited role, a widened expression, a stray grant and so on), and the suite fails unless the check names each one. The route test reads the app's live list of routes, and any route that is neither on the public list nor covered by an isolation case fails the build.
 
 Open:
 - `tests/db/test_db_isolation.py` lines 93-102 (`b_has_rows`, run before every per-table test).
@@ -72,7 +72,7 @@ Open:
 
 ## 8. How are secrets handled?
 
-Locally, `check.sh` generates fresh random database passwords on every run. Each Azure app reads its own `portal_app` connection string and Microsoft sign-in client secret from Key Vault. When owner sign-in is enabled, the app also reads its password verifier and session signing key from Key Vault. The owner connection string used for migrations stays in Key Vault: `infra/deploy.sh` reads it at run time on the operator's Mac and hands it, in the environment, only to the wait, migrate and build-check commands; it is never printed and the running app never holds it. The infra scripts mask anything ID-shaped in their own output, and anything a real run passes on from a tool also loses connection strings, host names, addresses and every resource name built from the prefix (`redact` in `infra/lib.sh`), the allow-list is never logged, and an error page shows no detail; the server log gets the error type and the request path.
+Locally, `check.sh` generates fresh random database passwords on every run. Each Azure app reads its own `portal_app` connection string and Microsoft sign-in client secret from Key Vault. When the password accounts are configured, the app also reads their verifiers and the session signing key from Key Vault. The owner connection string used for migrations stays in Key Vault: `infra/deploy.sh` reads it at run time on the operator's Mac and hands it, in the environment, only to the wait, migrate and build-check commands; it is never printed and the running app never holds it. The infra scripts mask anything ID-shaped in their own output, and anything a real run passes on from a tool also loses connection strings, host names, addresses and every resource name built from the prefix (`redact` in `infra/lib.sh`), the allow-list is never logged, and an error page shows no detail; the server log gets the error type and the request path.
 
 Open:
 - `check.sh` line 59 (`new_password`, random passwords per run) and lines 77-78 (`new_password`, used for both logins).
