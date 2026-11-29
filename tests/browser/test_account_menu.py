@@ -21,7 +21,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.browser.conftest import ALLOWED_TENANT, ENGINES, PEOPLE
-from tests.browser.probes import CLIPPED_TEXT, disallowed_animations, new_context, settle
+from tests.browser.probes import CLIPPED_TEXT, RESTORE, SHOWN, disallowed_animations, new_context, settle
 
 
 @pytest.mark.parametrize("width", (390, 1440))
@@ -258,3 +258,25 @@ def test_account_photo_is_kept_and_painted_at_once_on_the_next_page(portal, brow
     finally:
         context.close()
         server.shutdown()
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("old_user", ("photo_peer", "staff_only"))
+def test_a_restored_page_cannot_show_the_previous_accounts_photo(portal, browsers, engine, old_user):
+    context, base = new_context(browsers(engine), portal, old_user, 1440)
+    try:
+        page = context.new_page()
+        page.goto(base + "/me")
+        expect(page.locator(".account-name .account-avatar-photo")).to_be_visible()
+        if old_user == "photo_peer":
+            assert page.locator("body").get_attribute("data-customer")
+        page.evaluate(RESTORE, False)
+        assert not page.evaluate(SHOWN), "a cached photo-bearing page must stay hidden until confirmed"
+        context.add_cookies([{"name": "portal_local_user", "value": "a", "url": base}])
+        with page.expect_navigation(timeout=5000):
+            page.evaluate("() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))")
+        expect(page.locator(".account-name")).to_contain_text(PEOPLE["a"])
+        expect(page.locator(".account-avatar-photo")).to_have_count(0)
+        assert page.evaluate(SHOWN)
+    finally:
+        context.close()

@@ -117,10 +117,10 @@ def record_user(tenant_id, object_id):
 def portal(urls, customers):
     """Starts both apps and returns their addresses, the people and the first order of customer A."""
     object_ids = {label: str(uuid.uuid4()) for label in PEOPLE}
-    for label in ("staff", "staff_only", "a", "newcomer", "dual", "contractor"):
+    for label in ("staff", "staff_only", "a", "newcomer", "dual", "contractor", "photo_peer"):
         user_id = record_user(ALLOWED_TENANT, object_ids[label])
         with connect(urls["owner"]) as conn, as_ops(conn):
-            if label in ("staff", "a", "dual", "contractor"):
+            if label in ("staff", "a", "dual", "contractor", "photo_peer"):
                 db.assign_user_to_customer(conn, user_id, customers["A"])
             if label in ("dual", "contractor"):
                 db.assign_user_to_customer(conn, user_id, customers["B"])
