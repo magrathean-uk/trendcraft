@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 592" width="1200" height="592" role="img" aria-labelledby="title desc">
+  <title id="title">TrendCraft architecture</title>
+  <desc id="desc">A browser reaches trendcraft.hu through the Cloudflare proxy. On Azure, App Service authentication handles Microsoft sign-in with Microsoft Entra ID and passes each request to the web app, which takes the caller from the identity header or from a password session. The web app reads PostgreSQL as the portal_app login under row-level security, takes the database address and sign-in secrets from Key Vault and asks Microsoft Graph for the caller's own photo. From the operator's Mac a release uploads a zip to the web app and smoke-tests it, and the database jobs (migrations with the build check, and the People directory copy) run against PostgreSQL.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif; fill: #202B3D; }
+    .t1 { font-size: 22px; }
+    .t2 { font-size: 18px; }
+    .b { font-weight: 600; }
+    .ink-2 { fill: #59677A; }
+    .panel { fill: #F6F8FA; stroke: #E3E7EC; stroke-width: 1; }
+    .box { fill: #FFFFFF; stroke: #C6CDD6; stroke-width: 1; }
+    .box.accent { fill: #E8F4E8; stroke: #038008; stroke-width: 1.25; }
+    .line { fill: none; stroke: #7C8797; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+    .line.accent { stroke: #038008; }
+    .head { fill: #7C8797; stroke: #7C8797; stroke-width: 2; stroke-linejoin: round; }
+    .head.accent { fill: #038008; stroke: #038008; }
+  </style>
+  <!-- Regions -->
+  <g>
+    <rect class="panel" x="368" y="24" width="528" height="160" rx="16"/>
+    <rect class="panel" x="24" y="232" width="296" height="336" rx="16"/>
+    <rect class="panel" x="368" y="232" width="528" height="336" rx="16"/>
+    <rect class="panel" x="944" y="232" width="232" height="336" rx="16"/>
+  </g>
+  <!-- Boxes -->
+  <g>
+    <rect class="box" x="392" y="80" width="224" height="80" rx="14"/>
+    <rect class="box" x="648" y="80" width="224" height="80" rx="14"/>
+    <rect class="box" x="48" y="288" width="248" height="104" rx="14"/>
+    <rect class="box" x="48" y="440" width="248" height="104" rx="14"/>
+    <rect class="box" x="392" y="288" width="224" height="104" rx="14"/>
+    <rect class="box accent" x="648" y="288" width="224" height="104" rx="14"/>
+    <rect class="box" x="392" y="440" width="224" height="104" rx="14"/>
+    <rect class="box" x="648" y="440" width="224" height="104" rx="14"/>
+    <rect class="box" x="968" y="288" width="184" height="104" rx="14"/>
+    <rect class="box" x="968" y="440" width="184" height="104" rx="14"/>
+  </g>
+  <!-- Connectors -->
+  <g>
+    <path class="line accent" d="M172 392L172 435"/>
+    <path class="head accent" d="M172 439L175.5 432L168.5 432Z"/>
+    <path class="line accent" d="M296 492L334 492Q344 492 344 482L344 350Q344 340 354 340L387 340"/>
+    <path class="head accent" d="M391 340L384 336.5L384 343.5Z"/>
+    <path class="line accent" d="M616 340L643 340"/>
+    <path class="head accent" d="M647 340L640 336.5L640 343.5Z"/>
+    <path class="line accent" d="M760 392L760 435"/>
+    <path class="head accent" d="M760 439L763.5 432L756.5 432Z"/>
+    <path class="line" d="M504 165L504 283"/>
+    <path class="head" d="M504 287L507.5 280L500.5 280Z"/>
+    <path class="head" d="M504 161L500.5 168L507.5 168Z"/>
+    <path class="line" d="M760 288L760 165"/>
+    <path class="head" d="M760 161L756.5 168L763.5 168Z"/>
+    <path class="line" d="M704 392L704 406Q704 416 694 416L513.5 416Q504 416 504 425.5L504 435"/>
+    <path class="head" d="M504 439L507.5 432L500.5 432Z"/>
+    <path class="line" d="M968 340L877 340"/>
+    <path class="head" d="M873 340L880 343.5L880 336.5Z"/>
+    <path class="line" d="M968 492L877 492"/>
+    <path class="head" d="M873 492L880 495.5L880 488.5Z"/>
+  </g>
+  <!-- Text -->
+  <g>
+    <text class="t2 b ink-2" x="392" y="59">Microsoft</text>
+    <text class="t1 b" x="504" y="115" text-anchor="middle">Entra ID</text>
+    <text class="t2 ink-2" x="504" y="139" text-anchor="middle">Work-account sign-in</text>
+    <text class="t1 b" x="760" y="115" text-anchor="middle">Graph</text>
+    <text class="t2 ink-2" x="760" y="139" text-anchor="middle">The caller's own photo</text>
+    <text class="t2 b ink-2" x="48" y="267">Public internet</text>
+    <text class="t1 b" x="172" y="323" text-anchor="middle">Browser</text>
+    <text class="t2 ink-2" x="172" y="347" text-anchor="middle">A person visiting</text>
+    <text class="t2 ink-2" x="172" y="371" text-anchor="middle">trendcraft.hu</text>
+    <text class="t1 b" x="172" y="475" text-anchor="middle">Cloudflare</text>
+    <text class="t2 ink-2" x="172" y="499" text-anchor="middle">Proxy in front of</text>
+    <text class="t2 ink-2" x="172" y="523" text-anchor="middle">the public address</text>
+    <text class="t2 b ink-2" x="392" y="267">Azure</text>
+    <text class="t1 b" x="504" y="323" text-anchor="middle">Authentication</text>
+    <text class="t2 ink-2" x="504" y="347" text-anchor="middle">App Service layer,</text>
+    <text class="t2 ink-2" x="504" y="371" text-anchor="middle">Microsoft sign-in</text>
+    <text class="t1 b" x="760" y="323" text-anchor="middle">Web app</text>
+    <text class="t2 ink-2" x="760" y="347" text-anchor="middle">Identity header, or</text>
+    <text class="t2 ink-2" x="760" y="371" text-anchor="middle">a password session</text>
+    <text class="t1 b" x="504" y="475" text-anchor="middle">Key Vault</text>
+    <text class="t2 ink-2" x="504" y="499" text-anchor="middle">Database address,</text>
+    <text class="t2 ink-2" x="504" y="523" text-anchor="middle">sign-in secrets</text>
+    <text class="t1 b" x="760" y="475" text-anchor="middle">PostgreSQL</text>
+    <text class="t2 ink-2" x="760" y="499" text-anchor="middle">Row-level security,</text>
+    <text class="t2 ink-2" x="760" y="523" text-anchor="middle">portal_app login</text>
+    <text class="t2 b ink-2" x="968" y="267">Operator's Mac</text>
+    <text class="t1 b" x="1060" y="323" text-anchor="middle">Release</text>
+    <text class="t2 ink-2" x="1060" y="347" text-anchor="middle">Zip upload,</text>
+    <text class="t2 ink-2" x="1060" y="371" text-anchor="middle">smoke test</text>
+    <text class="t1 b" x="1060" y="475" text-anchor="middle">Database jobs</text>
+    <text class="t2 ink-2" x="1060" y="499" text-anchor="middle">Migrations,</text>
+    <text class="t2 ink-2" x="1060" y="523" text-anchor="middle">directory copy</text>
+  </g>
+</svg>
