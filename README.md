@@ -33,7 +33,7 @@ flowchart LR
     W -- "portal_app login, row-level security" --> D[("PostgreSQL Flexible Server")]
     W -- "the caller's own photo" --> G["Microsoft Graph"]
     K["Key Vault"] -- "database address and sign-in secrets" --> W
-    F["Fixture snapshots in the repository"] -- "sync every 30 minutes" --> W
+    F["Demo data snapshots in the repository"] -- "sync every 30 minutes" --> W
     M["Operator's Mac"] -- "deploy.sh: migrate and build check through a temporary firewall rule" --> D
     M -- "zip upload, then smoke test of /healthz" --> W
     M -- "directory-profiles.py: People names and portraits" --> D
@@ -80,7 +80,7 @@ export PORTAL_LOCAL_IDENTITY="staff=11111111-1111-4111-8111-111111111111:2222222
 
 The local users work only when `ENV` is `local`, and the app refuses to start with them on Azure. To show a local account photo, name an image per local user before starting, for example `export PORTAL_LOCAL_PHOTOS="client=/path/to/alex.jpg"`.
 
-The same access can be given from the command line. `grant-access` adds memberships (customer references as in `fixtures/crm-snapshot-1.json`, the first listed is where the person lands), and `mark-contractor` labels the person a contractor, which grants nothing (`unmark-contractor` clears it):
+The same access can be given from the command line. `grant-access` adds memberships (customer references as in `demo_data/crm_snapshot_1.json`, the first listed is where the person lands), and `mark-contractor` labels the person a contractor, which grants nothing (`unmark-contractor` clears it):
 
 ```bash
 PORTAL_ACCESS_TENANT_ID=11111111-1111-4111-8111-111111111111 \
@@ -112,7 +112,7 @@ About £23.50 a month at list price, for what exists now: the B1 App Service pla
 |---|---|---|
 | App to database sign-in | A password, generated once and kept in Key Vault, reached through a Key Vault reference | Managed identity to the database, no password |
 | Staff pages and the sync | Share the app's `portal_app` login and switch to `portal_ops` for one transaction at a time; the pool resets every returned connection | A separate login for staff and sync that the customer-facing app does not hold |
-| Upstream data | Fixture snapshots in the repository stand in for the CRM and the learning platform | Real calls to those systems, with their credentials in Key Vault |
+| Upstream data | Demo data snapshots in the repository stand in for the CRM and the learning platform | Real calls to those systems, with their credentials in Key Vault |
 | Where the sync runs | A background thread in the web app, every 30 minutes, guarded by a database advisory lock | Its own scheduled job, separate from the web process |
 | People directory | Names and portraits copied into the database by an operator refresh from the Mac | A scheduled directory sync |
 | Environments and resilience | One production environment in one region (UK West): one small app plan, one burstable database server, no high availability | A separate test environment, zone-redundant database and app, a second region if the business needs it |

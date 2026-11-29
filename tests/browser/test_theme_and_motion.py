@@ -329,7 +329,7 @@ def test_page_transitions_run_both_ways(portal, browsers, engine):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_every_choice_is_a_square_tick_box(portal, browsers, engine):
     """Choices are square tick boxes in 44px labels, and the exercise shows one selected answer at a time."""
-    sample = next(item for item in json.loads((REPO / "app" / "course-sample-exercises.json").read_text())["samples"]
+    sample = next(item for item in json.loads((REPO / "app" / "content" / "course_sample_exercises.json").read_text())["samples"]
                   if (item.get("worked") or {}).get("choices"))
     context, base = new_context(browsers(engine), portal, "a", 1440, reduced_motion="reduce")
 

@@ -20,7 +20,7 @@ from app.web.routes.programmes import course_programme_row
 # Example exercises are written separately from course records; a course without one shows none.
 _COURSE_SAMPLE_EXERCISES = {
     sample["product_id"]: sample
-    for sample in json.loads((APP_DIR / "course-sample-exercises.json").read_text(encoding="utf-8"))["samples"]
+    for sample in json.loads((APP_DIR / "content" / "course_sample_exercises.json").read_text(encoding="utf-8"))["samples"]
 }
 
 

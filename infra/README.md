@@ -205,7 +205,7 @@ After the hand-over the admin keeps only what PostgreSQL gives the creator of a 
 
 The portal shows the name and photo obtained from Microsoft Graph for each paired fictional contact or learner. The web app uses the cached copy and keeps its existing Microsoft permissions.
 
-A private manifest pairs a stable customer reference and person reference with the fixture's immutable person ID and an exact home-tenant username. For a pre-existing demo account it also records the verified Entra object ID. The operator restores display-only identities if needed, creates missing profiles disabled, and uploads an assigned fictional JPEG only when the tenant profile has no photo. Existing accounts, photos and portal sign-in grants are preserved.
+A private manifest pairs a stable customer reference and person reference with the demo data's immutable person ID and an exact home-tenant username. For a pre-existing demo account it also records the verified Entra object ID. The operator restores display-only identities if needed, creates missing profiles disabled, and uploads an assigned fictional JPEG only when the tenant profile has no photo. Existing accounts, photos and portal sign-in grants are preserved.
 
 From the directory administrator's Mac, using the existing Azure CLI connection, inventory or refresh. Keep the input and output outside Git: the export includes directory identifiers and photos and is created with owner-only access.
 
@@ -220,7 +220,7 @@ Then import as the database owner, with its connection string in `OWNER_DATABASE
 python3 infra/directory-profiles.py import /private/path/manifest.json /private/path/export.json
 ```
 
-Repeat refresh and import when directory names or photos change, or after a fixture change removes and later recreates a person.
+Repeat refresh and import when directory names or photos change, or after a demo data change removes and later recreates a person.
 
 ## Demo accounts
 
