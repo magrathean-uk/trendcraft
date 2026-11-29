@@ -48,7 +48,6 @@
 @media (hover: hover) and (pointer: fine) {
   :is(.tab, .sheet-button:not(:disabled), .account-button-compact):hover::after,
   .sheet-disclosure > summary:hover::after,
-  .course-decision-choice:hover::after,
   :where(.roster-views a, .people-views a, .sheet-link, .back-link, .sheet-control:not(:has(:disabled)),
          .catalogue-paid-spend-source, .catalogue-paid-spend-sources summary,
          .people-search-submit, .learning-search-clear):not(:disabled):hover::after {

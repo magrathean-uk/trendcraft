@@ -6,7 +6,6 @@
 .sheet-prose > * { max-width: var(--measure); text-wrap: pretty; }
 .sheet-prose > * + * { margin-top: var(--s3); }
 .sheet-prose strong { font-weight: var(--fw-semibold); }
-.sheet-prose-after { border-top: var(--hairline-w) solid var(--hairline); }
 /* The public sign-in panel shares the portal's rules and spacing. */
 .landing-content { padding: var(--s8) var(--pad); }
 .landing-sign-in {
