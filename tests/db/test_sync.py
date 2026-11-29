@@ -2,7 +2,9 @@
 # What uses it: pytest, through check.sh.
 # What would break without it: "sync now", the timer and the demo reset could drift from what the admin page and the demo rely on.
 
+import json
 import threading
+import traceback
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
@@ -222,3 +224,150 @@ def test_staff_read_the_sync_report_but_portal_app_cannot(owner_conn, app_conn):
     assert report["synced_at"] is not None and set(report["counts"]) == set(sync.TABLE_ORDER) and report["diff"]
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         sync.read_sync_report_for_staff(app_conn)
+
+
+# ---------------------------------------------------------------------------
+# PORTAL_DEMO_EMAIL_DOMAIN: demo addresses re-homed to a configurable tenant domain
+# ---------------------------------------------------------------------------
+
+FIXTURE_DOMAIN = "demo.example.net"  # neutral fixture domain; the real one is private runtime configuration
+LEGACY_SUFFIX = ".example.invalid"  # what the demo files held before re-homing
+
+
+def email_columns(owner_conn):
+    """Every demo address with the identity and customer it belongs to, for both tables."""
+    with as_ops(owner_conn):
+        return {
+            table: {row[key]: (row["customer_id"], row["email"])
+                    for row in owner_conn.execute(f"SELECT {key}, customer_id, email FROM {table}")}
+            for table, key in (("account_managers", "manager_id"), ("people", "person_id"))
+        }
+
+
+def assert_rehomed(before, after):
+    """Same records, same customers, same local parts, only the domain moved; empty values stay empty."""
+    for table in before:
+        assert set(after[table]) >= set(before[table]), f"{table}: a record went missing"
+        for key, (customer_id, old) in before[table].items():
+            new_customer, new = after[table][key]
+            assert new_customer == customer_id
+            assert new == (old.rpartition("@")[0] + "@" + FIXTURE_DOMAIN if old else old)
+
+
+@pytest.mark.parametrize("history", ["", "1"], ids=["plain", "year-of-history"])
+@pytest.mark.parametrize("snapshot", [1, 2])
+def test_sync_rehomes_seeded_demo_addresses_in_place(
+        snapshot, history, staff_user, member_of, customers, owner_conn, back_to_snapshot_1, monkeypatch):
+    member_of(customers["B"])
+    db.write_audit("sync", "previous run", "timer")
+    before, emails_before = read_state(owner_conn), email_columns(owner_conn)
+    assert all(old.endswith(LEGACY_SUFFIX) for rows in emails_before.values() for _customer, old in rows.values() if old)
+    with as_ops(owner_conn):
+        old_audit = owner_conn.execute("SELECT * FROM audit ORDER BY audit_id").fetchall()
+    if snapshot == 2:
+        sync.simulate_upstream_change(staff_user)
+
+    with monkeypatch.context() as fixture:
+        fixture.setenv(sync.DEMO_EMAIL_DOMAIN_SETTING, FIXTURE_DOMAIN)
+        fixture.setenv("PORTAL_DEMO_HISTORY", history)
+        result = sync.sync_now(staff_user)
+        after, emails_after = read_state(owner_conn), email_columns(owner_conn)
+        again = sync.sync_now(staff_user)
+
+    assert result["status"] == "done" and result["snapshot"] == snapshot
+    assert_rehomed(emails_before, emails_after)
+    assert all(old.endswith("@" + FIXTURE_DOMAIN) for rows in emails_after.values() for _c, old in rows.values() if old)
+    for table in ("account_managers", "people"):  # retained records were updated, not replaced
+        retained = [key for key in emails_before[table] if key in emails_after[table]]
+        assert len(retained) == len(emails_before[table])
+        assert result["counts"][table]["updated"] >= sum(1 for key in retained if emails_before[table][key][1])
+        assert result["counts"][table]["deleted"] == 0
+    for table in ("customers", "account_managers", "people"):
+        assert after["ids"][table] >= before["ids"][table]
+    assert after["users"] == before["users"] and after["memberships"] == before["memberships"]
+    assert before["audit"] <= after["audit"]
+    with as_ops(owner_conn):
+        kept = owner_conn.execute("SELECT * FROM audit WHERE audit_id = ANY(%s) ORDER BY audit_id",
+                                  [[r["audit_id"] for r in old_audit]]).fetchall()
+    assert kept == old_audit, "earlier audit history is not rewritten"
+    if not history:
+        assert after["orders"].keys() >= before["orders"].keys()
+        assert after["ids"]["order_lines"] >= before["ids"]["order_lines"]
+    email_changes = [f for entry in after["sync"]["diff"] if isinstance(entry, dict)
+                     for f in entry["fields"] if f["field"] == "email"]
+    assert email_changes, "the report still lists the address changes"
+    assert all(f["old"] == sync.PLACEHOLDER_LABEL and f["new"].endswith("@" + FIXTURE_DOMAIN) for f in email_changes)
+    assert LEGACY_SUFFIX not in json.dumps(after["sync"]["diff"])
+    assert not sync.changed_anything(again), "a second sync finds the addresses already re-homed"
+
+
+def test_rehoming_covers_both_exports_and_generated_history_through_the_one_function(monkeypatch):
+    for snapshot in sync.SNAPSHOTS:
+        with monkeypatch.context() as fixture:
+            fixture.setenv("PORTAL_DEMO_HISTORY", "1")
+            crm, learning = sync.load_snapshot(snapshot)
+            crm["contacts"][0]["email"] = ""
+            learning["learners"][0]["email"] = None
+            plain = sync.rows_from_snapshot(crm, learning)
+            fixture.setenv(sync.DEMO_EMAIL_DOMAIN_SETTING, f" {FIXTURE_DOMAIN.upper()} ")
+            moved = sync.rows_from_snapshot(crm, learning)
+        generated = [p for p in learning["learners"] if p["email"] and p["reference"].startswith("PN-H")]
+        assert generated, "the year of history is part of what is re-homed"
+        for table in sync.TABLE_ORDER:
+            assert len(moved[table]) == len(plain[table])
+            for old, new in zip(plain[table], moved[table]):
+                assert {k: v for k, v in old.items() if k != "email"} == {k: v for k, v in new.items() if k != "email"}
+                if "email" in old:
+                    expected = old["email"].rpartition("@")[0] + "@" + FIXTURE_DOMAIN if old["email"] else old["email"]
+                    assert new["email"] == expected
+        assert moved["people"][0]["email"] == "" or moved["people"][0]["email"] is None
+        assert {row["email"] for row in moved["people"] if row["email"]} and all(
+            row["email"].endswith("@" + FIXTURE_DOMAIN) for row in moved["people"] + moved["account_managers"] if row["email"])
+        assert not any(LEGACY_SUFFIX in str(row.values()) for rows in moved.values() for row in rows)
+
+
+def test_without_the_setting_addresses_and_reports_are_unchanged(monkeypatch, staff_user, owner_conn, back_to_snapshot_1):
+    monkeypatch.delenv(sync.DEMO_EMAIL_DOMAIN_SETTING, raising=False)
+    before = email_columns(owner_conn)
+    result = sync.sync_now(staff_user)
+    assert email_columns(owner_conn) == before
+    assert not sync.changed_anything(result)
+    monkeypatch.setenv(sync.DEMO_EMAIL_DOMAIN_SETTING, "   ")
+    assert sync.demo_email_domain() is None
+    assert sync.rehome_email("a@b.invalid", None) == "a@b.invalid"
+
+
+@pytest.mark.parametrize("value", [
+    "not a domain", "under_score.example.net", "-lead.example.net", "trail-.example.net", "single", "a..example.net",
+    "demo.example.net/path", "someone@demo.example.net", "demo.example.net:25", "demo.example.net.", "demo.123",
+    "x" * 64 + ".example.net", "d\u00e9mo.example.net", ("a" * 60 + ".") * 5 + "net",
+])
+def test_an_invalid_demo_domain_stops_the_sync_without_echoing_it(value, staff_user, owner_conn, monkeypatch):
+    before = email_columns(owner_conn)
+    monkeypatch.setenv(sync.DEMO_EMAIL_DOMAIN_SETTING, value)
+    with pytest.raises(sync.DemoEmailDomainError) as failure:
+        sync.sync_now(staff_user)
+    shown = "".join(traceback.format_exception(failure.value))
+    assert sync.DEMO_EMAIL_DOMAIN_SETTING in str(failure.value)
+    assert value not in shown and value not in repr(failure.value)
+    assert email_columns(owner_conn) == before
+
+
+def test_a_valid_demo_domain_is_lower_cased_and_trimmed(monkeypatch):
+    for value in (FIXTURE_DOMAIN, f"  {FIXTURE_DOMAIN.upper()}\n", "a-b.c1.example.org"):
+        monkeypatch.setenv(sync.DEMO_EMAIL_DOMAIN_SETTING, value)
+        assert sync.demo_email_domain() == value.strip().lower()
+
+
+def test_only_legacy_placeholder_old_addresses_read_as_placeholder_in_the_report():
+    shown = sync.reported_old_value
+    legacy = "casey.fixture@brand.example.invalid"
+    assert shown("people", "email", legacy, FIXTURE_DOMAIN) == sync.PLACEHOLDER_LABEL
+    assert shown("account_managers", "email", legacy, FIXTURE_DOMAIN) == sync.PLACEHOLDER_LABEL
+    assert shown("people", "email", legacy, None) == legacy, "no re-homing, no change to the report"
+    assert shown("people", "email", "pat@fixture.internal", FIXTURE_DOMAIN) == "pat@fixture.internal"
+    assert shown("people", "email", f"pat@{FIXTURE_DOMAIN}", FIXTURE_DOMAIN) == f"pat@{FIXTURE_DOMAIN}"
+    assert shown("people", "email", "", FIXTURE_DOMAIN) == ""
+    assert shown("people", "email", None, FIXTURE_DOMAIN) is None
+    assert shown("people", "job_title", legacy, FIXTURE_DOMAIN) == legacy
+    assert shown("customers", "email", legacy, FIXTURE_DOMAIN) == legacy

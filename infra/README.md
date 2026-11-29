@@ -223,6 +223,12 @@ python3 tools/directory_profiles.py import /private/path/manifest.json /private/
 
 Repeat refresh and import when directory names or photos change, or after a demo data change removes and later recreates a person.
 
+## Demo email domain
+
+`PORTAL_DEMO_EMAIL_DOMAIN` is an optional private runtime setting (an App Service setting, never a file in Git). When it is set, every sync re-homes the invented addresses of demo account managers, contacts and learners, including the generated demo year, onto that domain before the rows reach the database: the part before the `@` is kept, empty addresses stay empty, and no identity, customer link, order or sign-in identifier changes. Retained records are updated in place by the next ordinary sync (the 30-minute timer or "sync now"); the change report names each old legacy address as "Placeholder address". Earlier reports and the audit log are not rewritten, and the app sends no mail.
+
+Unset or blank leaves the demo files' addresses as they are. A value that is not a plain domain name (letters, digits and hyphens in at least two dot-separated labels, no spaces, `@`, port or path) stops the sync with an error that does not repeat the value; the timer logs only the error type.
+
 ## Demo accounts
 
 `infra/demo-accounts-cleanup.sh <upn-1> <upn-2>` shows the plan; add `--yes` to revoke both accounts' sessions and delete them. It insists on exactly two names and refuses the account you are signed in as. An account that is already gone counts as done, so a run that stopped between the two can be run again; it says so for each such name, so check it is not a typo. Tokens already issued can work for up to an hour.
