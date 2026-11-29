@@ -31,7 +31,7 @@ Where to look:
 - `infra/deploy.sh` line 346 (`checks.build_check`).
 - `tests/db/test_build_check.py` lines 11-126 (`DEFECTS`) and line 194 (`test_the_build_check_names_each_defect`).
 - `tests/db/test_db_isolation.py` lines 93-102 (`b_has_rows`), line 104 (`test_customer_a_reads_none_of_customer_bs_rows`), line 118 (`test_customer_a_cannot_insert_update_or_delete_customer_bs_rows`), line 204 (`test_the_table_owner_sees_nothing_without_portal_ops`) and line 289 (`test_unassigned_user_after_a_member_on_the_same_pooled_connection_sees_nothing`).
-- `tests/web/test_route_isolation.py` line 104 (`test_route_is_public_or_isolated`).
+- `tests/web/test_route_isolation.py` line 105 (`test_route_is_public_or_isolated`).
 
 ## 2. Identity is two IDs from Microsoft sign-in
 
@@ -93,7 +93,7 @@ The session is a cookie named `__Host-portal-owner`: `Secure`, `HttpOnly`, `Same
 Where to look:
 
 - `app/owner_auth.py` lines 23-33 (`LIFETIME`, `ATTEMPT_LIMIT`, `HASH_SLOTS`, `HASH_WAIT`, `MAX_WAITING`), lines 78-106 (`config`), lines 109-117 (`_signature`), lines 125-142 (`session_identity`), lines 145-171 (`client_address`), lines 174-191 (`allow_attempt`), lines 210-223 (`account_for`), lines 226-291 (`HashSlots`) and lines 299-315 (`check_password`).
-- `app/web/routes/public.py` lines 51-54 (`owner_sign_in_page`), lines 57-92 (`owner_sign_in`) and line 47 (`delete_cookie`).
+- `app/web/routes/public.py` lines 52-55 (`owner_sign_in_page`), lines 64-101 (`owner_sign_in`) and line 48 (`delete_cookie`).
 - `app/web/gate.py` line 34 (`session_identity`).
 - `infra/sign-in.sh` lines 62-72 (`check_owner_reference`).
 - `tests/auth/test_owner_auth.py` line 38 (`test_owner_sign_in_is_opt_in_and_same_origin`), line 52 (`test_invalid_configuration_keeps_owner_sign_in_disabled`), line 75 (`test_login_issues_secure_cookie_and_logout_removes_it`), line 92 (`test_tampered_expired_and_reconfigured_cookies_are_rejected`), line 124 (`test_owner_login_keeps_membership_and_staff_checks`), line 151 (`test_limiter_refuses_repeated_password_attempts`) and line 158 (`test_azure_rate_limit_uses_client_ip_and_ignores_forwarded_addresses`).
@@ -114,7 +114,7 @@ Where to look:
 - `app/web/gate.py` lines 92-108 (`is_same_origin`) and lines 118-120 (`reject_control_ids`).
 - `app/web/routes/account.py` lines 61-64 (`is_same_origin`).
 - `app/web/render.py` line 18 (`NO_STORE`).
-- `app/main.py` line 56 (`openapi_url=None`).
+- `app/main.py` line 57 (`openapi_url=None`).
 - `infra/environments.sh` lines 145-147 (`--min-tls-version 1.2`, `--https-only true`).
 - `infra/authsettings.json` line 47 (`requireHttps`).
 - `tests/web/test_request_flow.py` line 32 (`test_form_body_limit_counts_streamed_bytes_before_parsing`), line 374 (`test_cross_site_staff_posts_are_refused_and_change_nothing`) and line 420 (`test_signed_in_pages_carry_private_no_store`).
