@@ -12,7 +12,7 @@ For the reasoning behind the database design, read [`database.md`](database.md).
 
 Every customer table carries a `customer_id`, has row-level security switched on and forced (so even the table owner is filtered), and has exactly one policy for the app's login. That policy lets a row through only when its `customer_id` equals `current_customer_id()`, a helper that reads one transaction-scoped setting and turns an unset or empty value into NULL, which matches no row. The app's queries are deliberately written without a customer filter: the database applies it to every query, including ones not yet written.
 
-There are three roles. `portal_owner` owns the tables. `portal_app` is the web app's login: it owns nothing, is not a superuser and cannot bypass row-level security; it may only read customer tables, add audit rows, record its own sign-in and change its own chosen customer. `portal_ops` cannot log in and has an allow-all policy on each table for staff work and the sync (see section 4).
+There are three roles. `portal_owner` owns the tables. `portal_app` is the web app's login: it owns nothing, is not a superuser and cannot bypass row-level security; it may only read customer tables, add audit rows, record its own sign-in and change its own chosen customer. `portal_ops` cannot log in, has an allow-all policy on each customer table and on the user, membership and sync tables for staff work and the sync, and may only read and add audit rows (see section 4).
 
 For each request the app opens one transaction, names the caller with `app.user_key`, reads the caller's own membership rows and only then sets `app.customer_id`, both with `set_config(..., true)` so they end with the transaction. The customer always comes from the membership table, never from the browser. A person with several customers chooses one, and that choice is stored on their own user row behind a foreign key to their memberships, so the database refuses a customer they do not belong to. When a pooled connection is returned it is reset and checked to be acting as `portal_app` again, or thrown away.
 
@@ -61,7 +61,7 @@ Where to look:
 
 ## 4. Staff see every customer without bypassing row-level security
 
-Staff pages and the sync run as `portal_ops`, which has its own named allow-all policy on each table. It is an ordinary policy, not a bypass, and the role has no BYPASSRLS attribute. `portal_app` is granted `portal_ops` without inheritance, so it holds none of that role's rights until it switches, and the app switches only with `SET LOCAL ROLE`, which ends with the transaction. The app checks the staff flag before switching. `portal_app` cannot set the staff flag or a membership itself: its write grants on the user table cover only the two ID columns, `last_seen` and the chosen customer.
+Staff pages and the sync run as `portal_ops`, which has its own named allow-all policy on each customer table and on the user, membership and sync tables, and may only read and add audit rows. It is an ordinary policy, not a bypass, and the role has no BYPASSRLS attribute. `portal_app` is granted `portal_ops` without inheritance, so it holds none of that role's rights until it switches, and the app switches only with `SET LOCAL ROLE`, which ends with the transaction. The app checks the staff flag before switching. `portal_app` cannot set the staff flag or a membership itself: its write grants on the user table cover only the two ID columns, `last_seen` and the chosen customer.
 
 A signed-in person who is not staff and opens a staff page gets the not-found page, as if the route did not exist, and the attempt is audited. Staff forms also require a same-origin request (section 6).
 
@@ -92,7 +92,7 @@ The session is a cookie named `__Host-portal-owner`: `Secure`, `HttpOnly`, `Same
 
 Where to look:
 
-- `app/owner_auth.py` lines 20-29 (`LIFETIME`, `ATTEMPT_LIMIT`, `_hash_slots`), lines 41-71 (`config`), lines 74-80 (`_signature`), lines 88-99 (`session_identity`), lines 102-128 (`client_address`), lines 131-148 (`allow_attempt`) and lines 162-172 (`credentials_match`).
+- `app/owner_auth.py` lines 20-29 (`LIFETIME`, `ATTEMPT_LIMIT`, `_hash_slots`), lines 74-102 (`config`), lines 105-113 (`_signature`), lines 121-138 (`session_identity`), lines 141-167 (`client_address`), lines 170-187 (`allow_attempt`) and lines 206-222 (`account_for`).
 - `app/web/routes/public.py` lines 52-55 (`owner_sign_in_page`), lines 58-92 (`owner_sign_in`) and line 48 (`delete_cookie`).
 - `app/web/gate.py` line 34 (`session_identity`).
 - `infra/sign-in.sh` lines 62-72 (`check_owner_reference`).
@@ -102,7 +102,7 @@ Where to look:
 
 Form posts to the organisation switcher and the two staff access forms are read with a 64 KiB cap before any parser sees them; a larger body gets 413. The password form has its own 4,096-byte cap.
 
-Every form that changes something checks that the request is same-origin: `Sec-Fetch-Site`, when sent, must be `same-origin`, and `Origin`, when sent, must match the site's own scheme, host and port exactly. A cross-site staff post is refused, audited and changes nothing. The password session cookie is also `SameSite=Strict`.
+Every form that changes something checks that the request is same-origin: it needs `Origin` matching the site's own scheme, host and port exactly, or, when no `Origin` is sent, `Sec-Fetch-Site: same-origin`; any other `Sec-Fetch-Site` value is refused. A cross-site staff post is refused, audited and changes nothing. The password session cookie is also `SameSite=Strict`.
 
 Every response, error pages and the 413 included, carries a Content Security Policy that allows only the site's own scripts, images, fonts and form targets and no framing, plus `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, a strict referrer policy and a permissions policy that turns off camera, microphone and location. The templates contain no inline script or event handler. Signed-in pages are sent `private, no-store`. Record IDs containing control characters are refused before anything is written. The automatic API documentation pages are switched off.
 
@@ -167,12 +167,12 @@ Where to look:
 
 ## 10. Cloudflare in front of App Service
 
-The public address, https://trendcraft.hu, is served through the Cloudflare proxy, which passes requests on to the App Service web app. Cloudflare's own settings (TLS, caching, firewall and rate-limit rules) are made in its dashboard and are not in this repository, so they are not claimed here. Because App Service sees Cloudflare's addresses, the password attempt limiter counts per Cloudflare address, not per visitor; the app deliberately does not trust a visitor address sent in a header.
+The public address, https://trendcraft.hu, is served through the Cloudflare proxy, which passes requests on to the App Service web app. Cloudflare's own settings (TLS, caching, firewall and rate-limit rules) are made in its dashboard and are not in this repository, so they are not claimed here. Because App Service sees Cloudflare's addresses, the password attempt limiter counts per Cloudflare address, not per visitor; the attempt limiter deliberately ignores `X-Forwarded-For` and reads only the platform's `Client-IP` header.
 
 Where to look:
 
 - `infra/README.md`, section "Custom domain and certificate", which describes the proxy and the direct App Service address.
-- `app/owner_auth.py` lines 102-106 (`client_address`).
+- `app/owner_auth.py` lines 141-147 (`client_address`).
 - `tests/auth/test_owner_auth.py` line 158 (`test_azure_rate_limit_uses_client_ip_and_ignores_forwarded_addresses`).
 
 ## 11. Dependencies

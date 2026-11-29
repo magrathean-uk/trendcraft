@@ -103,7 +103,7 @@ PORTAL_PREFIX=<prefix> infra/deploy.sh --stop-app --checked-commit <sha> prod
 
 `--stop-app` checks sign-in, stops the app, migrates and build-checks, verifies server builds are off, uploads without a restart, starts the app and smoke tests. The upload uses `--track-status false` and is tried up to three times, 30 seconds apart, because the deployment service restarts after a stop. If stopping fails before migration starts, the script attempts to restart the previously running app. If the migration fails, it restarts the previously running app only when ledger reads before and after the attempt match. If a read fails or the ledger changed it leaves the app stopped: each migration is transactional, but earlier migrations may already have committed. Failures after a successful migration also leave it stopped. A failed start or smoke test stops the app again; if that cannot be confirmed, stop it by hand.
 
-Every migration from `0003` on takes its locks first, in the order a live request takes them (`app_users`, then `membership`, then `audit`), with a five-second `lock_timeout`, so even on the default path it cannot deadlock with a request. The failing migration rolls back on "lock timeout"; earlier migrations in the same run may already have committed.
+Migrations from `0003` on run with a five-second `lock_timeout`; those that touch the access tables (`0003`, `0004`) lock them first in a live request's order (`app_users`, then `membership`, then `audit`, as each needs), so even on the default path they cannot deadlock with a request. The failing migration rolls back on "lock timeout"; earlier migrations in the same run may already have committed.
 
 ### Recovering a stopped app
 

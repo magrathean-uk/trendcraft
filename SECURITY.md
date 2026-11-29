@@ -10,7 +10,7 @@ Only the latest commit on `main` is maintained, and the live site runs one commi
 
 ## Reporting a problem
 
-Please report a suspected vulnerability privately through GitHub: on this repository, open the **Security** tab and choose **Report a vulnerability**. Do not open a public issue for it. There is no email address for reports.
+The repository is private for now, so only people given access can see it or its issues, and GitHub's private vulnerability reporting is not available. Report a suspected vulnerability as an issue on this repository. There is no email address for reports.
 
 A useful report says what you did, what you expected and what happened instead, and which address or commit you used. You will get an answer through the same report.
 

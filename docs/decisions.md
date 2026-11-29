@@ -49,11 +49,11 @@ The decisions that shape TrendCraft, each with its reason, grouped by area. A de
 - **With no stored choice, the earliest granted membership is used.** Every person lands where they did before the switcher existed.
 - **Switching is a form post checked like the staff forms; a refused switch gets the not-found page and an audit row.** The browser can ask, never decide.
 - **A staff change to a person's access locks that person's user row first and writes its audit rows in the same transaction.** A removal waits for a page already being built, and a change and its record commit together.
-- **Migrations from `0003` lock their tables in a live request's order, with a five-second lock timeout.** An upgrade waits for running requests instead of deadlocking, and fails cleanly if a lock is held too long.
+- **Migrations from `0003` on run with a five-second lock timeout; those that touch the access tables (`0003`, `0004`) lock them first in a live request's order.** An upgrade waits for running requests instead of deadlocking, and fails cleanly if a lock is held too long.
 - **The contractor mark is a label on the user row that grants nothing and appears in no policy.** Staff can see who is external without a second access model.
 - **The staff flag is set only by an operator command.** Nobody can make themselves staff through the website.
 - **Staff routes check staff first (404 to everyone else), then the cross-site rule (403); a staff post needs `Sec-Fetch-Site: same-origin` or a matching Origin.** A non-staff caller learns nothing, and another website cannot submit staff forms.
-- **Another customer's record and a missing one give the same not-found page, byte for byte, and the not-found page has no navigation.** Probing reveals nothing; the staff audit page classifies each attempt instead.
+- **Another customer's record and a missing one give the same not-found page, byte for byte for the same person; a signed-in person keeps their own rail, built only from who is asking, and the organisation switcher is left out.** Probing reveals nothing; the staff audit page classifies each attempt instead.
 - **Refusal and "not yet assigned" pages are shown in place at the address asked for.** There is nothing to redirect around.
 
 ## Data and sync
@@ -94,6 +94,6 @@ The design system itself is in [`DESIGN.md`](../DESIGN.md); these are the choice
 - **A page only ever shows one customer: every signed-in page carries its customer, a reply drawn for another reloads the page, and a switch never crossfades.** Two customers' data never share the screen, even for a moment.
 - **Help pages use made-up examples, checked against every customer's records.** A shared page must not show one customer's references.
 - **The public help page is the FAQ at `/faq`; `/how-it-works` still answers.** Old links keep working.
-- **When the last sync is more than two hours old, one "Sync overdue" line runs across the top of the worksheet.** A stamp on every page head repeated itself; the warning appears only when it matters.
+- **When the last sync is more than two hours old, one plain "Records may be out of date" line runs across the top of the worksheet.** A stamp on every page head repeated itself; the warning appears only when it matters.
 - **Use representative browser combinations for the page sweep.** Every page still gets layout, first-click and reduced-motion checks across all three engines. Run focused tests during a fix and `./check.sh` for a release.
 - **Use title-only headers for the five main sections and keep actions and status with the records they describe.** People search distinguishes pointer and keyboard focus, and record returns restore the originating page, controls and filters.

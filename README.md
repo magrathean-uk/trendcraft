@@ -119,6 +119,7 @@ About £23.50 a month at list price: the B1 App Service plan (£9.86), the B1ms 
 - The app's login may switch to the staff role `portal_ops`; the app does so only for one transaction on staff pages and the sync ([`docs/database.md`](docs/database.md)).
 - Nobody from a second organisation has signed in yet: whether they can depends on their organisation's user consent setting, which cannot be seen from outside. A signed-in visit through the Cloudflare proxy has not yet been run either.
 - The password form's attempt count lives in the memory of the one web process, so a restart clears it.
+- The password form counts attempts per connecting address; through the Cloudflare proxy that is a Cloudflare edge address, so visitors behind one edge share a count.
 - Not every refusal is an audit row: a missing or unreadable sign-in header goes to the server log only, and a staff form naming an unknown user or customer gets the not-found page with no row. The audit row for a missing order keeps up to 200 characters of what was typed in the address.
 - The server log records the error type and the request path; the platform's own log may hold more.
 - The staff page's customer picker is the browser's native select, which can cut a customer name longer than about 30 characters.
