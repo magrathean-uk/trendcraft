@@ -31,7 +31,7 @@ def privacy_page(request: Request):
                        **not_found_shell(request))
 
 
-def how_it_works_page(request: Request):
+def faq_page(request: Request):
     helpdesk_email = os.environ.get("PORTAL_HELPDESK_EMAIL", "").strip()
     helpdesk_href = email_action(helpdesk_email)
     if not helpdesk_href:
