@@ -1,6 +1,6 @@
-{#- One course: its example exercise and the orders that include it, each with its order document, with the point of
-    contact and the programmes run on the course beside them. The head gives its format and reference and the figures
-    its price and counts, so nothing below repeats them. Opened from an order line, it first shows that booking.
+{#- One course: the orders that include it, each with its order document, with the point of contact and the
+    programmes run on the course beside them. The head gives its format and reference and the figures its price and
+    counts, so nothing below repeats them. Opened from an order line, it first shows that booking.
     Rendered by product_page in app/web/routes/products.py inside the customer's own transaction.
     Without it a course in Courses or on an order would lead nowhere. -#}
 {% extends "base.html" %}
@@ -28,92 +28,6 @@
     </dl>
     {%- if product.programmes | length == 1 %}
     <ul class="sheet-list sheet-actions" role="list">{{ sheet_action(product.programmes[0].href ~ "&course_entry=primary", "View programme " ~ product.programmes[0].name, id="course-related-programme", extra_class="record-return-target") }}</ul>
-    {%- endif %}
-  {% endcall %}
-  {%- endif %}
-
-  {%- if product.sample %}
-  {%- set sample = product.sample %}
-  {% call sheet_section("Practice exercise", "course-sample-heading", extra_class="course-exercise", section_id="exercise") %}
-    <div class="sheet-prose">
-      <h3 class="course-exercise-title">{{ sample.title }}</h3>
-      {%- if sample.worked %}
-      <p>{{ sample.worked.context }}</p>
-      {%- else %}
-      <p>{{ sample.scenario }}</p>
-      {%- endif %}
-    </div>
-    {%- if sample.worked and sample.worked.figures %}
-    {%- set worked = sample.worked %}
-    <dl class="course-evidence tabular" aria-label="{{ worked.evidence_label }}">
-      {%- for figure in worked.figures %}
-      <div><dt>{{ figure.label }}</dt><dd>{{ figure.value }}</dd></div>
-      {%- endfor %}
-    </dl>
-    {%- elif sample.worked %}
-    <div class="sheet-prose course-evidence-quote">
-      <p class="sheet-quiet">{{ sample.worked.evidence_label }}</p>
-      <p>{{ sample.worked.evidence }}</p>
-    </div>
-    {%- endif %}
-    <div class="sheet-prose sheet-prose-after">
-      <p class="sheet-quiet">Your task</p>
-      <p>{{ sample.task }}</p>
-    </div>
-    {%- if sample.worked and sample.worked.choices %}
-    {%- set worked = sample.worked %}
-    {%- macro decision_answer(choice, heading_id=none) -%}
-      <h4{% if heading_id %} id="{{ heading_id }}"{% endif %}>{{ choice.label }} <span class="tabular course-decision-change">{{ choice.change }}</span></h4>
-      <p>{{ choice.explanation }}</p>
-      <p><strong>Next step.</strong> {{ choice.next }}</p>
-    {%- endmacro %}
-    <fieldset class="course-decision course-decision-enhanced">
-      <legend class="sheet-prose">Which change would you investigate first?</legend>
-      {%- for choice in worked.choices %}
-      <label class="course-decision-choice">
-        <input type="checkbox" name="handoff-decision" value="{{ loop.index }}" aria-controls="handoff-result-{{ loop.index }}">
-        <span>{{ choice.label }}</span>
-      </label>
-      {%- endfor %}
-      {%- for choice in worked.choices %}
-      <section class="sheet-prose course-decision-result" id="handoff-result-{{ loop.index }}" aria-labelledby="handoff-result-heading-{{ loop.index }}">
-        {{ decision_answer(choice, "handoff-result-heading-" ~ loop.index) }}
-      </section>
-      {%- endfor %}
-    </fieldset>
-    <noscript>
-      <div class="course-decision">
-        <p class="sheet-prose"><strong>Which change would you investigate first?</strong></p>
-        {%- for choice in worked.choices %}
-        <details class="sheet-disclosure" name="handoff-decision">
-          <summary class="press"><span>{{ choice.label }}</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
-          <div class="sheet-prose">{{ decision_answer(choice) }}</div>
-        </details>
-        {%- endfor %}
-      </div>
-    </noscript>
-    {%- elif sample.worked %}
-    <details class="sheet-disclosure course-worked">
-      <summary class="press"><span>Show a worked response</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
-      <div class="sheet-prose">
-        <p class="sheet-quiet">Worked response</p>
-        <p>{{ sample.worked.response }}</p>
-      </div>
-      <dl class="sheet-facts" aria-label="Why this works">
-        {%- for item in sample.worked.reasons %}
-        <div><dt>{{ item.field }}</dt><dd>{{ item.reason }}</dd></div>
-        {%- endfor %}
-      </dl>
-    </details>
-    {%- else %}
-    <details class="sheet-disclosure course-check">
-      <summary class="press"><span>Check your approach</span><svg class="icon icon-sm record-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg></summary>
-      <ul class="sheet-list sheet-list-static" role="list">
-        {%- for item in sample.check %}
-        <li>{{ item }}</li>
-        {%- endfor %}
-      </ul>
-    </details>
     {%- endif %}
   {% endcall %}
   {%- endif %}

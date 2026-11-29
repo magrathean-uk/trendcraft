@@ -1,14 +1,11 @@
-# What it is for: the Courses list and one course's page: its price, the orders that booked it, its programmes and its sample exercise.
+# What it is for: the Courses list and one course's page: its price, the orders that booked it, and its programmes.
 # What uses it: the route table in app/main.py.
 # What would break without it: no one could see the courses a customer has bought or open one.
-
-import json
 
 from fastapi import Request
 
 from app import queries
 from app.dates import MISSING, short_date
-from app.paths import APP_DIR
 from app.web.charts import course_usage
 from app.web.errors import NotFound
 from app.web.formatting import figure, number_text, order_look, overdue_values, plural, pounds_text, updated_values
@@ -17,18 +14,11 @@ from app.web.links import SECTION_CRUMBS, read_course_order_context
 from app.web.render import contact_override, contact_values, render_page, signed_in_values
 from app.web.routes.programmes import course_programme_row
 
-# Example exercises are written separately from course records; a course without one shows none.
-_COURSE_SAMPLE_EXERCISES = {
-    sample["product_id"]: sample
-    for sample in json.loads((APP_DIR / "content" / "course_sample_exercises.json").read_text(encoding="utf-8"))["samples"]
-}
-
 
 def product_row(product):
     return {"href": f"/products/{product['product_id']}", "target": f"product-{product['product_id']}",
             "title": product["name"],
             "format": product["format"] or "Format not specified",
-            "sample": _COURSE_SAMPLE_EXERCISES.get(str(product["product_id"])),
             "reference": product["reference"], "amount": pounds_text(product["price_pence"])}
 
 
