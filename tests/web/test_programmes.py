@@ -6,8 +6,9 @@ import datetime
 import re
 import uuid
 
-from app.main import overview_figures, overview_programmes, reports_values
+from app.main import reports_values
 from app.web.routes.programmes import lead_programme
+from app.web.routes.overview import overview_figures, overview_programmes
 from tests.conftest import as_ops
 
 
