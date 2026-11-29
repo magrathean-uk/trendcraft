@@ -69,7 +69,7 @@
 .latest-completion-link .learning-result-time { color: var(--success); }
 #attendance { scroll-margin-block-start: var(--s4); }
 /* ---------- Reports, programme, People and person on the skeleton ----------
-   Built from the shared pieces in app.css (sheet-section, register, facts, meter, status). Only what those pages
+   Built from the shared pieces in the files that load before this one (sheet-section, register, facts, meter, status). Only what those pages
    add lives here. */
 /* A link in the head's meta line keeps a 44px target without making the line taller. */
 .head-meta-link {
