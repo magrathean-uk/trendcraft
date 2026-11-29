@@ -13,8 +13,9 @@ from html import unescape
 import pytest
 from fastapi.testclient import TestClient
 
-from app import cli, identity, sync
+from app import cli, identity, owner_auth, sync
 from app.main import create_app
+from app.web.render import OWN_PHOTO_HEADERS
 from tests.conftest import as_ops, connect
 
 ALLOWED_TENANT = str(uuid.uuid4())
@@ -190,10 +191,20 @@ def test_faq_retains_existing_links_and_supports_a_configured_helpdesk(client, m
 def test_privacy_keeps_account_and_retention_details_without_a_sample_log(client):
     reply = client.get("/privacy")
     assert reply.status_code == 200
-    for target in ("stored", "not-stored", "audit-entry", "where", "deletion"):
+    for target in ("stored", "not-stored", "audit-entry", "where", "photos", "cookies", "providers", "deletion"):
         assert f'id="{target}"' in reply.text
     text = page_text(reply.text)
-    for statement in ("Organisation ID", "Account ID", "audit log", "email address", "IP address", "31 Dec 2026"):
+    for statement in ("Organisation ID", "Account ID", "audit log", "email address", "IP address", "31 Dec 2026",
+                      "contractor", "organisation switches", "account photo", "Cloudflare", "UK West",
+                      "no analytics"):
         assert statement in text
     assert "Example" not in text
     assert "register-audit" not in reply.text
+
+
+def test_privacy_matches_the_cookie_and_photo_lifetimes_the_code_sets(client):
+    """The page states the password session's lifetime and how long a browser may keep the account photo; both
+    must stay what the code actually sets."""
+    text = page_text(client.get("/privacy").text)
+    assert owner_auth.LIFETIME == 30 * 60 and "lasts 30 minutes" in text
+    assert OWN_PHOTO_HEADERS["Cache-Control"] == "private, max-age=3600" and "up to an hour" in text
