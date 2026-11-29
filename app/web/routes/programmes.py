@@ -39,6 +39,7 @@ from app.web.links import (
 )
 from app.web.render import render_page, signed_in_values
 
+
 def course_programme_row(g, origin, target):
     """A row of the Programmes register on a course or an order: the programme, its state and its learners."""
     return {**programme_summary(g, datetime.datetime.now(UK_TIME).date(), "products", origin), "target": target,

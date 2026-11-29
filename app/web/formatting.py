@@ -90,6 +90,28 @@ def order_look(status):
     return {"status": label, "tone": tone}
 
 
+def order_row(order):
+    return {"href": f"/orders/{order['order_id']}",
+            "target": f"order-{order['order_id']}",
+            "title": order["reference"],
+            "purchase_order": order.get("purchase_order"),
+            "date_text": short_date(order["ordered_on"]),
+            "amount": pounds_text(order["total_pence"]),
+            "product_names": order.get("product_names", []),
+            "purchase_lines": [
+                {**line,
+                 "quantity_label": plural(line["quantity"], "unit", "units"),
+                 "unit_price": pounds_text(line["unit_price_pence"])
+                 if line.get("unit_price_pence") is not None else None,
+                 "line_amount": pounds_text(line["quantity"] * line["unit_price_pence"])
+                 if line.get("unit_price_pence") is not None else None}
+                for line in order.get("purchase_lines", [])
+            ],
+            "show_recorded_prices": order["status"] == "paid",
+            **order_look(order["status"]),
+            }
+
+
 ENROLMENT_TONES = {"in progress": "accent", "completed": "success", "withdrawn": "neutral"}
 
 

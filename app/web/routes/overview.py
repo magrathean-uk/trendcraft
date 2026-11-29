@@ -9,11 +9,10 @@ from fastapi import Request
 
 from app import identity, owner_auth, queries
 from app.dates import MISSING
-from app.web.formatting import UK_TIME, date_range, overdue_values, plural, share
+from app.web.formatting import UK_TIME, date_range, order_row, overdue_values, plural, share
 from app.web.gate import read_consistent_learning, run_customer_request
 from app.web.links import programme_href
 from app.web.render import contact_override, contact_values, render_page, signed_in_values
-from app.web.routes.orders import order_row
 from app.web.routes.programmes import (
     handover_dates,
     latest_completion_values,
@@ -23,6 +22,7 @@ from app.web.routes.programmes import (
     programme_state,
     role_coverage_values,
 )
+
 
 def overview_programmes(programmes):
     """Running customer programmes, in programme_end_order, with their learner progress."""

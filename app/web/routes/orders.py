@@ -1,5 +1,5 @@
 # What it is for: the Orders list, one order's page with its lines and programmes, and the order PDF.
-# What uses it: the route table in app/main.py; the overview module reuses order_row for the recent-orders card.
+# What uses it: the route table in app/main.py.
 # What would break without it: no one could see, open or download an order.
 
 import datetime
@@ -13,32 +13,11 @@ from app import db, order_documents, queries
 from app.dates import short_date
 from app.web.charts import course_months, course_tokens, orders_by_course
 from app.web.errors import NotFound
-from app.web.formatting import UK_TIME, number_text, order_look, overdue_values, plural, pounds_text, share
+from app.web.formatting import UK_TIME, number_text, order_look, order_row, overdue_values, plural, pounds_text, share
 from app.web.gate import reject_control_ids, route_of, run_customer_request
 from app.web.links import SECTION_CRUMBS, learning_href
 from app.web.render import NO_STORE, contact_override, contact_values, render_page, signed_in_values
 from app.web.routes.programmes import course_programme_row
-
-def order_row(order):
-    return {"href": f"/orders/{order['order_id']}",
-            "target": f"order-{order['order_id']}",
-            "title": order["reference"],
-            "purchase_order": order.get("purchase_order"),
-            "date_text": short_date(order["ordered_on"]),
-            "amount": pounds_text(order["total_pence"]),
-            "product_names": order.get("product_names", []),
-            "purchase_lines": [
-                {**line,
-                 "quantity_label": plural(line["quantity"], "unit", "units"),
-                 "unit_price": pounds_text(line["unit_price_pence"])
-                 if line.get("unit_price_pence") is not None else None,
-                 "line_amount": pounds_text(line["quantity"] * line["unit_price_pence"])
-                 if line.get("unit_price_pence") is not None else None}
-                for line in order.get("purchase_lines", [])
-            ],
-            "show_recorded_prices": order["status"] == "paid",
-            **order_look(order["status"]),
-            }
 
 
 def orders_values(orders, tokens=None):

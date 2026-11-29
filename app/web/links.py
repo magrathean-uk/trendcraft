@@ -7,6 +7,7 @@ from urllib.parse import quote, urlencode
 from app import queries
 from app.web.formatting import number_text, pounds_text
 
+
 def read_course_order_context(conn, request, product_id, source_key):
     order_id = queries.uuid_text_or_none(request.query_params.get("order"))
     if not product_id or not order_id:

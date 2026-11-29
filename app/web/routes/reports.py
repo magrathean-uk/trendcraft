@@ -26,6 +26,7 @@ from app.web.routes.programmes import (
     role_coverage_values,
 )
 
+
 def reports_values(programmes, learners):
     """Everything Reports shows: totals, the two charts (already measured, in percent) and the programme rows."""
     today = datetime.datetime.now(UK_TIME).date()

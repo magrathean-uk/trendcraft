@@ -15,6 +15,7 @@ from app.web.render import contact_override, contact_values, render_page, signed
 from app.web.routes.people import people_context, people_crumbs, read_person_programme_context
 from app.web.routes.programmes import programme_checkpoint
 
+
 def contact_page(request: Request):
     from_people = request.query_params.get("from") == "people"
     person_id = queries.uuid_text_or_none(request.query_params.get("person")) if from_people else None

@@ -13,6 +13,7 @@ from app.web.render import NO_STORE, PRODUCT_NAME, account_values, render_page
 
 log = logging.getLogger("portal")
 
+
 class TenantRefused(Exception):
     """The caller signed in from a tenant that is not on the allow-list."""
 
