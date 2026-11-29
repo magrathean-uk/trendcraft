@@ -2,6 +2,8 @@
 # What uses it: the route table in app/main.py and the organisation switcher in every signed-in page.
 # What would break without it: no one could see their own details or move between their customers.
 
+import hmac
+
 import psycopg
 from fastapi import Form, Request
 from fastapi.responses import RedirectResponse, Response
@@ -34,19 +36,21 @@ def who_am_i_page(request: Request):
 
 
 def my_photo(request: Request):
-    """The caller's own Microsoft profile photo, from Graph with their session's delegated token. No parameters: the
-    session decides whose photo it is. Any miss is an empty 404 and the page keeps the initial; no database write.
-    The v key in the address only names the browser's cache entry: when it is this person's own key the photo may be
-    kept for an hour, otherwise (an old page, or a session that changed while it loaded) it is not kept at all."""
-    caller = signed_in_caller(request)
+    """The session decides whose photo to return. Its own tagged address may be cached privately, while the bare
+    address returns the same photo without caching. A miss gives an empty 404 and the page shows the initial."""
+    signed_in_caller(request)
     if getattr(request.state, "owner_session", False):
         return Response(status_code=404, headers=PHOTO_MISS_HEADERS)
+    tag = request.query_params.get("s")
+    if tag is not None:
+        expected = profile_photo.photo_session_tag(request.headers, request.cookies)
+        if expected is None or not hmac.compare_digest(tag.encode(), expected.encode()):
+            return Response(status_code=404, headers=PHOTO_MISS_HEADERS)
     found = profile_photo.photo_for_session(request.headers, request.cookies)
     if found is None:
         return Response(status_code=404, headers=PHOTO_MISS_HEADERS)
-    own_address = request.query_params.get("v") == profile_photo.cache_key(caller.tenant_id, caller.object_id)
     return Response(found.body, media_type=found.content_type,
-                    headers=OWN_PHOTO_HEADERS if own_address else PHOTO_MISS_HEADERS)
+                    headers=OWN_PHOTO_HEADERS if tag is not None else PHOTO_MISS_HEADERS)
 
 
 def switch_customer(request: Request, customer_id: str = Form(""), return_to: str = Form("")):

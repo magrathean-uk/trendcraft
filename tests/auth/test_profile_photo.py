@@ -23,7 +23,7 @@ OBJECT_A = "e7c05b2a-91d3-4f68-a2b4-0d6f83c1594e"
 OBJECT_B = "5f2a9d04-c1e7-4b63-9d85-3e0b7a46f1c2"
 TOKEN = "invented-access-token.for-tests-only.not-signed"
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 60 + b"\xff\xd9"
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40 + profile_photo.PNG_END
 
 
 def principal(object_id=OBJECT_A):
@@ -114,11 +114,14 @@ def assert_empty_miss(reply):
 def test_photo_is_served_from_our_origin_with_safe_headers(monkeypatch, body, upstream, served):
     stub = graph(monkeypatch, FakeResponse(200, body, {"Content-Type": upstream, "X-Upstream-Secret": "graph-only",
                                                        "Set-Cookie": "graph=1"}))
-    reply = client().get("/me/photo", headers=signed_in())
+    tag = profile_photo.photo_session_tag(signed_in(), {})
+    reply = client().get(f"/me/photo?s={tag}", headers=signed_in())
     assert reply.status_code == 200
     assert reply.content == body
     assert reply.headers["content-type"] == served
-    assert reply.headers["cache-control"] == "private, no-store"
+    # The successful response varies on the cookies in private HTTP caches.
+    assert reply.headers["cache-control"] == "private, max-age=3600"
+    assert reply.headers["vary"] == "Cookie"
     assert reply.headers["x-content-type-options"] == "nosniff"
     assert "x-upstream-secret" not in reply.headers and "set-cookie" not in reply.headers
     [call] = stub.calls
@@ -133,8 +136,19 @@ def test_nothing_from_the_request_changes_where_the_call_goes(monkeypatch):
     reply = client().get("/me/photo?user=" + OBJECT_B + "&size=648x648&host=evil.example&tenant=" + TENANT_A,
                          headers=headers, cookies={"graph_host": "evil.example", "size": "648x648"})
     assert reply.status_code == 200
+    assert reply.headers["cache-control"] == "private, no-store"
     [call] = stub.calls
     assert (call["host"], call["port"], call["path"]) == ("graph.microsoft.com", None, "/v1.0/me/photos/96x96/$value")
+
+
+def test_another_session_cannot_use_the_old_photo_address(monkeypatch):
+    stub = graph(monkeypatch, FakeResponse(200, JPEG, {"Content-Type": "image/jpeg"}))
+    tag = profile_photo.photo_session_tag(signed_in(), {})
+    other_session = signed_in("another-test-session-token")
+    assert profile_photo.photo_session_tag(other_session, {}) != tag
+    assert_empty_miss(client().get(f"/me/photo?s={tag}", headers=other_session))
+    assert_empty_miss(client().get("/me/photo?s=%C3%A9", headers=signed_in()))
+    assert stub.calls == []
 
 
 # ---------- every miss is an empty 404 and keeps the token out of the reply and the log ----------
@@ -152,12 +166,21 @@ def test_nothing_from_the_request_changes_where_the_call_goes(monkeypatch):
     FakeResponse(200, PNG, {"Content-Type": "image/jpeg"}),
     FakeResponse(200, b"<svg xmlns='http://www.w3.org/2000/svg'/>", {"Content-Type": "image/svg+xml"}),
     FakeResponse(200, b"", {"Content-Type": "image/jpeg"}),
+    FakeResponse(200, profile_photo.PNG_MAGIC, {"Content-Type": "image/png", "Content-Length": "1000"}),
+    FakeResponse(200, PNG, {"Content-Type": "image/png", "Content-Length": str(len(PNG) + 1)}),
+    FakeResponse(200, PNG, {"Content-Type": "image/png", "Content-Length": "unknown"}),
+    FakeResponse(200, PNG[:-12], {"Content-Type": "image/png"}),
+    FakeResponse(200, profile_photo.PNG_MAGIC + profile_photo.PNG_END, {"Content-Type": "image/png"}),
+    FakeResponse(200, JPEG[:-2], {"Content-Type": "image/jpeg"}),
+    FakeResponse(200, JPEG[:-1], {"Content-Type": "image/jpeg", "Content-Length": str(len(JPEG))}),
 ], ids=["missing", "401", "500", "redirect", "oversized", "declared-oversized", "html-as-image", "wrong-type",
-        "type-mismatch", "svg", "empty"])
+        "type-mismatch", "svg", "empty", "png-signature-only", "png-shorter-than-declared", "invalid-length", "png-without-end",
+        "png-with-no-chunks", "jpeg-without-end", "jpeg-shorter-than-declared"])
 def test_graph_misses_answer_an_empty_404(monkeypatch, caplog, response):
     stub = graph(monkeypatch, response)
+    tag = profile_photo.photo_session_tag(signed_in(), {})
     with caplog.at_level(logging.DEBUG):
-        reply = client().get("/me/photo", headers=signed_in())
+        reply = client().get(f"/me/photo?s={tag}", headers=signed_in())
     assert_empty_miss(reply)
     assert len(stub.calls) == 1, "a redirect or error is never followed by a second call"
     assert TOKEN not in reply.text and TOKEN not in str(reply.headers)
@@ -192,46 +215,19 @@ def test_an_unauthenticated_caller_gets_the_sign_in_problem_page_and_no_call(mon
     reply = client().get("/me/photo", headers={profile_photo.TOKEN_HEADER: TOKEN})
     assert reply.status_code == client().get("/me", headers={profile_photo.TOKEN_HEADER: TOKEN}).status_code
     assert reply.status_code != 200 and not reply.content.startswith(profile_photo.JPEG_MAGIC)
+    assert reply.headers["cache-control"] == "private, no-store"
     assert stub.calls == []
-
-
-# ---------- what the browser may keep ----------
-
-
-def test_the_own_photo_is_kept_for_an_hour_only_at_the_callers_own_address(monkeypatch):
-    graph(monkeypatch, FakeResponse(200, JPEG, {"Content-Type": "image/jpeg"}))
-    kept = client().get("/me/photo?v=" + profile_photo.cache_key(TENANT_A, OBJECT_A), headers=signed_in())
-    assert kept.status_code == 200 and kept.content == JPEG
-    assert kept.headers["cache-control"] == "private, max-age=3600"
-    assert kept.headers["x-content-type-options"] == "nosniff"
-    # Another person's key, or none, still gets the caller's own photo (the key chooses nothing), but it is not kept.
-    for address in ("/me/photo?v=" + profile_photo.cache_key(TENANT_A, OBJECT_B), "/me/photo"):
-        reply = client().get(address, headers=signed_in())
-        assert reply.content == JPEG
-        assert reply.headers["cache-control"] == "private, no-store"
-
-
-def test_a_miss_at_the_own_address_is_never_kept(monkeypatch):
-    graph(monkeypatch, FakeResponse(404, b"", {"Content-Type": "application/json"}))
-    assert_empty_miss(client().get("/me/photo?v=" + profile_photo.cache_key(TENANT_A, OBJECT_A), headers=signed_in()))
-
-
-def test_the_address_key_differs_between_people_and_does_not_carry_their_identity():
-    first, second = profile_photo.cache_key(TENANT_A, OBJECT_A), profile_photo.cache_key(TENANT_A, OBJECT_B)
-    assert first != second
-    assert first == profile_photo.cache_key(TENANT_A, OBJECT_A)
-    for key in (first, second):
-        assert len(key) == 16
-        assert all(identifier.split("-")[0] not in key for identifier in (TENANT_A, OBJECT_A, OBJECT_B))
 
 
 # ---------- the flag that makes a page ask for the photo ----------
 
 
-def test_the_flag_is_off_without_a_token_and_on_with_one():
-    assert profile_photo.session_can_have_photo({}, {}) is False
-    assert profile_photo.session_can_have_photo({profile_photo.TOKEN_HEADER: ""}, {}) is False
-    assert profile_photo.session_can_have_photo({profile_photo.TOKEN_HEADER: TOKEN}, {}) is True
+def test_only_a_valid_credential_gets_an_opaque_photo_address():
+    assert profile_photo.photo_session_tag({}, {}) is None
+    assert profile_photo.photo_session_tag({profile_photo.TOKEN_HEADER: ""}, {}) is None
+    tag = profile_photo.photo_session_tag(signed_in(), {})
+    assert tag and TOKEN not in tag and TENANT_A not in tag and OBJECT_A not in tag
+    assert profile_photo.photo_session_tag(signed_in(), {}) == tag
 
 
 # ---------- the local stand-in ----------
@@ -252,8 +248,8 @@ def test_local_stand_in_serves_each_local_user_their_own_photo_and_never_calls_g
     reply = web.get("/me/photo", cookies={"portal_local_user": "alex"}, headers={profile_photo.TOKEN_HEADER: TOKEN})
     assert reply.status_code == 200 and reply.content == JPEG
     assert_empty_miss(web.get("/me/photo", cookies={"portal_local_user": "sam"}, headers={profile_photo.TOKEN_HEADER: TOKEN}))
-    assert profile_photo.session_can_have_photo({}, {"portal_local_user": "alex"}) is True
-    assert profile_photo.session_can_have_photo({profile_photo.TOKEN_HEADER: TOKEN}, {"portal_local_user": "sam"}) is False
+    assert profile_photo.photo_session_tag({}, {"portal_local_user": "alex"}) is not None
+    assert profile_photo.photo_session_tag({profile_photo.TOKEN_HEADER: TOKEN}, {"portal_local_user": "sam"}) is None
     assert stub.calls == []
 
 

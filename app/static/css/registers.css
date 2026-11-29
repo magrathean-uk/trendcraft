@@ -78,8 +78,8 @@
   .register-products a.register-row > .product-reference { grid-column: 1; grid-row: 2; padding-block: 0 var(--s3); font-size: var(--fs-label); color: var(--text-2); }
   .register-products a.register-row > .product-price { grid-column: 2; grid-row: 1; }  .register-products a.register-row > .record-chevron { grid-column: 3; grid-row: 1; }
 }
-/* The course and order pages: programmes as a register on an order, orders as a register on a course, the example
-   exercise as prose on the grid. On the course page the programmes are a short list in the side column. */
+/* The course and order pages: programmes as a register on an order, orders as a register on a course.
+   On the course page the programmes are a short list in the side column. */
 .register-course-programmes { --register-columns: minmax(0, 1fr) var(--col-status) var(--col-count) var(--col-go); }
 .register-course-orders { --register-columns: minmax(0, 1fr) var(--col-date) var(--col-count) var(--col-status) var(--col-go) var(--col-go); }
 /* Each order row keeps its order document as an icon in its own column before the chevron: a link of its own, laid
@@ -111,52 +111,6 @@
   .register-course-orders a.register-row > .course-order-status { grid-column: 2; grid-row: 2; padding-block: 0 var(--s3); justify-self: end; }
   .register-course-orders a.register-row > .course-order-document-slot { grid-column: 3; grid-row: 1; }
   .register-course-orders a.register-row > .record-chevron { grid-column: 4; grid-row: 1; }
-}
-.course-exercise-title { font-weight: var(--fw-semibold); }
-/* The exercise's evidence: equal cells under a hairline, sharing their dividers like the band's figures. */
-.course-evidence { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); border-top: var(--hairline-w) solid var(--hairline); }
-.course-evidence > div { min-width: 0; padding: var(--s3) var(--pad); }
-.course-evidence > div:not(:last-child) { border-right: var(--hairline-w) solid var(--hairline); }
-.course-evidence dt { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text-2); }
-.course-evidence dd { font-size: var(--fs-metric); line-height: var(--lh-metric); font-weight: var(--fw-semibold); letter-spacing: var(--track-title); }
-.course-evidence-quote { border-top: var(--hairline-w) solid var(--hairline); }
-/* The decision shows one answer at a time, with a disclosure fallback when JavaScript is unavailable. */
-.course-decision-enhanced { display: none; }
-.js .course-decision-enhanced { display: block; }
-.course-decision { min-width: 0; margin: 0; padding: 0; border: 0; border-top: var(--hairline-w) solid var(--hairline); }
-.course-decision > legend { float: left; width: 100%; padding: var(--s3) var(--pad); font-weight: var(--fw-semibold); } /* a row of the sheet, padded like the choices under it */
-.course-decision-choice {
-  position: relative;
-  isolation: isolate;
-  clear: both;
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  min-height: var(--hit);
-  padding: var(--s3) var(--pad);
-  border-top: var(--hairline-w) solid var(--hairline);
-  color: var(--accent);
-  font-weight: var(--fw-semibold);
-  cursor: pointer;
-}
-.course-decision-choice::after {
-  content: "";
-  position: absolute;
-  inset: 0 var(--cell-edge);
-  z-index: -1;
-  border-radius: var(--radius-hover);
-  background: var(--tint-hover);
-  opacity: 0;
-  pointer-events: none;
-}
-.course-decision-choice:has(input:checked)::after, .course-decision-choice:has(input:focus-visible)::after { opacity: 1; }
-.course-decision-result { border-top: var(--hairline-w) solid var(--hairline); }
-.course-decision-result h4 { font-weight: var(--fw-semibold); }
-.course-decision-change { margin-left: var(--s2); color: var(--accent); }
-@supports selector(:has(*)) {
-  .course-decision-result { display: none; }
-  .course-decision:has(.course-decision-choice:nth-of-type(1) input:checked) #handoff-result-1,
-  .course-decision:has(.course-decision-choice:nth-of-type(2) input:checked) #handoff-result-2 { display: block; }
 }
 /* A register of rows that open nothing (the audit log): the same columns and hairlines, no tint. */
 /* The event keeps room for its words (it never breaks inside one); the details take what is left, up to their width. */

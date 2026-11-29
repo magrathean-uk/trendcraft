@@ -139,7 +139,8 @@ def test_owner_login_keeps_membership_and_staff_checks(owner_setup, owner_conn, 
     with as_ops(owner_conn):
         owner_conn.execute("UPDATE app_users SET is_staff = true WHERE user_id = %s", (user_id,))
     assert client.get("/admin").status_code == 200
-    assert client.get("/me/photo").status_code == 404
+    owner_photo = client.get("/me/photo")
+    assert owner_photo.status_code == 404 and owner_photo.headers["cache-control"] == "private, no-store"
     # An existing platform session must not override an explicit owner sign-in or supply its Graph photo.
     other_session = {identity.PRINCIPAL_HEADER: "garbage!!", "X-MS-TOKEN-AAD-ACCESS-TOKEN": "ignored"}
     assert client.get("/admin", headers=other_session).status_code == 200

@@ -15,7 +15,7 @@ import uuid
 import pytest
 from starlette.routing import Mount
 
-from app import identity
+from app import identity, profile_photo
 from app.main import create_app
 from checks.build_check import customer_tables
 from tests.conftest import as_ops, connect
@@ -190,7 +190,7 @@ def check_id_route(client, path, callers, canaries, customers, not_found_page):
 def check_person_photo_route(client, callers, customers):
     own_id = first_id("people", "person_id", customers["A"])
     other_id = first_id("people", "person_id", customers["B"])
-    png = b"\x89PNG\r\n\x1a\n" + b"test-image"
+    png = b"\x89PNG\r\n\x1a\n" + b"test-image" + profile_photo.PNG_END
     with connect(os.environ["OWNER_DATABASE_URL"]) as conn, as_ops(conn):
         conn.execute(
             "UPDATE people SET directory_tenant_id = %s, directory_object_id = %s, "

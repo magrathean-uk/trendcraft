@@ -127,13 +127,15 @@ def test_account_photo_lies_over_a_clean_initial(portal, browsers, engine):
         page = context.new_page()
         errors = []
         page.on("pageerror", lambda error: errors.append(error))
-        fallback = '<span class="account-avatar-fallback">M</span>'
+        # Use a solid shape so font antialiasing cannot affect the comparison.
+        fallback = '<span class="account-avatar-fallback" style="width:8px;height:8px;background:currentColor"></span>'
 
         def avatar(name, photo):
             layer = f'<span class="account-avatar-photo" style="--photo: url({photo})"></span>' if photo else ""
-            return f'<p><span class="avatar account-avatar" id="{name}">{fallback}{layer}</span></p>'
+            return f'<div><span class="avatar account-avatar" id="{name}">{fallback}{layer}</span></div>'
 
-        avatars = avatar("initial-only", None) + avatar("loaded", "/photo-fixture") + avatar("missing", "/missing-photo")
+        avatars = (avatar("initial-only", None) + avatar("loaded", "/photo-fixture") + avatar("missing", "/missing-photo")
+                   + avatar("see-through", "/see-through-photo") + avatar("see-through-alone", "/see-through-photo"))
 
         def add_avatars(route):
             response = route.fetch()
@@ -145,12 +147,29 @@ def test_account_photo_lies_over_a_clean_initial(portal, browsers, engine):
             body='<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#c05030"/></svg>',
         ))
         page.route(base + "/missing-photo", lambda route: route.fulfill(status=404))
+        # Even a faint photo needs a fully opaque ground behind it.
+        page.route(base + "/see-through-photo", lambda route: route.fulfill(
+            content_type="image/svg+xml",
+            body='<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="2" fill="#c05030" opacity=".25"/></svg>',
+        ))
         page.goto(base + "/me")
         page.wait_for_load_state("load")
-        initial = page.locator("#initial-only").screenshot()
+
+        def centre(name):
+            disc = page.locator(name)
+            disc.scroll_into_view_if_needed()
+            box = disc.bounding_box()
+            return page.screenshot(clip={"x": round(box["x"]) + 8, "y": round(box["y"]) + 8, "width": 16, "height": 16})
+
+        initial = centre("#initial-only")
         # A photo that never arrives paints nothing: the disc is exactly the initial, with no broken-image mark.
-        assert page.locator("#missing").screenshot() == initial
-        assert page.locator("#loaded").screenshot() != initial
+        assert centre("#missing") == initial
+        assert centre("#loaded") != initial
+        # The transparent part of a photo shows its solid ground, never the initial: the same photo over no initial
+        # at all paints exactly the same.
+        page.locator("#see-through-alone .account-avatar-fallback").evaluate("node => node.style.visibility = 'hidden'")
+        assert centre("#see-through") == centre("#see-through-alone")
+        assert centre("#see-through") != initial
         assert not errors
     finally:
         context.close()
@@ -197,7 +216,7 @@ if (location.pathname === "/me") requestAnimationFrame(() => {
   const address = layer ? getComputedStyle(layer).backgroundImage.replace(/^url\\("?|"?\\)$/g, "") : "";
   const probe = new Image();
   probe.src = address;
-  window.photoAtFirstFrame = {address, ready: Boolean(address) && probe.complete && probe.naturalWidth > 0};
+  window.photoAtFirstFrame = {address, width: probe.naturalWidth, ready: probe.complete && probe.naturalWidth > 0};
 });
 """
 
@@ -215,11 +234,27 @@ def test_account_photo_is_kept_and_painted_at_once_on_the_next_page(portal, brow
         page.locator(".account-button-wide").click()
         page.locator("#account-popover").get_by_role("link", name="My account").click()
         page.wait_for_url(lambda url: urllib.parse.urlsplit(url).path == "/me")
-        page.wait_for_function("window.photoAtFirstFrame !== undefined")
+        page.wait_for_function("() => window.photoAtFirstFrame !== undefined")
         first_frame = page.evaluate("window.photoAtFirstFrame")
-        assert "/me/photo?v=" in first_frame["address"]
+        assert urllib.parse.urlsplit(first_frame["address"]).path == "/me/photo"
         assert first_frame["ready"], first_frame
         assert len(photo_requests) == 1, "the next page asked the server for the photo again"
+
+        # A different session in the same browser must never paint the first person's cached photo.
+        page.goto(base + "/local/switch/photo_peer")
+        page.goto(base + "/me")
+        page.wait_for_function("() => window.photoAtFirstFrame !== undefined")
+        second_frame = page.evaluate("window.photoAtFirstFrame")
+        assert second_frame["width"] != first_frame["width"], photo_requests
+        assert second_frame["address"] != first_frame["address"]
+        second_width = page.evaluate("""async () => {
+            const photo = new Image();
+            photo.src = window.photoAtFirstFrame.address;
+            await photo.decode();
+            return photo.naturalWidth;
+        }""")
+        assert second_width == 180
+        assert len(photo_requests) == 2
     finally:
         context.close()
         server.shutdown()

@@ -37,7 +37,7 @@ OTHER_TENANT = str(uuid.uuid5(uuid.NAMESPACE_URL, "design-suite/other-tenant"))
 # The invented people the local identity shim plays. Staff is listed first, so it is the default identity:
 # a cross-site form post carries no cookie, and must still come from staff to reach the cross-site check.
 PEOPLE = {"staff": "Tamsin", "staff_only": "Morgan", "a": "Maren", "newcomer": "Kit", "outsider": "Rory",
-          "dual": "Ines", "contractor": "Noor"}  # dual holds customers A (granted first) and B; contractor holds A
+          "dual": "Ines", "contractor": "Noor", "photo_peer": "Avery"}  # dual holds customers A (granted first) and B; contractor holds A
 # and B and is marked a contractor
 
 
@@ -138,9 +138,10 @@ def portal(urls, customers):
     shim = ";".join(f"{label}={OTHER_TENANT if label == 'outsider' else ALLOWED_TENANT}:{object_ids[label]}:{name}"
                     for label, name in PEOPLE.items())
     logs = pathlib.Path(tempfile.mkdtemp(prefix="design-suite-"))
-    # Morgan has an account photo (the stand-in reads the favicon); everyone else shows their initial.
-    main_server, main_url = start_app({"PORTAL_LOCAL_IDENTITY": shim,
-                                       "PORTAL_LOCAL_PHOTOS": f"staff_only={REPO / 'app' / 'static' / 'favicon.png'}"},
+    # The two account photos have different sizes so a test can tell which the browser reused.
+    static = REPO / "app" / "static"
+    photos = f"staff_only={static / 'favicon.png'};photo_peer={static / 'apple-touch-icon.png'}"
+    main_server, main_url = start_app({"PORTAL_LOCAL_IDENTITY": shim, "PORTAL_LOCAL_PHOTOS": photos},
                                       logs / "portal.log")
     plain_server, plain_url = start_app({"PORTAL_LOCAL_IDENTITY": "", "DATABASE_URL": "dbname=no_such_portal_database"},
                                         logs / "plain.log")

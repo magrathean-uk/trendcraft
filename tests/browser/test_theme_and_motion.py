@@ -9,17 +9,15 @@
 - test_theme_control_switches_and_is_remembered: the Dark mode setting in My account is remembered.
 - test_page_transitions_run_both_ways: tab switches, record links and Back use the same cross-document fade.
   Firefox 142 has no cross-document view transitions, so it navigates plainly and is skipped.
-- test_every_choice_is_a_square_tick_box: each checkbox is square, inside a 44px label, and the exercise shows one
-  selected answer at a time (three engines).
+- test_every_choice_is_a_square_tick_box: each checkbox is square and inside a 44px label (three engines).
 """
 
 import base64
-import json
 
 import pytest
 from playwright.sync_api import expect
 
-from tests.browser.conftest import ENGINES, REPO, THEMES
+from tests.browser.conftest import ENGINES, THEMES
 from tests.browser.probes import disallowed_animations, HOVER_SURFACE, new_context, settle, TICK_BOXES
 
 
@@ -328,9 +326,7 @@ def test_page_transitions_run_both_ways(portal, browsers, engine):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_every_choice_is_a_square_tick_box(portal, browsers, engine):
-    """Choices are square tick boxes in 44px labels, and the exercise shows one selected answer at a time."""
-    sample = next(item for item in json.loads((REPO / "app" / "content" / "course_sample_exercises.json").read_text())["samples"]
-                  if (item.get("worked") or {}).get("choices"))
+    """Choices are square tick boxes in 44px labels."""
     context, base = new_context(browsers(engine), portal, "a", 1440, reduced_motion="reduce")
 
     def boxes(page, path):
@@ -343,15 +339,6 @@ def test_every_choice_is_a_square_tick_box(portal, browsers, engine):
 
     try:
         page = context.new_page()
-        page.goto(base + f"/products/{sample['product_id']}")
-        assert [box["type"] for box in boxes(page, "course")] == ["checkbox", "checkbox"]
-        page.locator(".course-decision-choice").first.click()
-        assert [box["checked"] for box in boxes(page, "course")] == [True, False]
-        expect(page.locator("#handoff-result-1")).to_be_visible()
-        expect(page.locator("#handoff-result-2")).to_be_hidden()
-        page.locator(".course-decision-choice").nth(1).click()
-        assert [box["checked"] for box in boxes(page, "course")] == [False, True]
-        expect(page.locator("#handoff-result-2")).to_be_visible()
         page.goto(base + "/orders")
         assert [box["type"] for box in boxes(page, "orders")] == ["checkbox"]
         page.locator(".catalogue-price-control").click()
