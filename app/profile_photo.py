@@ -1,13 +1,13 @@
 # The signed-in person's own Microsoft profile photo for the account slot, fetched by the server from Microsoft Graph.
-# Used by app/web/routes/account.py (the GET /me/photo route), app/web/routes/people.py (directory photos), app/web/render.py (the profile_photo_enabled flag), app/main.py (start-up check) and by tests/auth/test_profile_photo.py.
+# Used by app/web/routes/account.py (the GET /me/photo route), app/web/routes/people.py (directory photos), app/web/render.py (the photo address), app/main.py (start-up check) and by tests/auth/test_profile_photo.py.
 # Without it the account slot can only ever show an initial; with it done badly a token or another person's photo leaks.
 #
 # How the token arrives: App Service authentication (token store on) adds the signed-in session's delegated Graph access
 # token to every request it forwards as X-MS-TOKEN-AAD-ACCESS-TOKEN. The token stays on the server: it is sent to
 # Graph only, never put in a response, a cookie or a log line. The browser only ever gets image bytes for its own session.
 #
-# No cache: every request asks Graph again (one small call per page view). That keeps one person's photo from ever being
-# served to another session, and a photo removed in Microsoft disappears at the next page.
+# Each sign-in has an opaque photo address. Only that session's address allows private caching for an hour.
+import hmac
 import http.client
 import logging
 import os
@@ -37,9 +37,12 @@ MAX_TOKEN_CHARS = 16384
 # A 96x96 photo is a few kilobytes. Anything bigger than this is refused, not cut short.
 MAX_PHOTO_BYTES = 256 * 1024
 # The types the portal will ever serve, by their first bytes. The upstream Content-Type is checked against the same
-# list but never copied into the response.
+# list but never copied into the response. An image must also end as its format ends (a cut-off one is refused).
 JPEG_MAGIC = b"\xff\xd8\xff"
+JPEG_END = b"\xff\xd9"
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+# The IEND chunk that closes every PNG: zero length, the type, and its fixed checksum.
+PNG_END = b"\x00\x00\x00\x00IEND\xaeB`\x82"
 UPSTREAM_TYPES = {"image/jpeg": "image/jpeg", "image/jpg": "image/jpeg", "image/pjpeg": "image/jpeg",
                   "image/png": "image/png"}
 
@@ -54,10 +57,10 @@ class Photo:
 
 
 def image_type_of(body):
-    """image/jpeg or image/png when the bytes start like one, else None."""
-    if body.startswith(JPEG_MAGIC):
+    """image/jpeg or image/png when the bytes start and end like a whole one, else None."""
+    if body.startswith(JPEG_MAGIC) and body.endswith(JPEG_END):
         return "image/jpeg"
-    if body.startswith(PNG_MAGIC):
+    if body.startswith(PNG_MAGIC) and body.endswith(PNG_END) and len(body) > len(PNG_MAGIC) + len(PNG_END):
         return "image/png"
     return None
 
@@ -118,11 +121,21 @@ def fetch_from_graph(token):
             if response.status != 404:
                 log.info("account photo: Graph answered %d", response.status)
             return None
-        declared_length = response.getheader("Content-Length")
-        if declared_length and declared_length.isdigit() and int(declared_length) > MAX_PHOTO_BYTES:
-            log.info("account photo: refused, too big")
-            return None
+        length_header = response.getheader("Content-Length")
+        declared_length = None
+        if length_header is not None:
+            length_header = length_header.strip()
+            if not length_header.isascii() or not length_header.isdecimal():
+                log.info("account photo: refused, invalid length")
+                return None
+            declared_length = int(length_header)
+            if declared_length > MAX_PHOTO_BYTES:
+                log.info("account photo: refused, too big")
+                return None
         body = response.read(MAX_PHOTO_BYTES + 1)
+        if declared_length is not None and len(body) != declared_length:
+            log.info("account photo: refused, length mismatch")
+            return None
         photo = checked_photo(body, response.getheader("Content-Type") or "")
         if photo is None:
             log.info("account photo: refused, not a small JPEG or PNG")
@@ -187,12 +200,16 @@ def local_photo(cookies):
 # ---------- what the web routes call ----------
 
 
-def session_can_have_photo(headers, cookies):
-    """Whether the page should ask for /me/photo at all: a Graph token is present (deployed) or a stand-in is named
-    for this local user. Never calls Graph."""
+def photo_session_tag(headers, cookies):
+    """An opaque address tag derived from the session credential, or None when there can be no photo."""
     if identity.shim_is_enabled():
-        return local_label(cookies) in local_photos()
-    return session_token(headers) is not None
+        label = local_label(cookies)
+        credential = f"local:{label}" if label in local_photos() else None
+    else:
+        credential = session_token(headers)
+    if credential is None:
+        return None
+    return hmac.digest(credential.encode(), b"trendcraft account photo", "sha256")[:16].hex()
 
 
 def photo_for_session(headers, cookies):

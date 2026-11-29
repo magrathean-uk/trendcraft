@@ -34,6 +34,7 @@ The decisions that shape TrendCraft, each with its reason, grouped by area. A de
 - **The local identity shim works only with `ENV=local`, and the app refuses to start with it on Azure.** It cannot be switched on by mistake in production.
 - **Microsoft Graph permission IDs are read from Graph, and the registration script re-checks them on every run.** IDs written from memory were wrong once.
 - **The account photo uses delegated `User.Read`, not `ProfilePhoto.Read.All`.** It reads only the signed-in person's own photo; the route takes no parameter.
+- **The account photo uses an opaque address tag derived from the session credential.** Some browsers reuse decoded images across cookie changes, so each sign-in needs its own address. The bare address and failed requests use no-store.
 - **A separate owner password route at `/owner/sign-in`.** The verifier and session key live in Key Vault, credentials go only to this site in a form post, and without the configured secret no owner session is accepted.
 - **Public pages (`/`, the FAQ at `/faq` and `/how-it-works`, Privacy, signed out, static files and `/healthz`) are excluded from the sign-in redirect.** They must work before sign-in.
 - **The sign-in registration is named TrendCraft and found again by its tag; a new one is created by one Graph call carrying its tag, redirect, permissions and privacy address.** An interrupted run cannot leave an untagged registration that a retry would duplicate.

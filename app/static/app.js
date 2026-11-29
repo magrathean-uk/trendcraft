@@ -390,20 +390,6 @@
     metrics.forEach(function (metric) { observer.observe(metric); });
   }
 
-  // Reveal a tenant photo only once the browser has an image to paint.
-  document.querySelectorAll(".account-avatar-photo").forEach(function (candidate) {
-    if (!(candidate instanceof HTMLImageElement)) return;
-    var photo = candidate;
-    function showPhoto() {
-      if (!photo.naturalWidth) return;
-      photo.hidden = false;
-      var initials = photo.previousElementSibling;
-      if (initials instanceof HTMLElement && initials.classList.contains("account-avatar-fallback")) initials.hidden = true;
-    }
-    photo.addEventListener("load", showPhoto, { once: true });
-    if (photo.complete) showPhoto();
-  });
-
   /* ---------- One-use completion check ---------- */
   // The server-rendered date is authoritative; storage only records intent and never learner data.
   (function () {

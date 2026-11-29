@@ -2,6 +2,8 @@
 # What uses it: the route table in app/main.py and the organisation switcher in every signed-in page.
 # What would break without it: no one could see their own details or move between their customers.
 
+import hmac
+
 import psycopg
 from fastapi import Form, Request
 from fastapi.responses import RedirectResponse, Response
@@ -10,7 +12,7 @@ from app import db, profile_photo, queries
 from app.web.errors import CrossSiteRequest, NotFound
 from app.web.formatting import updated_values
 from app.web.gate import CROSS_SITE_FORM_REFUSED, SWITCH_REFUSED, is_same_origin, route_of, signed_in_caller
-from app.web.render import NO_STORE, PHOTO_MISS_HEADERS, render_page, signed_in_values
+from app.web.render import NO_STORE, OWN_PHOTO_HEADERS, PHOTO_MISS_HEADERS, render_page, signed_in_values
 
 # The pages a switch may return to, as themselves; any other page returns to Overview.
 SWITCH_RETURNS = ("/", "/orders", "/products", "/people", "/reports")
@@ -34,15 +36,21 @@ def who_am_i_page(request: Request):
 
 
 def my_photo(request: Request):
-    """The caller's own Microsoft profile photo, from Graph with their session's delegated token. No parameters: the
-    session decides whose photo it is. Any miss is an empty 404 and the page keeps the initial; no database write."""
+    """The session decides whose photo to return. Its own tagged address may be cached privately, while the bare
+    address returns the same photo without caching. A miss gives an empty 404 and the page shows the initial."""
     signed_in_caller(request)
     if getattr(request.state, "owner_session", False):
         return Response(status_code=404, headers=PHOTO_MISS_HEADERS)
+    tag = request.query_params.get("s")
+    if tag is not None:
+        expected = profile_photo.photo_session_tag(request.headers, request.cookies)
+        if expected is None or not hmac.compare_digest(tag.encode(), expected.encode()):
+            return Response(status_code=404, headers=PHOTO_MISS_HEADERS)
     found = profile_photo.photo_for_session(request.headers, request.cookies)
     if found is None:
         return Response(status_code=404, headers=PHOTO_MISS_HEADERS)
-    return Response(found.body, media_type=found.content_type, headers=PHOTO_MISS_HEADERS)
+    return Response(found.body, media_type=found.content_type,
+                    headers=OWN_PHOTO_HEADERS if tag is not None else PHOTO_MISS_HEADERS)
 
 
 def switch_customer(request: Request, customer_id: str = Form(""), return_to: str = Form("")):

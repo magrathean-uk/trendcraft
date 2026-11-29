@@ -117,4 +117,17 @@
   <symbol id="i-briefcase" viewBox="0 -960 960 960"><path d="M160-120q-33 0-56.5-23.5T80-200v-440q0-33 23.5-56.5T160-720h160v-80q0-33 23.5-56.5T400-880h160q33 0 56.5 23.5T640-800v80h160q33 0 56.5 23.5T880-640v440q0 33-23.5 56.5T800-120H160Zm0-80h640v-440H160v440Zm240-520h160v-80H400v80ZM160-200v-440 440Z"/></symbol>
   <!-- wallet: account_balance_wallet -->
   <symbol id="i-wallet" viewBox="0 -960 960 960"><path d="M200-200v-560 560Zm0 80q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v100h-80v-100H200v560h560v-100h80v100q0 33-23.5 56.5T760-120H200Zm320-160q-33 0-56.5-23.5T440-360v-240q0-33 23.5-56.5T520-680h280q33 0 56.5 23.5T880-600v240q0 33-23.5 56.5T800-280H520Zm280-80v-240H520v240h280Zm-160-60q25 0 42.5-17.5T700-480q0-25-17.5-42.5T640-540q-25 0-42.5 17.5T580-480q0 25 17.5 42.5T640-420Z"/></symbol>
+  <!-- Spread any visible photo pixel across the disc, then turn its alpha into an opaque ground. -->
+  <filter id="photo-ground" x="0" y="0" width="1" height="1">
+    <feMorphology in="SourceAlpha" operator="dilate" radius="32"/>
+    <feComponentTransfer result="painted">
+      <feFuncA type="linear" slope="255"/>
+    </feComponentTransfer>
+    <feFlood class="photo-ground-colour"/>
+    <feComposite in2="painted" operator="in"/>
+    <feMerge>
+      <feMergeNode/>
+      <feMergeNode in="SourceGraphic"/>
+    </feMerge>
+  </filter>
 </svg>

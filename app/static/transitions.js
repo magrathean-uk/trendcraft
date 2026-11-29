@@ -100,24 +100,32 @@
     transition.finished.then(clearReveal, clearReveal);
   });
 
-  // A page that may go into the back/forward cache is hidden as it leaves (motion.css, :root.is-unconfirmed), so if
-  // Back restores it, nothing of its customer shows from memory. On restore it stays hidden until a fresh request for
-  // the same address names the same customer; anything else (a switch, a removed membership, no answer) reloads it,
-  // and the server decides what to show. Pages with no customer, and pages without this script, are never hidden.
+  // Hide a customer page or a page with an account photo before it enters the back/forward cache. Confirm the
+  // customer and photo address against a fresh page before showing it again.
   var UNCONFIRMED = "is-unconfirmed";
+
+  /** @param {Document} page */
+  function accountPhotoAddress(page) {
+    var photo = page.querySelector(".account-avatar-photo");
+    return photo instanceof HTMLElement ? photo.style.getPropertyValue("--photo") : "";
+  }
+
   window.addEventListener("pagehide", function (event) {
-    if (event.persisted && document.body && document.body.dataset.customer) root.classList.add(UNCONFIRMED);
+    if (event.persisted && (document.body?.dataset.customer || accountPhotoAddress(document))) {
+      root.classList.add(UNCONFIRMED);
+    }
   });
 
   /** @returns {Promise<boolean>} */
-  function stillTheSameCustomer() {
-    var expected = document.body.dataset.customer || "";
+  function stillTheSameAccountPage() {
+    var expectedCustomer = document.body.dataset.customer || "";
+    var expectedPhoto = accountPhotoAddress(document);
     return fetch(location.href, { cache: "no-store", credentials: "same-origin" }).then(function (reply) {
       var landed = urlOf(reply.url);
       if (!reply.ok || !landed || landed.pathname !== location.pathname) return false;
       return reply.text().then(function (html) {
         var fresh = new DOMParser().parseFromString(html, "text/html");
-        return Boolean(expected) && (fresh.body && fresh.body.dataset.customer || "") === expected;
+        return (fresh.body?.dataset.customer || "") === expectedCustomer && accountPhotoAddress(fresh) === expectedPhoto;
       });
     }).catch(function () { return false; });
   }
@@ -132,7 +140,7 @@
       restoreReturnFocus(event);
       return;
     }
-    stillTheSameCustomer().then(function (same) {
+    stillTheSameAccountPage().then(function (same) {
       if (!same) {
         location.reload();
         return;

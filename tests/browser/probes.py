@@ -397,9 +397,29 @@ PEOPLE_SHAPE = """
     .map(node => { const range = document.createRange(); range.selectNodeContents(node);
                    return [...range.getClientRects()].filter(rect => rect.width).length <= 1; });
   const rows = [...document.querySelectorAll('.register-people .register-row')].filter(visible);
-  const heights = rows.filter(row => !row.querySelector('.people-role'))
+  // A long name may wrap beside a portrait at narrow widths; only one-line names are compared.
+  const nameLines = row => {
+    const walker = document.createTreeWalker(row.querySelector('.people-name'), NodeFilter.SHOW_TEXT);
+    const bottoms = new Set();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const range = document.createRange(); range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) if (rect.width) bottoms.add(Math.round(rect.bottom));
+    }
+    return bottoms.size;
+  };
+  const heights = rows.filter(row => !row.querySelector('.people-role') && nameLines(row) <= 1)
     .map(row => Math.round(row.getBoundingClientRect().height));
-  return { scroll: document.documentElement.scrollWidth - innerWidth, groups, heads, heights, rows: rows.length };
+  const portraits = rows.filter(row => row.querySelector('.people-portrait-photo'));
+  const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const roleOverPortrait = portraits.filter(row => {
+    const role = row.querySelector('.people-role');
+    if (!role || !visible(role)) return false;
+    const text = document.createRange(); text.selectNodeContents(role);
+    const portrait = row.querySelector('.people-portrait').getBoundingClientRect();
+    return [...text.getClientRects()].some(rect => rect.width && overlaps(rect, portrait));
+  }).map(row => row.querySelector('.people-name').textContent.trim());
+  return { scroll: document.documentElement.scrollWidth - innerWidth, groups, heads, heights, rows: rows.length,
+           portraits: portraits.length, role_over_portrait: roleOverPortrait };
 }
 """
 

@@ -188,10 +188,16 @@
 }
 /* In the rail the disc is 24px, hung over the 20px icon column so the name lines up with the nav labels. */
 .account-button-wide .avatar { width: var(--icon-lg); height: var(--icon-lg); margin-inline: calc((var(--icon) - var(--icon-lg)) / 2); font-size: var(--fs-caption); line-height: var(--lh-caption); }
-/* The Microsoft photo, once loaded (app.js), fills the same disc the initial used. */
-.account-avatar { overflow: hidden; }
-.account-avatar-photo { display: block; width: 100%; height: 100%; object-fit: cover; }
-.account-avatar-photo[hidden] { display: none; }
+/* The photo paints over the initial as soon as it is available. The filter fills its transparent areas with the
+   surface colour. An absent or wholly transparent photo leaves the initial visible. */
+.account-avatar { position: relative; overflow: hidden; }
+.account-avatar-photo {
+  position: absolute;
+  inset: 0;
+  background: var(--photo) center / cover no-repeat;
+  filter: url(#photo-ground);
+}
+.photo-ground-colour { flood-color: var(--surface); }
 .account-text { flex: 1; min-width: 0; font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
 .account-chevron { color: var(--text-2); }
 .account-button-compact {
