@@ -52,7 +52,7 @@ def signed_out_page(request: Request):
 def owner_sign_in_page(request: Request):
     if not owner_auth.config():
         raise NotFound()
-    return render_page(request, "system/owner_sign_in.html", page_title="Owner sign-in")
+    return render_page(request, "system/owner_sign_in.html", page_title="Password sign-in")
 
 
 async def owner_sign_in(request: Request):
@@ -62,11 +62,11 @@ async def owner_sign_in(request: Request):
     if not is_same_origin(request):
         raise CrossSiteRequest()
     if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/x-www-form-urlencoded":
-        return render_page(request, "system/owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
+        return render_page(request, "system/owner_sign_in.html", status=400, page_title="Password sign-in", error=True)
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > owner_auth.MAX_BODY:
-            return render_page(request, "system/owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
+            return render_page(request, "system/owner_sign_in.html", status=400, page_title="Password sign-in", error=True)
         body.extend(chunk)
     address = owner_auth.client_address(request)
     try:
@@ -81,11 +81,11 @@ async def owner_sign_in(request: Request):
         if not 1 <= len(username.encode("utf-8")) <= 128 or not 1 <= len(password.encode("utf-8")) <= 1024:
             raise ValueError("Invalid form")
     except (UnicodeError, ValueError):
-        return render_page(request, "system/owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
+        return render_page(request, "system/owner_sign_in.html", status=400, page_title="Password sign-in", error=True)
     reservation = owner_auth.allow_attempt(address)
     account = await run_in_threadpool(owner_auth.account_for, settings, username, password) if reservation else None
     if account is None:
-        return render_page(request, "system/owner_sign_in.html", status=401, page_title="Owner sign-in", error=True)
+        return render_page(request, "system/owner_sign_in.html", status=401, page_title="Password sign-in", error=True)
     owner_auth.forgive_attempt(address, reservation)
     response = RedirectResponse("/", status_code=303, headers=NO_STORE)
     response.set_cookie(owner_auth.COOKIE, owner_auth.make_session(settings, account), max_age=owner_auth.LIFETIME,

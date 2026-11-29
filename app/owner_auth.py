@@ -1,4 +1,4 @@
-# Optional owner credentials, and up to four extra password accounts, with short-lived signed sessions.
+# Optional owner credentials, and up to four extra password accounts, with signed sessions that last three hours.
 # Used by the public sign-in route and the existing request identity gate.
 # Without the configured secret, no owner session or login is accepted.
 import base64
@@ -18,7 +18,7 @@ import time
 from app import identity
 
 COOKIE = "__Host-portal-owner"
-LIFETIME = 30 * 60
+LIFETIME = 3 * 60 * 60
 MAX_BODY = 4096
 ATTEMPT_WINDOW = 15 * 60
 ATTEMPT_LIMIT = 5
@@ -27,6 +27,7 @@ _attempts = {}
 _reservations = itertools.count(1)
 _attempts_lock = threading.Lock()
 _hash_slots = threading.BoundedSemaphore(2)
+HASH_WAIT = 2  # seconds an attempt waits for a free hash slot before it is refused
 
 # PORTAL_OWNER_AUTH holds one JSON object. The owner's six fields are required, exactly as before. An optional
 # "accounts" list adds up to MAX_EXTRA_ACCOUNTS people, each with ACCOUNT_FIELDS and no session key of their own:
@@ -206,8 +207,9 @@ def _username_tag(session_key, username):
 def account_for(settings, username, password):
     """The account these credentials belong to, or None. Every attempt compares the username with every account
     and hashes the password once, with the owner's salt when no username matches, so an unknown username costs the
-    same work and gets the same answer as a wrong password."""
-    if not _hash_slots.acquire(blocking=False):
+    same work and gets the same answer as a wrong password. With both hash slots busy it waits up to HASH_WAIT
+    seconds for one; the route runs it in a worker thread, so the wait never holds up other requests."""
+    if not _hash_slots.acquire(timeout=HASH_WAIT):
         return None
     try:
         supplied = _username_tag(settings["session_key"], username)

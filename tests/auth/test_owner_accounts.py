@@ -6,6 +6,8 @@ import hashlib
 import json
 import re
 import secrets
+import threading
+import time
 import uuid
 
 import pytest
@@ -198,6 +200,84 @@ def test_removing_an_account_ends_only_its_sessions(accounts, monkeypatch):
     assert client.get("/orders").status_code == 401
     assert owner_auth.session_identity({owner_auth.COOKIE: sessions["robin"]}).object_id == extras[0]["object_id"]
     assert owner_auth.session_identity({owner_auth.COOKIE: sessions["owner-test"]}).object_id == owner["object_id"]
+
+
+def test_owner_cookie_from_the_unchanged_binding_still_verifies(monkeypatch):
+    """A known answer for the session signature: cookies issued before a release keep working after it."""
+    config = {"username": "owner-test", "salt": base64.b64encode(bytes(range(16))).decode(),
+              "password_hash": base64.b64encode(bytes(range(32, 64))).decode(),
+              "session_key": base64.b64encode(bytes(range(100, 132))).decode(),
+              "tenant_id": "11111111-2222-4333-8444-555555555555", "object_id": "66666666-7777-4888-9999-aaaaaaaaaaaa"}
+    use(monkeypatch, config)
+    monkeypatch.setattr(owner_auth.time, "time", lambda: 1800000000 + 60)
+    cookie = {owner_auth.COOKIE: "1800000000." + "ab" * 16
+              + ".d4ad804c49383675e59a3d52aead524e7f65ad138beb5e35a6fd9a7f27f992ab"}
+    caller = owner_auth.session_identity(cookie)
+    assert (caller.tenant_id, caller.object_id, caller.display_name) == (config["tenant_id"], config["object_id"], "Owner")
+
+
+def test_a_change_of_tenant_id_alone_ends_the_session(accounts, monkeypatch):
+    client, owner, extras, passwords = accounts
+    assert sign_in(client, "owner-test", passwords["owner-test"]).status_code == 303
+    cookie = {owner_auth.COOKIE: client.cookies.get(owner_auth.COOKIE)}
+    assert owner_auth.session_identity(cookie).object_id == owner["object_id"]
+    use(monkeypatch, {**owner, "tenant_id": str(uuid.uuid4()), "accounts": extras})
+    assert owner_auth.session_identity(cookie) is None
+
+
+def test_an_unknown_username_with_the_owners_password_is_refused(accounts):
+    client, _, _, passwords = accounts
+    reply = sign_in(client, "nobody", passwords["owner-test"])
+    assert reply.status_code == 401
+    assert owner_auth.COOKIE not in reply.cookies
+
+
+# ---------- session lifetime and hash slots ----------
+
+
+def test_a_session_lasts_three_hours_from_sign_in(accounts, monkeypatch):
+    client, _, extras, passwords = accounts
+    assert owner_auth.LIFETIME == 3 * 60 * 60
+    assert sign_in(client, "robin", passwords["robin"]).status_code == 303
+    cookie = {owner_auth.COOKIE: client.cookies.get(owner_auth.COOKIE)}
+    issued = int(cookie[owner_auth.COOKIE].split(".")[0])
+    monkeypatch.setattr(owner_auth.time, "time", lambda: issued + owner_auth.LIFETIME - 1)
+    assert owner_auth.session_identity(cookie).object_id == extras[0]["object_id"]
+    monkeypatch.setattr(owner_auth.time, "time", lambda: issued + owner_auth.LIFETIME)
+    assert owner_auth.session_identity(cookie) is None
+
+
+def test_a_third_sign_in_waits_for_a_hash_slot(accounts, monkeypatch):
+    client, _, _, passwords = accounts
+    slots = threading.BoundedSemaphore(2)
+    monkeypatch.setattr(owner_auth, "_hash_slots", slots)
+    slots.acquire()
+    slots.acquire()
+    release = threading.Timer(0.1, slots.release)
+    release.start()
+    try:
+        assert sign_in(client, "robin", passwords["robin"]).status_code == 303
+    finally:
+        release.join()
+        slots.release()
+
+
+def test_a_sign_in_is_refused_when_no_hash_slot_frees_in_time(accounts, monkeypatch):
+    client, _, _, passwords = accounts
+    slots = threading.BoundedSemaphore(2)
+    monkeypatch.setattr(owner_auth, "_hash_slots", slots)
+    monkeypatch.setattr(owner_auth, "HASH_WAIT", 0.05)
+    slots.acquire()
+    slots.acquire()
+    try:
+        started = time.monotonic()
+        reply = sign_in(client, "robin", passwords["robin"])
+        assert time.monotonic() - started >= 0.05
+        assert reply.status_code == 401
+        assert owner_auth.COOKIE not in reply.cookies
+    finally:
+        slots.release()
+        slots.release()
 
 
 # ---------- strict configuration ----------

@@ -81,7 +81,7 @@ def test_login_issues_secure_cookie_and_logout_removes_it(owner_setup):
     assert signed_in.status_code == 303
     assert signed_in.headers["location"] == "/"
     cookie = signed_in.headers["set-cookie"]
-    for attribute in ("__Host-portal-owner=", "HttpOnly", "Secure", "SameSite=strict", "Path=/", "Max-Age=1800"):
+    for attribute in ("__Host-portal-owner=", "HttpOnly", "Secure", "SameSite=strict", "Path=/", "Max-Age=10800"):
         assert attribute.lower() in cookie.lower()
     assert signed_in.headers["cache-control"] == "private, no-store"
     signed_out = client.get("/signed-out")

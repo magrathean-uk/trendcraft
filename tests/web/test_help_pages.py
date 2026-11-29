@@ -206,6 +206,6 @@ def test_privacy_matches_the_cookie_and_photo_lifetimes_the_code_sets(client):
     """The page states the password session's lifetime and how long a browser may keep the account photo; both
     must stay what the code actually sets."""
     text = page_text(client.get("/privacy").text)
-    assert owner_auth.LIFETIME == 30 * 60 and "lasts 30 minutes" in text
+    assert owner_auth.LIFETIME == 3 * 60 * 60 and "lasts three hours" in text
     assert OWN_PHOTO_HEADERS["Cache-Control"] == "private, max-age=3600" and "up to an hour" in text
     assert "max-age=31536000" in (pathlib.Path(__file__).resolve().parents[2] / "app/static/app.js").read_text() and "for a year" in text
