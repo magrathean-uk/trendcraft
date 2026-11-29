@@ -225,16 +225,19 @@ def account_for(settings, username, password):
 
 class HashSlots:
     """At most `size` password checks at once in this process. An attempt that finds them all busy waits on its own
-    event loop, holding no thread, and is handed a slot in arrival order when one frees. Waiting stops after the
-    timeout, and with `max_waiting` attempts already waiting a new one is refused at once. A waiter that is cancelled
-    leaves the queue, or passes on a slot it was handed. A thread lock guards the count, so one instance serves every
-    event loop in the process and release may be called from any thread."""
+    event loop, holding no thread, and is handed a slot in arrival order when one frees. Each waiter has a monotonic
+    deadline: a release passes over a waiter whose deadline has gone, and a waiter that only resumes after its
+    deadline refuses a slot it was handed and passes it to the next waiter, so a late attempt never hashes. With
+    `max_waiting` attempts already waiting a new one is refused at once. A waiter that is cancelled leaves the queue,
+    or passes on a slot it was handed. A thread lock guards the count, so one instance serves every event loop in the
+    process and release may be called from any thread."""
 
-    def __init__(self, size, max_waiting):
+    def __init__(self, size, max_waiting, clock=time.monotonic):
         self._lock = threading.Lock()
         self._free = size
         self._waiting = deque()
         self._max_waiting = max_waiting
+        self._clock = clock
 
     async def acquire(self, timeout):
         """True once this caller holds a slot (it must call release), False when refused."""
@@ -245,36 +248,46 @@ class HashSlots:
                 return True
             if len(self._waiting) >= self._max_waiting or timeout <= 0:
                 return False
-            ticket = (loop, loop.create_future())
+            # [loop, future, deadline, handed a slot]; the last field changes only under the lock.
+            ticket = [loop, loop.create_future(), self._clock() + timeout, False]
             self._waiting.append(ticket)
         try:
             await asyncio.wait_for(asyncio.shield(ticket[1]), timeout)
         except asyncio.TimeoutError:
             pass
         except BaseException:
-            if not self._withdraw(ticket):
+            if self._settle(ticket):
                 self.release()
             raise
-        # Whether the slot was handed over is decided under the lock, so a timeout racing a release is settled here.
-        return not self._withdraw(ticket)
+        # Whether this waiter takes the slot is decided under the lock against its deadline, so neither a timeout
+        # racing a release nor an event loop that resumes it late can admit it after the deadline.
+        with self._lock:
+            if ticket[3] and self._clock() <= ticket[2]:
+                return True
+        if self._settle(ticket):
+            self.release()  # handed a slot too late: offer it to the next waiter
+        return False
 
-    def _withdraw(self, ticket):
-        """Leave the queue; False when the ticket had already been handed a slot."""
+    def _settle(self, ticket):
+        """Leave the queue; True when the ticket had been handed a slot that it now has to pass on."""
         with self._lock:
             if ticket in self._waiting:
                 self._waiting.remove(ticket)
-                return True
-            return False
+            return ticket[3]
 
     def release(self):
         with self._lock:
             while self._waiting:
-                loop, future = self._waiting.popleft()
+                ticket = self._waiting.popleft()
+                loop, future, deadline, _ = ticket
                 try:
                     loop.call_soon_threadsafe(lambda waiter=future: waiter.done() or waiter.set_result(None))
-                    return
                 except RuntimeError:
                     continue  # that caller's event loop has closed; offer the slot to the next one
+                if self._clock() > deadline:
+                    continue  # woken only to find its time is up and that it was never handed a slot
+                ticket[3] = True
+                return
             self._free += 1
 
 

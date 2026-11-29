@@ -418,6 +418,83 @@ def test_a_cancelled_waiter_leaves_the_queue_and_never_keeps_a_slot(monkeypatch)
     anyio.run(scenario)
 
 
+def test_a_slot_handed_over_after_a_waiters_deadline_goes_to_the_next_waiter(monkeypatch):
+    now = [0.0]
+    slots = owner_auth.HashSlots(1, owner_auth.MAX_WAITING, clock=lambda: now[0])
+    monkeypatch.setattr(owner_auth, "_hash_slots", slots)
+    hashed = []
+    first_may_finish = threading.Event()
+
+    def counted(settings, username, password):
+        hashed.append(username)
+        if username == "first":
+            first_may_finish.wait(5)
+        return None
+
+    monkeypatch.setattr(owner_auth, "account_for", counted)
+
+    async def until_waiting(count):
+        with anyio.fail_after(5):
+            while len(slots._waiting) != count:
+                await asyncio.sleep(0.001)
+
+    async def scenario():
+        first = asyncio.ensure_future(owner_auth.check_password({}, "first", "x"))
+        with anyio.fail_after(5):
+            while not hashed:
+                await asyncio.sleep(0.001)
+        late = asyncio.ensure_future(owner_auth.check_password({}, "late", "x"))  # deadline HASH_WAIT
+        await until_waiting(1)
+        now[0] = 1.0
+        viable = asyncio.ensure_future(owner_auth.check_password({}, "viable", "x"))  # deadline 1 + HASH_WAIT
+        await until_waiting(2)
+        # The hash ends in time and hands its slot to the late waiter, but this event loop is held up (blocked here,
+        # without yielding) until that waiter's deadline has passed, as a busy loop would be.
+        now[0] = owner_auth.HASH_WAIT - 0.5
+        first_may_finish.set()
+        with anyio.fail_after(5):
+            while len(slots._waiting) != 1:
+                time.sleep(0.001)
+        now[0] = owner_auth.HASH_WAIT + 0.5
+        with anyio.fail_after(5):
+            assert await late is None
+            assert await first is None and await viable is None
+            while slots._free != 1:
+                await asyncio.sleep(0.001)
+        assert hashed == ["first", "viable"] and not slots._waiting
+
+    anyio.run(scenario)
+
+
+def test_a_release_passes_over_an_expired_waiter_and_keeps_the_slot_when_none_is_left():
+    now = [0.0]
+    slots = owner_auth.HashSlots(1, owner_auth.MAX_WAITING, clock=lambda: now[0])
+
+    async def until_waiting(count):
+        with anyio.fail_after(5):
+            while len(slots._waiting) != count:
+                await asyncio.sleep(0.001)
+
+    async def scenario():
+        assert await slots.acquire(0)
+        expired = asyncio.ensure_future(slots.acquire(30))
+        await until_waiting(1)
+        now[0] = 10.0
+        viable = asyncio.ensure_future(slots.acquire(30))
+        await until_waiting(2)
+        now[0] = 31.0  # the first waiter's deadline (30) has gone; the second's (40) has not
+        slots.release()
+        assert await viable is True and await expired is False and not slots._waiting
+        now[0] = 50.0
+        alone = asyncio.ensure_future(slots.acquire(30))
+        await until_waiting(1)
+        now[0] = 81.0
+        slots.release()  # nobody eligible is left, so the slot returns to the free count
+        assert await alone is False and slots._free == 1 and not slots._waiting
+
+    anyio.run(scenario)
+
+
 def test_a_failing_or_unstarted_hash_frees_its_slot(monkeypatch):
     slots = owner_auth.HashSlots(1, owner_auth.MAX_WAITING)
     monkeypatch.setattr(owner_auth, "_hash_slots", slots)
