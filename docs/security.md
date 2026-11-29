@@ -78,7 +78,7 @@ Where to look:
 
 ## 5. Optional password accounts
 
-Besides Microsoft sign-in, the portal can accept password accounts at `/owner/sign-in`. They are off unless configured: without a valid `PORTAL_OWNER_AUTH` setting the form answers not found and no session cookie is accepted. The setting is a Key Vault reference, so the account definitions live only in the vault. Each account consists of a username, a 16-byte salt, a 32-byte scrypt hash of the password, a 32-byte session-signing key, and the organisation and account IDs the account acts as. A setting with a missing, extra, repeated or malformed field is treated as no setting.
+Besides Microsoft sign-in, the portal can accept password accounts at `/owner/sign-in`. They are off unless configured: without a valid `PORTAL_OWNER_AUTH` setting the form answers not found and no session cookie is accepted. The setting is a Key Vault reference, so the account definitions live only in the vault. It holds a 32-byte session-signing key and one or more accounts, each with a username, a 16-byte salt, a 32-byte scrypt hash of the password and the organisation and account IDs the account acts as. A setting with a missing, extra, repeated or malformed field is treated as no setting.
 
 A password account is not a back door. Once signed in, it is an ordinary portal identity made of those two IDs, and it passes through the same allow-list, membership and staff checks as a Microsoft sign-in. It gets no Microsoft account photo. The same rules apply to every configured account.
 
