@@ -79,8 +79,8 @@ def not_found_shell(request):
         if not identity.tenant_is_allowed(caller.tenant_id):
             return {}
         with db.existing_user_request(caller.tenant_id, caller.object_id) as (conn, user):
-            customer = queries.read_who_am_i_page(conn)["customer"] if user and user.customer_id is not None else None
-        if user is None or (customer is None and not user.is_staff):
+            customer = queries.read_who_am_i_page(conn)["customer"] if user and not user.disabled and user.customer_id is not None else None
+        if user is None or user.disabled or (customer is None and not user.is_staff):
             return {}
         return {"user": {**account_values(caller, user, customer), "organisations": []}}
     except Exception:

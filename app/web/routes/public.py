@@ -9,8 +9,9 @@ from urllib.parse import parse_qsl, quote
 
 from fastapi import Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
+from starlette.concurrency import run_in_threadpool
 
-from app import identity, owner_auth
+from app import db, identity, owner_auth
 from app.dates import short_date
 from app.paths import STATIC_DIR
 from app.web.errors import CrossSiteRequest, NotFound, not_found_shell
@@ -54,6 +55,12 @@ def owner_sign_in_page(request: Request):
     return render_page(request, "system/owner_sign_in.html", page_title="Password sign-in")
 
 
+def password_account_disabled(account):
+    """Read only the authenticated account status, without recording a visit."""
+    with db.existing_user_request(account["tenant_id"], account["object_id"]) as (_conn, user):
+        return user is not None and user.disabled
+
+
 async def owner_sign_in(request: Request):
     settings = owner_auth.config()
     if not settings:
@@ -84,6 +91,8 @@ async def owner_sign_in(request: Request):
     reservation = owner_auth.allow_attempt(address)
     account = await owner_auth.check_password(settings, username, password) if reservation else None
     if account is None:
+        return render_page(request, "system/owner_sign_in.html", status=401, page_title="Password sign-in", error=True)
+    if await run_in_threadpool(password_account_disabled, account):
         return render_page(request, "system/owner_sign_in.html", status=401, page_title="Password sign-in", error=True)
     owner_auth.forgive_attempt(address, reservation)
     response = RedirectResponse("/", status_code=303, headers=NO_STORE)

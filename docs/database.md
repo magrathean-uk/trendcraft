@@ -13,6 +13,7 @@ Schema changes are numbered SQL files in `migrations/`, applied once each, in or
 | `0003_several_memberships.sql` | Lets a person hold several customers and stores which one they are working in, tied to their own memberships. |
 | `0004_contractor_mark.sql` | Adds the contractor mark on each user row and its audit event. |
 | `0005_directory_profiles.sql` | Adds directory names and portraits to `people`. |
+| `0006_user_status.sql` | Adds staff-controlled disabled status to `app_users`. |
 
 ## Three roles
 
@@ -81,6 +82,10 @@ The mark grants nothing. It appears in no policy and no access decision; the cus
 - `portal_app` reads its own mark through its own-row policy and never anyone else's. It holds no INSERT or UPDATE grant on `kind`, so it cannot set or change the mark, its own or anyone's; the build check's list of what `portal_app` may write is unchanged.
 - Only `portal_ops` sets it: staff on the Admin page (the Contractor tick box, saved with the customers) or a user running `python -m app.cli mark-contractor` / `unmark-contractor`. Each change is a "contractor mark" audit row.
 
+## Account status
+
+Staff can disable an account without removing its memberships. Disabled accounts cannot use protected pages or obtain a new password session; audit rows still contain no names.
+
 ## Directory names and portraits
 
 `migrations/0005_directory_profiles.sql` adds five columns to `people`: the directory tenant and object ID, the display name, and the portrait with its type. Checks in the database keep them consistent: the identity and name are set together or not at all, and a portrait needs an identity, is a JPEG or PNG and is at most 256 KB. `people` is a customer table, so the existing customer policy covers the new columns and a portrait is served only inside the customer's own request (`/people/{person_id}/photo`).
@@ -103,7 +108,7 @@ A user with no membership never gets a customer set, so every customer table ret
 
 ## The audit log
 
-The `audit` table accepts eight events: refused tenant, unassigned visit, detail not found, staff assign (each grant and each removal, one row per customer), simulate change, sync, switch customer (a switch or a refused one) and contractor mark. Refused staff-page visits and cross-site staff forms use the staff assign event with their own outcomes. Each row holds the time, the event, the outcome, the tenant ID, the object ID, the customer, the route pattern and the ID as typed (up to 200 characters). No names, email addresses or internet addresses are kept. Staff see the newest 12 rows.
+The `audit` table accepts nine events: refused tenant, unassigned visit, detail not found, staff assign (each grant and each removal, one row per customer), simulate change, sync, switch customer (a switch or a refused one) contractor mark and account state. Refused staff-page visits and cross-site staff forms use the staff assign event with their own outcomes. Each row holds the time, the event, the outcome, the tenant ID, the object ID, the customer, the route pattern and the ID as typed (up to 200 characters). No names, email addresses or internet addresses are kept. Staff see the newest 12 rows.
 
 ### Why refusals have their own transaction
 

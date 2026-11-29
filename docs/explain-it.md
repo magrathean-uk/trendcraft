@@ -62,7 +62,7 @@ Open:
 
 ## 7. What does the audit log record, and why not names or IP addresses?
 
-Each row holds the time, one of eight events (listed in `docs/database.md`, "The audit log"), the outcome, tenant ID, object ID, customer, the route pattern and the ID as typed, cut at 200 characters. The app login can add rows but not read them, and a refusal is written in its own transaction after the request, so a failed request cannot erase it. The tenant and object IDs are enough to identify the account in Microsoft's own sign-in logs, which already hold names and addresses, so copying them here would add personal data to protect without adding anything the portal needs. "Detail not found" rows are classified only on the staff page, at display time, as another customer's record, an unknown ID or the person's own record, so probing is visible to staff and invisible to the prober.
+Each row holds the time, one of nine events (listed in `docs/database.md`, "The audit log"), the outcome, tenant ID, object ID, customer, the route pattern and the ID as typed, cut at 200 characters. The app login can add rows but not read them, and a refusal is written in its own transaction after the request, so a failed request cannot erase it. The tenant and object IDs are enough to identify the account in Microsoft's own sign-in logs, which already hold names and addresses, so copying them here would add personal data to protect without adding anything the portal needs. "Detail not found" rows are classified only on the staff page, at display time, as another customer's record, an unknown ID or the person's own record, so probing is visible to staff and invisible to the prober.
 
 Open:
 - `docs/database.md`, section "The audit log".

@@ -11,10 +11,10 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-from app import queries
+from app import identity, queries
 
 AUDIT_EVENTS = ("refused tenant", "unassigned visit", "detail not found", "staff assign", "simulate change", "sync",
-                "switch customer", "contractor mark")
+                "switch customer", "contractor mark", "account state")
 USER_KINDS = ("member", "contractor")
 # The audit outcome of a change to the contractor mark, by whether the person is now a contractor.
 CONTRACTOR_OUTCOMES = {True: "marked as contractor", False: "contractor mark cleared"}
@@ -43,6 +43,7 @@ class PortalUser:
     customer_ids: tuple = ()
     # Marked a contractor by staff. A label only: it grants and refuses nothing; memberships decide access.
     is_contractor: bool = False
+    disabled: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -122,9 +123,11 @@ def identify_user_in_transaction(conn, tenant_id, object_id):
     row = conn.execute(
         """INSERT INTO app_users (tenant_id, object_id) VALUES (%s, %s)
            ON CONFLICT (tenant_id, object_id) DO UPDATE SET last_seen = now()
-           RETURNING user_id, is_staff, chosen_customer_id, kind""",
+           RETURNING user_id, is_staff, chosen_customer_id, kind, disabled_at""",
         [tenant_id, object_id],
     ).fetchone()
+    if row["disabled_at"] is not None:
+        raise identity.IdentityError("account_disabled")
     memberships = [r["customer_id"] for r in conn.execute(
         "SELECT customer_id FROM membership WHERE user_id = %s ORDER BY assigned_at, customer_id",
         [row["user_id"]])]
@@ -332,6 +335,15 @@ def set_user_access(conn, user_id, customer_ids):
     return granted, removed
 
 
+def set_user_disabled(conn, user_id, disabled: bool) -> bool:
+    """As portal_ops: serialize the status change with visits and other staff changes."""
+    lock_user(conn, user_id)
+    row = conn.execute("""UPDATE app_users SET disabled_at = CASE WHEN %s THEN now() ELSE NULL END
+                          WHERE user_id = %s AND (disabled_at IS NOT NULL) <> %s RETURNING user_id""",
+                       [disabled, user_id, disabled]).fetchone()
+    return row is not None
+
+
 def set_user_kind(conn, user_id, kind):
     """As portal_ops: mark the user a contractor or a member. True when the mark changed, False when it already
     read so. The database refuses any value but the two; this only labels the person and grants nothing."""
@@ -377,7 +389,7 @@ def existing_user_request(tenant_id, object_id):
         with conn.transaction():
             conn.execute("SET TRANSACTION READ ONLY")
             conn.execute("SELECT set_config('app.user_key', %s, true)", [user_key_for(tenant_id, object_id)])
-            row = conn.execute("""SELECT user_id, is_staff, chosen_customer_id, kind FROM app_users
+            row = conn.execute("""SELECT user_id, is_staff, chosen_customer_id, kind, disabled_at FROM app_users
                                   WHERE tenant_id = %s AND object_id = %s""", [tenant_id, object_id]).fetchone()
             user = None
             if row is not None:
@@ -388,5 +400,5 @@ def existing_user_request(tenant_id, object_id):
                 if customer_id is not None:
                     conn.execute("SELECT set_config('app.customer_id', %s, true)", [str(customer_id)])
                 user = PortalUser(row["user_id"], tenant_id, object_id, row["is_staff"], customer_id,
-                                  tuple(memberships), row["kind"] == "contractor")
+                                  tuple(memberships), row["kind"] == "contractor", row["disabled_at"] is not None)
             yield conn, user

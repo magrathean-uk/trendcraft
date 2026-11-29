@@ -38,7 +38,9 @@ def who_am_i_page(request: Request):
 def my_photo(request: Request):
     """The session decides whose photo to return. Its own tagged address may be cached privately, while the bare
     address returns the same photo without caching. A miss gives an empty 404 and the page shows the initial."""
-    signed_in_caller(request)
+    caller = signed_in_caller(request)
+    with db.customer_request(caller.tenant_id, caller.object_id):
+        pass
     if getattr(request.state, "owner_session", False):
         return Response(status_code=404, headers=PHOTO_MISS_HEADERS)
     tag = request.query_params.get("s")
