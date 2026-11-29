@@ -45,21 +45,6 @@ def read_sync_stamp(conn):
            FROM sync_status""").fetchone()
 
 
-def read_overview_metrics(conn):
-    """A few headline numbers for the overview page."""
-    return conn.execute(
-        """SELECT
-             (SELECT count(*) FROM orders) AS orders,
-             (SELECT count(*) FROM orders WHERE status = ANY(%s)) AS open_orders,
-             (SELECT count(*) FROM people WHERE kind = 'learner') AS learners,
-             (SELECT count(*) FROM programmes) AS programmes,
-             (SELECT round(100.0 * count(*) FILTER (WHERE status = 'completed') / nullif(count(*), 0))
-                FROM enrolments) AS completion_pct,
-             (SELECT round(avg(attendance_pct)) FROM enrolments) AS attendance_pct""",
-        [list(OPEN_ORDER_STATUSES)],
-    ).fetchone()
-
-
 def _read_orders_with_product_names(conn, limit=None):
     """Orders with their distinct course names and references, line count and total."""
     limit_clause = "LIMIT %s" if limit is not None else ""

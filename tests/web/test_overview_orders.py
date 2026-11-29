@@ -152,28 +152,8 @@ def test_paid_spend_groups_recorded_lines_and_excludes_unpaid_orders():
 
 
 # ---------------------------------------------------------------------------
-# Counts: the overview's numbers cover only the customer's own rows
+# Recent orders
 # ---------------------------------------------------------------------------
-
-def test_overview_counts_only_the_customers_own_rows(member_of, customers, owner_conn):
-    for letter in ("A", "B"):
-        tenant_id, object_id, _user_id = member_of(customers[letter])
-        with db.customer_request(tenant_id, object_id) as (conn, _user):
-            shown = queries.read_overview_metrics(conn)
-        with as_ops(owner_conn):
-            own = owner_conn.execute(
-                """SELECT (SELECT count(*) FROM orders WHERE customer_id = %(c)s) AS orders,
-                          (SELECT count(*) FROM orders WHERE customer_id = %(c)s
-                               AND status IN ('confirmed', 'delivered', 'invoiced')) AS open_orders,
-                          (SELECT count(*) FROM people WHERE customer_id = %(c)s AND kind = 'learner') AS learners,
-                          (SELECT count(*) FROM programmes WHERE customer_id = %(c)s) AS programmes,
-                          (SELECT round(100.0 * count(*) FILTER (WHERE status = 'completed') / nullif(count(*), 0))
-                               FROM enrolments WHERE customer_id = %(c)s) AS completion_pct,
-                          (SELECT round(avg(attendance_pct)) FROM enrolments WHERE customer_id = %(c)s) AS attendance_pct""",
-                {"c": customers[letter]}).fetchone()
-        assert own["orders"] > 0
-        assert shown == own
-
 
 def test_recent_overview_orders_show_the_three_latest_orders_with_their_course_names(member_of, customers):
     tenant_id, object_id, _user_id = member_of(customers["A"])

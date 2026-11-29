@@ -15,7 +15,7 @@ from app import cli, db, identity
 from app.main import create_app
 from app.web import middleware
 from app.web.routes import health
-from tests.conftest import as_ops, connect
+from tests.conftest import as_ops
 
 ALLOWED_TENANT = str(uuid.uuid4())
 REFUSED_TENANT = str(uuid.uuid4())

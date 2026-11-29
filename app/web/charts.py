@@ -38,12 +38,6 @@ def training_series(rows, today):
     return {"completions": monthly_series(completions, today), "attendance": monthly_series(attendance, today, "%")}
 
 
-def order_series(orders, today):
-    first = month_start(today, -11)
-    counts = Counter(month_start(row["ordered_on"]) for row in orders if row["ordered_on"] and first <= row["ordered_on"] <= today)
-    return monthly_series({month_start(today, offset): counts[month_start(today, offset)] for offset in range(-11, 1)}, today) if counts else None
-
-
 def ranked_series(entries, suffix="", peak=None):
     items = [{"label": label, "value": value, "text": f"{value:,}{suffix}"} for label, value in entries]
     if not items:
