@@ -126,7 +126,7 @@
   --col-go: 40px;
   --col-qty: 224px;
   --col-count: 120px; /* a count or "n of n" (Reports' roles) */
-  --col-role: 200px;  /* a job title beside a name (roster, People) */
+  --col-enrolment: 196px; /* completion status and date in the People register */
   --col-meter: 136px; /* a small meter and its percentage (attendance) */
   --col-score: 72px;  /* a percentage on its own (score) */
   --measure: 34rem;   /* prose in a cell: about 72 characters to a line */

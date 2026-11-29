@@ -169,6 +169,7 @@ def test_faq_retains_existing_links_and_supports_a_configured_helpdesk(client, m
         assert "<title>FAQ · TrendCraft</title>" in reply.text
         assert reply.text.count('<meta name="description"') == 1 and reply.text.count('<meta name="theme-color"') == 1
         assert 'href="mailto:?subject=TrendCraft%20help"' in reply.text
+        assert "<span>Open email draft</span>" in reply.text
         assert "ready for their address" in reply.text
         for target in ("steps", "access-help", "training-link-example", "hiw-audit-section",
                        "access-sign-in", "access-assigned", "access-refused", "access-not-found", "shared-links"):
@@ -178,6 +179,7 @@ def test_faq_retains_existing_links_and_supports_a_configured_helpdesk(client, m
     monkeypatch.setenv("PORTAL_HELPDESK_EMAIL", "support@training.test")
     configured = client.get("/faq")
     assert 'href="mailto:support@training.test?subject=TrendCraft%20help"' in configured.text
+    assert "<span>Email IT helpdesk</span>" in configured.text
     assert "ready for their address" not in configured.text
 
     monkeypatch.setenv("PORTAL_HELPDESK_EMAIL", "bad address")

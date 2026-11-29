@@ -197,12 +197,7 @@
 }
 .sheet-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-width: 0; }
 .sheet-count { color: var(--text-2); font-weight: var(--fw-regular); }
-/* What a section covers, after its title in the same quiet weight as a count: "In progress by role  Valuation". */
-.sheet-scope { color: var(--text-2); font-weight: var(--fw-regular); letter-spacing: 0; }
-/* A heading that names its scope may wrap to two lines inside the ordinary heading height, so the heading lines of the two
-   columns stay level. */
-.sheet-head:has(.sheet-scope) { padding-block: 0; }
-.sheet-title:has(.sheet-scope) { row-gap: 0; }
+/* Where a role section's figures come from. */
 .sheet-scope-line { padding: var(--s2) var(--pad); }
 .sheet-meta { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
 .sheet-link { display: inline-flex; align-items: center; flex: none; min-height: var(--hit); }

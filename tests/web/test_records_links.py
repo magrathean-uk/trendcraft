@@ -36,13 +36,14 @@ def test_order_detail_back_destination_matches_exact_overview_context(
     orders = client.get("/orders", headers=callers["A"])
     assert orders.status_code == 200
     order_target = "order-" + order_href.rsplit("/", 1)[-1]
+    assert f'href="{order_href}?from=overview" id="{order_target}"' in overview.text
     assert f'href="{order_href}" id="{order_target}"' in orders.text
     assert f'href="{order_href}?from=overview"' not in orders.text
 
     detail = client.get(order_href + query, headers=callers["A"])
     assert detail.status_code == 200
     back_link = detail.text.split('<a class="back-link press"', 1)[1].split("</a>", 1)[0]
-    expected_back = f"{back_href}#{order_target}" if back_href == "/orders" else back_href
+    expected_back = f"{back_href}#{order_target}"
     assert f'href="{expected_back}"' in back_link
     assert f"<span>{back_label}</span>" in back_link
     for nav_class in ("nav-item", "tab"):
@@ -224,9 +225,10 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     assert "November 2026: 0" in calendar
     assert f'href="{path}?from=overview#attendance"' in overview.text
     assert f'href="{path}?view=roles#roles"' in reports_index.text
-    # Both pages follow up the same programme by role and name it in the heading.
-    assert f'In progress by role <span class="sheet-scope">{name}</span>' in reports_index.text
-    assert f'<p class="sheet-quiet sheet-scope-line">{name}</p>' in overview.text
+    # Both pages follow up the same programme by role and name it below the heading.
+    for page in (reports_index, overview):
+        assert f'<p class="sheet-quiet sheet-scope-line">{name}</p>' in page.text
+    assert 'href="#compare-results"' in reports_index.text and 'id="compare-results"' in reports_index.text
     assert 'Paralegal</span>' in reports_index.text
     assert '<strong>3</strong><span class="visually-hidden"> in progress</span>' in reports_index.text
     assert 'Finance Assistant</span>' in reports_index.text

@@ -39,7 +39,7 @@ def test_faq(portal, browsers, engine, javascript):
         expect(question.locator(".sheet-prose")).to_be_visible()
         page.keyboard.press("Enter")
         expect(question).not_to_have_attribute("open", "")
-        helpdesk = page.get_by_role("link", name="Email IT helpdesk")
+        helpdesk = page.get_by_role("link", name="Open email draft")
         expect(helpdesk).to_have_attribute("href", re.compile(r"^mailto:"))
         page.goto(base + "/how-it-works#training-link-example")
         expect(page.locator("#training-link-example")).to_be_visible()

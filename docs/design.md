@@ -30,28 +30,27 @@ Values arrive from the page modules in `app/web` already formatted (see `app/web
 
 **Figures.** Overview: In progress, Completed (n of n), Average attendance, Days left. Orders: Orders, Open, Total value, Paid.
   An order: Order total, Ordered, Order items, Booked units. Reports: Programmes, Enrolments, Completion, Learners.
-  People: People, Contacts, Learners, Roles. A programme: Enrolled, Completed (n of n), Average attendance, then Days
+  People: People, Contacts, Learners, Roles across the organisation. A programme: Enrolled, Completed (n of n), Average attendance, then Days
   left while it runs or Average score once it has finished. A learner: Enrolments, Completed (n of n), Average
   attendance, Average score; an organisation contact has no enrolments, so the same four read 0 and "-" with "Not
-  recorded" rather than invent a number. Products: Products, Booked (n of n), Booked units, Formats. A course: List
+  recorded" rather than invent a number. Courses: Courses, Booked units, Programmes, List prices. A course: List
   price, Booked units (orders not cancelled), Orders, Programmes. Admin: Customers, With access, Waiting, Changed by
   the last sync (the last three are replaced in place as the staff page brings itself up to date). Overview's Average attendance opens `/reports#attendance`.
 
 **Registers.** Orders and Overview's recent orders share fixed widths: Course, Reference 120px, Booked 96px, Status 108px, Total 88px, chevron 40px. Orders is one register with "Open n" and "Closed n" group rows. Below 1024px a row stacks into course, then reference and date on the left with total and status on the right. The training pages use the same widths where a value repeats:
 
-- Programme roster: Learner, Role 200px, Completed 96px, Attendance 136px (a 6px meter and the figure), Score 72px,
-  chevron. Group rows are the status ("In progress 7", "Completed 7", "Withdrawn 1") or, in the By role view, the
-  role with its counts. The column labels stick to the top of the window and are frosted; below 1024px a row stacks
-  and on phones each group row sticks instead, carrying "Programme · Group".
+- Programme roster: flexible Learner and Role columns beside fixed space for completion or status, attendance and score.
+  Group rows show either the status or the role with its counts. When the register has room for columns, its frosted
+  column labels stay in view. A narrow register stacks each learner's details and keeps the group heading in view.
 - A learner's enrolments: Programme (dates as its second line), Status 108px, Attendance 136px, Score 72px,
   Completed 96px, chevron. The enrolment the visitor came from is marked for assistive technology only.
-- People: Name, Role (the two share the free width 4:5), Programmes 120px (how many programmes a learner is or was
-  on), Latest 108px (their most recent enrolment's status as a plain word with no mark, or the date they completed it), chevron;
+- People: Name, Role, Programmes (how many programmes a learner is or was
+  on), Latest enrolment (its status and, when completed, its date), chevron;
   contacts show a quiet dash in the last two. Both come from the programmes' rosters, read once for the page. Group
   rows only in the All view: "Organisation contacts n", then "Learners n", or, with more than twenty learners, one
   group row per role in alphabetical order ("Paralegal 4"); a group whose rows a search removes is left out.
-  Below 1280px a row stacks: name with Latest on the right, then the role; Programmes stays on the person page. The
-  search field sits directly under the heading line and filters as you type.
+  On narrow rows, the name leads with Latest enrolment on the right, then the role; Programmes stays on the person page.
+  The search field sits under the views and filters as you type. A search with no matches offers one result message and Clear.
 - Reports' In progress by role: Role, In progress 136px, chevron; a role opens its learners in place (learner and
   attendance in the same two columns).
 
@@ -59,23 +58,23 @@ Values arrive from the page modules in `app/web` already formatted (see `app/web
 dates meter, average attendance and score and latest recorded completion; then In progress by role, then Finished
 programmes as one register, newest first (Programme with its dates as the 14px second line, Completed n of n,
 Attendance with its meter, Score, chevron; the whole row opens the programme and Back returns to it). The side column
-has the two twelve-month charts. "Compare results" (or "View results" for one) in the head's meta line opens the
-register and is left out when nothing has finished. The report check ("Check for
-updates") sits once, in the running programme's foot. "Compare results" is the head's meta-line link. A programme's
+has the two twelve-month charts. "Compare results" (or "View results" for one) in the worksheet jumps to the
+finished register. The report check ("Check for updates") sits once, in the running programme's foot.
+The role sections in Overview and Reports use the same heading, programme context and action placement.
+Overview shows a summary; Reports shows the worklist. A programme's
 band holds its course, dates and reference; its side column has Average attendance by role and Programme details. A
 person's side column has the completion record of the programme they were opened from (with Previous / Next while
 reviewing learners in progress), their details and the point of contact. People's side column is Learners by role,
 each row a link to that role's filter. People displays directory profile photos beside names when available.
 
-**Products and the course page.** Products is one register, "Course catalogue": Course (with the format as its 14px
-second line), Reference, List price, Booked units, chevron; the whole row opens the course with the row-title
-transition and returns to the row. The side column has Booked units by course (meters) and Formats (courses per
-format). The course page's band has the back link, the course as `h1`, format and reference as meta, and
+**Courses and the course page.** Courses has a Catalogue register with the course and its format, reference, and list
+price. The whole row opens the course and the return link restores that row. The side column shows Booked units by
+course. The course page's band has the back link, the course as `h1`, format and reference as meta, and
 four figures. Its main column is Your booking (only when opened from an order line: quantity, unit price, amount,
 and View programme when one programme uses the course) and Orders as a register. The side column is
-Point of contact and Programmes. No pictures, no breadcrumbs.
+Point of contact and Programmes.
 
-**Point of contact and My account.** Point of contact: the parent line links back (Overview, People or the learner), the contact's name is the `h1` and the role the meta. Main: Your question (only from a learner's completion record), How to reach them (Email and Call as action rows, then the prepared enquiry), What to share (one register of where to find a reference, with made-up examples). Side: Contact details, and the programme record when there is a question. My account: the person's name as `h1` and their access as meta. Main: Account details (with the account photo, and Support details as a disclosure with Copy), Appearance (the Dark mode switch), Session with Sign out. Side: links to the FAQ and Privacy, each carrying where the person came from.
+**Point of contact and My account.** Point of contact returns to the page and link that opened it. Its heading is the contact's name, followed by their role. Get in touch shows Email and Call as action rows. A learner completion enquiry includes the selected record and a prepared email. What to share describes which reference helps the training contact. My account is headed “My account”, with the current organisation where applicable. Account details contains the user's name, access and Support details. Appearance holds Dark mode, Session holds Sign out, and Help and privacy links keep the visitor's origin.
 
 **Admin.** The staff page has the data band; its sync time is in the side column's Data sync section. Main: Waiting for access and With access as
 registers (when the account was seen, an expandable Details link for both identifiers, and the access controls), then the Audit log as one
@@ -83,7 +82,7 @@ register: When, Action (event, outcome, classification), Details (page or starte
 each labelled, identifiers whole). Side: Data sync (state, upstream, portal, synced, the two actions), Records in the
 portal, Changed by the last sync. Every fact, form, live region and permission check is as before.
 
-**The FAQ, Privacy and the system pages.** No rail, the same sheet, centred. The parent line is the product name or the link back to where the visitor came from. The FAQ has four sections (signing in and access, finding records, privacy and security, the helpdesk), each question a disclosure; its side column is On this page. Privacy keeps prose at the 72-character measure and shows an example audit entry in the staff page's audit register. The signed-out and refusal pages have one section: a short paragraph and the action that helps, as an action row with a chevron.
+**The FAQ, Privacy and the system pages.** Signed-in help uses the portal rail. Public help and signed-out pages use the centred sheet. The FAQ groups questions under Signing in and access, Finding records, and Privacy and security. Its help panel offers Email IT helpdesk when an address is configured and Open email draft otherwise. Privacy explains the account and audit data stored, where it appears and when it is deleted. The signed-out and refusal pages give a short explanation and the next action.
 
 A line of facts ("5 orders · £13,994 in total") draws its dots in the stylesheet, in each fact's own left padding;
 the line is pulled left by that padding and clipped there, so a fact that wraps to a new line never starts with a dot
@@ -98,8 +97,7 @@ The speeds are the ladder in [`DESIGN.md`](../DESIGN.md#motion).
 - **Page to page.** Tabs, detail links and Back all crossfade the visible viewport where the browser supports it.
   The content stays at its captured scroll position during the fade. The navigation stays in place.
   Other browsers follow the link without page animation.
-- **Return to a record.** Browser Back to a roster or receipt restores focus to the opened row while preserving
-  scroll position.
+- **Return to a record.** The title-band link returns to the page and row that opened the record, with the originating filter or roster view. Browser Back restores the opened row and scroll position.
 - **Metrics.** Digits roll to their value once, when first seen. The server always renders the final number; the roll
   is built over it and removed afterwards, and nothing changes size.
 - **Account menu.** Rises 18px and scales from 98.5% while fading in. Beside the sidebar it opens directly above the
@@ -125,9 +123,10 @@ geometry. Under `prefers-reduced-motion: reduce`, page changes and acknowledgeme
 the disclosure opens and closes immediately.
 
 On devices with a fine pointer, links, rows, buttons and disclosures share the rail's 6% neutral hover tint.
-Use 10px corners and the 200ms acknowledgement timing for its fade. Entry fields respond to focus with a thin inset
-outline. Focus outlines use the secondary text colour throughout the portal. Record arrows move within their reserved
-track. Press reduces the opacity to 80%.
+Use 10px corners and the 200ms acknowledgement timing for its fade. Entry fields show a thin inset outline when
+keyboard focus is visible. People search uses a neutral rule on pointer focus and retains the outline for keyboard
+focus and when JavaScript is unavailable. Focus outlines use the secondary text colour. Record arrows move within
+their reserved track. Press reduces the opacity to 80%.
 
 ## Text is never cut
 

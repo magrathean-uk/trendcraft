@@ -56,7 +56,7 @@ def test_people_register_counts_programmes_and_groups_a_long_list_by_role(client
                WHERE p.customer_id = %s AND p.kind = 'learner' GROUP BY p.person_id""", [customers[customer]]).fetchall()
     headers = callers[customer]
     page = client.get("/people", headers=headers).text
-    assert '<span class="num people-programmes">Programmes</span><span class="people-latest">Latest</span>' in page
+    assert '<span class="num people-programmes">Programmes</span><span class="people-latest">Latest enrolment</span>' in page
     for learner in learners:
         row = re.search(rf'id="person-{learner["person_id"]}">(.*?)</a>', page, re.S).group(1)
         assert f'<span class="visually-hidden">Programmes </span>{learner["programmes"]}</span>' in row

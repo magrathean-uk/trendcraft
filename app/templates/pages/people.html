@@ -10,8 +10,8 @@
 {% block sheet_class %}{% endblock %}
 
 {% block band %}
-{{ page_head("People", meta="Organisation contacts and learners") }}
-{{ figures_strip(figures) }}
+{{ page_head("People") }}
+{{ figures_strip(figures, label="Organisation totals") }}
 {% endblock %}
 
 {% block content %}
@@ -25,11 +25,11 @@
   {%- set people_views %}
   <nav class="people-views" aria-label="People views" data-people-views>
     {%- for tab in views %}
-    <a class="people-view press" href="{{ tab.href }}"{% if tab.key == view %} aria-current="page"{% endif %}><span>{{ tab.label }}</span>{% if query %} <span class="learning-people-count tabular">{{ tab.count }}</span>{% endif %}</a>
+    <a class="people-view press" href="{{ tab.href }}"{% if tab.key == view %} aria-current="page"{% endif %}><span>{{ tab.label }}</span>{% if query and views[0].count != "0" %} <span class="learning-people-count tabular">{{ tab.count }}</span>{% endif %}</a>
     {%- endfor %}
   </nav>
   {%- endset %}
-  {% call sheet_section("People", "people-heading", end=people_views, extra_class="people") %}
+  {% call sheet_section("People directory", "people-heading", end=people_views, extra_class="people", hide_title=true) %}
     {%- if query or has_records %}
     <form class="people-search" action="/people" method="get" role="search" aria-label="People">
       <label class="visually-hidden" for="people-search">Search by name or role</label>
@@ -47,11 +47,11 @@
       {%- if role %}<p class="sheet-quiet people-role-filter"><strong>{{ role_count }}</strong> with role {{ role }}</p>{% endif %}
     </div>
     <div data-people-results>
-      {%- if view == "all" and query and not shown %}
-      <p class="sheet-empty empty-text"><span>No matching people.</span></p>
+      {%- if query and not shown %}
+      <p class="sheet-empty empty-text"><span>No matching {{ "people" if view == "all" else sections[0].title | lower }}.</span></p>
       {%- else %}
       <div class="register register-people{% if grouped %} register-people-grouped{% endif %}">
-        <div class="register-head" aria-hidden="true"><span>Name</span>{% if not grouped %}<span>Role</span>{% endif %}<span class="num people-programmes">Programmes</span><span class="people-latest">Latest</span><span></span></div>
+        <div class="register-head" aria-hidden="true"><span>Name</span>{% if not grouped %}<span>Role</span>{% endif %}<span class="num people-programmes">Programmes</span><span class="people-latest">Latest enrolment</span><span></span></div>
         {%- for section in sections if section.people or not (query and view == "all") %}
         <section class="people-group" data-people-key="{{ section.key }}" {% if view == "all" %}aria-labelledby="people-{{ section.key }}"{% else %}aria-label="{{ section.title }}"{% endif %}>
           {%- if view == "all" %}
@@ -71,7 +71,7 @@
               {%- if person.learner %}
               <span class="num tabular people-programmes"><span class="visually-hidden">Programmes </span>{{ person.programmes }}</span>
               <span class="people-latest">
-                {%- if person.latest and person.latest.date %}<span class="visually-hidden">Latest: </span><span class="visually-hidden people-latest-label">Completed </span><span class="tabular date">{{ person.latest.date }}</span>
+                {%- if person.latest and person.latest.date %}<span class="visually-hidden">Latest: </span><span class="people-latest-label">Completed </span><span class="tabular date">{{ person.latest.date }}</span>
                 {%- elif person.latest %}<span class="visually-hidden">Latest: </span><span class="people-latest-word">{{ person.latest.status }}</span>
                 {%- else %}<span class="people-none" aria-hidden="true">–</span><span class="visually-hidden">No enrolments</span>{% endif -%}
               </span>
@@ -85,8 +85,6 @@
           </ul>
           {%- elif role and not query %}
           <p class="sheet-empty empty-text"><span>No matching learners.</span></p>
-          {%- elif query %}
-          <p class="sheet-empty empty-text"><span>No matching {{ section.title | lower }}.</span></p>
           {%- else %}
           <p class="sheet-empty empty-text"><span>No {{ section.title | lower }} yet.</span></p>
           {%- endif %}

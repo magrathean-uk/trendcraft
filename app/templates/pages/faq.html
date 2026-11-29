@@ -68,7 +68,7 @@
       <p>Email your organisation’s IT helpdesk for help with sign-in or access. Your email app opens with the subject filled in, ready for their address.</p>
       {%- endif %}
     </div>
-    <ul class="sheet-list sheet-actions" role="list">{{ sheet_action(helpdesk_href, "Email IT helpdesk") }}</ul>
+    <ul class="sheet-list sheet-actions" role="list">{{ sheet_action(helpdesk_href, "Email IT helpdesk" if helpdesk_email else "Open email draft") }}</ul>
   {% endcall %}
 </aside>
 </div>

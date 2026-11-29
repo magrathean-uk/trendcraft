@@ -3,7 +3,7 @@
     Without it a customer would have no landing page and no single view of what needs following up.
 
     Context it expects, on top of base.html's:
-      figures, head_meta  the four figures (across the running programmes) and the head's meta line (see overview_meta in app/web/routes/overview.py)
+      figures           the four figures across the running programmes
       running_programmes  rows from overview_programmes, in programme_end_order: name, href, counts, role_coverage,
                           latest_completion, handover (dates and elapsed share, or None), dates_text, attendance, score
       lead              the programme whose roles are followed up (lead_programme in app/web/routes/programmes.py), or None
@@ -11,13 +11,13 @@
       next_session      None, or dict: title and optional when_text
       contact           None, or dict: name, role, email, phone, phone_href and href -#}
 {% extends "base.html" %}
-{% from "partials/_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, programme_progress, latest_completion, icon %}
+{% from "partials/_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, programme_progress, latest_completion, point_of_contact, icon %}
 {% from "partials/_record_rows.html" import order_register %}
 
 {% block sheet_class %}{% endblock %}
 
 {% block band %}
-{{ page_head("Overview", meta=head_meta) }}
+{{ page_head("Overview") }}
 {{ figures_strip(figures) }}
 {% endblock %}
 
@@ -52,7 +52,8 @@
   {%- if lead and lead.role_coverage and lead.role_coverage.groups %}
   {%- set coverage = lead.role_coverage %}
   {%- set return_id = 'overview-' ~ lead.href.split('?')[0].rsplit('/', 1)[-1] %}
-  {% call sheet_section("In progress by role", "overview-roles", extra_class="overview-roles") %}
+  {%- set all_roles %}<a class="sheet-link text-link press record-return-target" id="{{ return_id }}-all-roles" href="{{ coverage.href }}"><span>View all roles</span>{{ icon("arrow-right") }}</a>{% endset %}
+  {% call sheet_section("In progress by role", "overview-roles", end=all_roles, extra_class="overview-roles") %}
     <p class="sheet-quiet sheet-scope-line">{{ lead.name }}</p>
     <ul class="sheet-list" aria-label="Roles with learners in progress for {{ lead.name }}">
       {%- for group in coverage.groups[:4] %}
@@ -64,7 +65,6 @@
       </li>
       {%- endfor %}
     </ul>
-    <p class="sheet-foot"><a class="text-link icon-link press record-return-target" id="{{ return_id }}-all-roles" href="{{ coverage.href }}"><span>View all roles</span>{{ icon("arrow-right") }}</a></p>
   {% endcall %}
   {%- endif %}
 
@@ -78,16 +78,7 @@
   {%- endif %}
 
   {%- if contact %}
-  {% call sheet_section("Point of contact", "contact-heading", extra_class="overview-contact") %}
-    <a class="sheet-list-link sheet-contact press" href="{{ contact.href }}">
-      <span class="sheet-row-title"><span class="vt-title" data-vt-title>{{ contact.name }}</span></span>
-      {%- if contact.role %}<span class="sheet-row-sub">{{ contact.role }}</span>{% endif %}
-    </a>
-    <p class="sheet-foot sheet-contact-actions">
-      {%- if contact.email %}<a class="text-link icon-link press" href="mailto:{{ contact.email }}">{{ icon("mail") }}<span class="email">{{ contact.email }}</span></a>{% endif %}
-      {%- if contact.phone %}<a class="text-link icon-link press tabular" href="{{ contact.phone_href }}">{{ icon("phone") }}<span>{{ contact.phone }}</span></a>{% endif %}
-    </p>
-  {% endcall %}
+  {{ point_of_contact(dict(contact, href="/contact?from=overview"), "contact-heading", link_id="overview-point-of-contact", transition=true) }}
   {%- endif %}
 </aside>
 </div>

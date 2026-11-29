@@ -3,7 +3,6 @@
 # What would break without it: the Reports page would be missing and no one could see completion across programmes.
 
 import datetime
-from collections import Counter
 
 from fastapi import Request
 
@@ -68,11 +67,8 @@ def reports_values(programmes, learners):
     completion_detail = (f"{completed:,} of {plural(enrolled, 'enrolment', 'enrolments')} completed"
                          if enrolled else "No enrolments")
     primary = lead_programme([row for row in rows if row["state"]["label"] == "Running"])
-    states = Counter(row["state"]["label"] if row["state"]["label"] in ("Running", "Finished") else "Upcoming"
-                     for row in rows)
-    summary = [f"{states[label]:,} {label.lower()}" for label in ("Running", "Upcoming", "Finished") if states[label]]
-    return {"programmes": rows, "primary_report": primary, "totals": totals, "completion_detail": completion_detail, "scale": [100, 75, 50, 25, 0],
-            "summary": summary or None}
+    return {"programmes": rows, "primary_report": primary, "totals": totals,
+            "completion_detail": completion_detail, "scale": [100, 75, 50, 25, 0]}
 
 
 def reports_page(request: Request):

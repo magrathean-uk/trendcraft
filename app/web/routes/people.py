@@ -196,7 +196,7 @@ def people_page(request: Request):
     learner_roles = {(person["job_title"] or "").strip().casefold() for person in page["learners"]
                      if (person["job_title"] or "").strip()}
     people_figures = [
-        figure("People", number_text(len(page["contacts"]) + len(page["learners"]))),
+        figure("People", number_text(len(page["contacts"]) + len(page["learners"])), note="Organisation totals"),
         figure("Contacts", number_text(len(page["contacts"])), note="People you work with"),
         figure("Learners", number_text(len(page["learners"])), note="Enrolled in training"),
         figure("Roles", number_text(len(learner_roles)), note="Recorded learner roles"),
@@ -245,8 +245,10 @@ def read_person_programme_context(conn, request, person, source_key):
     programme = learner_programme(person, request.query_params.get("programme"))
     source = programme_source(request.query_params.get(source_key))
     origin = None
-    if programme and source == "products":
+    if programme and source in ("products", "orders"):
         origin = read_course_order_context(conn, request, programme["product_id"], "order_from")
+    if source == "orders" and not origin:
+        source = "reports"
     return programme, source, origin
 
 

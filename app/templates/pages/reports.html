@@ -16,11 +16,7 @@
 {%- endmacro %}
 
 {% block band %}
-{%- call page_head("Reports") -%}
-{%- set finished_count = programmes | selectattr("state.label", "equalto", "Finished") | list | length %}
-{%- if summary %}{{ summary | join(" · ") }}{% if finished_count %}<span aria-hidden="true"> · </span><a class="text-link press head-meta-link" href="#compare-results">{{ "View results" if finished_count == 1 else "Compare results" }}</a>{% endif %}
-{%- else %}No programmes yet{% endif -%}
-{%- endcall %}
+{{ page_head("Reports") }}
 {{ figures_strip(figures) }}
 {% endblock %}
 
@@ -31,6 +27,7 @@
 {%- set other_running = programmes | selectattr("state.label", "equalto", "Running") | rejectattr("follow_up_text") | list %}
 {%- set register_programmes = active + other_running + upcoming %}
 {%- set primary_review = primary_report.follow_up_text if primary_report else none %}
+{%- set results_link %}{% if finished %}<a class="sheet-link text-link press" href="#compare-results"><span>{{ "View results" if finished | length == 1 else "Compare results" }}</span>{{ icon("arrow-right") }}</a>{% endif %}{% endset %}
 {%- set refresh = '0' if request.query_params.get('refresh') == '1' else '1' %}
 <div class="sheet-grid">
 <div class="sheet-main">
@@ -54,8 +51,13 @@
       <p class="programme-latest">{{ latest_completion(latest, "programme-latest-" ~ loop.index0, name_id, "report-latest-link",
                                                       return_id ~ "-latest-" ~ latest.href.split('?')[0].rsplit('/', 1)[-1] if latest else none,
                                                       flag=is_priority) }}</p>
-      {%- if is_priority %}
-      <a class="text-link icon-link press report-check-link" href="/reports?refresh={{ refresh }}#programme-{{ programme.reference }}" data-report-check>{{ icon("refresh-cw") }}<span>Check for updates</span></a>
+      {%- if is_priority or (loop.first and finished) %}
+      <div class="report-foot-actions">
+        {%- if is_priority %}
+        <a class="text-link icon-link press report-check-link" href="/reports?refresh={{ refresh }}#programme-{{ programme.reference }}" data-report-check>{{ icon("refresh-cw") }}<span>Check for updates</span></a>
+        {%- endif %}
+        {{- results_link if loop.first }}
+      </div>
       {%- endif %}
     </div>
     {%- if is_priority %}
@@ -84,8 +86,8 @@
   {%- if lead and (lead.worklist or (lead.role_coverage and lead.role_coverage.groups)) %}
   {%- set return_id = 'report-' ~ lead.href.split('?')[0].rsplit('/', 1)[-1] %}
   {%- set all_roles %}<a class="sheet-link text-link press record-return-target" id="{{ return_id }}-all-roles" href="{{ lead.role_coverage.href }}"><span>View all roles</span>{{ icon("arrow-right") }}</a>{% endset %}
-  {%- set roles_title %}In progress by role <span class="sheet-scope">{{ lead.name }}</span>{% endset %}
-  {% call sheet_section(roles_title, "report-roles-heading", end=all_roles, extra_class="report-roles") %}
+  {% call sheet_section("In progress by role", "report-roles-heading", end=all_roles, extra_class="report-roles") %}
+    <p class="sheet-quiet sheet-scope-line">{{ lead.name }}</p>
     <p class="sheet-quiet report-opened" data-report-opened-roles hidden>When you opened this report</p>
     <ul class="register register-roles" role="list" aria-label="Learners in progress by role in {{ lead.name }}">
       <li class="register-head" aria-hidden="true"><span>Role</span><span class="num">In progress</span><span></span></li>
@@ -142,14 +144,14 @@
 {%- if programmes or training.completions or training.attendance %}
 <aside class="sheet-aside" aria-label="Completions and attendance">
   {%- if training.completions %}
-  {% call sheet_section("Completions across programmes", "report-completions") %}
+  {% call sheet_section("Completions across programmes", "report-completions", end=results_link if not register_programmes else none) %}
     <div class="sheet-body sheet-stack">
       <p class="sheet-quiet">{{ training.completions.period }}</p>
       {{ course_bars(training.completions, "report-completions", short=true) }}
     </div>
   {% endcall %}
   {%- elif programmes %}
-  {% call sheet_section("Completions across programmes", "report-completions") %}
+  {% call sheet_section("Completions across programmes", "report-completions", end=results_link if not register_programmes else none) %}
     <p class="sheet-empty empty-text"><span>No completions in the last twelve months.</span></p>
   {% endcall %}
   {%- endif %}

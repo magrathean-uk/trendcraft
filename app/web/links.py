@@ -17,11 +17,13 @@ def read_course_order_context(conn, request, product_id, source_key):
     if order is None:
         return None
     overview = request.query_params.get(source_key) == "overview"
-    receipt = learning_href(f"/orders/{order_id}", {"from": "overview" if overview else None})
+    paid_raw = request.query_params.get("paid_course")
+    paid_course = "other" if paid_raw == "other" else queries.uuid_text_or_none(paid_raw)
+    receipt = learning_href(f"/orders/{order_id}", {"from": "overview" if overview else None, "paid_course": paid_course})
     return {
         "href": f"{receipt}#line-{order['line_id']}", "reference": order["reference"],
         "section": "overview" if overview else "orders", "order": order_id,
-        "line": line_id if line_id == str(order["line_id"]) else None,
+        "line": line_id if line_id == str(order["line_id"]) else None, "paid_course": paid_course,
         "quantity": number_text(order["quantity"]), "unit_price": pounds_text(order["unit_price_pence"]),
         "amount": pounds_text(order["line_pence"]),
     }
@@ -31,7 +33,7 @@ def course_order_params(context, source_key):
     if context is None:
         return {}
     return {"order": context["order"], source_key: "overview" if context["section"] == "overview" else None,
-            "line": context["line"]}
+            "line": context["line"], "paid_course": context.get("paid_course")}
 
 
 def learning_href(path, context):
@@ -63,7 +65,7 @@ SECTION_CRUMBS = {
 
 
 def programme_params(source, origin=None, course_entry=None):
-    return {"from": source if source in ("overview", "products") else None,
+    return {"from": source if source in ("overview", "products", "orders") else None,
             **course_order_params(origin, "order_from"),
             "course_entry": "primary" if source == "products" and course_entry == "primary" else None}
 

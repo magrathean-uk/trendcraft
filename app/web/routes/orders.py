@@ -15,7 +15,7 @@ from app.web.charts import course_months, course_tokens, orders_by_course
 from app.web.errors import NotFound
 from app.web.formatting import UK_TIME, number_text, order_look, order_row, overdue_values, plural, pounds_text, share
 from app.web.gate import reject_control_ids, route_of, run_customer_request
-from app.web.links import SECTION_CRUMBS, learning_href
+from app.web.links import learning_href
 from app.web.render import NO_STORE, contact_override, contact_values, render_page, signed_in_values
 from app.web.routes.programmes import course_programme_row
 
@@ -92,12 +92,12 @@ def orders_values(orders, tokens=None):
             "paid_spend_total": pounds_text(paid_total) if paid_spend else None}
 
 
-def order_detail_values(order, from_overview, programmes=()):
-    """The order page's values; programmes (run on its courses) link through their course's line on this order."""
+def order_detail_values(order, from_overview, programmes=(), paid_course=None):
+    """The order page values, with programmes returning to their row on the order."""
     look = order_look(order["status"])
-    parent = {"order": order["order_id"], "from": "overview" if from_overview else None}
+    parent = {"order": order["order_id"], "from": "overview" if from_overview else None, "paid_course": paid_course}
     line_of = {line["product_id"]: str(line["line_id"]) for line in reversed(order["lines"])}  # a course's first line
-    origin = {"order": str(order["order_id"]), "section": "overview" if from_overview else "orders"}
+    origin = {"order": str(order["order_id"]), "section": "overview" if from_overview else "orders", "paid_course": paid_course}
     lines = [{"title": line["product_name"], "target": f"line-{line['line_id']}",
               "href": learning_href(f"/products/{line['product_id']}", {**parent, "line": line["line_id"]}),
               "reference": line["product_reference"],
@@ -112,7 +112,7 @@ def order_detail_values(order, from_overview, programmes=()):
             "course_scope": "this course" if len(line_of) == 1 else "these courses",
             "amount": pounds_text(order["total_pence"]), "date_text": short_date(order["ordered_on"]),
             "lines": lines, "programmes": [
-                course_programme_row(g, {**origin, "line": line_of[g["product_id"]]}, f"order-programme-{g['programme_id']}")
+                course_programme_row(g, {**origin, "line": line_of[g["product_id"]]}, f"order-programme-{g['programme_id']}", "orders")
                 for g in programmes if g["product_id"] in line_of]}
 
 
@@ -144,19 +144,21 @@ def orders_figures(orders):
     ]
 
 
+def paid_spend_source(paid_spend, target):
+    return next((source for course in paid_spend for source in course["sources"] if source["target"] == target), None)
+
+
 def orders_page(request: Request):
     caller, user, (page, stamp, products) = run_customer_request(
         request, lambda conn: (queries.read_orders_page(conn), queries.read_sync_stamp(conn), queries.read_products(conn)))
     values = orders_values(page["orders"], course_tokens(products))
     today = datetime.datetime.now(UK_TIME).date()
-    requested_source = request.query_params.get("paid_source")
-    paid_source = next(
-        (source["target"] for course in values["paid_spend"] for source in course["sources"]
-         if source["target"] == requested_source),
-        None,
-    )
+    source = paid_spend_source(values["paid_spend"], request.query_params.get("paid_source"))
+    paid_source = source["target"] if source else None
     override = contact_override()
     contact = contact_values(override or page["contact"])
+    if contact:
+        contact["href"] = learning_href("/contact", {"from": "orders", "paid_source": paid_source})
     return render_page(request, "pages/orders.html", **signed_in_values(caller, user, page["customer"], "orders", "Orders"),
                        order_contact=contact, paid_source=paid_source, sync_overdue=overdue_values(stamp),
                        figures=orders_figures(page["orders"]),
@@ -181,8 +183,7 @@ def order_page(request: Request, order_id: str):
         if not from_overview and course and page["order"] and page["order"]["status"] == "paid":
             target = f"paid-spend-{course}-{wanted}"
             values = orders_values(queries.read_orders(conn))
-            source = next((source for group in values["paid_spend"] for source in group["sources"]
-                           if source["target"] == target), None)
+            source = paid_spend_source(values["paid_spend"], target)
             if source:
                 page["paid_source"] = target
                 page["paid_line"] = urlsplit(source["href"]).fragment or None
@@ -193,20 +194,23 @@ def order_page(request: Request, order_id: str):
         db.write_audit("detail not found", "not-found page shown", route_of(request),
                        caller.tenant_id, caller.object_id, user.customer_id, order_id)
         raise NotFound()
-    order = order_detail_values(page["order"], from_overview, page["programmes"])
+    order = order_detail_values(page["order"], from_overview, page["programmes"], course if page["paid_source"] else None)
     section = "overview" if from_overview else "orders"
-    crumbs = [SECTION_CRUMBS["overview"]] if from_overview else [(f"/orders#{order['target']}", "Orders")]
+    crumbs = [(f"/#{order['target']}", "Overview")] if from_overview else [(f"/orders#{order['target']}", "Orders")]
     paid_return_href = None
     if page["paid_source"]:
         target = page["paid_source"]
         paid_return_href = f"/orders?paid_source={target}#{target}"
         if not page["paid_line"]:
             crumbs = [(paid_return_href, "Paid spend")]
+    contact = contact_values(contact_override() or page["contact"])
+    if contact:
+        contact["href"] = learning_href("/contact", {"from": "order", "order": wanted, "order_from": "overview" if from_overview else None, "paid_course": course if page["paid_source"] else None})
     return render_page(request, "pages/order_detail.html",
                        **signed_in_values(caller, user, page["customer"], section, order["title"]),
                        crumbs=crumbs, order=order, paid_line=page["paid_line"], paid_return_href=paid_return_href,
                        sync_overdue=overdue_values(page["stamp"]), figures=order_figures(order),
-                       order_contact=contact_values(contact_override() or page["contact"]))
+                       order_contact=contact)
 
 
 def order_document(request: Request, order_id: str):

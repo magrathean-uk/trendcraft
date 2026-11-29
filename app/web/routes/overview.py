@@ -58,13 +58,6 @@ def overview_programmes(programmes):
     return [row[1] for row in rows]
 
 
-def overview_meta(running):
-    """"2 programmes running" under the Overview title: the scope of the four figures, which count across them."""
-    if not running:
-        return "No programmes running"
-    return f"{plural(len(running), 'programme', 'programmes')} running"
-
-
 def overview_figures(running, attendance):
     """The four Overview figures, each across every running programme; each programme's own figures are in its section.
     attendance is the average recorded attendance over those programmes' enrolments, or None."""
@@ -103,7 +96,7 @@ def overview_page(request: Request):
     return render_page(
         request, "pages/overview.html", **signed_in_values(caller, user, page["customer"], "overview", "Overview"),
         sync_overdue=overdue_values(stamp),
-        figures=overview_figures(running, page["attendance"]), head_meta=overview_meta(running),
+        figures=overview_figures(running, page["attendance"]),
         recent_orders=[order_row(o) for o in page["recent_orders"]],
         running_programmes=running, lead=lead_programme(running),
         contact=contact_values(contact_override() or page["contact"]),

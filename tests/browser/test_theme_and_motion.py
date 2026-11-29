@@ -263,12 +263,13 @@ def test_page_transitions_run_both_ways(portal, browsers, engine):
     assert fade_signature() == standard_fade
     assert not any(each["name"] == "rise" for each in page.evaluate("window.__animations"))
     page.locator(".overview-contact a.sheet-list-link").click()
-    page.wait_for_url("**/contact")
+    page.wait_for_url(base + "/contact?from=overview")
     settle(page)
     assert fade_signature() == standard_fade
     page.locator("a.back-link").click()
-    page.wait_for_url(base + "/")
+    page.wait_for_url(base + "/#overview-point-of-contact")
     settle(page)
+    expect(page.locator("#overview-point-of-contact")).to_be_focused()
     assert fade_signature() == standard_fade
     assert disallowed_animations(page.evaluate("window.__animations")) == []
 

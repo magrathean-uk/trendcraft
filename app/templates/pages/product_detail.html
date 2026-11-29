@@ -58,7 +58,7 @@
 
 <aside class="sheet-aside" aria-label="Contact and programmes">
   {%- if course_contact %}
-  {{ point_of_contact(course_contact, "course-contact-title") }}
+  {{ point_of_contact(course_contact, "course-contact-title", link_id="course-contact") }}
   {%- endif %}
 
   {% call sheet_section("Programmes", "course-programmes", section_id="course-programme-list") %}

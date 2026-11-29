@@ -85,6 +85,7 @@
   padding-block: calc((var(--hit) - var(--lh-label)) / 2);
   margin-block: calc((var(--lh-label) - var(--hit)) / 2);
 }
+.report-foot-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s3); }
 .report-check-link { flex: none; }
 .report-opened { color: var(--warning); }
 .report-check-result {

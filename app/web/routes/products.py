@@ -10,7 +10,7 @@ from app.web.charts import course_usage
 from app.web.errors import NotFound
 from app.web.formatting import figure, number_text, order_look, overdue_values, plural, pounds_text, updated_values
 from app.web.gate import read_consistent_learning, reject_control_ids, run_customer_request
-from app.web.links import SECTION_CRUMBS, read_course_order_context
+from app.web.links import SECTION_CRUMBS, course_order_params, learning_href, read_course_order_context
 from app.web.render import contact_override, contact_values, render_page, signed_in_values
 from app.web.routes.programmes import course_programme_row
 
@@ -89,9 +89,12 @@ def product_page(request: Request, product_id: str):
         crumbs = [SECTION_CRUMBS[active_nav], (origin["href"], origin["reference"])]
     else:
         crumbs = [(f"/products#{product_view['target']}", "Courses")]
+    contact = contact_values(contact_override() or contact)
+    if contact:
+        contact["href"] = learning_href("/contact", {"from": "course", "course": wanted, **course_order_params(origin, "order_from")})
     return render_page(request, "pages/product_detail.html",
                        **signed_in_values(caller, user, page["customer"], active_nav, product["name"]),
                        crumbs=crumbs, product=product_view, booking=origin,
                        sync_overdue=overdue_values(stamp), figures=product_figures(product),
-                       course_contact=contact_values(contact_override() or contact),
+                       course_contact=contact,
                        learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"]))

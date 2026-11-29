@@ -8,28 +8,59 @@ from fastapi import Request
 
 from app import queries
 from app.dates import long_date, short_date
+from app.web.charts import course_tokens
 from app.web.formatting import uk_time, updated_values
 from app.web.gate import read_consistent_learning, run_customer_request
-from app.web.links import SECTION_CRUMBS, email_action, person_href, programme_params
+from app.web.links import (SECTION_CRUMBS, course_order_params, email_action, learning_href, person_href,
+                           programme_params, read_course_order_context)
 from app.web.render import contact_override, contact_values, render_page, signed_in_values
+from app.web.routes.orders import orders_values, paid_spend_source
 from app.web.routes.people import people_context, people_crumbs, read_person_programme_context
 from app.web.routes.programmes import programme_checkpoint
 
 
 def contact_page(request: Request):
-    from_people = request.query_params.get("from") == "people"
+    source = request.query_params.get("from")
+    from_people = source == "people"
     person_id = queries.uuid_text_or_none(request.query_params.get("person")) if from_people else None
+    order_id = queries.uuid_text_or_none(request.query_params.get("order")) if source == "order" else None
+    course_id = queries.uuid_text_or_none(request.query_params.get("course")) if source == "course" else None
+    requested_paid_source = request.query_params.get("paid_source") if source == "orders" else None
 
     def read(conn):
         page = queries.read_contact_page(conn, person_id)
         lineage = read_person_programme_context(conn, request, page["person"], "programme_from")
-        return page, lineage
+        order = queries.read_order_page(conn, order_id)["order"] if order_id else None
+        course = queries.read_product_page(conn, course_id)["product"] if course_id else None
+        origin = read_course_order_context(conn, request, course_id, "order_from") if course else None
+        paid_source = None
+        if requested_paid_source:
+            values = orders_values(queries.read_orders(conn), course_tokens(queries.read_products(conn)))
+            paid_source = paid_spend_source(values["paid_spend"], requested_paid_source)
+        return page, lineage, order, course, origin, paid_source
 
     requested_programme = queries.uuid_text_or_none(request.query_params.get("programme")) if person_id else None
-    caller, user, ((page, (programme, source, origin)), stamp) = run_customer_request(
+    caller, user, (values, stamp) = run_customer_request(
         request, lambda conn: read_consistent_learning(conn, read) if requested_programme else (read(conn), None))
+    page, (programme, programme_source, programme_origin), order, course, course_origin, paid_source = values
     active_nav, crumbs = "overview", [SECTION_CRUMBS["overview"]]
     question_context = None
+    if source == "overview":
+        crumbs = [("/#overview-point-of-contact", "Overview")]
+    elif source == "orders":
+        href = learning_href("/orders", {"paid_source": paid_source["target"] if paid_source else None})
+        active_nav, crumbs = "orders", [(href + "#order-help-contact", "Orders")]
+    elif source == "order" and order:
+        overview = request.query_params.get("order_from") == "overview"
+        active_nav = "overview" if overview else "orders"
+        paid_raw = request.query_params.get("paid_course")
+        paid_course = "other" if paid_raw == "other" else queries.uuid_text_or_none(paid_raw)
+        href = learning_href(f"/orders/{order_id}", {"from": "overview" if overview else None, "paid_course": paid_course})
+        crumbs = [SECTION_CRUMBS[active_nav], (href + "#order-contact", order["reference"])]
+    elif source == "course" and course:
+        active_nav = course_origin["section"] if course_origin else "products"
+        href = learning_href(f"/products/{course_id}", course_order_params(course_origin, "from"))
+        crumbs = [SECTION_CRUMBS[active_nav], (href + "#course-contact", course["name"])]
     if from_people:
         context = people_context(request)
         active_nav, crumbs = "people", people_crumbs(context)
@@ -42,9 +73,9 @@ def contact_page(request: Request):
                                     "completed_on_long": long_date(programme["completed_on"]) if programme["completed_on"] else None,
                                     "completed_on_iso": programme["completed_on"].isoformat() if programme["completed_on"] else None}
                 context = {"programme": programme["programme_id"],
-                           **programme_params(source, origin, request.query_params.get("course_entry")),
+                           **programme_params(programme_source, programme_origin, request.query_params.get("course_entry")),
                            "roster_view": "roles" if request.query_params.get("roster_view") == "roles" else None}
-                active_nav = origin["section"] if origin else source
+                active_nav = programme_origin["section"] if programme_origin else programme_source
                 crumbs = [SECTION_CRUMBS[active_nav]]
             crumbs.append((f"{person_href(person_id, context)}#provider-contact", person["full_name"]))
     contact = contact_values(contact_override() or page["contact"])

@@ -9,13 +9,16 @@ from tests.web.conftest import header_for, REFUSED_TENANT
 
 
 def test_signed_in_shell_names_the_product_without_a_second_heading(client, callers):
-    for path in ("/", "/orders", "/me"):
+    for path in ("/", "/orders", "/products", "/people", "/reports", "/me"):
         reply = client.get(path, headers=callers["A"])
         assert reply.status_code == 200
         assert '<a class="nav-item rail-brand press" href="/">' in reply.text
         assert '<a class="brand-compact press" href="/" aria-label="TrendCraft">' in reply.text
         assert "<span>TrendCraft</span></a>" in reply.text
         assert reply.text.count("<h1") == 1
+        if path != "/me":
+            page_head = reply.text.split("data-page-header>", 1)[1].split("</header>", 1)[0]
+            assert "head-meta" not in page_head, path
 
 
 def test_pages_without_the_shell_name_the_product_in_the_band(client, callers):

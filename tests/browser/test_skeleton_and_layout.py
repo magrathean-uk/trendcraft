@@ -372,26 +372,45 @@ def test_support_details_keyboard_fold_respects_motion_preference(portal, browse
         context.close()
 
 
-@pytest.mark.parametrize("width", (320, 955))
-def test_roster_columns_align_across_groups(portal, browsers, width):
+@pytest.mark.parametrize("width", (320, 390, 1024, 1280, 1440))
+@pytest.mark.parametrize("view", ("By status", "By role"))
+def test_roster_columns_align_across_groups(portal, browsers, width, view):
     context, base = new_context(browsers("chromium"), portal, "a", width, reduced_motion="reduce")
     try:
         page = context.new_page()
         page.goto(base + "/reports")
         programme = page.locator("a.report-programme-link").first.get_attribute("href")
         page.goto(base + programme)
+        page.get_by_role("link", name=view, exact=True).click()
         groups = page.locator(".roster-group")
         assert groups.count() >= 2
+        name = groups.locator(".learning-roster-row", has_text="Jack Jennings").locator(".roster-learner .sheet-row-title")
+        assert name.count() == 1
+        assert name.evaluate(r"""cell => {
+            const text = cell.firstChild;
+            const value = text.textContent;
+            return value.trim().split(/\s+/).every(word => {
+                const start = value.indexOf(word);
+                const range = document.createRange();
+                range.setStart(text, start);
+                range.setEnd(text, start + word.length);
+                return range.getClientRects().length === 1;
+            });
+        }""")
         rows = groups.locator(".learning-roster-row").count()
-        # Attendance and Score keep one right edge on every row of every group (and under the column labels).
+        header_visible = page.locator(".roster-head").is_visible()
+        if not header_visible:
+            attendance_label = groups.locator(".roster-attendance .roster-label").first
+            expect(attendance_label).to_have_css("position", "static")
+        # Attendance and Score keep one right edge on every row of every group (and under visible labels).
         for cell, label in ((".roster-attendance", 4), (".roster-score", 5)):
             positions = groups.locator(cell).evaluate_all(
                 "cells => cells.map(cell => cell.getBoundingClientRect().right)"
             )
-            if width >= 1024:
+            if header_visible:
                 positions += page.locator(f".roster-head > span:nth-child({label})").evaluate_all(
                     "cells => cells.map(cell => cell.getBoundingClientRect().right)")
-            assert len(positions) == rows + (1 if width >= 1024 else 0)
+            assert len(positions) == rows + (1 if header_visible else 0)
             assert max(positions) - min(positions) < 1, (width, cell, positions)
         arrows = groups.locator(".learning-roster-row .record-chevron").evaluate_all(
             "icons => icons.map(icon => icon.getBoundingClientRect().right)"

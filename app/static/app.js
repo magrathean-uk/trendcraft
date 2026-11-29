@@ -29,6 +29,11 @@
   if (peopleInput instanceof HTMLInputElement && peopleInput.form && isHtmlElement(peopleStatus)) {
     const form = peopleInput.form;
     const status = peopleStatus;
+    peopleInput.addEventListener("pointerdown", () => { form.dataset.pointerFocus = ""; });
+    peopleInput.addEventListener("blur", () => { delete form.dataset.pointerFocus; });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Tab") delete form.dataset.pointerFocus;
+    });
     const regions = ["[data-people-views]", "[data-people-clear]", "[data-people-filters]", "[data-people-roles]", "[data-people-results]"];
     let pending = 0;
     /** @type {AbortController | undefined} */

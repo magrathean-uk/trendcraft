@@ -111,7 +111,7 @@ def test_course_programme_counts_include_empty_programmes_and_are_customer_scope
         assert '<h2 class="sheet-title" id="course-contact-title">Point of contact</h2>' in response.text
         assert "A question about this course?" not in response.text
         orders = client.get("/orders", headers=callers["A"]).text
-        contact_section = re.compile(r'<a(?: id="[^"]+")? class="sheet-list-link sheet-contact press[^"]*" href="/contact">(.*?)</p>', re.S)
+        contact_section = re.compile(r'<a(?: id="[^"]+")? class="sheet-list-link sheet-contact press[^"]*" href="/contact\?[^"]+">(.*?)</p>', re.S)
         assert contact_section.search(response.text)[1] == contact_section.search(orders)[1]
         assert client.get(f"/products/{product_a}", headers=callers["B"]).status_code == 404
         assert client.get(f"/products/{product_b}", headers=callers["A"]).status_code == 404

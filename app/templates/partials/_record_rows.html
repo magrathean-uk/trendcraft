@@ -6,8 +6,8 @@
 {#- One order as a register row: Course, Reference, Ordered, Status, Total and a chevron, each in its own column so
     every value sits in the same place on every row. show_labels lists each course line with its format and units. -#}
 {% macro order_row(order, from_overview=false, show_labels=false) -%}
-<a class="row catalogue-order-row register-row{% if from_overview %} overview-order{% else %} record-return-target{% endif %} press"
-   href="{{ order.href }}{% if from_overview %}?from=overview{% endif %}"{% if not from_overview %} id="{{ order.target }}"{% endif %}>
+<a class="row catalogue-order-row register-row{% if from_overview %} overview-order{% endif %} record-return-target press"
+   href="{{ order.href }}{% if from_overview %}?from=overview{% endif %}" id="{{ order.target }}">
   <span class="catalogue-order-course">
     {%- if show_labels and order.purchase_lines %}
     <span class="catalogue-purchase-lines">

@@ -40,15 +40,15 @@ from app.web.links import (
 from app.web.render import render_page, signed_in_values
 
 
-def course_programme_row(g, origin, target):
+def course_programme_row(g, origin, target, source="products"):
     """A row of the Programmes register on a course or an order: the programme, its state and its learners."""
-    return {**programme_summary(g, datetime.datetime.now(UK_TIME).date(), "products", origin), "target": target,
+    return {**programme_summary(g, datetime.datetime.now(UK_TIME).date(), source, origin), "target": target,
             "enrolled": number_text(g["enrolled"]), "completed": number_text(g["completed"]), "has_enrolments": bool(g["enrolled"]),
             "in_progress": g["in_progress"], "withdrawn": g["withdrawn"]}
 
 
 def programme_source(value):
-    return value if value in ("overview", "products") else "reports"
+    return value if value in ("overview", "products", "orders") else "reports"
 
 
 def role_sections(rows):
@@ -93,6 +93,8 @@ def programme_checkpoint(row):
 
 
 def programme_crumbs(programme, source, origin, course_entry=None):
+    if source == "orders" and origin:
+        return [SECTION_CRUMBS[origin["section"]], (origin["href"].split("#", 1)[0] + f"#order-programme-{programme['programme_id']}", origin["reference"])]
     if source == "products":
         course = learning_href(f"/products/{programme['product_id']}", course_order_params(origin, "from"))
         target = "course-related-programme" if course_entry == "primary" else f"course-programme-{programme['programme_id']}"
@@ -298,7 +300,7 @@ def programme_page(request: Request, programme_id: str):
         page = queries.read_programme_page(conn, wanted)
         programme = page["programme"]
         origin = None
-        if programme and source == "products":
+        if programme and source in ("products", "orders"):
             origin = read_course_order_context(conn, request, programme["product_id"], "order_from")
         return page, origin
 
@@ -307,6 +309,8 @@ def programme_page(request: Request, programme_id: str):
     programme = page["programme"]
     if programme is None:
         raise NotFound()
+    if source == "orders" and not origin:
+        source = "reports"
     active_nav = origin["section"] if origin else source
     today = datetime.datetime.now(UK_TIME).date()
     return render_page(request, "pages/programme_detail.html",

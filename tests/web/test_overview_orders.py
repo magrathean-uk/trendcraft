@@ -35,7 +35,7 @@ def test_paid_spend_receipt_returns_to_the_source(client, callers, customers, ow
     malformed = client.get(f"/orders/{order_id}?paid_course=unexpected", headers=headers)
     assert f'href="/orders#order-{order_id}"' in malformed.text
     overview = client.get(f"/orders/{order_id}?from=overview&paid_course={course_id}", headers=headers)
-    assert 'class="back-link press" href="/"' in overview.text
+    assert f'class="back-link press" href="/#order-{order_id}"' in overview.text
     foreign_order = first_id("orders", "order_id", customers["B"])
     foreign = client.get(f"/orders/{foreign_order}?paid_course={course_id}", headers=headers)
     absent = client.get(f"/orders/{uuid.uuid4()}?paid_course={course_id}", headers=headers)
@@ -236,7 +236,7 @@ def test_brindlemoor_order_register_shows_course_names_without_thumbnails(client
 def test_order_help_uses_scoped_contact_and_honours_override(client, callers, monkeypatch):
     page = client.get("/orders", headers=callers["A"])
     assert 'id="order-help-contact"' in page.text
-    assert 'href="/contact"' in page.text
+    assert 'href="/contact?from=orders"' in page.text
     assert 'brindlemoor-orders-hannah.webp' not in page.text
     monkeypatch.setenv("PORTAL_CONTACT_OVERRIDE", "Alternative Contact|Support|help@example.invalid|")
     page = client.get("/orders", headers=callers["A"])
@@ -260,12 +260,12 @@ def test_order_page_states_each_fact_once_and_lists_the_programmes_on_its_course
     assert labels == ["Order total", "Ordered", "Status", "Booked units"]
     assert "Across 2 courses" in page
     assert ">Programmes on these courses<" in page
-    linked = re.findall(r'href="/programmes/([0-9a-f-]+)\?from=products&amp;order=' + str(order) + '&amp;line=[0-9a-f-]+"', page)
+    linked = re.findall(r'href="/programmes/([0-9a-f-]+)\?from=orders&amp;order=' + str(order) + '&amp;line=[0-9a-f-]+"', page)
     assert programmes and set(linked) == programmes
-    # Back from a programme walks through its course on this order.
+    # Back from a programme returns directly to its row on this order.
     programme = client.get(unescape(re.search(r'href="(/programmes/[^"]+)"', page).group(1)), headers=callers["A"]).text
     back = programme.split('<a class="back-link press"', 1)[1].split("</a>", 1)[0]
-    assert f"order={order}" in back and "/products/" in back
+    assert f'/orders/{order}#order-programme-{linked[0]}' in back
 
 
 def test_products_leave_the_counts_to_the_figures(client, callers):

@@ -184,6 +184,37 @@ def test_people_search_status_counts_the_rows_left(portal, browsers, engine):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
+def test_people_search_focus_and_empty_results_keep_their_context(portal, browsers, engine):
+    context, base = new_context(browsers(engine), portal, "a", 1440, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        page.goto(base + "/people")
+        # The figures are a definition list; its visible scope remains on the page during search.
+        expect(page.get_by_text("Organisation totals")).to_be_visible()
+        search = page.locator("#people-search")
+        page.get_by_role("link", name="Learners", exact=True).focus()
+        page.keyboard.press("Tab")
+        expect(search).to_be_focused()
+        expect(search).to_have_css("outline-width", "1px")
+        keyboard_outline = search.evaluate("field => getComputedStyle(field).outlineColor")
+        assert keyboard_outline != "rgba(0, 0, 0, 0)"
+        search.click()
+        expect(search).to_have_css("outline-color", "rgba(0, 0, 0, 0)")
+        page.get_by_role("button", name="Search", exact=True).focus()
+        page.keyboard.press("Shift+Tab")
+        expect(search).to_be_focused()
+        expect(search).to_have_css("outline-color", keyboard_outline)
+        search.fill("no matching person xyz")
+        expect(page.get_by_text("No matching people.")).to_be_visible()
+        expect(page.locator(".learning-people-count")).to_have_count(0)
+        expect(page.get_by_role("link", name="Clear", exact=True)).to_be_visible()
+        expect(page.get_by_text("Organisation totals")).to_be_visible()
+        expect(search).to_be_focused()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("engine", ENGINES)
 def test_people_search_after_a_switch_in_another_tab_reloads_the_whole_page(portal, browsers, urls, customers, engine):
     dual_starts_in_customer_a(urls, portal)
     names = customer_names(urls, customers)

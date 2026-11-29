@@ -5,14 +5,13 @@
     Context it expects, on top of base.html's: figures, sections (Open and Closed, each with orders),
     has_course_formats, order_activity, paid_spend, paid_spend_total, paid_source and order_contact. -#}
 {% extends "base.html" %}
-{% from "partials/_parts.html" import page_head, figures as figures_strip, sheet_section, meter, pounds, course_bars, icon %}
+{% from "partials/_parts.html" import page_head, figures as figures_strip, sheet_section, meter, pounds, course_bars, point_of_contact, icon %}
 {% from "partials/_record_rows.html" import order_register %}
 
 {% block sheet_class %}{% endblock %}
 
 {% block band %}
-{#- The counts are the figures' and the register's; the head line speaks only when there is nothing to count. -#}
-{{ page_head("Orders", meta=none if sections | sum(attribute="orders", start=[]) else "No orders yet") }}
+{{ page_head("Orders") }}
 {{ figures_strip(figures) }}
 {% endblock %}
 
@@ -75,18 +74,7 @@
   {%- endif %}
 
   {%- if order_contact %}
-  {% call sheet_section("Point of contact", "order-help-title", extra_class="overview-contact catalogue-order-help") %}
-    <a id="order-help-contact" class="sheet-list-link sheet-contact press record-return-target" href="{{ order_contact.href }}">
-      <span class="sheet-row-title">{{ order_contact.name }}</span>
-      {%- if order_contact.role %}<span class="sheet-row-sub">{{ order_contact.role }}</span>{% endif %}
-    </a>
-    {%- if order_contact.email or order_contact.phone %}
-    <p class="sheet-foot sheet-contact-actions">
-      {%- if order_contact.email %}<a class="text-link icon-link press" href="mailto:{{ order_contact.email }}">{{ icon("mail") }}<span class="email">{{ order_contact.email }}</span></a>{% endif %}
-      {%- if order_contact.phone %}<a class="text-link icon-link press tabular" href="{{ order_contact.phone_href }}">{{ icon("phone") }}<span>{{ order_contact.phone }}</span></a>{% endif %}
-    </p>
-    {%- endif %}
-  {% endcall %}
+  {{ point_of_contact(order_contact, "order-help-title", link_id="order-help-contact", extra_class="catalogue-order-help") }}
   {%- endif %}
 </aside>
 {%- endif %}
