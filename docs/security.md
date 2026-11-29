@@ -92,7 +92,7 @@ The session is a cookie named `__Host-portal-owner`: `Secure`, `HttpOnly`, `Same
 
 Where to look:
 
-- `app/owner_auth.py` lines 23-33 (`LIFETIME`, `ATTEMPT_LIMIT`, `HASH_SLOTS`, `HASH_WAIT`, `MAX_WAITING`), lines 78-106 (`config`), lines 109-117 (`_signature`), lines 125-142 (`session_identity`), lines 145-171 (`client_address`), lines 174-191 (`allow_attempt`), lines 210-223 (`account_for`), lines 226-278 (`HashSlots`) and lines 286-302 (`check_password`).
+- `app/owner_auth.py` lines 23-33 (`LIFETIME`, `ATTEMPT_LIMIT`, `HASH_SLOTS`, `HASH_WAIT`, `MAX_WAITING`), lines 78-106 (`config`), lines 109-117 (`_signature`), lines 125-142 (`session_identity`), lines 145-171 (`client_address`), lines 174-191 (`allow_attempt`), lines 210-223 (`account_for`), lines 226-291 (`HashSlots`) and lines 299-315 (`check_password`).
 - `app/web/routes/public.py` lines 51-54 (`owner_sign_in_page`), lines 57-92 (`owner_sign_in`) and line 47 (`delete_cookie`).
 - `app/web/gate.py` line 34 (`session_identity`).
 - `infra/sign-in.sh` lines 62-72 (`check_owner_reference`).

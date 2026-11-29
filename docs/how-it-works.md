@@ -110,7 +110,7 @@ There is one environment on Azure, production, at https://trendcraft.hu. There i
 
 ## 5. The health check
 
-`/healthz` is open without sign-in. It answers "ok" (status 200) with the seconds since the last sync and the running commit, but only when the database hands over a connection within 3 seconds, answers within a further 3 seconds, and the last sync is less than 2 hours old. Otherwise it answers "degraded" (status 503) and nothing else (`app/web/routes/health.py`, `healthz`). So it catches both "the database is down" and "the sync has stopped". Every release smoke-tests it; nothing else calls it on a schedule.
+`/healthz` is open without sign-in. It answers "ok" (status 200) with the seconds since the last sync and the running commit, but only when the database hands over a connection within 3 seconds, answers within a further 3 seconds, and the last sync is less than 2 hours old. Otherwise it answers "degraded" (status 503) and nothing else (`app/web/routes/health.py`, `healthz`). So it catches both "the database is down" and "the sync has stopped". During password setup it can also confirm the running app loaded the intended settings by returning a per-run revision. Every release smoke-tests it; nothing else calls it on a schedule.
 
 The app sends no telemetry from inside itself. Errors go to the server log with the error type and the request path, never the error's message.
 
