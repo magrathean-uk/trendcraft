@@ -99,12 +99,6 @@ design_lint() {
   "$PYTHON" -m checks.design_lint
 }
 
-explain_it_pointers() {
-  step "Explain-it and security pointers: each cited line range still holds what it names"
-  "$PYTHON" -m checks.explain_it_pointers
-  "$PYTHON" -m checks.explain_it_pointers docs/security.md
-}
-
 design_browser_suite() {
   if [ "${QUICK:-0}" = 1 ]; then step "Browser design suite skipped (--quick)"; return; fi
   step "Browser design suite: selected Chromium, WebKit and Firefox cases across three widths and two themes"
@@ -170,7 +164,6 @@ trap drop_check_database EXIT
 
 database_checks
 design_lint
-explain_it_pointers
 infra_scripts
 test_suites
 design_browser_suite

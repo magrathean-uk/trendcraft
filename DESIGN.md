@@ -1,6 +1,6 @@
 # TrendCraft design system
 
-TrendCraft is a workspace where a training provider's clients find their orders, courses, people and programme results. It is built to read like a ledger: one ruled sheet per page, values in fixed columns, few colours, quiet motion. [`docs/design.md`](docs/design.md) covers how the templates build it and how the checks enforce it.
+TrendCraft is a workspace where a training provider's clients find their orders, courses, people and programme results. It is built to read like a ledger: one ruled sheet per page, values in fixed columns, few colours, quiet motion.
 
 ## Rules
 
