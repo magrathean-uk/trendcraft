@@ -155,7 +155,7 @@ def test_how_it_works_describes_several_memberships_and_one_working_customer(cli
 
 
 def test_the_design_notes_say_where_the_switcher_needs_javascript():
-    design = (pathlib.Path(__file__).resolve().parent.parent / "DESIGN.md").read_text(encoding="utf-8")
+    design = (pathlib.Path(__file__).resolve().parent.parent.parent / "DESIGN.md").read_text(encoding="utf-8")
     switcher = next(line for line in design.splitlines() if line.startswith("- **Organisation switcher.**"))
     assert "needs JavaScript" in switcher, "on a phone its only way in is the scripted account menu"
 

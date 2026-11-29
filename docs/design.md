@@ -154,7 +154,7 @@ It fails, naming the file and line, on:
 
 ## What the browser suite checks
 
-`tests/test_design_browser.py` adds what a text scan cannot see. It starts the real app (with `ENV=local`, the local
+`tests/browser/` adds what a text scan cannot see. It starts the real app (with `ENV=local`, the local
 identity shim and the throwaway test database), opens every page as a customer, as staff and as nobody on Chromium,
 WebKit and Firefox at 390, 820 and 1440px in light and dark, and checks: no sideways scroll, no clipped or shortened
 text, no console or network error, no layout shift after load, text contrast, clickable targets and response to the first

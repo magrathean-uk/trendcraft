@@ -91,7 +91,7 @@ database_checks() {
 test_suites() {
   step "Test suites (each run makes and drops its own database)"
   unset DATABASE_URL OWNER_DATABASE_URL
-  "$PYTHON" -m pytest -q tests --ignore=tests/test_design_browser.py
+  "$PYTHON" -m pytest -q tests --ignore=tests/browser
 }
 
 design_lint() {
@@ -112,7 +112,7 @@ design_browser_suite() {
   "$PYTHON" -m playwright install chromium firefox webkit >"$log" 2>&1 \
     || { cat "$log" >&2; rm -f "$log"; stop "the test browsers could not be installed (output above)."; }
   rm -f "$log"
-  "$PYTHON" -m pytest -q tests/test_design_browser.py
+  "$PYTHON" -m pytest -q tests/browser
 }
 
 # Stand-in az and curl come first on PATH and write down every call; a dry run must make none.
