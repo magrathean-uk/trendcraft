@@ -138,6 +138,10 @@ Re-running `sign-in.sh` keeps the client secret and registers the callbacks for 
 
 `PORTAL_OWNER_AUTH` holds the owner's account and, optionally, up to four more, each with its own username, password verifier, tenant ID, object ID and display name; usernames and verifiers live only in the vault. Without the setting the password form answers not found. Adding or removing an account changes only the secret; App Service reads the new value when an app setting next changes, which restarts the app. Removing an account ends its sessions. Run `infra/sign-in.sh` only with `--owner-access` while the owner password logins are in use. Without it the site switches to `RedirectToLoginPage` and `/owner/sign-in` is sent to Microsoft.
 
+### Recovering portal access
+
+An active staff user can re-enable an account in Admin. If staff access must be recovered through the database, connect as `portal_owner` using the production database procedure. In one transaction run `SET LOCAL ROLE portal_ops`, identify the intended user by tenant and object ID, and clear `app_users.disabled_at` for that row. Verify the affected row before committing. Keep account-status enforcement when reverting Admin presentation changes, since earlier application builds do not check `disabled_at`.
+
 ## Custom domain and certificate
 
 The site is served at `https://trendcraft.hu`, bound to the web app as a custom hostname with a TLS certificate that was uploaded by hand. It is not an App Service managed certificate, so Azure does not renew it. **It expires on 26 February 2027.** It covers `trendcraft.hu` only; `www.trendcraft.hu` is redirected to it by a Cloudflare rule. The DNS records are managed in Cloudflare, outside these scripts.

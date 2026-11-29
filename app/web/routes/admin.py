@@ -222,7 +222,15 @@ def set_account_state(request: Request, user_id: str = Form(""), disabled: str =
     if not user_id or disabled not in ("true", "false") or confirm != "yes" or (disabled == "true" and user_id == str(staff.user_id)):
         raise NotFound()
     with db.staff_transaction(staff, web_request=True) as conn:
-        if not queries.user_exists_for_staff(conn, user_id):
+        # Lock both accounts in a consistent order so two staff cannot disable each other concurrently.
+        rows = conn.execute(
+            """SELECT user_id, is_staff, disabled_at FROM app_users
+               WHERE user_id IN (%s, %s) ORDER BY user_id FOR UPDATE""",
+            (staff.user_id, user_id),
+        ).fetchall()
+        locked = {str(row["user_id"]): row for row in rows}
+        actor = locked.get(str(staff.user_id))
+        if not actor or not actor["is_staff"] or actor["disabled_at"] is not None or user_id not in locked:
             raise NotFound()
         changed = db.set_user_disabled(conn, user_id, disabled == "true")
         if changed:
