@@ -10,7 +10,7 @@
 #   CHECK_DATABASE      name of the throwaway database for the build check (default: portal_check;
 #                       must start with portal_check, because it is dropped on every run)
 #
-# ./check.sh --quick skips the browser design suite (about six minutes on three engines).
+# ./check.sh --quick skips the browser design suite.
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -106,7 +106,7 @@ explain_it_pointers() {
 
 design_browser_suite() {
   if [ "${QUICK:-0}" = 1 ]; then step "Browser design suite skipped (--quick)"; return; fi
-  step "Browser design suite: Chromium, WebKit and Firefox at 390, 820 and 1440 px, light and dark"
+  step "Browser design suite: selected Chromium, WebKit and Firefox cases across three widths and two themes"
   local log
   log="$(mktemp)"
   "$PYTHON" -m playwright install chromium firefox webkit >"$log" 2>&1 \

@@ -92,3 +92,4 @@ The design system itself is in [`DESIGN.md`](../DESIGN.md); these are the choice
 - **Help pages use made-up examples, checked against every customer's records.** A shared page must not show one customer's references.
 - **The public help page is the FAQ at `/faq`; `/how-it-works` still answers.** Old links keep working.
 - **When the last sync is more than two hours old, one "Sync overdue" line runs across the top of the worksheet.** A stamp on every page head repeated itself; the warning appears only when it matters.
+- **Use representative browser combinations for the page sweep.** Every page still gets layout, first-click and reduced-motion checks across all three engines. Run focused tests during a fix and `./check.sh` for a release.

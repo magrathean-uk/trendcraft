@@ -156,9 +156,12 @@ It fails, naming the file and line, on:
 
 ## What the browser suite checks
 
-`tests/browser/` adds what a text scan cannot see. It starts the real app (with `ENV=local`, the local
-identity shim and the throwaway test database), opens every page as a customer, as staff and as nobody on Chromium,
-WebKit and Firefox at 390, 820 and 1440px in light and dark, and checks: no sideways scroll, no clipped or shortened
+`tests/browser/` starts the real app with the local identity shim and a throwaway test database. It opens every
+page as the appropriate customer, staff user or signed-out visitor. The page sweep uses seven layout cases per page
+across Chromium, WebKit and Firefox, covering 390, 820 and 1440px in both light and dark. It uses five first-click
+cases per page and checks reduced motion on all three engines. Use `pytest -k` to run just the matching cases.
+
+The browser suite checks for sideways scroll, clipped or shortened
 text, no console or network error, no layout shift after load, text contrast, clickable targets and response to the first
 real click, only transform and opacity animate, reduced motion means nothing moves, the first paint follows the
 stored theme (light when none is stored), the ruled sheet holds on the root pages and on every record page (one band
@@ -166,7 +169,7 @@ height, the outer lines and the column divider at one x on every page and reachi
 the band's edge, heading lines level under the band, every text edge 24px inside its line, the hover tint 12px short
 of the lines, every twelve-month chart in one row), the small capitals reach 4.5:1 in both themes,
 page transitions run in both directions, the charts draw in once, and the staff
-page updates in place. The page sweep runs one browser per thread, so the whole suite takes a few minutes.
+page updates in place. The page sweep runs one browser per thread.
 
 The clipped-text check (`CLIPPED_TEXT` in that file) fails a page if the document scrolls sideways, or if any visible
 element holding text is wider than its box (`scrollWidth > clientWidth + 1`), is taller than a box that clips
