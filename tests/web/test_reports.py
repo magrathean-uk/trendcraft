@@ -10,6 +10,7 @@ import pytest
 from app import cli, data, db
 from app.web import formatting
 from app.web import render
+from app.web import charts
 from tests.conftest import as_ops, connect
 from tests.web.conftest import first_id
 
@@ -297,7 +298,7 @@ def test_reports_always_has_the_attendance_section(client, callers, monkeypatch)
 
     for letter in ("A", "B"):
         assert 'id="attendance"' in client.get("/reports", headers=callers[letter]).text
-    real = main.training_values
+    real = charts.training_values
 
     def no_monthly_attendance(page, today):
         return {**real(page, today), "attendance": None}
