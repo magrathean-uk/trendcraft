@@ -14,7 +14,7 @@ from app.web.render import STATIC_VERSIONS
 from app.web.stylesheets import BUNDLE_TEXT, BUNDLE_VERSIONS
 
 FORM_BODY_LIMIT = 64 * 1024
-FORM_POST_PATHS = {"/switch", "/admin/assign", "/admin/access"}
+FORM_POST_PATHS = {"/switch", "/admin/assign", "/admin/access", "/admin/state"}
 
 
 class FormBodyLimit:
