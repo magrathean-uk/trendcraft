@@ -96,6 +96,12 @@ class SecurityHeaders:
         await self.app(scope, receive, send_with_headers)
 
 
+def etag_matches(header, etag):
+    """True when an If-None-Match header names this ETag: a list of validators, weak ones and * all count."""
+    tags = [tag.strip() for tag in header.split(",")]
+    return "*" in tags or any(tag.removeprefix("W/") == etag for tag in tags)
+
+
 def stylesheet_bundle_route(name):
     """The handler for one stylesheet bundle, held in memory. It is registered before the static mount so the mount
     never shadows it; the cache rule is the one the static files get."""
@@ -105,7 +111,7 @@ def stylesheet_bundle_route(name):
     async def serve(request: Request):
         fingerprinted = ("v", version) in request.query_params.multi_items()
         headers = {"Cache-Control": STATIC_FINGERPRINTED_CACHE if fingerprinted else STATIC_OTHER_CACHE, "ETag": etag}
-        if request.headers.get("if-none-match") == etag:
+        if etag_matches(request.headers.get("if-none-match", ""), etag):
             return Response(status_code=304, headers=headers)
         return Response(body, media_type="text/css", headers=headers)
 

@@ -37,6 +37,9 @@ def test_the_bundle_fingerprint_follows_its_content_and_only_that_fingerprint_is
     assert client.get("/static/portal.css").headers["cache-control"] == "public, max-age=3600"
     again = client.get(portal, headers={"If-None-Match": current.headers["etag"]})
     assert again.status_code == 304 and again.headers["cache-control"].endswith("immutable")
+    for validator in ("W/" + current.headers["etag"], '"something-else", ' + current.headers["etag"], "*"):
+        assert client.get(portal, headers={"If-None-Match": validator}).status_code == 304, validator
+    assert client.get(portal, headers={"If-None-Match": '"something-else"'}).status_code == 200
     assert client.head(portal).status_code == 200
     assert client.get("/static/portal.css/").status_code == 404
     assert client.get("/static/css/base.css").status_code == 200  # the readable source files stay served
