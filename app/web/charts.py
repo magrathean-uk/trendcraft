@@ -126,18 +126,17 @@ def completions_by_course(rosters, today):
 
 
 def orders_by_course(orders, products, today):
-    """Orders placed in the last twelve months by month and course. An order is counted once, under the course of its
-    largest line (by amount, then catalogue order), so each month's parts add up to its number of orders."""
+    """Orders placed in the last twelve months by month and course. An order is counted once, under the course the
+    Orders list shows first for it (its first line in course-name order), so each month's parts add up to its number
+    of orders."""
     first = month_start(today, -11)
-    order = {str(product["product_id"]): index for index, product in enumerate(products)}
     counts = {}
     for row in orders:
         day = row["ordered_on"]
         if not day or not first <= day <= today:
             continue
         lines = [line for line in row.get("purchase_lines") or [] if line.get("product_id")]
-        main = min(lines, key=lambda line: (-(line.get("quantity") or 0) * (line.get("unit_price_pence") or 0),
-                                            order.get(str(line["product_id"]), len(order)))) if lines else None
+        main = lines[0] if lines else None
         counts.setdefault(month_start(day), Counter())[str(main["product_id"]) if main else "none"] += 1
     return counts
 
