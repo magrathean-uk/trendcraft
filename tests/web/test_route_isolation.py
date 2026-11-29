@@ -23,7 +23,8 @@ from tests.web.conftest import CANARY_COLUMNS, first_id, object_id_in
 
 
 # Routes anyone may open without signing in. Nothing on them depends on a customer.
-PUBLIC_ROUTES = {"/healthz", "/healthz/", "/privacy", "/faq", "/how-it-works", "/signed-out", "/favicon.ico", "/robots.txt", "/static"}
+PUBLIC_ROUTES = {"/healthz", "/healthz/", "/privacy", "/faq", "/how-it-works", "/signed-out", "/favicon.ico", "/robots.txt", "/static",
+                 "/static/portal.css", "/static/sign-in.css"}
 
 # Public only while the setting that adds it is on (off under the tests).
 PUBLIC_ROUTES_WHEN_ON = {"/local/switch/{label}": identity.shim_is_enabled}

@@ -12,6 +12,7 @@ the Python that formats values for a page (the browser suite checks the rendered
 tokens.css itself may only define custom properties (and color-scheme).
 """
 
+import ast
 import pathlib
 import re
 import sys
@@ -205,6 +206,41 @@ def check_page_formatting(text, report):
             report(match.start(), "ellipsis in a formatted value (show the whole value)")
 
 
+def read_bundles(path):
+    """The BUNDLES literal in app/web/stylesheets.py (read without importing the app): {bundle: [css file names]}."""
+    if not path.exists():
+        return {}
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "BUNDLES" for target in node.targets):
+            return {name: list(sources) for name, sources in ast.literal_eval(node.value).items()}
+    return {}
+
+
+def check_bundles(root, css_dir, bundles_path, failures):
+    """Every stylesheet under css/ is in exactly one bundle list (tokens.css opens every bundle, so it is in all of them)."""
+    bundles = read_bundles(bundles_path)
+    shown = bundles_path.relative_to(root)
+    if not bundles:
+        failures.append(f"{shown}: no BUNDLES list of stylesheets (the pages would load no styles)")
+        return
+    homes = {}
+    for bundle, sources in bundles.items():
+        for name in sources:
+            homes.setdefault(name, []).append(bundle)
+        if "tokens.css" in sources and sources[0] != "tokens.css":
+            failures.append(f"{shown}: {bundle} must start with tokens.css (every other file reads its tokens)")
+        if "tokens.css" not in sources:
+            failures.append(f"{shown}: {bundle} does not include tokens.css")
+    for name, in_bundles in sorted(homes.items()):
+        if not (css_dir / name).exists():
+            failures.append(f"{shown}: {name} is listed in {', '.join(in_bundles)} but app/static/css/{name} does not exist")
+        elif len(in_bundles) != (len(bundles) if name == "tokens.css" else 1) or len(set(in_bundles)) != len(in_bundles):
+            failures.append(f"{shown}: {name} must be in exactly one bundle list, found in {', '.join(in_bundles)}")
+    for path in sorted(css_dir.glob("*.css")):
+        if path.name not in homes:
+            failures.append(f"{path.relative_to(root)}: in no bundle list in {shown} (a stylesheet nothing loads does nothing)")
+
+
 def lint(root):
     root = pathlib.Path(root)
     static, templates = root / "app" / "static", root / "app" / "templates"
@@ -225,10 +261,7 @@ def lint(root):
     for path in stylesheets:
         text = path.read_text(encoding="utf-8")
         check_stylesheet(text, reporter(path, text), has_focus_visible_outline)
-    linking = "".join((templates / name).read_text(encoding="utf-8") for name in ("base.html", "system/sign_in.html") if (templates / name).exists())
-    for path in [tokens_path, *stylesheets]:
-        if path.exists() and linking and f"'{path.relative_to(static).as_posix()}'" not in linking:
-            failures.append(f"{path.relative_to(root)}: no link tag in base.html or system/sign_in.html (a stylesheet nothing loads does nothing)")
+    check_bundles(root, static / "css", root / "app" / "web" / "stylesheets.py", failures)
     for path in sorted(static.glob("*.js")):
         text = path.read_text(encoding="utf-8")
         check_script(text, reporter(path, text))
