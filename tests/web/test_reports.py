@@ -9,6 +9,7 @@ import pytest
 
 from app import cli, data, db
 from app.web import formatting
+from app.web import render
 from tests.conftest import as_ops, connect
 from tests.web.conftest import first_id
 
@@ -61,7 +62,7 @@ def test_learning_sync_and_status_context(client, callers, customers, owner_conn
     in_progress = next(row for row in rows if row["status"] == "in progress")
     completed = next(row for row in rows if row["status"] == "completed")
     contexts = []
-    original_render = main.render_page
+    original_render = render.render_page
     original_stamp = data.read_sync_stamp
     stamp_reads = []
 
@@ -108,7 +109,7 @@ def test_learning_read_retries_when_sync_commits_mid_request(client, callers, ur
     person = "59bf1b6f-439a-4336-97c1-145dc71506f5"
     programme = "a4c7b49e-8dbb-47a0-891b-424a4e0f7805"
     original_read = data.read_programme
-    original_render = main.render_page
+    original_render = render.render_page
     contexts = []
     applied = []
 
@@ -203,11 +204,11 @@ def test_reports_latest_completion_is_scoped_and_uses_recorded_dates(client, cal
                WHERE e.customer_id = %s AND e.status = 'completed' AND e.completed_on IS NOT NULL
                ORDER BY e.programme_id, e.completed_on DESC, e.person_id""", [customers["B"]]).fetchall()
     contexts = []
-    render = main.render_page
+    original_render = render.render_page
 
     def capture(request, template, **values):
         contexts.append(values)
-        return render(request, template, **values)
+        return original_render(request, template, **values)
 
     monkeypatch.setattr(main, "render_page", capture)
     try:

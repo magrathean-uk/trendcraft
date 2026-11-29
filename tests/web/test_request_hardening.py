@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app import db, main, paths
 from app.main import create_app
+from app.web import render
 from tests.web.test_request_flow import ALLOWED_TENANT, header_for
 
 
@@ -62,19 +63,19 @@ def test_the_templates_have_no_inline_script_or_event_handler_for_the_policy_to_
 
 
 def test_the_app_does_not_compress_its_own_responses(client):
-    for path in ("/faq", main.static_url("app.css")):
+    for path in ("/faq", render.static_url("app.css")):
         reply = client.get(path, headers={"Accept-Encoding": "gzip"})
         assert "content-encoding" not in reply.headers and "vary" not in reply.headers
 
 
 def test_static_files_are_cached_for_a_year_only_under_their_current_fingerprint(client):
-    current = client.get(main.static_url("app.js"))
+    current = client.get(render.static_url("app.js"))
     assert current.headers["cache-control"] == "public, max-age=31536000, immutable"
     stale = client.get("/static/app.js?v=0000000000000000")
     assert stale.headers["cache-control"] == "public, max-age=3600"
     bare = client.get("/static/app.js")
     assert bare.headers["cache-control"] == "public, max-age=3600"
-    again = client.get(main.static_url("app.js"), headers={"If-None-Match": current.headers["etag"]})
+    again = client.get(render.static_url("app.js"), headers={"If-None-Match": current.headers["etag"]})
     assert again.status_code == 304 and again.headers["cache-control"].endswith("immutable")
     assert client.get("/static/nothing.css").headers.get("cache-control") != "public, max-age=31536000, immutable"
 
