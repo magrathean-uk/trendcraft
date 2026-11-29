@@ -215,11 +215,8 @@
   --sign-in-radius: 6px;
   --sign-in-measure: 22rem;
   --sign-in-mark: 20px; /* the TrendCraft mark beside the wordmark */
-  --sign-in-gap: 40px; /* between the headline block and the button's top */
   --sign-in-focus-offset: 3px;
   --sign-in-wordmark-track: .01em;
-  --fs-sign-in-title: 2rem; --lh-sign-in-title: 2.5rem; /* 32/40 */
-  --fs-sign-in-copy: 1rem; --lh-sign-in-copy: 1.5rem; /* 16/24 */
   /* The four squares of the Microsoft mark */
   --ms-red: #F25022;
   --ms-green: #7FBA00;

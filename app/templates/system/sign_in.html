@@ -1,6 +1,6 @@
 {#- Public front door for people visiting the portal before sign-in.
     A standalone dark page (no shell, rail or script): it shares only partials/_head.html and the mark with the app. Styled by css/sign-in.css.
-    Rendered by overview_page when there is no platform identity or local stand-in; the owner fallback is never shown here.
+    Rendered by overview_page for signed-out visitors; it links to password sign-in when enabled.
     Without it visitors would be sent directly to the sign-in provider. -#}
 {%- from "partials/_parts.html" import brand_mark -%}
 <!doctype html>
@@ -17,14 +17,13 @@
   <span class="sign-in-wordmark">{{ brand_mark() }}<span>{{ product_name }}</span></span>
 </header>
 <main class="sign-in-main" id="content">
-  <section class="sign-in-panel" id="portal-sign-in" aria-labelledby="sign-in-title">
-    <h1 class="sign-in-title" id="sign-in-title">Sign in</h1>
-    <p class="sign-in-copy">Your organisation’s training orders, programmes and results. Use your work account.</p>
+  <div class="sign-in-panel" id="portal-sign-in">
     <a class="sign-in-button" href="/.auth/login/aad?post_login_redirect_uri=%2F">
       <span class="sign-in-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
       <span>Continue with Microsoft</span>
     </a>
-  </section>
+    {% if admin_sign_in %}<a class="sign-in-admin" href="/owner/sign-in">Admin sign in</a>{% endif %}
+  </div>
 </main>
 <footer class="sign-in-footer">
   <a href="/faq">FAQ</a>

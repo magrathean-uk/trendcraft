@@ -127,12 +127,12 @@ def test_public_landing_shows_only_microsoft_sign_in_without_opening_customer_da
     assert "<title>Sign in · TrendCraft</title>" in reply.text
     assert '<meta name="description" content="TrendCraft shows' in reply.text
     assert '<meta name="theme-color" content="#070B16">' in reply.text
-    assert ">Sign in</h1>" in reply.text
+    assert ">Sign in</h1>" not in reply.text
     assert reply.text.count('href="/.auth/login/aad?post_login_redirect_uri=%2F"') == 1
     assert "Continue with Microsoft" in reply.text
     assert "<span>TrendCraft</span>" in reply.text and "'s portal" not in reply.text
     assert 'href="/faq"' in reply.text and 'href="/privacy"' in reply.text
-    for hidden in ("<form", "<input", 'href="/owner/sign-in"'):
+    for hidden in ("Use your work account", "<form", "<input", 'href="/owner/sign-in"'):
         assert hidden not in reply.text
 
 

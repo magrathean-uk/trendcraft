@@ -1,4 +1,4 @@
-/* The public sign-in page (templates/landing.html), and nothing else: a standalone, quiet, centred dark scene.
+/* The public sign-in page (templates/system/sign_in.html): a standalone, centred dark page.
    Every raw value comes from the sign-in and shared tokens in tokens.css; no motion, no fonts or images from elsewhere.
    Without it the anonymous front door would fall back to the signed-in worksheet look. */
 
@@ -12,8 +12,6 @@
   background-repeat: no-repeat;
   color: var(--sign-in-ink);
   font-family: var(--font);
-  font-size: var(--fs-sign-in-copy);
-  line-height: var(--lh-sign-in-copy);
   -webkit-text-size-adjust: 100%;
 }
 
@@ -43,22 +41,12 @@
 }
 
 .sign-in-panel {
+  display: grid;
+  justify-items: center;
+  gap: var(--s3);
   width: 100%;
   max-width: var(--sign-in-measure);
   text-align: center;
-}
-
-.sign-in-title {
-  margin: 0;
-  font-size: var(--fs-sign-in-title);
-  line-height: var(--lh-sign-in-title);
-  font-weight: var(--fw-semibold);
-  letter-spacing: var(--track-title);
-}
-
-.sign-in-copy {
-  margin: var(--s3) 0 0;
-  color: var(--sign-in-ink-2);
 }
 
 .sign-in-button {
@@ -69,7 +57,6 @@
   box-sizing: border-box;
   width: 100%;
   min-height: var(--button-h);
-  margin-top: var(--sign-in-gap);
   padding: 0 var(--s5);
   border-radius: var(--sign-in-radius);
   background: var(--sign-in-button);
@@ -79,6 +66,15 @@
   font-weight: var(--fw-semibold);
   text-decoration: none;
 }
+.sign-in-admin {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  color: var(--sign-in-ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+.sign-in-admin:focus-visible,
 .sign-in-button:focus-visible {
   outline: var(--focus-w) solid var(--sign-in-focus);
   outline-offset: var(--sign-in-focus-offset);
@@ -120,6 +116,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .sign-in-button:hover { background: var(--sign-in-button-hover); }
+  .sign-in-admin:hover { color: var(--sign-in-ink); }
   .sign-in-footer a:hover { color: var(--sign-in-ink); text-decoration: underline; }
 }
 
@@ -127,7 +124,6 @@
 @media (max-height: 520px) {
   .sign-in-header, .sign-in-footer { padding-block: var(--s3); }
   .sign-in-main { padding-block: var(--s3); }
-  .sign-in-button { margin-top: var(--s6); }
 }
 
 @media (max-width: 480px) {

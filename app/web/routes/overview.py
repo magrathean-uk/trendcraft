@@ -83,7 +83,8 @@ def overview_page(request: Request):
     # The root is also the public front door. A present header still goes through the usual sign-in gate.
     if (identity.PRINCIPAL_HEADER not in request.headers and not identity.shim_is_enabled()
             and owner_auth.session_identity(request.cookies) is None):
-        return render_page(request, "system/sign_in.html", page_title="Sign in")
+        return render_page(request, "system/sign_in.html", page_title="Sign in",
+                           admin_sign_in=bool(owner_auth.config()))
     def read(conn):
         page = queries.read_overview_page(conn)
         page["running"] = overview_programmes(page["programmes"])
