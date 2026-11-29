@@ -8,6 +8,7 @@ import re
 import pytest
 
 from app import cli, data, db
+from app.web import formatting
 from tests.conftest import as_ops, connect
 from tests.web.conftest import first_id
 
@@ -166,7 +167,7 @@ def test_page_head_has_no_sync_stamp_and_an_overdue_sync_is_one_plain_line(clien
     assert "head-stamp" not in fresh and "Records may be out of date" not in fresh and "Connected" not in fresh
     original = data.read_sync_stamp
     monkeypatch.setattr(data, "read_sync_stamp",
-                        lambda conn: {**original(conn), "age_seconds": main.SYNC_OVERDUE_SECONDS + 60})
+                        lambda conn: {**original(conn), "age_seconds": formatting.SYNC_OVERDUE_SECONDS + 60})
     stale = client.get("/orders", headers=callers["A"]).text
     assert stale.count("Records may be out of date.") == 1
     assert stale.index('class="sync-overdue') > stale.index("</header>"), "the overdue line is in the page head"
@@ -182,7 +183,7 @@ def test_reports_latest_completion_is_scoped_and_uses_recorded_dates(client, cal
                ORDER BY programme_id LIMIT 2""", [customers["A"]]).fetchall()
         assert len(programmes) == 2
         target, no_dates = (row["programme_id"] for row in programmes)
-        today = datetime.datetime.now(main.UK_TIME).date()
+        today = datetime.datetime.now(formatting.UK_TIME).date()
         owner_conn.execute("UPDATE programmes SET starts_on = %s, ends_on = %s WHERE customer_id = %s AND programme_id IN (%s, %s)",
                            [today, today, customers["A"], target, no_dates])
         tied = owner_conn.execute(
