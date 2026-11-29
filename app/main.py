@@ -26,13 +26,13 @@ from urllib.parse import parse_qsl, quote, urlsplit
 import psycopg
 from fastapi import FastAPI, Form, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import data, db, identity, order_documents, owner_auth, photo, sync
 from app.dates import MISSING, long_date, short_date
-from app.paths import APP_DIR, REPO_ROOT, STATIC_DIR
+from app.paths import APP_DIR, STATIC_DIR
 from app.web.charts import (
     attendance_by_role,
     course_months,
@@ -113,6 +113,7 @@ from app.web.render import (
     render_page,
     signed_in_values,
 )
+from app.web.routes.health import healthz
 
 log = logging.getLogger("portal")
 
@@ -124,7 +125,6 @@ _COURSE_SAMPLE_EXERCISES = {
 
 
 SYNC_INTERVAL_SECONDS = 30 * 60
-HEALTHY_SYNC_AGE_SECONDS = 2 * 60 * 60
 DELETION_DAY = datetime.date(2026, 12, 31)  # everything stored is deleted by this date (shown on /privacy)
 # The pages a switch may return to, as themselves; any other page returns to Overview.
 SWITCH_RETURNS = ("/", "/orders", "/products", "/people", "/reports")
@@ -201,34 +201,6 @@ def create_app():
     web.add_exception_handler(RequestValidationError, show_not_found)
     web.add_exception_handler(Exception, generic_server_error)
     return web
-
-
-# infra/build-zip.sh writes the full commit SHA of the files it packs here, inside the zip only (git ignores it).
-# It is read once, at start: the version /healthz reports then comes from the code that is actually running,
-# so no app setting can make old code look new.
-BUILD_COMMIT_FILE = REPO_ROOT / "build-commit.txt"
-
-
-def read_build_commit(path):
-    """The commit SHA in the build file; None when there is no file (local runs, tests); "unknown" when it holds no SHA."""
-    try:
-        text = path.read_text(encoding="ascii").strip()
-    except FileNotFoundError:
-        return None
-    except (OSError, UnicodeDecodeError):
-        return "unknown"
-    # A damaged file must not fall back to APP_VERSION, which could then hide old code.
-    return text if re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", text) else "unknown"
-
-
-BUILD_COMMIT = read_build_commit(BUILD_COMMIT_FILE)
-
-
-def app_version():
-    """The short commit the running code was built from, for /healthz: the build file's, else APP_VERSION (local runs)."""
-    if BUILD_COMMIT is not None:
-        return BUILD_COMMIT[:7]
-    return (os.environ.get("APP_VERSION", "") or "unknown")[:7]
 
 
 # ---------------------------------------------------------------------------
@@ -1032,17 +1004,6 @@ def admin_values(users, customers, audit, report):
 # ---------------------------------------------------------------------------
 # Public routes
 # ---------------------------------------------------------------------------
-
-def healthz():
-    """200 only when the database answers within 3 seconds and the last sync is under 2 hours old."""
-    try:
-        age = db.read_sync_age_seconds()
-    except Exception as problem:  # a missing setting or a pool that cannot open is just "degraded"
-        log.warning("health check could not read the database: %s", type(problem).__name__)
-        age = None
-    if age is None or age >= HEALTHY_SYNC_AGE_SECONDS:
-        return JSONResponse({"status": "degraded"}, status_code=503, headers=NO_STORE)
-    return JSONResponse({"status": "ok", "sync_age_s": age, "version": app_version()}, headers=NO_STORE)
 
 
 def privacy_page(request: Request):
