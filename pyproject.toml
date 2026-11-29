@@ -1,0 +1,6 @@
+# What it is for: tells pytest where the project root is and where the tests live.
+# What uses it: pytest, run by ./check.sh and by hand from this folder; tests import app code and each other as "app..." and "tests...".
+# What would break without it: tests in subfolders could not import the app, and a bare "pytest" would not know to look in tests/.
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
