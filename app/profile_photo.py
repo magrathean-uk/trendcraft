@@ -1,13 +1,17 @@
 # The signed-in person's own Microsoft profile photo for the account slot, fetched by the server from Microsoft Graph.
-# Used by app/web/routes/account.py (the GET /me/photo route), app/web/routes/people.py (directory photos), app/web/render.py (the profile_photo_enabled flag), app/main.py (start-up check) and by tests/auth/test_profile_photo.py.
+# Used by app/web/routes/account.py (the GET /me/photo route), app/web/routes/people.py (directory photos), app/web/render.py (the photo address), app/main.py (start-up check) and by tests/auth/test_profile_photo.py.
 # Without it the account slot can only ever show an initial; with it done badly a token or another person's photo leaks.
 #
 # How the token arrives: App Service authentication (token store on) adds the signed-in session's delegated Graph access
 # token to every request it forwards as X-MS-TOKEN-AAD-ACCESS-TOKEN. The token stays on the server: it is sent to
 # Graph only, never put in a response, a cookie or a log line. The browser only ever gets image bytes for its own session.
 #
-# No cache: every request asks Graph again (one small call per page view). That keeps one person's photo from ever being
-# served to another session, and a photo removed in Microsoft disappears at the next page.
+# The browser keeps the photo for an hour (private only, never a shared cache), so later pages paint it at once. Its
+# address carries a key made from the signed-in person's identity, so a second person signing in on the same browser
+# asks for a different address and can never be shown the first person's kept photo. The key only names the cache
+# entry: the route still picks the photo from the session alone. A photo changed or removed in Microsoft shows within
+# the hour.
+import hashlib
 import http.client
 import logging
 import os
@@ -185,6 +189,11 @@ def local_photo(cookies):
 
 
 # ---------- what the web routes call ----------
+
+
+def cache_key(tenant_id, object_id):
+    """A short one-way key for this person's photo address: never their identifier, never used to choose a photo."""
+    return hashlib.sha256(f"{tenant_id}:{object_id}".encode()).hexdigest()[:16]
 
 
 def session_can_have_photo(headers, cookies):

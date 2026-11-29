@@ -195,6 +195,36 @@ def test_an_unauthenticated_caller_gets_the_sign_in_problem_page_and_no_call(mon
     assert stub.calls == []
 
 
+# ---------- what the browser may keep ----------
+
+
+def test_the_own_photo_is_kept_for_an_hour_only_at_the_callers_own_address(monkeypatch):
+    graph(monkeypatch, FakeResponse(200, JPEG, {"Content-Type": "image/jpeg"}))
+    kept = client().get("/me/photo?v=" + profile_photo.cache_key(TENANT_A, OBJECT_A), headers=signed_in())
+    assert kept.status_code == 200 and kept.content == JPEG
+    assert kept.headers["cache-control"] == "private, max-age=3600"
+    assert kept.headers["x-content-type-options"] == "nosniff"
+    # Another person's key, or none, still gets the caller's own photo (the key chooses nothing), but it is not kept.
+    for address in ("/me/photo?v=" + profile_photo.cache_key(TENANT_A, OBJECT_B), "/me/photo"):
+        reply = client().get(address, headers=signed_in())
+        assert reply.content == JPEG
+        assert reply.headers["cache-control"] == "private, no-store"
+
+
+def test_a_miss_at_the_own_address_is_never_kept(monkeypatch):
+    graph(monkeypatch, FakeResponse(404, b"", {"Content-Type": "application/json"}))
+    assert_empty_miss(client().get("/me/photo?v=" + profile_photo.cache_key(TENANT_A, OBJECT_A), headers=signed_in()))
+
+
+def test_the_address_key_differs_between_people_and_does_not_carry_their_identity():
+    first, second = profile_photo.cache_key(TENANT_A, OBJECT_A), profile_photo.cache_key(TENANT_A, OBJECT_B)
+    assert first != second
+    assert first == profile_photo.cache_key(TENANT_A, OBJECT_A)
+    for key in (first, second):
+        assert len(key) == 16
+        assert all(identifier.split("-")[0] not in key for identifier in (TENANT_A, OBJECT_A, OBJECT_B))
+
+
 # ---------- the flag that makes a page ask for the photo ----------
 
 

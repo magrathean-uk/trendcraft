@@ -203,8 +203,8 @@ def test_every_page_is_one_ruled_sheet(portal, browsers, width):
             if aside_head:
                 assert abs(aside_head[0] - main_head[0]) < 1 and abs(aside_head[1] - main_head[1]) < 1, name
             assert sheet["scrollWidth"] == width, name
-            # Images are limited to account photos and the assigned People portraits.
-            assert page.locator("img:not(.account-avatar-photo):not(.people-portrait-photo), picture, video").count() == 0, name
+            # Images are limited to the assigned People portraits (the account photo is a background).
+            assert page.locator("img:not(.people-portrait-photo), picture, video").count() == 0, name
             assert page.evaluate(CLIPPED_TEXT) == [], name
         finally:
             context.close()

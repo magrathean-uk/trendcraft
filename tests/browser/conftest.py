@@ -138,7 +138,10 @@ def portal(urls, customers):
     shim = ";".join(f"{label}={OTHER_TENANT if label == 'outsider' else ALLOWED_TENANT}:{object_ids[label]}:{name}"
                     for label, name in PEOPLE.items())
     logs = pathlib.Path(tempfile.mkdtemp(prefix="design-suite-"))
-    main_server, main_url = start_app({"PORTAL_LOCAL_IDENTITY": shim}, logs / "portal.log")
+    # Morgan has an account photo (the stand-in reads the favicon); everyone else shows their initial.
+    main_server, main_url = start_app({"PORTAL_LOCAL_IDENTITY": shim,
+                                       "PORTAL_LOCAL_PHOTOS": f"staff_only={REPO / 'app' / 'static' / 'favicon.png'}"},
+                                      logs / "portal.log")
     plain_server, plain_url = start_app({"PORTAL_LOCAL_IDENTITY": "", "DATABASE_URL": "dbname=no_such_portal_database"},
                                         logs / "plain.log")
     yield {"url": main_url, "plain_url": plain_url, "order": f"/orders/{order}", "object_ids": object_ids,

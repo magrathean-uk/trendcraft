@@ -10,7 +10,7 @@ from app import db, profile_photo, queries
 from app.web.errors import CrossSiteRequest, NotFound
 from app.web.formatting import updated_values
 from app.web.gate import CROSS_SITE_FORM_REFUSED, SWITCH_REFUSED, is_same_origin, route_of, signed_in_caller
-from app.web.render import NO_STORE, PHOTO_MISS_HEADERS, render_page, signed_in_values
+from app.web.render import NO_STORE, OWN_PHOTO_HEADERS, PHOTO_MISS_HEADERS, render_page, signed_in_values
 
 # The pages a switch may return to, as themselves; any other page returns to Overview.
 SWITCH_RETURNS = ("/", "/orders", "/products", "/people", "/reports")
@@ -35,14 +35,18 @@ def who_am_i_page(request: Request):
 
 def my_photo(request: Request):
     """The caller's own Microsoft profile photo, from Graph with their session's delegated token. No parameters: the
-    session decides whose photo it is. Any miss is an empty 404 and the page keeps the initial; no database write."""
-    signed_in_caller(request)
+    session decides whose photo it is. Any miss is an empty 404 and the page keeps the initial; no database write.
+    The v key in the address only names the browser's cache entry: when it is this person's own key the photo may be
+    kept for an hour, otherwise (an old page, or a session that changed while it loaded) it is not kept at all."""
+    caller = signed_in_caller(request)
     if getattr(request.state, "owner_session", False):
         return Response(status_code=404, headers=PHOTO_MISS_HEADERS)
     found = profile_photo.photo_for_session(request.headers, request.cookies)
     if found is None:
         return Response(status_code=404, headers=PHOTO_MISS_HEADERS)
-    return Response(found.body, media_type=found.content_type, headers=PHOTO_MISS_HEADERS)
+    own_address = request.query_params.get("v") == profile_photo.cache_key(caller.tenant_id, caller.object_id)
+    return Response(found.body, media_type=found.content_type,
+                    headers=OWN_PHOTO_HEADERS if own_address else PHOTO_MISS_HEADERS)
 
 
 def switch_customer(request: Request, customer_id: str = Form(""), return_to: str = Form("")):

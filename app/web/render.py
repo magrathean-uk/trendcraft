@@ -58,9 +58,13 @@ def render_page(request, template, status=200, **values):
     # Light unless the person chose dark in the rail or on My account; read here so the first paint is right.
     theme = request.cookies.get("theme", "light")
     values["theme"] = theme if theme in THEMES else "light"
-    # The account slot asks for /me/photo only when this session can have one (a Graph token, or the local stand-in).
+    # The account slot asks for /me/photo only when this session can have one (a Graph token, or the local stand-in),
+    # at an address keyed to the person so the browser's kept copy is never another person's.
     if isinstance(values.get("user"), dict):
-        values["user"]["profile_photo_enabled"] = not owner_session and profile_photo.session_can_have_photo(request.headers, request.cookies)
+        user = values["user"]
+        can_have = not owner_session and profile_photo.session_can_have_photo(request.headers, request.cookies)
+        user["photo_url"] = (f"/me/photo?v={profile_photo.cache_key(user['tenant_id'], user['object_id'])}"
+                             if can_have else None)
     return TEMPLATES.TemplateResponse(request, template, values, status_code=status, headers=NO_STORE)
 
 
@@ -134,3 +138,5 @@ def contact_values(contact):
 
 
 PHOTO_MISS_HEADERS = {**NO_STORE, "X-Content-Type-Options": "nosniff"}
+# The signed-in person's own photo at their own keyed address: kept by their browser only, for an hour.
+OWN_PHOTO_HEADERS = {"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"}
