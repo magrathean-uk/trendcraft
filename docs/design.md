@@ -72,10 +72,8 @@ second line), Reference, List price, Booked units, chevron; the whole row opens 
 transition and returns to the row. The side column has Booked units by course (meters) and Formats (courses per
 format). The course page's band has the back link, the course as `h1`, format and reference as meta, and
 four figures. Its main column is Your booking (only when opened from an order line: quantity, unit price, amount,
-and View programme when one programme uses the course), Example exercise (the scenario or evidence, the task, then
-the decision as one-answer tick boxes, the worked response or Check your approach), Programmes and Orders as registers. The side column is
-Course details and Point of contact. No pictures, no breadcrumbs. The exercise's question line is a row of the sheet,
-padded like the choices under it.
+and View programme when one programme uses the course) and Orders as a register. The side column is
+Point of contact and Programmes. No pictures, no breadcrumbs.
 
 **Point of contact and My account.** Point of contact: the parent line links back (Overview, People or the learner), the contact's name is the `h1` and the role the meta. Main: Your question (only from a learner's completion record), How to reach them (Email and Call as action rows, then the prepared enquiry), What to share (one register of where to find a reference, with made-up examples). Side: Contact details, and the programme record when there is a question. My account: the person's name as `h1` and their access as meta. Main: Account details (with the account photo, and Support details as a disclosure with Copy), Appearance (the Dark mode switch), Session with Sign out. Side: links to the FAQ and Privacy, each carrying where the person came from.
 

@@ -46,8 +46,11 @@ def test_not_found_keeps_the_signed_in_shell_and_tells_nothing_about_the_address
 
 
 def test_each_side_column_is_a_named_landmark(client, callers):
-    for path in ("/", "/orders", "/products", "/people", "/reports"):
+    courses = re.findall(r'href="(/products/[a-f0-9-]+)"', client.get("/products", headers=callers["A"]).text)
+    assert courses
+    for path in ("/", "/orders", "/products", "/people", "/reports", *courses):
         page = client.get(path, headers=callers["A"])
         assert page.status_code == 200
         asides = re.findall(r"<aside [^>]*>", page.text)
         assert asides and all('aria-label="' in aside for aside in asides), (path, asides)
+        assert "Practice exercise" not in page.text, path

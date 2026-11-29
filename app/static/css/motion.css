@@ -62,7 +62,7 @@
   .menu-action::after,
   .account-button-wide::after,
   .button::after { transition: opacity var(--dur-ack) var(--ease-out); }
-  :is(.tab, .sheet-button, .account-button-compact, .sheet-disclosure > summary, .course-decision-choice,
+  :is(.tab, .sheet-button, .account-button-compact, .sheet-disclosure > summary,
       .sheet-list-link, .org-button, .org-option, .register-roles .register-row,
       .register-roster .register-row, .register-people .register-row,
       .register-enrolments .register-row)::after,

@@ -80,7 +80,7 @@ The design system itself is in [`DESIGN.md`](../DESIGN.md); these are the choice
 - **Colour tokens hold both themes with `light-dark()`, and the `theme-color` meta is the only colour a template names.** The browser cannot read a CSS variable there; the lint checks it against the tokens.
 - **Only `transform` and `opacity` animate; the hover tint is a pseudo-element whose opacity changes.** Motion stays smooth and never shifts layout.
 - **Text is never cut: identifiers are shown whole and a long organisation name wraps.** Cut-off text reads as careless and hides the part that differs.
-- **Every choice is a square tick box.** One control shape for one-answer and several-answer choices.
+- **Every choice is a square tick box.** One control shape for every choice.
 - **Icons sit beside words, never replace them, from one set (Material Symbols Rounded).** An icon helps recognition; the word carries the meaning.
 - **No decorative pictures; only account photos and directory portraits.** Pictures took room from the records.
 - **Reports draws bars only.** The data has no time series, so a line chart would be decoration.
