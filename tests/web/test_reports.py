@@ -7,8 +7,11 @@ import re
 
 import pytest
 
-from app import cli, data, db
-from tests.conftest import as_ops, connect
+from app import cli, db, queries
+from app.dates import short_date
+from app.web import charts, formatting, render
+from app.web.routes import reports as reports_module
+from tests.conftest import as_ops, connect, patch_render_page
 from tests.web.conftest import first_id
 
 
@@ -23,7 +26,7 @@ def test_reports_count_only_the_customers_enrolled_learners(member_of, customers
     for letter in ("A", "B"):
         tenant_id, object_id, _ = member_of(customers[letter])
         with db.customer_request(tenant_id, object_id) as (conn, _user):
-            shown = data.read_reports_page(conn)["learners"]
+            shown = queries.read_reports_page(conn)["learners"]
         with as_ops(owner_conn):
             own = owner_conn.execute(
                 "SELECT count(DISTINCT person_id) AS n FROM enrolments WHERE customer_id = %s",
@@ -38,20 +41,18 @@ def test_selected_learner_context_uses_the_scoped_reports_attendance(member_of, 
         with db.customer_request(tenant_id, object_id) as (conn, _user):
             reports = {
                 row["programme_id"]: row["attendance_pct"]
-                for row in data.read_programme_reports(conn)
+                for row in queries.read_programme_reports(conn)
             }
             learner = conn.execute(
                 "SELECT person_id FROM enrolments WHERE attendance_pct IS NOT NULL ORDER BY person_id LIMIT 1"
             ).fetchone()
-            enrolments = data.read_person(conn, learner["person_id"])["enrolments"]
+            enrolments = queries.read_person(conn, learner["person_id"])["enrolments"]
             assert enrolments
             for enrolment in enrolments:
                 assert enrolment["programme_attendance_pct"] == reports[enrolment["programme_id"]]
 
 
 def test_learning_sync_and_status_context(client, callers, customers, owner_conn, monkeypatch):
-    import app.main as main
-
     with as_ops(owner_conn):
         rows = owner_conn.execute(
             """SELECT e.person_id, e.programme_id, e.status, e.completed_on
@@ -60,8 +61,8 @@ def test_learning_sync_and_status_context(client, callers, customers, owner_conn
     in_progress = next(row for row in rows if row["status"] == "in progress")
     completed = next(row for row in rows if row["status"] == "completed")
     contexts = []
-    original_render = main.render_page
-    original_stamp = data.read_sync_stamp
+    original_render = render.render_page
+    original_stamp = queries.read_sync_stamp
     stamp_reads = []
 
     def capture_render(request, template, **values):
@@ -72,8 +73,8 @@ def test_learning_sync_and_status_context(client, callers, customers, owner_conn
         stamp_reads.append(True)
         return original_stamp(conn)
 
-    monkeypatch.setattr(main, "render_page", capture_render)
-    monkeypatch.setattr(data, "read_sync_stamp", capture_stamp)
+    patch_render_page(monkeypatch, capture_render)
+    monkeypatch.setattr(queries, "read_sync_stamp", capture_stamp)
     headers = callers["A"]
     assert client.get("/reports", headers=headers).status_code == 200
     assert set(contexts[-1]["learning_sync"]) == {"iso", "time_text", "age_text"}
@@ -83,7 +84,7 @@ def test_learning_sync_and_status_context(client, callers, customers, owner_conn
     learners = [learner for group in context["programme"]["roster_groups"] for learner in group["learners"]]
     learner = next(row for row in learners if row["target"] == f"learner-{completed['person_id']}")
     expected = completed["completed_on"]
-    assert learner["completion"] == ({"iso": expected.isoformat(), "date_text": main.short_date(expected)} if expected else None)
+    assert learner["completion"] == ({"iso": expected.isoformat(), "date_text": short_date(expected)} if expected else None)
     person = f"/people/{in_progress['person_id']}"
     programme = in_progress["programme_id"]
     assert client.get(f"{person}?programme={programme}&from=overview", headers=headers).status_code == 200
@@ -101,13 +102,12 @@ def test_learning_sync_and_status_context(client, callers, customers, owner_conn
 
 
 def test_learning_read_retries_when_sync_commits_mid_request(client, callers, urls, monkeypatch):
-    import app.main as main
     from app import sync
 
     person = "59bf1b6f-439a-4336-97c1-145dc71506f5"
     programme = "a4c7b49e-8dbb-47a0-891b-424a4e0f7805"
-    original_read = data.read_programme
-    original_render = main.render_page
+    original_read = queries.read_programme
+    original_render = render.render_page
     contexts = []
     applied = []
 
@@ -124,8 +124,8 @@ def test_learning_read_retries_when_sync_commits_mid_request(client, callers, ur
         contexts.append(values)
         return original_render(request, template, **values)
 
-    monkeypatch.setattr(data, "read_programme", sync_before_roster)
-    monkeypatch.setattr(main, "render_page", capture_render)
+    monkeypatch.setattr(queries, "read_programme", sync_before_roster)
+    patch_render_page(monkeypatch, capture_render)
     try:
         response = client.get(f"/people/{person}?programme={programme}", headers=callers["A"])
         assert response.status_code == 200 and applied
@@ -144,7 +144,7 @@ def test_learning_read_retries_when_sync_commits_mid_request(client, callers, ur
 
 @pytest.mark.parametrize("path", ["/reports", "/"])
 def test_learning_read_returns_no_store_503_after_three_changing_generations(client, callers, monkeypatch, path):
-    original = data.read_sync_stamp
+    original = queries.read_sync_stamp
     reads = []
 
     def changing_stamp(conn):
@@ -152,7 +152,7 @@ def test_learning_read_returns_no_store_503_after_three_changing_generations(cli
         reads.append(True)
         return {**stamp, "applied_snapshot": len(reads)}
 
-    monkeypatch.setattr(data, "read_sync_stamp", changing_stamp)
+    monkeypatch.setattr(queries, "read_sync_stamp", changing_stamp)
     response = client.get(path, headers=callers["A"])
     assert len(reads) == 6
     assert response.status_code == 503
@@ -161,20 +161,17 @@ def test_learning_read_returns_no_store_503_after_three_changing_generations(cli
 
 
 def test_page_head_has_no_sync_stamp_and_an_overdue_sync_is_one_plain_line(client, callers, monkeypatch):
-    import app.main as main
     fresh = client.get("/orders", headers=callers["A"]).text
     assert "head-stamp" not in fresh and "Records may be out of date" not in fresh and "Connected" not in fresh
-    original = data.read_sync_stamp
-    monkeypatch.setattr(data, "read_sync_stamp",
-                        lambda conn: {**original(conn), "age_seconds": main.SYNC_OVERDUE_SECONDS + 60})
+    original = queries.read_sync_stamp
+    monkeypatch.setattr(queries, "read_sync_stamp",
+                        lambda conn: {**original(conn), "age_seconds": formatting.SYNC_OVERDUE_SECONDS + 60})
     stale = client.get("/orders", headers=callers["A"]).text
     assert stale.count("Records may be out of date.") == 1
     assert stale.index('class="sync-overdue') > stale.index("</header>"), "the overdue line is in the page head"
 
 
 def test_reports_latest_completion_is_scoped_and_uses_recorded_dates(client, callers, customers, owner_conn, urls, monkeypatch):
-    import app.main as main
-
     with as_ops(owner_conn):
         programmes = owner_conn.execute(
             """SELECT programme_id FROM enrolments WHERE customer_id = %s
@@ -182,7 +179,7 @@ def test_reports_latest_completion_is_scoped_and_uses_recorded_dates(client, cal
                ORDER BY programme_id LIMIT 2""", [customers["A"]]).fetchall()
         assert len(programmes) == 2
         target, no_dates = (row["programme_id"] for row in programmes)
-        today = datetime.datetime.now(main.UK_TIME).date()
+        today = datetime.datetime.now(formatting.UK_TIME).date()
         owner_conn.execute("UPDATE programmes SET starts_on = %s, ends_on = %s WHERE customer_id = %s AND programme_id IN (%s, %s)",
                            [today, today, customers["A"], target, no_dates])
         tied = owner_conn.execute(
@@ -202,18 +199,18 @@ def test_reports_latest_completion_is_scoped_and_uses_recorded_dates(client, cal
                WHERE e.customer_id = %s AND e.status = 'completed' AND e.completed_on IS NOT NULL
                ORDER BY e.programme_id, e.completed_on DESC, e.person_id""", [customers["B"]]).fetchall()
     contexts = []
-    render = main.render_page
+    original_render = render.render_page
 
     def capture(request, template, **values):
         contexts.append(values)
-        return render(request, template, **values)
+        return original_render(request, template, **values)
 
-    monkeypatch.setattr(main, "render_page", capture)
+    patch_render_page(monkeypatch, capture)
     try:
         assert client.get("/reports", headers=callers["A"]).status_code == 200
         programmes_a = {row["href"]: row for row in contexts[-1]["programmes"]}
         latest = programmes_a[f"/programmes/{target}"]["latest_completion"]
-        assert latest == {"name": expected_name, "iso": "2030-01-02", "date_text": main.short_date(datetime.date(2030, 1, 2)),
+        assert latest == {"name": expected_name, "iso": "2030-01-02", "date_text": short_date(datetime.date(2030, 1, 2)),
                           "href": f"/programmes/{target}#learner-{tied[0]['person_id']}"}
         assert programmes_a[f"/programmes/{no_dates}"]["latest_completion"] is None
         assert client.get("/", headers=callers["A"]).status_code == 200
@@ -230,7 +227,7 @@ def test_reports_latest_completion_is_scoped_and_uses_recorded_dates(client, cal
         for row in expected_b:
             latest_b = programmes_b[f"/programmes/{row['programme_id']}"]["latest_completion"]
             assert latest_b == {"name": row["full_name"], "iso": row["completed_on"].isoformat(),
-                                "date_text": main.short_date(row["completed_on"]),
+                                "date_text": short_date(row["completed_on"]),
                                 "href": f"/programmes/{row['programme_id']}#learner-{row['person_id']}"}
     finally:
         cli.reset(urls["owner"])
@@ -243,7 +240,7 @@ def frozen_at(monkeypatch, day):
         def now(cls, tz=None):
             return cls(day.year, day.month, day.day, 12, tzinfo=tz)
 
-    monkeypatch.setattr("app.main.datetime.datetime", FixedDateTime)
+    monkeypatch.setattr("datetime.datetime", FixedDateTime)
 
 
 def refresh_target(html, path):
@@ -291,16 +288,14 @@ def test_reports_can_check_a_programme_that_has_just_finished(client, callers, c
 
 
 def test_reports_always_has_the_attendance_section(client, callers, monkeypatch):
-    import app.main as main
-
     for letter in ("A", "B"):
         assert 'id="attendance"' in client.get("/reports", headers=callers[letter]).text
-    real = main.training_values
+    real = charts.training_values
 
     def no_monthly_attendance(page, today):
         return {**real(page, today), "attendance": None}
 
-    monkeypatch.setattr(main, "training_values", no_monthly_attendance)
+    monkeypatch.setattr(reports_module, "training_values", no_monthly_attendance)
     reports = client.get("/reports", headers=callers["A"]).text
     section = reports.split('id="attendance"', 1)[1].split("</section>", 1)[0]
     assert 'class="sheet-empty empty-text"' in section and "No dated completions" in section

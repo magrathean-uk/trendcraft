@@ -11,8 +11,10 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
-from app import cli, db, identity, main
+from app import cli, db, identity
 from app.main import create_app
+from app.web import middleware
+from app.web.routes import health
 from tests.conftest import as_ops, connect
 
 ALLOWED_TENANT = str(uuid.uuid4())
@@ -28,7 +30,7 @@ SAME_SITE = {"Origin": "http://testserver"}
 @pytest.mark.parametrize("extra", [0, 1])
 def test_form_body_limit_counts_streamed_bytes_before_parsing(path, root, content_type, extra):
     async def exercise():
-        body = b"x" * (main.FORM_BODY_LIMIT + extra)
+        body = b"x" * (middleware.FORM_BODY_LIMIT + extra)
         messages = iter([
             {"type": "http.request", "body": body[:100], "more_body": True},
             {"type": "http.request", "body": body[100:], "more_body": False},
@@ -47,7 +49,7 @@ def test_form_body_limit_counts_streamed_bytes_before_parsing(path, root, conten
 
         scope = {"type": "http", "method": "POST", "path": root + path, "root_path": root,
                  "headers": [(b"content-type", content_type.encode())]}
-        await main.FormBodyLimit(parser)(scope, receive, send)
+        await middleware.FormBodyLimit(parser)(scope, receive, send)
         if extra:
             assert not parsed
             assert sent[0]["status"] == 413
@@ -448,7 +450,7 @@ def test_healthz_is_ok_with_the_exact_body(client, monkeypatch):
 def test_healthz_reports_the_running_codes_build_file_over_app_version(client, monkeypatch):
     # On Azure the zip's build-commit.txt names the commit; the APP_VERSION setting must not be able to override it.
     monkeypatch.setenv("APP_VERSION", "abc1234")
-    monkeypatch.setattr(main, "BUILD_COMMIT", "0123456789abcdef0123456789abcdef01234567")
+    monkeypatch.setattr(health, "BUILD_COMMIT", "0123456789abcdef0123456789abcdef01234567")
     body = client.get("/healthz").json()
     assert list(body) == ["status", "sync_age_s", "version"] and body["version"] == "0123456"
 
@@ -456,13 +458,13 @@ def test_healthz_reports_the_running_codes_build_file_over_app_version(client, m
 def test_the_build_file_is_read_strictly(tmp_path):
     sha = "fedcba9876543210fedcba9876543210fedcba98"
     path = tmp_path / "build-commit.txt"
-    assert main.read_build_commit(path) is None
+    assert health.read_build_commit(path) is None
     path.write_text(sha + "\n")
-    assert main.read_build_commit(path) == sha
+    assert health.read_build_commit(path) == sha
     # A damaged file reports "unknown", never a fallback to the setting.
     for damaged in ("", "abc1234\n", sha.upper(), sha + "x", "\xff"):
         path.write_text(damaged, encoding="latin-1")
-        assert main.read_build_commit(path) == "unknown", damaged
+        assert health.read_build_commit(path) == "unknown", damaged
 
 
 def test_healthz_is_503_degraded_when_the_database_does_not_exist(client, monkeypatch):

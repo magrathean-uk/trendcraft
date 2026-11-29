@@ -9,7 +9,7 @@ source "$HERE/lib.sh"
 
 GRAPH_APP_ID="00000003-0000-0000-c000-000000000000"
 # The four Microsoft Graph delegated permissions we ask for. Checked against Graph itself on every real run.
-# User.Read is there only so the server can read the signed-in person's own photo (GET /me/photo in app/photo.py).
+# User.Read is there only so the server can read the signed-in person's own photo (GET /me/photo in app/profile_photo.py).
 OPENID_ID="37f7f235-527c-4136-accd-4a02d197296e"
 PROFILE_ID="14dad69e-099b-42c9-810b-d002981feec1"
 EMAIL_ID="64a6cdd6-aab1-4aaf-94b8-3cc8405e90d0"

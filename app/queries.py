@@ -1,5 +1,5 @@
 # What it is for: the read-only queries behind every page: the customer pages (as portal_app) and the staff page (as portal_ops).
-# What uses it: app/main.py, inside db.customer_request for customer pages and db.staff_transaction for the admin page.
+# What uses it: the route modules in app/web/routes and app/web/gate.py, inside db.customer_request for customer pages and db.staff_transaction for the admin page.
 # What would break without it: no page would have anything to show.
 #
 # Customer queries never filter on customer_id themselves. Row-level security in the

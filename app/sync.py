@@ -1,5 +1,5 @@
 # What it is for: copies the fictional upstream systems (CRM and learning platform fixture files) into the customer tables and records what changed.
-# What uses it: the admin page ("simulate upstream change", "sync now"), the 30-minute timer in app/main.py, and `python -m app.cli reset`.
+# What uses it: the admin page ("simulate upstream change", "sync now"), the 30-minute timer in app/sync_timer.py, and `python -m app.cli reset`.
 # What would break without it: the customer tables would stay empty and the "last updated" stamp would never move.
 
 import json
@@ -7,13 +7,13 @@ import os
 import uuid
 from datetime import date
 from decimal import Decimal
-from pathlib import Path
 
 from psycopg.types.json import Jsonb
 
 from app import db, demo_history
+from app.paths import REPO_ROOT
 
-FIXTURES_DIR = Path(__file__).resolve().parent.parent / "fixtures"
+FIXTURES_DIR = REPO_ROOT / "fixtures"
 SNAPSHOTS = (1, 2)
 SYNC_LOCK_ID = 7_301_126  # any fixed number; every reconcile takes this advisory lock
 LONGEST_DIFF_KEPT = 40
@@ -273,7 +273,7 @@ def sync_now(user, route="/admin/sync"):
 
 
 def run_scheduled_sync():
-    """The body of the 30-minute timer in app/main.py. Safe to call from
+    """The body of the 30-minute timer in app/sync_timer.py. Safe to call from
     several processes at once: only one reconcile runs at a time. A completed
     run that changed nothing writes no audit row (the timer's log line and the
     sync stamp still record it), so a quiet night does not push real events

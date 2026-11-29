@@ -58,7 +58,7 @@ for needed in gunicorn uvicorn_worker uvicorn fastapi psycopg; do
   [ -d "$STAGING/$PACKAGES_IN_ZIP/$needed" ] || { echo "The package folder has no $needed; nothing was zipped." >&2; exit 1; }
 done
 
-# The running app reads this file once at start and reports it at /healthz (app/main.py, BUILD_COMMIT), so the
+# The running app reads this file once at start and reports it at /healthz (app/web/routes/health.py, BUILD_COMMIT), so the
 # deployment's smoke test proves which code runs. It exists only in the zip; git ignores it.
 printf '%s\n' "$SHA" >"$STAGING/$COMMIT_FILE"
 echo "Adding the packages and $COMMIT_FILE (commit ${SHA:0:7}) to the zip"

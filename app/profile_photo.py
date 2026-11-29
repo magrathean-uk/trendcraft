@@ -1,5 +1,5 @@
 # The signed-in person's own Microsoft profile photo for the account slot, fetched by the server from Microsoft Graph.
-# Used by app/main.py (the GET /me/photo route and the profile_photo_enabled flag) and by tests/test_photo.py.
+# Used by app/web/routes/account.py (the GET /me/photo route), app/web/routes/people.py (directory photos), app/web/render.py (the profile_photo_enabled flag), app/main.py (start-up check) and by tests/auth/test_profile_photo.py.
 # Without it the account slot can only ever show an initial; with it done badly a token or another person's photo leaks.
 #
 # How the token arrives: App Service authentication (token store on) adds the signed-in session's delegated Graph access
@@ -184,7 +184,7 @@ def local_photo(cookies):
     return checked_photo(body)
 
 
-# ---------- what main.py calls ----------
+# ---------- what the web routes call ----------
 
 
 def session_can_have_photo(headers, cookies):

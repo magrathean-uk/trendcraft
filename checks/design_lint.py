@@ -198,7 +198,7 @@ def check_script(text, report):
 
 
 def check_page_formatting(text, report):
-    """app/main.py formats every value a page shows. An ellipsis in one of its strings means a value is being cut."""
+    """The page modules (app/main.py and app/web) format every value a page shows. An ellipsis in one of their strings means a value is being cut."""
     code = re.sub(r"#[^\n]*", lambda match: " " * len(match.group(0)), text)
     for match in re.finditer(r"""(?<![\"'])(["'])((?:(?!\1)[^\n\\]|\\.)*)\1(?![\"'])""", code):
         if ELLIPSIS.search(match.group(2)):
@@ -231,10 +231,10 @@ def lint(root):
     for path in sorted(templates.rglob("*.html")):
         text = path.read_text(encoding="utf-8")
         check_template(text, reporter(path, text), tokens_text)
-    formatting = root / "app" / "main.py"
-    if formatting.exists():
-        text = formatting.read_text(encoding="utf-8")
-        check_page_formatting(text, reporter(formatting, text))
+    for formatting in [root / "app" / "main.py", *sorted((root / "app" / "web").rglob("*.py"))]:
+        if formatting.exists():
+            text = formatting.read_text(encoding="utf-8")
+            check_page_formatting(text, reporter(formatting, text))
     for path in [tokens_path, *stylesheets, *static.glob("*.js"), *templates.rglob("*.html")]:
         if path.exists():
             text = path.read_text(encoding="utf-8")

@@ -4,6 +4,7 @@
 
 import os
 import secrets
+import sys
 import uuid
 from contextlib import contextmanager
 
@@ -20,6 +21,13 @@ ACTIVE_CUSTOMER_A = "Larkspur & Vane LLP"
 ACTIVE_CUSTOMER_B = "Ferncastle Accountants"
 
 _test_database = {}
+
+
+def patch_render_page(monkeypatch, replacement):
+    """Swap render_page for the page-drawing modules: each one imported the name, so each one is patched."""
+    for name, module in list(sys.modules.items()):
+        if (name == "app.main" or name.startswith("app.web.")) and name != "app.web.render" and hasattr(module, "render_page"):
+            monkeypatch.setattr(module, "render_page", replacement)
 
 
 def pytest_configure(config):

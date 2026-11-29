@@ -7,7 +7,8 @@ import re
 import pytest
 from reportlab.pdfbase import pdfmetrics
 
-from app import main, order_documents
+from app import order_documents
+from app.web import render
 
 # Letters that Helvetica's Latin-1 encoding cannot print: Hungarian, Polish and Czech.
 WIDE_NAME = "Ferncastle Könyvelő Kft., Łódź, Přehled ű ć"
@@ -97,7 +98,7 @@ def test_order_document_is_headed_with_the_product_name():
                         "line_pence": 120000}]}
     customer = {"name": "Larkspur & Vane LLP"}
     text = flowable_text(order_documents.head(customer, order, order_documents.document_type(order["status"])))
-    assert main.PRODUCT_NAME == "TrendCraft"
+    assert render.PRODUCT_NAME == "TrendCraft"
     assert "TrendCraft" in text and "Order confirmation" in text
     assert "Ordered" in text and "2 Mar 2026" in text and "02 March" not in text
     assert "Client Portal" not in text

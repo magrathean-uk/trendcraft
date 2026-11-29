@@ -20,7 +20,7 @@
 | `app/templates/base.html` | The skeleton every signed-in page extends: rail, band, worksheet, tab bar, account menu. |
 | `app/templates/landing.html` | The public sign-in page, which does not extend `base.html`. |
 
-Values arrive from `app/main.py` already formatted (dates as dd/MM/yy, pounds, labels in sentence case), so the templates only lay them out.
+Values arrive from the page modules in `app/web` already formatted (see `app/web/formatting.py`) (dates as dd/MM/yy, pounds, labels in sentence case), so the templates only lay them out.
 
 ## What each page holds
 
@@ -129,12 +129,12 @@ track. Press reduces the opacity to 80%.
 
 ## Text is never cut
 
-Three things keep rule 6 true: the lint refuses `text-overflow: ellipsis`, line clamps and a typed ellipsis; the browser suite measures every element holding text on every page; and `app/main.py` passes identifiers whole. Identifiers break after each hyphen and email addresses may break before the `@`. The one exception is outside the page's control: a native `<select>` draws its own closed label, so the staff page's customer picker is given room for names of about 30 characters.
+Three things keep rule 6 true: the lint refuses `text-overflow: ellipsis`, line clamps and a typed ellipsis; the browser suite measures every element holding text on every page; and the page modules in `app/web` pass identifiers whole. Identifiers break after each hyphen and email addresses may break before the `@`. The one exception is outside the page's control: a native `<select>` draws its own closed label, so the staff page's customer picker is given room for names of about 30 characters.
 
 ## How the lint enforces it
 
 `python checks/design_lint.py` scans `app/static/*.css` (except `tokens.css`), `app/static/*.js`, every template, and
-the strings in `app/main.py`.
+the strings in `app/main.py` and `app/web`.
 It fails, naming the file and line, on:
 
 - a colour literal (hex, `rgb()`, `hsl()`, `color-mix()`, `light-dark()` and friends, or a named colour);
@@ -149,7 +149,7 @@ It fails, naming the file and line, on:
   (the browser cannot read a CSS variable there, so this is the one place a template names a colour);
 - an SVG corner radius (`rx`, `ry`) other than the radius tokens (icon drawings excepted);
 - `text-overflow: ellipsis`, a line clamp, or an ellipsis typed into a template, a script or a value formatted in
-  `app/main.py`;
+  `app/web`;
 - anything in `tokens.css` that is not a token definition.
 
 ## What the browser suite checks

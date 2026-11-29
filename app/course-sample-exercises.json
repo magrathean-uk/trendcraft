@@ -1,7 +1,7 @@
 {
   "_about": [
     "What it is for: one example exercise per course, shown on the course page.",
-    "What uses it: app/main.py pairs each exercise with its matching course record.",
+    "What uses it: app/web/routes/products.py pairs each exercise with its matching course record.",
     "What would break without it: course pages could not show course-specific practice."
   ],
   "samples": [

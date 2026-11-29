@@ -42,7 +42,7 @@ sequenceDiagram
 
 **Owner sign-in.** The owner can also sign in at `/owner/sign-in` with a separate password. The app checks it against a verifier kept in Key Vault and sets a signed session cookie (`app/owner_auth.py`). In this mode the platform lets requests through and the app itself refuses every protected page without a valid owner session or Microsoft identity; Microsoft sign-in still works alongside it.
 
-**The account photo.** The account slot shows the person's own Microsoft profile photo, else their initial. App Service keeps the Microsoft Graph token from sign-in on the server and passes it to the app, which asks Graph for the caller's own 96x96 photo and returns only a checked JPEG or PNG of at most 256 KB, never cached (`app/photo.py`, `/me/photo`). The route takes no parameter, so a session can only ever get its own photo, and the token never reaches the browser. The permission is `User.Read`, not `ProfilePhoto.Read.All`, which would read anyone's photo. Any miss is an empty 404 and the initial stays. With no refresh token the photo lasts the token's 60 to 90 minutes after sign-in.
+**The account photo.** The account slot shows the person's own Microsoft profile photo, else their initial. App Service keeps the Microsoft Graph token from sign-in on the server and passes it to the app, which asks Graph for the caller's own 96x96 photo and returns only a checked JPEG or PNG of at most 256 KB, never cached (`app/profile_photo.py`, `/me/photo`). The route takes no parameter, so a session can only ever get its own photo, and the token never reaches the browser. The permission is `User.Read`, not `ProfilePhoto.Read.All`, which would read anyone's photo. Any miss is an empty 404 and the initial stays. With no refresh token the photo lasts the token's 60 to 90 minutes after sign-in.
 
 **On a laptop** there is no Microsoft sign-in. The **local identity shim** plays invented users, switched at `/local/switch/<name>`, and `PORTAL_LOCAL_PHOTOS` stands in for their photos. Both work only when `ENV` is exactly `local`, and the app refuses to start with either on Azure (`app/identity.py`, `refuse_to_start_if_shim_is_unsafe`).
 
@@ -62,7 +62,7 @@ flowchart TD
 ```
 *A request that fails a step stops there. Staff pages need no membership: they check the staff flag instead.*
 
-**Allowed organisations.** `PORTAL_ALLOWED_TENANTS` lists the organisations whose people may use the portal at all; empty means nobody. Anyone else gets the refusal page (403) and an audit row (`app/main.py`, `signed_in_caller`). The list is an app setting set from the operator's own shell, never logged.
+**Allowed organisations.** `PORTAL_ALLOWED_TENANTS` lists the organisations whose people may use the portal at all; empty means nobody. Anyone else gets the refusal page (403) and an audit row (`app/web/gate.py`, `signed_in_caller`). The list is an app setting set from the operator's own shell, never logged.
 
 **Memberships.** Being from an allowed organisation is not enough: staff must tick, on the Admin page, which customers each person may see. Each tick is a **membership**, one per person and customer, and memberships are the only way a customer user reaches customer data. Someone signed in but not yet assigned sees a "not yet assigned" page and nothing else.
 
@@ -72,7 +72,7 @@ flowchart TD
 
 ### Why another customer's record looks exactly like a missing one
 
-Order, course, person and programme links use the records' stored IDs. The database hides another customer's record, so requesting it produces the same "not found" page, byte for byte, as requesting a missing record (`app/main.py`, `show_not_found`).
+Order, course, person and programme links use the records' stored IDs. The database hides another customer's record, so requesting it produces the same "not found" page, byte for byte, as requesting a missing record (`app/web/errors.py`, `show_not_found`).
 
 A failed order lookup writes a "detail not found" audit row with the address pattern and the ID as typed (up to 200 characters). Later, the staff audit page looks each such row up with full access and labels it "another customer's record", "unknown ID" or "own record" (`app/db.py`, `classify_not_found`). That is how staff can see someone probing for other customers' data without the customer-facing page ever telling the prober anything.
 
@@ -132,7 +132,7 @@ flowchart TD
 
 ## 5. The health check
 
-`/healthz` is open without sign-in. It answers "ok" (status 200) with the seconds since the last sync and the running commit, but only when the database hands over a connection within 3 seconds, answers within a further 3 seconds, and the last sync is less than 2 hours old. Otherwise it answers "degraded" (status 503) and nothing else (`app/main.py`, `healthz`). So it catches both "the database is down" and "the sync has stopped". Every release smoke-tests it; nothing else calls it on a schedule.
+`/healthz` is open without sign-in. It answers "ok" (status 200) with the seconds since the last sync and the running commit, but only when the database hands over a connection within 3 seconds, answers within a further 3 seconds, and the last sync is less than 2 hours old. Otherwise it answers "degraded" (status 503) and nothing else (`app/web/routes/health.py`, `healthz`). So it catches both "the database is down" and "the sync has stopped". Every release smoke-tests it; nothing else calls it on a schedule.
 
 The app sends no telemetry from inside itself. Errors go to the server log with the error type and the request path, never the error's message.
 
