@@ -227,6 +227,8 @@ Repeat refresh and import when directory names or photos change, or after a demo
 
 `PORTAL_DEMO_EMAIL_DOMAIN` is an optional private runtime setting (an App Service setting, never a file in Git). When it is set, every sync re-homes the invented addresses of demo account managers, contacts and learners, including the generated demo year, onto that domain before the rows reach the database: the part before the `@` is kept, empty addresses stay empty, and no identity, customer link, order or sign-in identifier changes. Retained records are updated in place by the next ordinary sync (the 30-minute timer or "sync now"); the change report names each old legacy address as "Placeholder address". Earlier reports and the audit log are not rewritten, and the app sends no mail.
 
+The production reset command reads the domain from the same App Service setting before it reconciles the snapshots.
+
 Unset or blank leaves the demo files' addresses as they are. A value that is not a plain domain name (letters, digits and hyphens in at least two dot-separated labels, no spaces, `@`, port or path) stops the sync with an error that does not repeat the value; the timer logs only the error type.
 
 ## Demo accounts

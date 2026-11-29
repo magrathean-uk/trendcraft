@@ -273,12 +273,17 @@ def test_people_search_narrows_and_restores_rows_before_the_server_replies(porta
             expect(status).to_have_text(f"{len(expected)} result" + ("" if len(expected) == 1 else "s"))
             assert f"q={query.replace(' ', '+')}" in page.url
             assert all(parse_qs(urlsplit(row["href"]).query)["q"] == [query] for row in page.evaluate(PEOPLE_ROWS))
-            expect(page.get_by_role("link", name="Clear", exact=True)).to_be_visible()
-            search.fill("")
+            clear = page.get_by_role("link", name="Clear", exact=True)
+            expect(clear).to_be_visible()
+            page.route(re.compile(r"/people$"), lambda route: held.append(route))
+            clear.click(no_wait_after=True)
+            expect(search).to_have_value("")
+            expect(search).to_be_focused()
             expect(rows).to_have_count(len(everyone), timeout=1500)
             assert shown_people(page) == everyone
             expect(page.get_by_role("link", name="Clear", exact=True)).to_be_hidden()
             expect(page).not_to_have_url(re.compile(r"[?&]q="))  # the address follows the pause in typing
+            page.unroute(re.compile(r"/people$"))
         nobody = "no matching person xyz"
         search.press_sequentially(nobody)
         expect(page.get_by_text("No matching people.")).to_be_visible(timeout=1500)

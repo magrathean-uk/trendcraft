@@ -265,6 +265,16 @@
       searchAsTyped();
     });
     peopleInput.addEventListener("compositionend", searchAsTyped);
+    form.addEventListener("click", event => {
+      const role = form.elements.namedItem("role");
+      if (!(event.target instanceof Element) || !event.target.closest("[data-people-clear] a") ||
+          event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+          (role instanceof HTMLInputElement && role.value)) return;
+      event.preventDefault();
+      field.value = "";
+      field.focus();
+      searchAsTyped();
+    });
     if (results) learnRows(results, termsOf(new URLSearchParams(location.search).get("q") || ""));
     window.addEventListener("pagehide", () => {
       request?.abort();
