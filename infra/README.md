@@ -227,6 +227,8 @@ python3 tools/directory_profiles.py import /private/path/manifest.json /private/
 
 Repeat refresh and import when directory names or photos change, or after a demo data change removes and later recreates a person.
 
+`PORTAL_VERIFIED_ACCOUNT_NAMES` is an optional private App Service setting containing a JSON object. Each key is the lowercase tenant UUID and account object UUID joined by a colon, and its value is the verified directory display name. Admin uses these names for display when a sign-in has no linked People record or configured password name. Invalid entries and malformed settings are ignored. The setting grants no access.
+
 ## Demo email domain
 
 `PORTAL_DEMO_EMAIL_DOMAIN` is an optional private runtime setting (an App Service setting, never a file in Git). When it is set, every sync re-homes the invented addresses of demo account managers, contacts and learners, including the generated demo year, onto that domain before the rows reach the database: the part before the `@` is kept, empty addresses stay empty, and no identity, customer link, order or sign-in identifier changes. Retained records are updated in place by the next ordinary sync (the 30-minute timer or "sync now"); the change report names each old legacy address as "Placeholder address". Earlier reports and the audit log are not rewritten, and the app sends no mail.

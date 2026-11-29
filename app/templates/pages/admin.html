@@ -12,6 +12,7 @@
   <a class="sheet-list-link" href="/admin/users/{{ person.user_id }}">
     <span class="sheet-row-title">{{ person.name }}</span>
     <span class="sheet-row-sub">{{ person.identity_method }} · {{ "Disabled" if person.disabled else "Active" }}</span>
+    {% if not person.name_verified %}<span class="sheet-row-sub">Last seen {{ person.last_seen }}</span>{% endif %}
   </a>
 </li>
 {% else %}<li class="empty">{{ sheet_empty("No users yet.") }}</li>{% endfor %}

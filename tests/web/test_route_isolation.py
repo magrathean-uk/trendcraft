@@ -9,6 +9,7 @@
 #   - Staff routes: a customer gets exactly the not-found page; staff get through.
 #   - A route in none of the lists below fails the suite.
 
+import json
 import os
 import uuid
 
@@ -17,9 +18,39 @@ from starlette.routing import Mount
 
 from app import identity, profile_photo
 from app.main import create_app
+from app.web.routes.admin import user_row
 from checks.build_check import customer_tables
 from tests.conftest import as_ops, connect
-from tests.web.conftest import CANARY_COLUMNS, first_id, object_id_in
+from tests.web.conftest import ALLOWED_TENANT, CANARY_COLUMNS, first_id, object_id_in
+
+
+def test_staff_register_uses_names_verified_for_the_exact_account(monkeypatch):
+    tenant = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    other_tenant = "22222222-2222-4222-8222-222222222222"
+    account = "33333333-3333-4333-8333-333333333333"
+    row = {"user_id": uuid.uuid4(), "tenant_id": tenant, "object_id": account, "customer_ids": [],
+           "customer_names": [], "is_staff": False, "kind": None, "first_seen": None, "last_seen": None}
+    monkeypatch.setenv("PORTAL_VERIFIED_ACCOUNT_NAMES", '{"' + tenant + ':' + account + '": "Example User"}')
+    assert user_row(row)["name"] == "Example User"
+    assert user_row({**row, "tenant_id": other_tenant})["name"] == "Unverified account"
+    monkeypatch.setenv("PORTAL_VERIFIED_ACCOUNT_NAMES", json.dumps({f"{tenant.upper()}:{account}": "Wrong Name",
+                                                                    f"{tenant}:{account}": "Bad\nName"}))
+    assert user_row(row)["name"] == "Unverified account"
+    monkeypatch.setenv("PORTAL_VERIFIED_ACCOUNT_NAMES", "not json")
+    assert user_row(row)["name"] == "Unverified account"
+
+
+def test_staff_register_and_detail_show_a_verified_directory_name(client, callers, urls, monkeypatch):
+    object_id = object_id_in(callers["unassigned"])
+    monkeypatch.setenv("PORTAL_VERIFIED_ACCOUNT_NAMES", json.dumps({f"{ALLOWED_TENANT}:{object_id}": "Morgan Example"}))
+    with connect(urls["owner"]) as conn, as_ops(conn):
+        user_id = conn.execute("SELECT user_id FROM app_users WHERE tenant_id = %s AND object_id = %s",
+                               (ALLOWED_TENANT, object_id)).fetchone()["user_id"]
+    register = client.get("/admin", headers=callers["staff"])
+    details = client.get(f"/admin/users/{user_id}", headers=callers["staff"])
+    assert register.status_code == details.status_code == 200
+    assert "Morgan Example" in register.text
+    assert "Morgan Example" in details.text
 
 
 # Routes anyone may open without signing in. Nothing on them depends on a customer.

@@ -5,6 +5,7 @@
 import datetime
 import hashlib
 import json
+import os
 
 from fastapi import Form, Request
 from fastapi.responses import RedirectResponse, Response
@@ -96,20 +97,41 @@ def detail(label, value, is_id=False):
     return {"label": label, "value": str(value), "is_id": is_id}
 
 
-def user_row(row, customers=(), password_accounts=(), own_id=None, own_name=None):
-    """One person on the staff page. access: one entry per customer (id, name, held), for the tick boxes. name is the
-    directory display name of the People record linked to this sign-in, if any; reference tells people apart
-    without one: the object ID's first group, which staff can match against the ID the person sees."""
+def verified_account_names():
+    """Read display names from private configuration, keyed by the exact tenant and account IDs."""
+    try:
+        values = json.loads(os.environ.get("PORTAL_VERIFIED_ACCOUNT_NAMES", "{}"))
+    except (ValueError, TypeError):
+        return {}
+    if not isinstance(values, dict):
+        return {}
+    names = {}
+    for key, name in values.items():
+        parts = key.split(":")
+        if (len(parts) != 2 or any(queries.uuid_text_or_none(part) != part for part in parts)
+                or not isinstance(name, str) or not name.strip() or len(name) > 100
+                or not all(character.isprintable() for character in name)):
+            continue
+        names[key] = name.strip()
+    return names
+
+
+def user_row(row, customers=(), password_accounts=(), own_id=None, own_name=None, verified_names=None):
+    """Build one staff-facing account with its display name and customer membership choices."""
     held = set(row["customer_ids"] or [])
     names = list(row["customer_names"] or [])
     password = next((a for a in password_accounts if (str(row["tenant_id"]), str(row["object_id"])) == (str(a["tenant_id"]), str(a["object_id"]))), None)
+    if verified_names is None:
+        verified_names = verified_account_names()
+    verified_name = verified_names.get(f'{row["tenant_id"]}:{row["object_id"]}')
     name = ((own_name if str(row["user_id"]) == str(own_id) else None)
-            or row.get("display_name") or (password and password["display_name"]) or "Name unavailable")
+            or row.get("display_name") or (password and password["display_name"]) or verified_name)
     role = " · ".join(filter(None, ["Staff" if row["is_staff"] else "", "Contractor" if row["kind"] == "contractor" else ""])) or "Member"
     return {"identity_method": "Password" if password else "Microsoft or other sign-in", "role": role,
             "disabled": bool(row.get("disabled_at")), "is_self": str(row["user_id"]) == str(own_id),
             "key": str(row["user_id"]), "user_id": str(row["user_id"]), "object_id": str(row["object_id"]),
-            "name": name, "reference": "Account " + str(row["object_id"]).split("-", 1)[0],
+            "name": name or "Unverified account", "name_verified": bool(name),
+            "reference": "Account " + str(row["object_id"]).split("-", 1)[0],
             "tenant_id": str(row["tenant_id"]), "first_seen": short_date_time(row["first_seen"]),
             "last_seen": short_date_time(row["last_seen"]), "customer": ", ".join(names),
             "access": [{"id": str(c["customer_id"]), "name": c["name"], "held": c["customer_id"] in held}
@@ -178,8 +200,9 @@ def change_value(table, field, text):
 
 def admin_values(users, customers, audit, report):
     names = {row["customer_id"]: row["name"] for row in customers}
-    return {"pending": [user_row(row) for row in users if not row["customer_ids"]],
-            "members": [user_row(row, customers) for row in users if row["customer_ids"]],
+    verified_names = verified_account_names()
+    return {"pending": [user_row(row, verified_names=verified_names) for row in users if not row["customer_ids"]],
+            "members": [user_row(row, customers, verified_names=verified_names) for row in users if row["customer_ids"]],
             "customers": [{"id": str(row["customer_id"]), "name": row["name"]} for row in customers],
             "audit": [audit_row_for_screen(row, names) for row in audit[:AUDIT_ROWS_SHOWN]],
             "audit_limit": AUDIT_ROWS_SHOWN,
@@ -197,7 +220,8 @@ def admin_page(request: Request):
         customers = queries.read_customers_for_staff(conn)
     own_customer = next((row for row in customers if row["customer_id"] == user.customer_id), None)
     accounts = password_accounts()
-    people = [user_row(row, customers, accounts, user.user_id, caller.display_name) for row in users]
+    verified_names = verified_account_names()
+    people = [user_row(row, customers, accounts, user.user_id, caller.display_name, verified_names) for row in users]
     return render_page(request, "pages/admin.html", **signed_in_values(caller, user, own_customer, "admin", "Admin"), users=people)
 
 
