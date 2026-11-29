@@ -21,7 +21,7 @@ import sys
 import threading
 from collections import Counter
 from contextlib import asynccontextmanager
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit
+from urllib.parse import parse_qsl, quote, urlsplit
 
 import psycopg
 from fastapi import FastAPI, Form, Request
@@ -79,6 +79,19 @@ from app.web.gate import (
     signed_in_caller,
     staff_caller,
     staff_form_caller,
+)
+from app.web.links import (
+    SECTION_CRUMBS,
+    course_order_params,
+    email_action,
+    learner_target,
+    learning_href,
+    person_href,
+    person_target,
+    programme_href,
+    programme_params,
+    programme_roles_href,
+    read_course_order_context,
 )
 from app.web.middleware import STATIC_OTHER_CACHE, FormBodyLimit, PortalStaticFiles, SecurityHeaders
 from app.web.render import (
@@ -357,32 +370,6 @@ def order_figures(order):
     ]
 
 
-def read_course_order_context(conn, request, product_id, source_key):
-    order_id = data.uuid_text_or_none(request.query_params.get("order"))
-    if not product_id or not order_id:
-        return None
-    line_id = data.uuid_text_or_none(request.query_params.get("line"))
-    order = data.read_course_order_line(conn, product_id, order_id, line_id)
-    if order is None:
-        return None
-    overview = request.query_params.get(source_key) == "overview"
-    receipt = learning_href(f"/orders/{order_id}", {"from": "overview" if overview else None})
-    return {
-        "href": f"{receipt}#line-{order['line_id']}", "reference": order["reference"],
-        "section": "overview" if overview else "orders", "order": order_id,
-        "line": line_id if line_id == str(order["line_id"]) else None,
-        "quantity": number_text(order["quantity"]), "unit_price": pounds_text(order["unit_price_pence"]),
-        "amount": pounds_text(order["line_pence"]),
-    }
-
-
-def course_order_params(context, source_key):
-    if context is None:
-        return {}
-    return {"order": context["order"], source_key: "overview" if context["section"] == "overview" else None,
-            "line": context["line"]}
-
-
 def product_row(product):
     return {"href": f"/products/{product['product_id']}", "target": f"product-{product['product_id']}",
             "title": product["name"],
@@ -424,11 +411,6 @@ def product_figures(product):
     ]
 
 
-def learning_href(path, context):
-    query = urlencode({key: value for key, value in context.items() if value})
-    return f"{path}?{query}" if query else path
-
-
 PEOPLE_VIEWS = {"all": "All people", "contacts": "Contacts", "learners": "Learners"}
 PEOPLE_ROLE_GROUPS_FROM = 20  # All people splits its learners by role when there are more than this many
 
@@ -458,15 +440,6 @@ def learner_programme(person, programme_id):
 
 def programme_source(value):
     return value if value in ("overview", "products") else "reports"
-
-
-def person_href(person_id, context):
-    return learning_href(f"/people/{person_id}", context)
-
-
-def person_target(person_id):
-    """The id of a person's row in the People register, so Back from the person returns to it."""
-    return f"person-{person_id}"
 
 
 def person_rows(people, context, history=None):
@@ -553,14 +526,6 @@ def learner_review(roster, person_id, programme_id, source, origin, role_view=Fa
     }
 
 
-def email_action(email):
-    local, _, domain = email.partition("@")
-    if local and domain and "@" not in domain and not data.has_control_characters(email) and not any(
-            char.isspace() for char in email):
-        return "mailto:" + quote(email, safe="@.+")
-    return ""
-
-
 def person_detail_values(person, origin_programme_id, origin_href):
     email = (person["email"] or "").strip()
     enrolments = []
@@ -627,32 +592,6 @@ def programme_checkpoint(row):
         dates = "Not scheduled"
     return {"reference": row["reference"], "dates": dates, "status": COMPLETION_LABELS[status],
             "tone": ENROLMENT_TONES[status]}
-
-
-SECTION_CRUMBS = {
-    "overview": ("/", "Overview"), "orders": ("/orders", "Orders"),
-    "products": ("/products", "Courses"), "reports": ("/reports", "Reports"),
-}
-
-
-def programme_params(source, origin=None, course_entry=None):
-    return {"from": source if source in ("overview", "products") else None,
-            **course_order_params(origin, "order_from"),
-            "course_entry": "primary" if source == "products" and course_entry == "primary" else None}
-
-
-def programme_href(programme_id, source="reports", origin=None, course_entry=None):
-    return learning_href(f"/programmes/{programme_id}", programme_params(source, origin, course_entry))
-
-
-def programme_roles_href(programme_id, source, origin=None, role=None, course_entry=None):
-    query = {**programme_params(source, origin, course_entry), "view": "roles", "role": role}
-    anchor = f"role-{role}" if role else "roles"
-    return f"{learning_href(f'/programmes/{programme_id}', query)}#{anchor}"
-
-
-def learner_target(person_id):
-    return f"learner-{person_id}"
 
 
 def programme_crumbs(programme, source, origin, course_entry=None):
