@@ -25,7 +25,8 @@ from app.web.errors import (
     show_refusal,
     show_sign_in_problem,
 )
-from app.web.middleware import FormBodyLimit, PortalStaticFiles, SecurityHeaders
+from app.web.middleware import FormBodyLimit, PortalStaticFiles, SecurityHeaders, stylesheet_bundle_route
+from app.web.stylesheets import BUNDLES
 from app.web.routes.account import my_photo, switch_customer, who_am_i_page
 from app.web.routes.admin import admin_page, assign_user, audit_rows, set_access, simulate_change, sync_now
 from app.web.routes.contact import contact_page
@@ -99,6 +100,9 @@ def create_app():
     if identity.shim_is_enabled():
         web.add_api_route("/local/switch/{label}", switch_local_user, methods=["GET"])
     if STATIC_DIR.is_dir():
+        # The stylesheet bundles come first: the mount below would otherwise answer /static/* itself.
+        for bundle in BUNDLES:
+            web.add_api_route(f"/static/{bundle}", stylesheet_bundle_route(bundle), methods=["GET", "HEAD"], include_in_schema=False)
         web.mount("/static", PortalStaticFiles(directory=str(STATIC_DIR)), name="static")
 
     web.add_exception_handler(identity.IdentityError, show_sign_in_problem)

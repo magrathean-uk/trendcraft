@@ -9,6 +9,7 @@ from fastapi.templating import Jinja2Templates
 
 from app import db, identity, order_documents, profile_photo
 from app.paths import STATIC_DIR, TEMPLATES_DIR
+from app.web.stylesheets import BUNDLE_VERSIONS
 
 # Every page goes through render_page with a template name and plain display values. Everything a template shows is
 # formatted first (see app/web/formatting.py), so templates only lay it out.
@@ -35,7 +36,13 @@ def static_url(name):
     return f"/static/{name}?v={STATIC_VERSIONS[name]}"
 
 
+def stylesheet_url(name):
+    """The address of one stylesheet bundle ("portal.css", "sign-in.css"; see app/web/stylesheets.py) with its fingerprint."""
+    return f"/static/{name}?v={BUNDLE_VERSIONS[name]}"
+
+
 TEMPLATES.env.globals["static_url"] = static_url
+TEMPLATES.env.globals["stylesheet_url"] = stylesheet_url
 
 
 PLATFORM_SIGN_OUT = "/.auth/logout?post_logout_redirect_uri=/signed-out"

@@ -4,12 +4,14 @@
 
 from urllib.parse import parse_qsl
 
+from fastapi import Request
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.web.render import STATIC_VERSIONS
+from app.web.stylesheets import BUNDLE_TEXT, BUNDLE_VERSIONS
 
 FORM_BODY_LIMIT = 64 * 1024
 FORM_POST_PATHS = {"/switch", "/admin/assign", "/admin/access"}
@@ -92,6 +94,28 @@ class SecurityHeaders:
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
+
+
+def etag_matches(header, etag):
+    """True when an If-None-Match header names this ETag: a list of validators, weak ones and * all count."""
+    tags = [tag.strip() for tag in header.split(",")]
+    return "*" in tags or any(tag.removeprefix("W/") == etag for tag in tags)
+
+
+def stylesheet_bundle_route(name):
+    """The handler for one stylesheet bundle, held in memory. It is registered before the static mount so the mount
+    never shadows it; the cache rule is the one the static files get."""
+    body, version = BUNDLE_TEXT[name], BUNDLE_VERSIONS[name]
+    etag = f'"{version}"'
+
+    async def serve(request: Request):
+        fingerprinted = ("v", version) in request.query_params.multi_items()
+        headers = {"Cache-Control": STATIC_FINGERPRINTED_CACHE if fingerprinted else STATIC_OTHER_CACHE, "ETag": etag}
+        if etag_matches(request.headers.get("if-none-match", ""), etag):
+            return Response(status_code=304, headers=headers)
+        return Response(body, media_type="text/css", headers=headers)
+
+    return serve
 
 
 class PortalStaticFiles(StaticFiles):
