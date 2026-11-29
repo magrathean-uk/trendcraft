@@ -1,4 +1,4 @@
-# What it is for: copies the fictional upstream systems (CRM and learning platform fixture files) into the customer tables and records what changed.
+# What it is for: copies the fictional upstream systems (CRM and learning platform demo data files in demo_data/) into the customer tables and records what changed.
 # What uses it: the admin page ("simulate upstream change", "sync now"), the 30-minute timer in app/sync_timer.py, and `python -m app.cli reset`.
 # What would break without it: the customer tables would stay empty and the "last updated" stamp would never move.
 
@@ -13,7 +13,7 @@ from psycopg.types.json import Jsonb
 from app import db, demo_history
 from app.paths import REPO_ROOT
 
-FIXTURES_DIR = REPO_ROOT / "fixtures"
+DEMO_DATA_DIR = REPO_ROOT / "demo_data"
 SNAPSHOTS = (1, 2)
 SYNC_LOCK_ID = 7_301_126  # any fixed number; every reconcile takes this advisory lock
 LONGEST_DIFF_KEPT = 40
@@ -37,15 +37,15 @@ SINGULAR = {
 
 
 # ---------------------------------------------------------------------------
-# Reading the fixture files
+# Reading the demo data files
 # ---------------------------------------------------------------------------
 
 def load_snapshot(number):
     """Read both upstream exports for one snapshot number."""
     if number not in SNAPSHOTS:
         raise ValueError(f"no snapshot {number}")
-    crm = json.loads((FIXTURES_DIR / f"crm-snapshot-{number}.json").read_text())
-    learning = json.loads((FIXTURES_DIR / f"learning-snapshot-{number}.json").read_text())
+    crm = json.loads((DEMO_DATA_DIR / f"crm_snapshot_{number}.json").read_text())
+    learning = json.loads((DEMO_DATA_DIR / f"learning_snapshot_{number}.json").read_text())
     if os.environ.get("PORTAL_DEMO_HISTORY") == "1":
         demo_history.populate_history(crm, learning)
     return crm, learning

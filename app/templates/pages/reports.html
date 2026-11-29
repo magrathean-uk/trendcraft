@@ -1,11 +1,11 @@
 {#- Reports: one section per running programme, its learners in progress by role, the finished programmes as one
     register (completed, attendance, score), and the two twelve-month charts in the side column.
-    Rendered by reports_page in app/main.py with the customer's own programmes. The charts are drawn on the server;
+    Rendered by reports_page in app/web/routes/reports.py with the customer's own programmes. The charts are drawn on the server;
     app.js adds their first-time draw-in and the report check (compare with a fresh read without changing the figures
     on screen). Without it a buyer could not see how their programmes are going. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, status, meter, course_bars, programme_progress, latest_completion, icon %}
-{% from "_activity.html" import month_bars %}
+{% from "partials/_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, status, meter, course_bars, programme_progress, latest_completion, icon %}
+{% from "partials/_activity.html" import month_bars %}
 
 {% block sheet_class %}{% endblock %}
 
@@ -79,7 +79,7 @@
   {%- endif %}
   {%- endfor %}
 
-  {#- The same programme Overview follows up by role (lead_programme in app/main.py), named in the heading. -#}
+  {#- The same programme Overview follows up by role (lead_programme in app/web/routes/programmes.py), named in the heading. -#}
   {%- set lead = primary_report %}
   {%- if lead and (lead.worklist or (lead.role_coverage and lead.role_coverage.groups)) %}
   {%- set return_id = 'report-' ~ lead.href.split('?')[0].rsplit('/', 1)[-1] %}

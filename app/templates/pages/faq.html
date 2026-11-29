@@ -2,7 +2,7 @@
     Rendered by how_it_works_page at /faq and its existing /how-it-works address.
     The helpdesk link opens the visitor's email application with a subject ready. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_section, sheet_action, icon %}
+{% from "partials/_parts.html" import page_head, sheet_section, sheet_action, icon %}
 
 {% macro question(title, id=none, alias=none) -%}
 <details class="sheet-disclosure faq-question"{% if id %} id="{{ id }}"{% endif %}>

@@ -8,7 +8,7 @@ Point `ADMIN_DATABASE_URL` at a server you own: the checks reset the `portal_app
 
 ## House rules
 
-- Keep the layout flat: `app/`, `migrations/`, `fixtures/`, `checks/`, `tests/`, `infra/`, `docs/`.
+- Keep the layout flat: `app/`, `migrations/`, `demo_data/`, `checks/`, `tests/`, `infra/`, `tools/`, `docs/`.
 - Every source file opens with three plain-English lines: what it is for, what uses it, what would break without it.
 - A schema change is a new numbered file in `migrations/`; an applied migration is never edited.
 - Raw colours, sizes and durations live only in `app/static/css/tokens.css` (`checks/design_lint.py` enforces it); the rest of the design system is in [`DESIGN.md`](DESIGN.md).

@@ -1,11 +1,11 @@
 {#- People: the customer's organisation contacts and learners as one register with a live search, and learners by
-    role in the side column. Rendered by people_page in app/main.py with the customer's own people only.
+    role in the side column. Rendered by people_page in app/web/routes/people.py with the customer's own people only.
     app.js replaces the four data-people regions as the visitor types; without JavaScript the form submits as usual.
     The figures carry the totals; the tabs and groups count people only while a search narrows them, and a group the
     search empties is left out. Inside a role group the group row names the role, so the rows do not repeat it and,
     at full width, the register has no Role column; a contact's role is the second line under their name. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, meter %}
+{% from "partials/_parts.html" import page_head, figures as figures_strip, sheet_section, meter %}
 
 {% block sheet_class %}{% endblock %}
 

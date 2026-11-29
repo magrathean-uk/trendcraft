@@ -14,15 +14,15 @@
 | `app/static/css/sign-in.css` | The public sign-in page only. |
 | `app/static/css/motion.css` | Every animation and transition, including page-to-page crossfades. |
 
-base.html links the stylesheets in the order above (tokens first, motion last) and the order is the cascade; landing.html links only `tokens.css` and `sign-in.css`. A new file needs its link tag, which the lint checks for.
+base.html links the stylesheets in the order above (tokens first, motion last) and the order is the cascade; system/sign_in.html links only `tokens.css` and `sign-in.css`. A new file needs its link tag, which the lint checks for.
 | `app/static/transitions.js` | Runs before first paint, coordinates page arrival and restores focus to the selected record on return. |
 | `app/static/app.js` | Digit roll, account menu, the theme switch, sync ages, chart draw-in, the organisation switcher's keys and the live staff page. |
-| `app/templates/_parts.html` | The skeleton's shared macros: `page_head` (`alone=true` is the service band), `figures`, `sheet_section`, `sheet_action`, `sheet_empty`, `audit_row`, `status`, `meter`, `point_of_contact`, `theme_control`, and small pieces such as an identifier shown whole, a pound amount and the sync note. |
-| `app/templates/_record_rows.html` | The order register shared by Overview and Orders. |
-| `app/templates/_activity.html` | The twelve-month chart shared by Overview, Orders and Reports. |
-| `app/templates/_icons.html` | The icon set as an inline SVG sprite (licence in `app/static/icons-licence.txt`). |
+| `app/templates/partials/_parts.html` | The skeleton's shared macros: `page_head` (`alone=true` is the service band), `figures`, `sheet_section`, `sheet_action`, `sheet_empty`, `audit_row`, `status`, `meter`, `point_of_contact`, `theme_control`, and small pieces such as an identifier shown whole, a pound amount and the sync note. |
+| `app/templates/partials/_record_rows.html` | The order register shared by Overview and Orders. |
+| `app/templates/partials/_activity.html` | The twelve-month chart shared by Overview, Orders and Reports. |
+| `app/templates/partials/_icons.html` | The icon set as an inline SVG sprite (licence in `app/static/icons-licence.txt`). |
 | `app/templates/base.html` | The skeleton every signed-in page extends: rail, band, worksheet, tab bar, account menu. |
-| `app/templates/landing.html` | The public sign-in page, which does not extend `base.html`. |
+| `app/templates/system/sign_in.html` | The public sign-in page, which does not extend `base.html`. |
 
 Values arrive from the page modules in `app/web` already formatted (see `app/web/formatting.py`) (dates as dd/MM/yy, pounds, labels in sentence case), so the templates only lay them out.
 

@@ -1,12 +1,12 @@
 {#- Orders for the signed-in customer: one register split into Open and Closed, orders by month, paid spend and contact.
-    Rendered by orders_page in app/main.py with the customer's own orders only.
+    Rendered by orders_page in app/web/routes/orders.py with the customer's own orders only.
     Without it a customer could not find an order, its status or what has been paid.
 
     Context it expects, on top of base.html's: figures, sections (Open and Closed, each with orders),
     has_course_formats, order_activity, paid_spend, paid_spend_total, paid_source and order_contact. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, meter, pounds, course_bars, icon %}
-{% from "_record_rows.html" import order_register %}
+{% from "partials/_parts.html" import page_head, figures as figures_strip, sheet_section, meter, pounds, course_bars, icon %}
+{% from "partials/_record_rows.html" import order_register %}
 
 {% block sheet_class %}{% endblock %}
 

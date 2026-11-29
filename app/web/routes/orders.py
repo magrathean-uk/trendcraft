@@ -157,7 +157,7 @@ def orders_page(request: Request):
     )
     override = contact_override()
     contact = contact_values(override or page["contact"])
-    return render_page(request, "orders.html", **signed_in_values(caller, user, page["customer"], "orders", "Orders"),
+    return render_page(request, "pages/orders.html", **signed_in_values(caller, user, page["customer"], "orders", "Orders"),
                        order_contact=contact, paid_source=paid_source, sync_overdue=overdue_values(stamp),
                        figures=orders_figures(page["orders"]),
                        order_activity=course_months(orders_by_course(page["orders"], products, today), today, products),
@@ -202,7 +202,7 @@ def order_page(request: Request, order_id: str):
         paid_return_href = f"/orders?paid_source={target}#{target}"
         if not page["paid_line"]:
             crumbs = [(paid_return_href, "Paid spend")]
-    return render_page(request, "order_detail.html",
+    return render_page(request, "pages/order_detail.html",
                        **signed_in_values(caller, user, page["customer"], section, order["title"]),
                        crumbs=crumbs, order=order, paid_line=page["paid_line"], paid_return_href=paid_return_href,
                        sync_overdue=overdue_values(page["stamp"]), figures=order_figures(order),

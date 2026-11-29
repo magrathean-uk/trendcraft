@@ -84,12 +84,12 @@ A failed order lookup writes a "detail not found" audit row with the address pat
 
 ## 3. Where the data comes from
 
-A real portal would copy data from a firm's sales system (a **CRM**) and its learning platform. Here those two systems are stood in for by four files of invented data, called **fixtures**, in two versions called **snapshots**.
+A real portal would copy data from a firm's sales system (a **CRM**) and its learning platform. Here those two systems are stood in for by four files of invented data, called **demo data**, in two versions called **snapshots**.
 
 ```mermaid
 flowchart LR
-    F1["Fixture files, snapshot 1"] --> R["Reconcile"]
-    F2["Fixture files, snapshot 2"] --> R
+    F1["Demo data files, snapshot 1"] --> R["Reconcile"]
+    F2["Demo data files, snapshot 2"] --> R
     S["Staff: stage next update"] -- "upstream is now snapshot 2" --> U["Sync status table"]
     U -- "which snapshot to apply" --> R
     T["Timer, every 30 minutes"] --> R
@@ -99,7 +99,7 @@ flowchart LR
 ```
 *The reconcile makes the customer tables match whichever snapshot is current, and moves the "last synced" time.*
 
-- **The fixtures.** `fixtures/crm-snapshot-1.json` and `fixtures/learning-snapshot-1.json` hold three invented firms (two active, one dormant), their account managers, contacts, products, orders, learners, programmes and enrolments. Snapshot 2 differs in three ways: a new order appears, one order changes status, and one learner's completion changes. Every record has a fixed ID, so a saved link still works after a reset.
+- **The demo data.** `demo_data/crm_snapshot_1.json` and `demo_data/learning_snapshot_1.json` hold three invented firms (two active, one dormant), their account managers, contacts, products, orders, learners, programmes and enrolments. Snapshot 2 differs in three ways: a new order appears, one order changes status, and one learner's completion changes. Every record has a fixed ID, so a saved link still works after a reset.
 - **The reconcile** (`app/sync.py`, `reconcile`) reads one snapshot and makes the customer tables match it. It adds missing rows and updates changed ones parents first, and removes rows that are gone children first, so nothing ever points at a missing row. It records how many rows changed in each table, a short list of the changes, and the time. It runs as `portal_ops`, because it writes every customer's rows.
 - **The sync time.** A one-row table called `sync_status` remembers which snapshot the "upstream" systems hold, which one was last applied, and when. Customers see only when the portal last synced and how long ago (in the foot of course, programme, learner and contact pages), and a plain "Sync overdue" line at the top of the page when the last sync is more than two hours old. The counts and the list of changes name records from every customer, so the app's login is not allowed to read those columns at all; only the staff page shows them.
 - **Stage next update** (a staff button) tells the portal the upstream systems now hold snapshot 2. Customers see no change yet; the staff page says upstream has changes not yet applied, and an audit row is written.
@@ -110,7 +110,7 @@ flowchart LR
 
 No customer page changes customer data. Each customer request records the person's last-seen time, and some add an audit row.
 
-**People names and portraits.** People shows each contact's and learner's name and portrait as held in Microsoft Entra, where the fictional people have directory profiles. An operator copies them into the database with `infra/directory-profiles.py` from the Mac; the portal never calls the directory while serving a page, and serves each portrait only inside the customer's own request. Without a directory copy, a person shows the fixture's name and no portrait ([`database.md`](database.md#directory-names-and-portraits)).
+**People names and portraits.** People shows each contact's and learner's name and portrait as held in Microsoft Entra, where the fictional people have directory profiles. An operator copies them into the database with `tools/directory_profiles.py` from the Mac; the portal never calls the directory while serving a page, and serves each portrait only inside the customer's own request. Without a directory copy, a person shows the fixture's name and no portrait ([`database.md`](database.md#directory-names-and-portraits)).
 
 ## 4. How a release reaches production
 
@@ -160,7 +160,7 @@ The app sends no telemetry from inside itself. Errors go to the server log with 
 
 **Customer.** One of the invented client firms. Every customer table row belongs to exactly one customer.
 
-**Fixture.** A file of invented data used in place of a real system.
+**Demo data.** A file of invented data used in place of a real system.
 
 **Header.** A labelled line of information sent with a web request.
 

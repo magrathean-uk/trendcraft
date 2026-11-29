@@ -2,7 +2,7 @@
     Rendered by privacy_page, with an optional return link to the visitor's account.
     Without it visitors could not see what account information the portal keeps. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_section, sheet_action %}
+{% from "partials/_parts.html" import page_head, sheet_section, sheet_action %}
 
 {% block band %}
 {{ page_head("Privacy", back=help_back, alone=true) }}

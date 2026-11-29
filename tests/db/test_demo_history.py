@@ -11,7 +11,7 @@ from pathlib import Path
 
 from app.demo_history import LAST_COMPLETION, MONTHS, populate_history
 
-FIXTURES = Path(__file__).resolve().parent.parent.parent / "fixtures"
+DEMO_DATA = Path(__file__).resolve().parent.parent.parent / "demo_data"
 # sha256 of the sorted customer, account manager, person and product identifiers and references, both snapshots with
 # the generated year added. The live database pairs people with directory profiles and portraits by these.
 PEOPLE_SHA256 = "741ebefde9f4d3fedbb379a408bd22ef0f698018b60267d3db11e187370560c0"
@@ -20,8 +20,8 @@ RECORDS_SHA256 = "76d1c76e1e221a92dac04f622093ddd5cfcd0bd1b813caae06c71a77355e1c
 
 
 def generated(snapshot):
-    crm = json.loads((FIXTURES / f"crm-snapshot-{snapshot}.json").read_text())
-    learning = json.loads((FIXTURES / f"learning-snapshot-{snapshot}.json").read_text())
+    crm = json.loads((DEMO_DATA / f"crm_snapshot_{snapshot}.json").read_text())
+    learning = json.loads((DEMO_DATA / f"learning_snapshot_{snapshot}.json").read_text())
     base = {key: len(rows) for source in (crm, learning) for key, rows in source.items() if isinstance(rows, list)}
     populate_history(crm, learning)
     added = {kind: source[kind][base[kind]:] for kind, source in

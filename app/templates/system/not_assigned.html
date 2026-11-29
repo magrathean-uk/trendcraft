@@ -1,5 +1,5 @@
 {#- "Signed in, not yet assigned": an allowed person whose account staff have not linked to a customer yet.
-    Rendered by show_not_yet_assigned in app/main.py for every customer page; the visit is written to the audit log.
+    Rendered by show_not_yet_assigned in app/web/errors.py for every customer page; the visit is written to the audit log.
     Without it a new user would get an error instead of being told to wait for staff.
 
     Context it expects, on top of base.html's (with no user):
@@ -7,7 +7,7 @@
       object_id  the object ID, whole, shown as the Account ID (staff match it against the Admin page's waiting list)
       is_staff   True adds a way into the staff page -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_action, sheet_section, id_text %}
+{% from "partials/_parts.html" import page_head, sheet_action, sheet_section, id_text %}
 
 {% block band %}
 {{ page_head("Not yet assigned", meta="Staff have not yet assigned your account to a client organisation", alone=true) }}

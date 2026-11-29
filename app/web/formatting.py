@@ -143,5 +143,5 @@ def first_upper(text):
 
 
 def figure(label, value, unit=None, note=None, meter=None, sign=None):
-    """One figure for the strip under a page head (see figures in _parts.html)."""
+    """One figure for the strip under a page head (see figures in partials/_parts.html)."""
     return {"label": label, "value": value, "unit": unit, "note": note, "meter": meter, "sign": sign}

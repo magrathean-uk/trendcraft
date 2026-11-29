@@ -225,10 +225,10 @@ def lint(root):
     for path in stylesheets:
         text = path.read_text(encoding="utf-8")
         check_stylesheet(text, reporter(path, text), has_focus_visible_outline)
-    linking = "".join((templates / name).read_text(encoding="utf-8") for name in ("base.html", "landing.html") if (templates / name).exists())
+    linking = "".join((templates / name).read_text(encoding="utf-8") for name in ("base.html", "system/sign_in.html") if (templates / name).exists())
     for path in [tokens_path, *stylesheets]:
         if path.exists() and linking and f"'{path.relative_to(static).as_posix()}'" not in linking:
-            failures.append(f"{path.relative_to(root)}: no link tag in base.html or landing.html (a stylesheet nothing loads does nothing)")
+            failures.append(f"{path.relative_to(root)}: no link tag in base.html or system/sign_in.html (a stylesheet nothing loads does nothing)")
     for path in sorted(static.glob("*.js")):
         text = path.read_text(encoding="utf-8")
         check_script(text, reporter(path, text))

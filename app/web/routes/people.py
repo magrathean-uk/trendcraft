@@ -232,7 +232,7 @@ def people_page(request: Request):
          "href": learning_href("/people", {"q": query, "view": "learners", "role": name}) if name != "No role recorded" else None}
         for name, count in sorted(role_counts.items(), key=lambda item: (-item[1], item[0].casefold()))
     ]
-    return render_page(request, "people.html", **signed_in_values(caller, user, page["customer"], "people", "People"),
+    return render_page(request, "pages/people.html", **signed_in_values(caller, user, page["customer"], "people", "People"),
                        sync_overdue=overdue_values(stamp), figures=people_figures,
                        query=query, view=view, views=views, sections=sections,
                        role=context["role"], role_count=plural(len(role_people), "learner", "learners"),
@@ -298,7 +298,7 @@ def person_page(request: Request, person_id: str):
     if provider:
         provider_href = learning_href("/contact", {"from": "people", "person": wanted, **provider_context})
     person_values = person_detail_values(person, programme_id, programme_return)
-    return render_page(request, "person_detail.html",
+    return render_page(request, "pages/person_detail.html",
                        **signed_in_values(caller, user, page["customer"], active_nav, person["full_name"]),
                        employer=page["customer"]["name"], person=person_values, figures=person_figures(person_values),
                        sync_overdue=overdue_values(stamp),

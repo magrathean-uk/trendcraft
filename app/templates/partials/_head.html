@@ -1,5 +1,5 @@
 {#- The head tags every page shares: its title, the product's description, the browser's colour and the icons.
-    Included by base.html (every app page) and landing.html (the sign-in page); chrome names the colour to use.
+    Included by base.html (every app page) and system/sign_in.html (the sign-in page); chrome names the colour to use.
     Without it the two heads would drift apart, and search results and phones would show no description or colour. -#}
 <meta name="description" content="{{ product_name }} shows your organisation’s training orders, programmes and results in one place.">
 {%- if chrome == "sign-in" %}

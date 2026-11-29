@@ -1,9 +1,9 @@
 {#- One programme: its learner roster as one register grouped by status or by role, with attendance by role beside it.
     The head carries the programme's details once: its course (a link, unless Back already leads there), dates,
-    reference and status. Rendered by programme_page in app/main.py inside the customer's own transaction.
+    reference and status. Rendered by programme_page in app/web/routes/programmes.py inside the customer's own transaction.
     Without it Reports, Overview and course pages would have nowhere to show who is on a programme and how they did. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, status, meter %}
+{% from "partials/_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, status, meter %}
 
 {% block sheet_class %}{% endblock %}
 

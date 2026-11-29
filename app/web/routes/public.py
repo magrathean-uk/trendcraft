@@ -27,7 +27,7 @@ ROBOTS_TXT = "User-agent: *\nDisallow: /\n"
 
 
 def privacy_page(request: Request):
-    return render_page(request, "privacy.html", page_title="Privacy", deletion_date=short_date(DELETION_DAY),
+    return render_page(request, "pages/privacy.html", page_title="Privacy", deletion_date=short_date(DELETION_DAY),
                        **not_found_shell(request))
 
 
@@ -39,12 +39,12 @@ def how_it_works_page(request: Request):
         helpdesk_href = "mailto:?subject=" + quote(f"{PRODUCT_NAME} help", safe="")
     else:
         helpdesk_href += "?subject=" + quote(f"{PRODUCT_NAME} help", safe="")
-    return render_page(request, "how_it_works.html", page_title="FAQ",
+    return render_page(request, "pages/faq.html", page_title="FAQ",
                        helpdesk_email=helpdesk_email, helpdesk_href=helpdesk_href, **not_found_shell(request))
 
 
 def signed_out_page(request: Request):
-    response = render_page(request, "signed_out.html", page_title="Signed out")
+    response = render_page(request, "system/signed_out.html", page_title="Signed out")
     response.delete_cookie(owner_auth.COOKIE, path="/", secure=True, httponly=True, samesite="strict")
     return response
 
@@ -52,7 +52,7 @@ def signed_out_page(request: Request):
 def owner_sign_in_page(request: Request):
     if not owner_auth.config():
         raise NotFound()
-    return render_page(request, "owner_sign_in.html", page_title="Owner sign-in")
+    return render_page(request, "system/owner_sign_in.html", page_title="Owner sign-in")
 
 
 async def owner_sign_in(request: Request):
@@ -62,11 +62,11 @@ async def owner_sign_in(request: Request):
     if not is_same_origin(request):
         raise CrossSiteRequest()
     if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/x-www-form-urlencoded":
-        return render_page(request, "owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
+        return render_page(request, "system/owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > owner_auth.MAX_BODY:
-            return render_page(request, "owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
+            return render_page(request, "system/owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
         body.extend(chunk)
     address = owner_auth.client_address(request)
     try:
@@ -81,10 +81,10 @@ async def owner_sign_in(request: Request):
         if not 1 <= len(username.encode("utf-8")) <= 128 or not 1 <= len(password.encode("utf-8")) <= 1024:
             raise ValueError("Invalid form")
     except (UnicodeError, ValueError):
-        return render_page(request, "owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
+        return render_page(request, "system/owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
     reservation = owner_auth.allow_attempt(address)
     if not reservation or not await run_in_threadpool(owner_auth.credentials_match, settings, username, password):
-        return render_page(request, "owner_sign_in.html", status=401, page_title="Owner sign-in", error=True)
+        return render_page(request, "system/owner_sign_in.html", status=401, page_title="Owner sign-in", error=True)
     owner_auth.forgive_attempt(address, reservation)
     response = RedirectResponse("/", status_code=303, headers=NO_STORE)
     response.set_cookie(owner_auth.COOKIE, owner_auth.make_session(settings), max_age=owner_auth.LIFETIME,

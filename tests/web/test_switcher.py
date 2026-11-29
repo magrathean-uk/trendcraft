@@ -9,8 +9,8 @@ import pytest
 
 from app import db
 from tests.conftest import as_ops
-from tests.web.test_request_flow import (SAME_SITE, audit_rows_for, client, header_for, make_member, make_staff,  # noqa: F401
-                                     new_caller, user_id_of, ALLOWED_TENANT)
+from tests.web.test_request_flow import (SAME_SITE, audit_rows_for, client, make_member, make_staff,  # noqa: F401
+                                     new_caller, user_id_of)
 
 
 def references_on(page, customer_refs):

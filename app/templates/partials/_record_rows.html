@@ -1,7 +1,7 @@
 {#- The order register shared by Overview and Orders.
-    Imported by overview.html and orders.html. Without it the order lists would each lay out
+    Imported by pages/overview.html and pages/orders.html. Without it the order lists would each lay out
     their own columns and stop lining up with one another. -#}
-{% from "_parts.html" import pounds, status %}
+{% from "partials/_parts.html" import pounds, status %}
 
 {#- One order as a register row: Course, Reference, Ordered, Status, Total and a chevron, each in its own column so
     every value sits in the same place on every row. show_labels lists each course line with its format and units. -#}

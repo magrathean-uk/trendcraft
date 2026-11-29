@@ -1,10 +1,10 @@
 {#- One course: its example exercise and the orders that include it, each with its order document, with the point of
     contact and the programmes run on the course beside them. The head gives its format and reference and the figures
     its price and counts, so nothing below repeats them. Opened from an order line, it first shows that booking.
-    Rendered by product_page in app/main.py inside the customer's own transaction.
+    Rendered by product_page in app/web/routes/products.py inside the customer's own transaction.
     Without it a course in Courses or on an order would lead nowhere. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, sheet_action, status, id_text, pounds, point_of_contact, icon, programme_name %}
+{% from "partials/_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, sheet_action, status, id_text, pounds, point_of_contact, icon, programme_name %}
 
 {% block sheet_class %}{% endblock %}
 

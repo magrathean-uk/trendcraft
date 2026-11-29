@@ -1,8 +1,8 @@
 {#- Courses: the customer's catalogue as one register (each course with its format, reference and list price),
     with booked units by course in the side column. The figures carry the counts and the totals.
-    Rendered by products_page in app/main.py. Without it a customer could not see what they can book. -#}
+    Rendered by products_page in app/web/routes/products.py. Without it a customer could not see what they can book. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, meter, id_text, pounds %}
+{% from "partials/_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, meter, id_text, pounds %}
 
 {% block sheet_class %}{% endblock %}
 

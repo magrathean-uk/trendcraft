@@ -1,8 +1,8 @@
 {#- The page for a sign-in TrendCraft cannot read (missing or damaged sign-in information).
-    Rendered by show_sign_in_problem in app/main.py (status 401 or 403); the reason goes to the server log only.
+    Rendered by show_sign_in_problem in app/web/errors.py (status 401 or 403); the reason goes to the server log only.
     Without it a broken sign-in would show an error instead of a way forward. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_action %}
+{% from "partials/_parts.html" import page_head, sheet_action %}
 
 {% block band %}
 {{ page_head("Sign-in problem", meta="Your sign-in could not be read", alone=true) }}

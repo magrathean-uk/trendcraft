@@ -1,6 +1,6 @@
 {#- Point of contact: the customer's account manager (or the PORTAL_CONTACT_OVERRIDE person), opened from Overview or
     People, or from a learner's completion record with that record as the question.
-    Rendered by contact_page in app/main.py.
+    Rendered by contact_page in app/web/routes/contact.py.
     Without it the Overview's contact link would lead nowhere.
 
     Context it expects, on top of base.html's:
@@ -11,7 +11,7 @@
       draft_body, draft_href  the prepared completion enquiry, when there is a question and an email address
       learning_sync      when the records were last updated, for the question's record -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_section, sheet_empty, learning_sync_status, id_text, icon %}
+{% from "partials/_parts.html" import page_head, sheet_section, sheet_empty, learning_sync_status, id_text, icon %}
 {%- set phone_href = contact.phone_href if contact and contact.phone_href != 'tel:' else none %}
 {%- set first_name = contact.name.split(' ', 1)[0] if contact else none %}
 

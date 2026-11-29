@@ -1,11 +1,11 @@
 {#- My account: what TrendCraft knows about the signed-in person, the same facts as the account menu, as a page.
-    Rendered by who_am_i_page in app/main.py (/me). Shows the two identifiers whole, never raw sign-in claims.
+    Rendered by who_am_i_page in app/web/routes/account.py (/me). Shows the two identifiers whole, never raw sign-in claims.
     Without it there would be no plain address to show which identity and customer the portal sees.
 
     Context it expects: only base.html's (user carries every value shown; active_nav is the page it was opened from,
     which the help links carry so How it works and Privacy can link back here). -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_section, sheet_action, account_avatar, id_text, theme_control, learning_sync_status, icon %}
+{% from "partials/_parts.html" import page_head, sheet_section, sheet_action, account_avatar, id_text, theme_control, learning_sync_status, icon %}
 
 {% block band %}
 {{ page_head("My account", meta=user.customer_name, alone=true) }}

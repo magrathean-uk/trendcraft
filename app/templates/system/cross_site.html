@@ -1,8 +1,8 @@
 {#- The page shown when a staff form arrives from another website; nothing was changed.
-    Rendered by show_cross_site_refusal in app/main.py (status 403).
+    Rendered by show_cross_site_refusal in app/web/errors.py (status 403).
     Without it a refused cross-site post would show an error instead of a plain message. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_action %}
+{% from "partials/_parts.html" import page_head, sheet_action %}
 
 {% block band %}
 {{ page_head("Request refused", meta="Nothing was changed", alone=true) }}

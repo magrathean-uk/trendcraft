@@ -1,6 +1,6 @@
 {#- The staff page: people waiting for access, people with access and the live audit log in the main column; the data
     sync (its state, what the last sync changed and its two actions) and what the portal holds in the side column.
-    Rendered by admin_page in app/main.py, for staff only (everyone else gets not_found.html).
+    Rendered by admin_page in app/web/routes/admin.py, for staff only (everyone else gets system/not_found.html).
     Without it staff could not give or take away access per customer, run a sync or watch the audit log.
 
     Works as plain forms without JavaScript. With it, app.js sends each form in the background, then brings the page
@@ -23,9 +23,9 @@
                  Contractor tick box sits in its own Role column before them and is saved with them
       customers  list of dicts: id, name (choices for Assign)
       audit_limit how many audit rows the list keeps (the newest), the same number /admin/audit-rows sends
-      audit      list of audit row dicts, newest first (see audit_row in _parts.html) -#}
+      audit      list of audit row dicts, newest first (see audit_row in partials/_parts.html) -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, status, id_text, audit_row, icon %}
+{% from "partials/_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_empty, status, id_text, audit_row, icon %}
 
 {% macro busy_button(label, extra_class="") -%}
 <button class="sheet-button button-busy press{% if extra_class %} {{ extra_class }}{% endif %}" type="submit"><span class="button-label">{{ label }}</span><span class="activity" aria-hidden="true"><span class="activity-fill"></span></span></button>

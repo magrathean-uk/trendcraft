@@ -1,15 +1,15 @@
 {#- Public front door for people visiting the portal before sign-in.
-    A standalone dark page (no shell, rail or script): it shares only _head.html and the mark with the app. Styled by css/sign-in.css.
+    A standalone dark page (no shell, rail or script): it shares only partials/_head.html and the mark with the app. Styled by css/sign-in.css.
     Rendered by overview_page when there is no platform identity or local stand-in; the owner fallback is never shown here.
     Without it visitors would be sent directly to the sign-in provider. -#}
-{%- from "_parts.html" import brand_mark -%}
+{%- from "partials/_parts.html" import brand_mark -%}
 <!doctype html>
 <html lang="en-GB" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-{% with chrome = "sign-in" %}{% include "_head.html" %}{% endwith %}
+{% with chrome = "sign-in" %}{% include "partials/_head.html" %}{% endwith %}
 <link rel="stylesheet" href="{{ static_url('css/tokens.css') }}">
 <link rel="stylesheet" href="{{ static_url('css/sign-in.css') }}">
 </head>
