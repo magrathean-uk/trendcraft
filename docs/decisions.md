@@ -4,7 +4,7 @@ The decisions that shape TrendCraft, each with its reason, grouped by area. A de
 
 ## Structure
 
-- **Flat layout** (`app/`, `migrations/`, `demo_data/`, `checks/`, `tests/`, `infra/`, `docs/`), and every source file opens with three lines on what it is for, what uses it and what breaks without it. A reader finds any file in two steps and knows why it exists.
+- **Flat layout** (`app/`, `migrations/`, `demo_data/`, `checks/`, `tests/`, `infra/`, `tools/`, `docs/`), and every source file opens with three lines on what it is for, what uses it and what breaks without it. A reader finds any file in two steps and knows why it exists.
 - **Plain SQL migrations** applied in name order by `app/cli.py`, with no migration framework, and an applied file is never edited. Fewer moving parts to explain, and deployed databases depend on exactly what was applied.
 - **Pinned dependencies** in `requirements.txt`, test tools in `requirements-dev.txt`. Installs are reproducible.
 - **Gunicorn runs `uvicorn_worker.UvicornWorker`.** `uvicorn.workers` is deprecated in the pinned uvicorn.

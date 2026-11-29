@@ -110,7 +110,7 @@ flowchart LR
 
 No customer page changes customer data. Each customer request records the person's last-seen time, and some add an audit row.
 
-**People names and portraits.** People shows each contact's and learner's name and portrait as held in Microsoft Entra, where the fictional people have directory profiles. An operator copies them into the database with `infra/directory-profiles.py` from the Mac; the portal never calls the directory while serving a page, and serves each portrait only inside the customer's own request. Without a directory copy, a person shows the fixture's name and no portrait ([`database.md`](database.md#directory-names-and-portraits)).
+**People names and portraits.** People shows each contact's and learner's name and portrait as held in Microsoft Entra, where the fictional people have directory profiles. An operator copies them into the database with `tools/directory_profiles.py` from the Mac; the portal never calls the directory while serving a page, and serves each portrait only inside the customer's own request. Without a directory copy, a person shows the fixture's name and no portrait ([`database.md`](database.md#directory-names-and-portraits)).
 
 ## 4. How a release reaches production
 

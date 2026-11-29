@@ -36,7 +36,7 @@ flowchart LR
     F["Demo data snapshots in the repository"] -- "sync every 30 minutes" --> W
     M["Operator's Mac"] -- "deploy.sh: migrate and build check through a temporary firewall rule" --> D
     M -- "zip upload, then smoke test of /healthz" --> W
-    M -- "directory-profiles.py: People names and portraits" --> D
+    M -- "tools/directory_profiles.py: People names and portraits" --> D
 ```
 *One production environment in UK West: an App Service plan, the web app, a PostgreSQL server, a Key Vault and the uploaded TLS certificate for trendcraft.hu. There is no test environment, pipeline or monitoring resource; the app serves `/healthz` and every release smoke-tests it.*
 

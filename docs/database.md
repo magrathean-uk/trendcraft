@@ -85,7 +85,7 @@ The mark grants nothing. It appears in no policy and no access decision; the cus
 
 `migrations/0005_directory_profiles.sql` adds five columns to `people`: the directory tenant and object ID, the display name, and the portrait with its type. Checks in the database keep them consistent: the identity and name are set together or not at all, and a portrait needs an identity, is a JPEG or PNG and is at most 256 KB. `people` is a customer table, so the existing customer policy covers the new columns and a portrait is served only inside the customer's own request (`/people/{person_id}/photo`).
 
-The portal never calls the directory while serving a page. An operator copies the names and portraits from Microsoft Entra with `infra/directory-profiles.py` (`refresh`, then `import` as `portal_owner`; see [`infra/README.md`](../infra/README.md#people-directory-refresh)). Pages show the directory name where there is one and the fixture's name otherwise.
+The portal never calls the directory while serving a page. An operator copies the names and portraits from Microsoft Entra with `tools/directory_profiles.py` (`refresh`, then `import` as `portal_owner`; see [`infra/README.md`](../infra/README.md#people-directory-refresh)). Pages show the directory name where there is one and the fixture's name otherwise.
 
 ## What happens on a customer request
 

@@ -19,7 +19,6 @@ None of the scripts prints an account, tenant or subscription ID or a secret. Er
 | `database-command.sh` | Runs `migrate` (first seed only), `reset` or `grant-staff` against the production database through a temporary firewall rule |
 | `deploy.sh` | Releases the commit at `HEAD` of a clean `main`: migrate and build check, sign-in check, clean zip upload, build-off check, smoke test |
 | `build-zip.sh` | Builds the zip `deploy.sh` uploads: the files of the pinned commit, the Linux packages and `build-commit.txt` |
-| `directory-profiles.py` | Inventories and refreshes the People directory names and photos from Microsoft Graph, and imports them |
 | `demo-accounts-cleanup.sh` | Revokes the sign-in sessions of two demo accounts and deletes them. Dry run unless `--yes` |
 | `teardown.sh` | Deletes the production environment. Dry run unless `--yes` |
 | `lib.sh` | Shared helpers (dry run, ID hiding, names, passwords, the temporary firewall rule); not run on its own |
@@ -210,14 +209,14 @@ A private manifest pairs a stable customer reference and person reference with t
 From the directory administrator's Mac, using the existing Azure CLI connection, inventory or refresh. Keep the input and output outside Git: the export includes directory identifiers and photos and is created with owner-only access.
 
 ```bash
-python3 infra/directory-profiles.py inventory /private/path/manifest.json
-python3 infra/directory-profiles.py refresh /private/path/manifest.json /private/path/export.json
+python3 tools/directory_profiles.py inventory /private/path/manifest.json
+python3 tools/directory_profiles.py refresh /private/path/manifest.json /private/path/export.json
 ```
 
 Then import as the database owner, with its connection string in `OWNER_DATABASE_URL`, through the same temporary firewall rule and Key Vault procedure `deploy.sh` uses. The import checks the whole profile export and pairs each active row by customer, person reference and fixture ID in one transaction.
 
 ```bash
-python3 infra/directory-profiles.py import /private/path/manifest.json /private/path/export.json
+python3 tools/directory_profiles.py import /private/path/manifest.json /private/path/export.json
 ```
 
 Repeat refresh and import when directory names or photos change, or after a demo data change removes and later recreates a person.
