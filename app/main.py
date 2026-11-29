@@ -30,8 +30,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import data, db, identity, owner_auth, photo, sync
 from app.dates import MISSING, long_date, short_date
-from app.paths import APP_DIR, STATIC_DIR
-from app.web.charts import course_usage, month_start, training_values, with_course_months
+from app.paths import STATIC_DIR
+from app.web.charts import month_start, training_values, with_course_months
 from app.web.errors import (
     CrossSiteRequest,
     LearningDataChanging,
@@ -101,8 +101,8 @@ from app.web.render import (
 )
 from app.web.routes.health import healthz
 from app.web.routes.orders import order_document, order_page, order_row, orders_page
+from app.web.routes.products import product_page, products_page
 from app.web.routes.programmes import (
-    course_programme_row,
     enrolment_values,
     handover_dates,
     latest_completion_values,
@@ -131,13 +131,6 @@ from app.web.routes.public import (
 )
 
 log = logging.getLogger("portal")
-
-# Example exercises are written separately from course records; a course without one shows none.
-_COURSE_SAMPLE_EXERCISES = {
-    sample["product_id"]: sample
-    for sample in json.loads((APP_DIR / "course-sample-exercises.json").read_text(encoding="utf-8"))["samples"]
-}
-
 
 SYNC_INTERVAL_SECONDS = 30 * 60
 # The pages a switch may return to, as themselves; any other page returns to Overview.
@@ -233,40 +226,6 @@ AUDIT_ROWS_SHOWN = 12
 
 
 # ---------- page by page ----------
-
-
-def product_row(product):
-    return {"href": f"/products/{product['product_id']}", "target": f"product-{product['product_id']}",
-            "title": product["name"],
-            "format": product["format"] or "Format not specified",
-            "sample": _COURSE_SAMPLE_EXERCISES.get(str(product["product_id"])),
-            "reference": product["reference"], "amount": pounds_text(product["price_pence"])}
-
-
-def product_detail_values(product, origin):
-    return {**product_row(product), "orders": [
-        {"href": origin["href"] if origin and origin["order"] == str(order["order_id"]) else f"/orders/{order['order_id']}",
-         "title": order["reference"],
-         "order_id": str(order["order_id"]),
-         "document_href": f"/orders/{order['order_id']}/document.pdf",
-         "document_label": "Receipt PDF" if order["status"] == "paid" else "Order PDF",
-         "date_text": short_date(order["ordered_on"]),
-         "quantity": plural(order["quantity"], "unit", "units"), **order_look(order["status"])}
-        for order in product["orders"]
-    ], "programmes": [course_programme_row(g, origin, f"course-programme-{g['programme_id']}")
-                      for g in product["programmes"]]}
-
-
-def product_figures(product):
-    """The course page's four figures: its list price, the units booked on orders not cancelled, and how many
-    orders and programmes use it."""
-    units = sum(order["quantity"] or 0 for order in product["orders"] if order["status"] != "cancelled")
-    return [
-        figure("List price", pounds_text(product["price_pence"]), sign="£", note="Per learner"),
-        figure("Booked units", number_text(units), note="Across orders not cancelled"),
-        figure("Orders", number_text(len(product["orders"]))),
-        figure("Programmes", number_text(len(product["programmes"]))),
-    ]
 
 
 PEOPLE_VIEWS = {"all": "All people", "contacts": "Contacts", "learners": "Learners"}
@@ -695,55 +654,6 @@ def overview_page(request: Request):
         running_programmes=running, lead=lead_programme(running),
         contact=contact_values(contact_override() or page["contact"]),
         next_session={"title": next_session} if next_session else None)
-
-
-def products_page(request: Request):
-    caller, user, (page, stamp) = run_customer_request(
-        request, lambda conn: (data.read_products_page(conn), data.read_sync_stamp(conn)))
-    products = page["products"]
-    units = sum(page["bookings"].get(product["product_id"]) or 0 for product in products)
-    prices = sorted({product["price_pence"] for product in products})
-    figures = [
-        figure("Courses", number_text(len(products)), note="In your catalogue"),
-        figure("Booked units", number_text(units), note="Across all orders not cancelled"),
-        figure("Programmes", number_text(page["programmes"]), note="Run on these courses"),
-        figure("List prices", pounds_text(prices[0]) if prices else MISSING, f"to £{pounds_text(prices[-1])}" if len(prices) > 1 else None,
-               sign="£" if prices else None, note=None if len(prices) > 1 else "Per learner"),
-    ]
-    return render_page(request, "products.html",
-                       **signed_in_values(caller, user, page["customer"], "products", "Courses"),
-                       sync_overdue=overdue_values(stamp), figures=figures,
-                       products=[product_row(product) for product in products],
-                       course_usage=course_usage(products, page["bookings"]))
-
-
-def product_page(request: Request, product_id: str):
-    reject_control_ids(product_id)
-    wanted = data.uuid_text_or_none(product_id)
-
-    def read(conn):
-        page = data.read_product_page(conn, wanted)
-        origin = read_course_order_context(conn, request, wanted, "from") if page["product"] else None
-        contact = data.read_point_of_contact(conn) if page["product"] else None
-        return page, origin, contact
-
-    caller, user, ((page, origin, contact), stamp) = run_customer_request(
-        request, lambda conn: read_consistent_learning(conn, read))
-    product = page["product"]
-    if product is None:
-        raise NotFound()
-    product_view = product_detail_values(product, origin)
-    active_nav = origin["section"] if origin else "products"
-    if origin:
-        crumbs = [SECTION_CRUMBS[active_nav], (origin["href"], origin["reference"])]
-    else:
-        crumbs = [(f"/products#{product_view['target']}", "Courses")]
-    return render_page(request, "product_detail.html",
-                       **signed_in_values(caller, user, page["customer"], active_nav, product["name"]),
-                       crumbs=crumbs, product=product_view, booking=origin,
-                       sync_overdue=overdue_values(stamp), figures=product_figures(product),
-                       course_contact=contact_values(contact_override() or contact),
-                       learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"]))
 
 
 def people_page(request: Request):
