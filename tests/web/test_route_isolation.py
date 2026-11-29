@@ -199,9 +199,10 @@ def check_person_photo_route(client, callers, customers):
         )
     response = client.get(f"/people/{own_id}/photo", headers=callers["A"])
     assert response.status_code == 200 and response.content == png
-    assert response.headers["cache-control"] == "private, no-store"
+    assert response.headers["cache-control"] == "private, max-age=300"
     hidden = client.get(f"/people/{own_id}/photo", headers=callers["B"])
     missing = client.get(f"/people/{uuid.uuid4()}/photo", headers=callers["B"])
+    assert hidden.headers["cache-control"] == missing.headers["cache-control"] == "private, no-store"
     assert (hidden.status_code, hidden.content) == (missing.status_code, missing.content) == (404, b"")
     assert client.get(f"/people/{other_id}/photo", headers=callers["A"]).content == b""
     assert "Directory Person" in client.get("/people", headers=callers["A"]).text

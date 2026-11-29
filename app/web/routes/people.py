@@ -312,6 +312,9 @@ def person_page(request: Request, person_id: str):
                        if programme and programme["status"] == "in progress" else None)
 
 
+PORTRAIT_HEADERS = {"Cache-Control": "private, max-age=300", "Vary": "Cookie", "X-Content-Type-Options": "nosniff"}
+
+
 def person_photo(request: Request, person_id: str):
     """Serve a customer-scoped directory portrait with the same miss for unknown and inaccessible people."""
     caller = signed_in_caller(request)
@@ -325,4 +328,4 @@ def person_photo(request: Request, person_id: str):
     found = profile_photo.checked_photo(bytes(row["directory_photo"]), row["directory_photo_type"]) if row and row["directory_photo"] else None
     if found is None:
         return Response(status_code=404, headers=PHOTO_MISS_HEADERS)
-    return Response(found.body, media_type=found.content_type, headers=PHOTO_MISS_HEADERS)
+    return Response(found.body, media_type=found.content_type, headers=PORTRAIT_HEADERS)
