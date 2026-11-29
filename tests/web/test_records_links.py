@@ -185,7 +185,7 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
         def now(cls, tz=None):
             return cls(2026, 11, 26, 12, tzinfo=tz)
 
-    monkeypatch.setattr("app.main.datetime.datetime", FixedDateTime)
+    monkeypatch.setattr("datetime.datetime", FixedDateTime)
     headers = callers["A"]
     with as_ops(owner_conn):
         programme = owner_conn.execute(

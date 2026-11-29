@@ -8,6 +8,7 @@ import re
 import pytest
 
 from app import cli, data, db
+from app.dates import short_date
 from app.web import charts, formatting, render
 from app.web.routes import reports as reports_module
 from tests.conftest import as_ops, connect, patch_render_page
@@ -85,7 +86,7 @@ def test_learning_sync_and_status_context(client, callers, customers, owner_conn
     learners = [learner for group in context["programme"]["roster_groups"] for learner in group["learners"]]
     learner = next(row for row in learners if row["target"] == f"learner-{completed['person_id']}")
     expected = completed["completed_on"]
-    assert learner["completion"] == ({"iso": expected.isoformat(), "date_text": main.short_date(expected)} if expected else None)
+    assert learner["completion"] == ({"iso": expected.isoformat(), "date_text": short_date(expected)} if expected else None)
     person = f"/people/{in_progress['person_id']}"
     programme = in_progress["programme_id"]
     assert client.get(f"{person}?programme={programme}&from=overview", headers=headers).status_code == 200
@@ -215,7 +216,7 @@ def test_reports_latest_completion_is_scoped_and_uses_recorded_dates(client, cal
         assert client.get("/reports", headers=callers["A"]).status_code == 200
         programmes_a = {row["href"]: row for row in contexts[-1]["programmes"]}
         latest = programmes_a[f"/programmes/{target}"]["latest_completion"]
-        assert latest == {"name": expected_name, "iso": "2030-01-02", "date_text": main.short_date(datetime.date(2030, 1, 2)),
+        assert latest == {"name": expected_name, "iso": "2030-01-02", "date_text": short_date(datetime.date(2030, 1, 2)),
                           "href": f"/programmes/{target}#learner-{tied[0]['person_id']}"}
         assert programmes_a[f"/programmes/{no_dates}"]["latest_completion"] is None
         assert client.get("/", headers=callers["A"]).status_code == 200
@@ -232,7 +233,7 @@ def test_reports_latest_completion_is_scoped_and_uses_recorded_dates(client, cal
         for row in expected_b:
             latest_b = programmes_b[f"/programmes/{row['programme_id']}"]["latest_completion"]
             assert latest_b == {"name": row["full_name"], "iso": row["completed_on"].isoformat(),
-                                "date_text": main.short_date(row["completed_on"]),
+                                "date_text": short_date(row["completed_on"]),
                                 "href": f"/programmes/{row['programme_id']}#learner-{row['person_id']}"}
     finally:
         cli.reset(urls["owner"])
@@ -245,7 +246,7 @@ def frozen_at(monkeypatch, day):
         def now(cls, tz=None):
             return cls(day.year, day.month, day.day, 12, tzinfo=tz)
 
-    monkeypatch.setattr("app.main.datetime.datetime", FixedDateTime)
+    monkeypatch.setattr("datetime.datetime", FixedDateTime)
 
 
 def refresh_target(html, path):

@@ -18,7 +18,7 @@ def test_overview_programmes_exclude_inactive_and_handle_zero_enrolments(monkeyp
         def now(cls, tz=None):
             return cls(2026, 11, 26, 12, tzinfo=tz)
 
-    monkeypatch.setattr("app.main.datetime.datetime", FixedDateTime)
+    monkeypatch.setattr("datetime.datetime", FixedDateTime)
     programmes = [
         {"name": "Finished", "reference": "PG-DONE", "programme_id": uuid.uuid4(),
          "starts_on": datetime.date(2026, 1, 1),
@@ -60,7 +60,7 @@ def test_overview_and_reports_follow_up_the_same_programme(monkeypatch):
         def now(cls, tz=None):
             return cls(2026, 11, 26, 12, tzinfo=tz)
 
-    monkeypatch.setattr("app.main.datetime.datetime", FixedDateTime)
+    monkeypatch.setattr("datetime.datetime", FixedDateTime)
     common = {"starts_on": datetime.date(2026, 1, 12), "ends_on": datetime.date(2026, 12, 18), "withdrawn": 0,
               "attendance_pct": 80, "average_score": None}
     programmes = [
