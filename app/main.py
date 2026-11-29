@@ -67,6 +67,19 @@ from app.web.formatting import (
     uk_time,
     updated_values,
 )
+from app.web.gate import (
+    CROSS_SITE_FORM_REFUSED,
+    STAFF_ACCESS_REFUSED,
+    SWITCH_REFUSED,
+    is_same_origin,
+    read_consistent_learning,
+    reject_control_ids,
+    route_of,
+    run_customer_request,
+    signed_in_caller,
+    staff_caller,
+    staff_form_caller,
+)
 from app.web.middleware import STATIC_OTHER_CACHE, FormBodyLimit, PortalStaticFiles, SecurityHeaders
 from app.web.render import (
     NO_STORE,
@@ -90,11 +103,8 @@ _COURSE_SAMPLE_EXERCISES = {
 SYNC_INTERVAL_SECONDS = 30 * 60
 HEALTHY_SYNC_AGE_SECONDS = 2 * 60 * 60
 DELETION_DAY = datetime.date(2026, 12, 31)  # everything stored is deleted by this date (shown on /privacy)
-STAFF_ACCESS_REFUSED = "staff access refused"
-SWITCH_REFUSED = "switch refused"
 # The pages a switch may return to, as themselves; any other page returns to Overview.
 SWITCH_RETURNS = ("/", "/orders", "/products", "/people", "/reports")
-CROSS_SITE_FORM_REFUSED = "cross-site form refused"
 
 
 ROBOTS_TXT = "User-agent: *\nDisallow: /\n"
@@ -201,102 +211,6 @@ def app_version():
 # ---------------------------------------------------------------------------
 # The sign-in gate and the request transaction
 # ---------------------------------------------------------------------------
-
-def route_of(request):
-    """The route's pattern (for example /orders/{order_id}), for the audit log."""
-    route = request.scope.get("route")
-    return getattr(route, "path", request.url.path)
-
-
-def signed_in_caller(request):
-    """Who is calling, from the verified sign-in header or the local shim. A refused tenant stops here."""
-    caller = None if identity.shim_is_enabled() else owner_auth.session_identity(request.cookies)
-    request.state.owner_session = caller is not None
-    if caller is None:
-        caller = identity.who_is_calling(request.headers, request.cookies)
-    if not identity.tenant_is_allowed(caller.tenant_id):
-        db.write_audit("refused tenant", "refusal page shown", route_of(request), caller.tenant_id, caller.object_id)
-        raise TenantRefused()
-    return caller
-
-
-def run_customer_request(request, read_page):
-    """Run read_page(conn) in the caller's one customer transaction and return (caller, user, page).
-    The customer comes only from the caller's memberships and the choice stored with them, never from the browser."""
-    caller = signed_in_caller(request)
-    with db.customer_request(caller.tenant_id, caller.object_id) as (conn, user):
-        page = read_page(conn) if user.customer_id is not None else None
-    if user.customer_id is None:
-        db.write_audit("unassigned visit", "not-yet-assigned page shown", route_of(request),
-                       caller.tenant_id, caller.object_id)
-        raise NotYetAssigned(caller, user)
-    return caller, user, page
-
-
-def read_consistent_learning(conn, read_page):
-    """Keep the applied sync generation and all page reads together without locking the sync."""
-    for _ in range(3):
-        before = data.read_sync_stamp(conn)
-        page = read_page(conn)
-        after = data.read_sync_stamp(conn)
-        if (before["applied_snapshot"], before["synced_at"]) == (after["applied_snapshot"], after["synced_at"]):
-            return page, after
-    raise LearningDataChanging()
-
-
-def staff_caller(request):
-    """The caller, if they are staff. Anyone else gets the not-found page, as if the route did not exist."""
-    caller = signed_in_caller(request)
-    with db.customer_request(caller.tenant_id, caller.object_id) as (_conn, user):
-        pass
-    if not user.is_staff:
-        audit_staff_refusal(request, caller, user, STAFF_ACCESS_REFUSED)
-        raise NotFound()
-    return caller, user
-
-
-def audit_staff_refusal(request, caller, user, outcome):
-    # The audit table already uses this event for staff actions. The outcome says what was refused.
-    db.write_audit("staff assign", outcome, route_of(request), caller.tenant_id, caller.object_id, user.customer_id)
-
-
-def staff_form_caller(request):
-    caller, staff = staff_caller(request)
-    if not is_same_origin(request):
-        audit_staff_refusal(request, caller, staff, CROSS_SITE_FORM_REFUSED)
-        raise CrossSiteRequest()
-    return caller, staff
-
-
-def is_same_origin(request):
-    fetch_site = request.headers.get("sec-fetch-site")
-    if fetch_site not in (None, "same-origin"):
-        return False
-    origin = request.headers.get("origin")
-    if origin is None:
-        return fetch_site == "same-origin"
-    if not origin or any(ch.isspace() for ch in origin) or data.has_control_characters(origin):
-        return False
-    try:
-        supplied = urlsplit(origin)
-        expected = urlsplit(str(request.base_url))
-        if supplied.path or supplied.query or supplied.fragment or supplied.username is not None:
-            return False
-        return origin_key(supplied) == origin_key(expected) and supplied.hostname is not None
-    except ValueError:
-        return False
-
-
-def origin_key(url):
-    port = url.port
-    if port is None:
-        port = {"http": 80, "https": 443}.get(url.scheme)
-    return url.scheme, url.hostname, port
-
-
-def reject_control_ids(*values):
-    if any(data.has_control_characters(value) for value in values):
-        raise NotFound()
 
 
 # ---------------------------------------------------------------------------
