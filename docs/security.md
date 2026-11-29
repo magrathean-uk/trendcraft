@@ -57,7 +57,7 @@ Where to look:
 - `app/web/gate.py` lines 32-41 (`signed_in_caller`) and lines 44-54 (`run_customer_request`).
 - `infra/environments.sh` lines 152-155 (`PORTAL_ALLOWED_TENANTS`, set from the operator's environment and not printed).
 - `tests/auth/test_identity.py` line 318 (`test_empty_or_unset_allow_list_allows_nobody`).
-- `tests/web/test_request_flow.py` line 144 (`test_refused_tenant_gets_the_403_page_and_an_audit_row`) and line 155 (`test_unassigned_user_sees_only_the_unassigned_page_and_is_audited`).
+- `tests/web/test_request_flow.py` line 145 (`test_refused_tenant_gets_the_403_page_and_an_audit_row`) and line 156 (`test_unassigned_user_sees_only_the_unassigned_page_and_is_audited`).
 
 ## 4. Staff see every customer without bypassing row-level security
 
@@ -74,7 +74,7 @@ Where to look:
 - `checks/build_check.py` lines 197-198 (`portal_memberships_are_only_the_explicit_switch_to_ops`) and line 291 (`no_portal_role_is_superuser_or_bypasses_row_level_security`).
 - `tests/db/test_db_isolation.py` line 251 (`test_portal_app_cannot_set_its_own_staff_flag_or_membership`) and line 323 (`test_ops_role_ends_with_the_transaction_before_pool_reset`).
 - `tests/db/test_audit.py` line 97 (`test_staff_transaction_refuses_a_non_staff_user`).
-- `tests/web/test_request_flow.py` line 332 (`test_non_staff_probe_writes_an_audit_row`).
+- `tests/web/test_request_flow.py` line 333 (`test_non_staff_probe_writes_an_audit_row`).
 
 ## 5. Optional password accounts
 
@@ -117,7 +117,7 @@ Where to look:
 - `app/main.py` line 56 (`openapi_url=None`).
 - `infra/environments.sh` lines 145-147 (`--min-tls-version 1.2`, `--https-only true`).
 - `infra/authsettings.json` line 47 (`requireHttps`).
-- `tests/web/test_request_flow.py` line 31 (`test_form_body_limit_counts_streamed_bytes_before_parsing`), line 373 (`test_cross_site_staff_posts_are_refused_and_change_nothing`) and line 419 (`test_signed_in_pages_carry_private_no_store`).
+- `tests/web/test_request_flow.py` line 32 (`test_form_body_limit_counts_streamed_bytes_before_parsing`), line 374 (`test_cross_site_staff_posts_are_refused_and_change_nothing`) and line 420 (`test_signed_in_pages_carry_private_no_store`).
 - `tests/web/test_request_hardening.py` line 31 (`test_every_kind_of_response_carries_the_security_headers`) and line 54 (`test_the_templates_have_no_inline_script_or_event_handler_for_the_policy_to_block`).
 
 ## 7. Secrets
