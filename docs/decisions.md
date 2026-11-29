@@ -8,7 +8,7 @@ The decisions that shape TrendCraft, each with its reason, grouped by area. A de
 - **Plain SQL migrations** applied in name order by `app/cli.py`, with no migration framework, and an applied file is never edited. Fewer moving parts to explain, and deployed databases depend on exactly what was applied.
 - **Pinned dependencies** in `requirements.txt`, test tools in `requirements-dev.txt`. Installs are reproducible.
 - **Gunicorn runs `uvicorn_worker.UvicornWorker`.** `uvicorn.workers` is deprecated in the pinned uvicorn.
-- **No hosted pipeline.** `./check.sh` runs every check locally, including the infrastructure dry runs, and releases are run by hand from the operator's Mac. One operator and one environment; the same checks run wherever the code is checked out.
+- **No hosted pipeline.** `./check.sh` runs every check locally, including the infrastructure dry runs, and users run releases manually to a single production environment.
 - **`check.sh --quick` skips the browser suite.** The browser suite takes several minutes; the full run is the gate before a release.
 
 ## Keeping customers apart
@@ -43,7 +43,7 @@ The decisions that shape TrendCraft, each with its reason, grouped by area. A de
 - **Password setup waits for confirmation from the running app.** The health response can include a per-run revision only after the intended, valid password settings have loaded.
 - **Public pages (`/`, the FAQ at `/faq` and `/how-it-works`, Privacy, signed out, static files and `/healthz`) are excluded from the sign-in redirect.** They must work before sign-in.
 - **The sign-in registration is named TrendCraft and found again by its tag; a new one is created by one Graph call carrying its tag, redirect, permissions and privacy address.** An interrupted run cannot leave an untagged registration that a retry would duplicate.
-- **Smoke tests send a browser user agent, and the sign-in scripts restart the app after changing settings.** App Service redirects only browsers, and applies new sign-in settings only after a restart.
+- **Post-deployment checks send a browser user agent, and the sign-in scripts restart the app after changing settings.** App Service redirects only browsers, and applies new sign-in settings only after a restart.
 
 ## Access
 
@@ -53,7 +53,7 @@ The decisions that shape TrendCraft, each with its reason, grouped by area. A de
 - **A staff change to a person's access locks that person's user row first and writes its audit rows in the same transaction.** A removal waits for a page already being built, and a change and its record commit together.
 - **Migrations from `0003` on run with a five-second lock timeout; those that touch the access tables (`0003`, `0004`) lock them first in a live request's order.** An upgrade waits for running requests instead of deadlocking, and fails cleanly if a lock is held too long.
 - **The contractor mark is a label on the user row that grants nothing and appears in no policy.** Staff can see who is external without a second access model.
-- **The staff flag is set only by an operator command.** Nobody can make themselves staff through the website.
+- **The staff flag is set only by `python -m app.cli grant-staff`.** Nobody can make themselves staff through the website.
 - **Staff routes check staff first (404 to everyone else), then the cross-site rule (403); a staff post needs `Sec-Fetch-Site: same-origin` or a matching Origin.** A non-staff caller learns nothing, and another website cannot submit staff forms.
 - **Another customer's record and a missing one give the same not-found page, byte for byte for the same person; a signed-in person keeps their own rail, built only from who is asking, and the organisation switcher is left out.** Probing reveals nothing; the staff audit page classifies each attempt instead.
 - **Refusal and "not yet assigned" pages are shown in place at the address asked for.** There is nothing to redirect around.
@@ -63,7 +63,7 @@ The decisions that shape TrendCraft, each with its reason, grouped by area. A de
 - **Fictional customers in law and accountancy (Larkspur & Vane LLP, Ferncastle Accountants, and Brindlemoor Tax Advisers, which is dormant) buying finance courses, with phone numbers in the 020 7946 0xxx drama range.** Nothing can be mistaken for a real firm or number.
 - **Every generated ID and reference is fixed, and wording changes leave them alone.** Deployed databases and saved links hold them.
 - **The sync runs once at start and then every 30 minutes, never under tests, behind an advisory lock; reset waits its turn and a second sync reports "already running".** The timer and the staff button cannot overlap, even with several app processes.
-- **People names and portraits are copied from the directory by an operator refresh, never fetched while a page is served.** No directory permission for the app and no directory call on the request path.
+- **People names and portraits are copied from the directory by a manual refresh, never fetched while a page is served.** No directory permission for the app and no directory call on the request path.
 - **Everything stored is deleted by 31 December 2026, the date Privacy shows.** The demo has a fixed end.
 
 ## Infrastructure and releases
@@ -72,7 +72,7 @@ The decisions that shape TrendCraft, each with its reason, grouped by area. A de
 - **Connection strings are generated once and kept in Key Vault; the app's identity may read only its own secrets.** Every script is safe to re-run, and the app cannot read the owner or admin strings.
 - **Azure database roles are created by `infra/azure_bootstrap.py`, which revokes its temporary grant on every run.** The Azure admin is not a superuser, so the local bootstrap does not work there.
 - **A release names the full commit that passed `./check.sh` (`--checked-commit`), pins it once and builds everything from an export of it.** A `main` that moves during the release cannot change what ships.
-- **`/healthz` reports the commit from a file inside the uploaded zip; the upload empties the web root and the release stops unless server-side builds are off.** Only the new code can pass the smoke test.
+- **`/healthz` reports the commit from a file inside the uploaded zip; the upload empties the web root and the release stops unless server-side builds are off.** Only the new code can pass the post-deployment check.
 - **The temporary firewall rule's cleanup keeps trying until a listing shows the rule gone, and the release lock is held until then.** A failed delete cannot leave the database open unnoticed.
 - **A schema change the running code cannot live with is released with the app stopped (`--stop-app`), which restarts the old code only when the migration record shows nothing changed.** Earlier migrations may already have committed.
 - **Scripts mask IDs, connection strings, host names, addresses and resource names in real-run output, and pass secrets only through private files or the environment.** Nothing sensitive reaches a terminal log or a process list.

@@ -55,7 +55,7 @@ Where to look:
 
 - `app/identity.py` lines 163-171 (`allowed_tenants`, `tenant_is_allowed`).
 - `app/web/gate.py` lines 32-41 (`signed_in_caller`) and lines 44-54 (`run_customer_request`).
-- `infra/environments.sh` lines 152-155 (`PORTAL_ALLOWED_TENANTS`, set from the operator's environment and not printed).
+- `infra/environments.sh` lines 152-155 (`PORTAL_ALLOWED_TENANTS`, set from the user's environment and not printed).
 - `tests/auth/test_identity.py` line 318 (`test_empty_or_unset_allow_list_allows_nobody`).
 - `tests/web/test_request_flow.py` line 145 (`test_refused_tenant_gets_the_403_page_and_an_audit_row`) and line 156 (`test_unassigned_user_sees_only_the_unassigned_page_and_is_audited`).
 
@@ -151,7 +151,7 @@ Where to look:
 
 The account photo in the corner of each page is the signed-in person's own Microsoft profile photo. App Service authentication keeps the session's tokens in its token store and passes the delegated Microsoft Graph token (scope `User.Read`) to the app with each request. The server sends it to one fixed Graph address, never to anything built from the request, and never puts it in a response, a cookie or a log line. The reply is served only if it is a whole JPEG or PNG of at most 256 KiB whose bytes agree with the declared type. The photo is not stored by the portal. The browser may keep it privately for an hour, at an address derived from that session's token, which another session cannot use. Password accounts never get a photo.
 
-The portraits on the People page belong to the invented learners and contacts. An operator copies their names and portraits from directory accounts made for them in the home Microsoft directory, using `tools/directory_profiles.py` with their own Azure command-line sign-in; the portal itself holds no Graph credential for this. The portraits are stored on each `people` row, which is a customer table under the same isolation as everything else, limited to 256 KiB of JPEG or PNG by the schema, and served with the same not-found answer for another customer's person as for an unknown one.
+The portraits on the People page belong to the invented learners and contacts. A user copies their names and portraits from directory accounts made for them in the home Microsoft directory, using `tools/directory_profiles.py` with their own Azure command-line sign-in; the portal itself holds no Graph credential for this. The portraits are stored on each `people` row, which is a customer table under the same isolation as everything else, limited to 256 KiB of JPEG or PNG by the schema, and served with the same not-found answer for another customer's person as for an unknown one.
 
 Where to look:
 
@@ -195,7 +195,7 @@ These are true of the current system and are not hidden by anything above.
 - **The attempt limiter is simple.** It is held in the memory of the one web worker, so it resets when the app restarts, and behind Cloudflare it counts per Cloudflare address. Password accounts have no second factor. Microsoft sign-in uses whatever multi-factor policy the person's own organisation sets.
 - **The audit log has no automatic expiry.** Nothing in the code deletes old rows. The owner role, which runs migrations, could still change the table.
 - **The database connection is encrypted but the server certificate is not verified.** The connection strings use `sslmode=require` (`infra/environments.sh`, `store_database_urls_once`), not `verify-full`.
-- **The database has a public address.** The scripts open its firewall only to the web app's outbound addresses and, during a deployment, to a temporary rule for the operator's machine, but it is not on a private network. The app logs in with a password, not a managed identity.
+- **The database has a public address.** The scripts open its firewall only to the web app's outbound addresses and, during a deployment, to a temporary rule for the deploying user's machine, but it is not on a private network. The app logs in with a password, not a managed identity.
 - **The web app sends no `Strict-Transport-Security` header itself**, and its Content Security Policy allows inline styles (`'unsafe-inline'` in `style-src`).
 - **Only direct dependencies are pinned.** Packages pulled in by them are resolved at build time and are not pinned or hash-checked. Nothing scans dependencies for known vulnerabilities automatically.
 - **No outside testing.** There has been no penetration test and no external review of this system.

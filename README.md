@@ -1,32 +1,29 @@
 # TrendCraft
 
-TrendCraft is the portal a training provider gives its corporate clients: each client firm's people sign in with their own Microsoft work account and see only their own firm's orders, courses, people, reports and point of contact. It runs at https://trendcraft.hu on invented data for three firms.
+TrendCraft is a training portal for corporate clients. Users sign in with a Microsoft work account and can access orders, courses, people, reports and their training contact for each assigned customer. The [live demonstration](https://trendcraft.hu) uses fictional data for three firms.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/overview-dark.png">
   <img src="docs/img/screens/overview.png" width="100%" alt="Overview page: learners in progress, completions, average attendance and days left, two running programmes with their progress, learners in progress by role and the point of contact.">
 </picture>
 
-## What it shows
+## Capabilities
 
-1. **The database keeps customers apart.** PostgreSQL row-level security filters every customer table by the one customer set for the request's transaction, taken from the caller's own memberships and never from the browser. The app's login cannot bypass it, so a query that forgets to filter, or asks for another customer's record, still gets only that customer's rows.
-2. **That is tested, and the tests cannot pass on nothing.** Every per-table isolation test first proves the other customer has rows to leak. The build check (`checks/build_check.py`) must name the defect in each of a set of deliberately broken copies of the database. Customer tables and web routes are read from the running system at test time, so a new table is tested without anyone editing a list, and a new route fails the checks unless it is public or covered by an isolation case.
-3. **One sign-in can serve several organisations.** Microsoft Entra sign-in runs through App Service authentication, and the portal knows each caller only by tenant ID and object ID. The multi-organisation registration, the organisations issuer and a two-tenant allow-list are live. A sign-in from a second organisation depends on that organisation's user consent setting and has not yet been run through Cloudflare. A separate password route, `/owner/sign-in`, exists for staff access without Microsoft sign-in: it is off unless its setting is present, allows five failed attempts per address in 15 minutes and issues a signed three-hour cookie (`app/owner_auth.py`).
-4. **An allow-list of organisations plus staff-ticked memberships is enough access control** for a read-only portal. A person with more than one customer works in one at a time and switches in the rail.
-5. **One owner directing AI coding agents can build and run it cheaply:** every change checked on a real database by `./check.sh`, released by hand to one production environment, for about £23.50 a month at list price.
-
-The tests prove 1 and 2 on every run of `./check.sh`. 3 is live as far as stated above. 4 is a design choice the tests illustrate, and 5 is shown by the live site.
+- **Customer isolation.** PostgreSQL row-level security enforces customer scope for each transaction. The application derives that scope from the user's memberships, and its database role cannot bypass the policies.
+- **Isolation testing.** Integration tests verify that another customer has records before checking those records are inaccessible. The build check validates database policy configuration. Route tests require every new route to be public or covered by an isolation case.
+- **Multi-organisation sign-in.** Azure App Service handles Microsoft Entra ID authentication. TrendCraft identifies each user by tenant ID and object ID, then checks tenant eligibility and customer memberships. When password access is configured, the home page also offers **Admin sign in**.
+- **Customer and staff access.** Users with several memberships can switch between assigned organisations, one at a time. Staff manage memberships and review access events from the Admin page.
 
 ## Architecture
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/architecture-dark.svg">
-  <img src="docs/img/architecture.svg" width="100%" alt="Architecture: a browser reaches trendcraft.hu through the Cloudflare proxy; on Azure, App Service authentication signs people in with Microsoft Entra ID and passes requests to the web app, which takes the caller from the identity header or a password session, reads PostgreSQL under row-level security, takes the database address and sign-in secrets from Key Vault and asks Microsoft Graph for the caller's own photo; releases and the database jobs (migrations and the directory copy) run from the operator's Mac.">
+  <img src="docs/img/architecture.svg" width="100%" alt="TrendCraft architecture showing browser requests through Cloudflare and Azure App Service, authentication with Microsoft Entra ID, PostgreSQL row-level security, Key Vault configuration, Microsoft Graph and the release workstation.">
 </picture>
 
-A browser reaches the web app through the Cloudflare proxy and App Service authentication, which signs people in with Microsoft Entra ID. The web app takes the caller from the identity header or a password session, reads PostgreSQL as `portal_app` under row-level security, gets the database address and sign-in secrets from Key Vault and the caller's own photo from Microsoft Graph. Releases, migrations and the People directory copy are run by hand from the operator's Mac.
+Cloudflare proxies requests to Azure App Service. The application uses the App Service identity header or its password session, queries PostgreSQL as `portal_app` under row-level security and uses Microsoft Graph to retrieve the signed-in user's profile photo. App Service resolves database and sign-in settings through Key Vault. Users run releases and directory imports from a workstation.
 
-There is one production environment, in UK West: an App Service plan, the web app, a PostgreSQL server, a Key Vault and the uploaded TLS certificate for trendcraft.hu. There is no test environment, pipeline or monitoring resource; the app serves `/healthz` and every release smoke-tests it. [`docs/how-it-works.md`](docs/how-it-works.md) walks through sign-in, access, data and releases in plain English.
+The production environment runs in Azure UK West. Deployments verify `/healthz` and confirm that protected routes still require sign-in. See [How it works](docs/how-it-works.md) for the authentication, authorisation, data synchronisation and deployment workflows.
 
 ## Run it locally
 
@@ -86,7 +83,7 @@ The code was written by AI coding agents under one owner's brief, acceptance che
 
 ## Deploy
 
-From a clean `main` that `./check.sh` passed: `PORTAL_PREFIX=<prefix> infra/deploy.sh --checked-commit "$(git rev-parse HEAD)" prod` migrates and build-checks the database, checks sign-in is on, uploads a zip of that commit and waits until `/healthz` reports it. First build, schema changes, rollback and teardown: [`infra/README.md`](infra/README.md).
+Run `./check.sh` on the intended commit from a clean `main` checkout. Then run `PORTAL_PREFIX=<prefix> infra/deploy.sh --checked-commit "$(git rev-parse HEAD)" prod`. The command applies and validates migrations, confirms sign-in is required, uploads the pinned commit and verifies the running version. See the [infrastructure guide](infra/README.md) for setup, schema changes, recovery and rollback.
 
 ## Running cost
 
@@ -100,24 +97,24 @@ About £23.50 a month at list price: the B1 App Service plan (£9.86), the B1ms 
 | Staff pages and the sync | Share the app's `portal_app` login and switch to `portal_ops` for one transaction at a time; the pool resets every returned connection | A separate login for staff and sync that the customer-facing app does not hold |
 | Upstream data | Demo data snapshots in the repository stand in for the CRM and the learning platform | Real calls to those systems, with their credentials in Key Vault |
 | Where the sync runs | A background thread in the web app, every 30 minutes, guarded by a database advisory lock | Its own scheduled job, separate from the web process |
-| People directory | Names and portraits copied into the database by an operator refresh from the Mac | A scheduled directory sync |
+| People directory | Manual refresh of names and portraits from Microsoft Entra ID | A scheduled directory sync |
 | Environments and resilience | One production environment in one region (UK West): one small app plan, one burstable database server, no high availability | A separate test environment, zone-redundant database and app, a second region if the business needs it |
 | Public address | trendcraft.hu goes through the Cloudflare proxy; the App Service address still answers directly | The web app accepts traffic from the proxy only |
-| Database network | Public endpoint with one firewall rule per app outbound address; the release and database scripts open a temporary rule for the Mac they run on | Private networking, no public database endpoint |
+| Database network | Public endpoint restricted to App Service outbound addresses and a temporary rule for the workstation during maintenance | Private networking, no public database endpoint |
 | Releases | Zip upload with a restart (a short outage), run by hand with `infra/deploy.sh`; `./check.sh` is not enforced; a schema change the running code cannot live with stops the app across the release; no automatic rollback | Deployment slots with a swap, an automated pipeline with a test stage and one approval, a rollback step |
-| Monitoring | `/healthz` and the release smoke test; a monthly budget with emails at 50, 80 and 100 percent; no availability tests, alerts or telemetry | Availability tests, alerts to an on-call channel, application telemetry and a dashboard |
+| Monitoring | `/healthz` and the post-deployment checks; a monthly budget with emails at 50, 80 and 100 percent; no availability tests, alerts or telemetry | Availability tests, alerts to an on-call channel, application telemetry and a dashboard |
 | Sign-in | A one-year client secret in Key Vault, and optional password accounts at `/owner/sign-in` | A certificate or federated credential; staff from a directory group or app role |
 | TLS certificate | Uploaded by hand and renewed by hand; expires 26 February 2027 | A managed certificate that renews itself |
-| Access model | Memberships per person and customer, ticked by staff; staff flag set by an operator command; tenant allow-list set by hand as an app setting | Allow-list under change control; access reviews and expiry dates on memberships |
+| Access model | Memberships per person and customer, ticked by staff; staff flag set by a command; tenant allow-list set by hand as an app setting | Allow-list under change control; access reviews and expiry dates on memberships |
 | Audit log | In the same database; the app and staff roles can add rows but not change or delete them, while the owner login used for migrations is not restricted; no retention rule | Also copied to a separate write-once store with a set retention |
 | Customer writes | No customer page changes customer data; each request records the person's last-seen time, and some add an audit row | Write paths, each with its own policy and tests |
 | Abuse protection | The owner password form allows five failed attempts per address in 15 minutes (`app/owner_auth.py`); other routes have no rate limiting | Rate limits at the platform edge |
 
 ## Known limits
 
-- The database server's admin login can grant itself the portal roles or reset their passwords. That is an operator power outside the app; the build check stops only the portal's own roles from gaining access.
+- The database server's admin login can grant itself the portal roles or reset their passwords. That is an administrative privilege outside the app; the build check stops only the portal's own roles from gaining access.
 - The app's login may switch to the staff role `portal_ops`; the app does so only for one transaction on staff pages and the sync ([`docs/database.md`](docs/database.md)).
-- Nobody from a second organisation has signed in yet: whether they can depends on their organisation's user consent setting, which cannot be seen from outside. A signed-in visit through the Cloudflare proxy has not yet been run either.
+- Sign-in from a second organisation has yet to be verified. It depends on that organisation's consent settings.
 - The password form's attempt count lives in the memory of the one web process, so a restart clears it.
 - The password form counts attempts per connecting address; through the Cloudflare proxy that is a Cloudflare edge address, so visitors behind one edge share a count.
 - Not every refusal is an audit row: a missing or unreadable sign-in header goes to the server log only, and a staff form naming an unknown user or customer gets the not-found page with no row. The audit row for a missing order keeps up to 200 characters of what was typed in the address.

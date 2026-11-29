@@ -1,6 +1,6 @@
 # What it is for: runs infra/deploy.sh for real against stand-in az, curl, python and sleep commands in a throwaway clone, to prove the checked-commit rule, the pinned commit, the version proof, the clean upload, the stop and recovery paths, the firewall cleanup and the hiding of names and addresses.
 # What uses it: pytest, through check.sh (no cloud resource and no network is touched).
-# What would break without it: a commit that was never checked could ship, a moving main could ship other files than the commit reported, a site running old code could pass the smoke test, or a failed cleanup could leave a firewall rule open unnoticed.
+# What would break without it: a commit that was never checked could ship, a moving main could ship other files than the commit reported, a site running old code could pass post-deployment verification, or a failed cleanup could leave a firewall rule open unnoticed.
 
 import os
 import shutil
@@ -278,7 +278,7 @@ def test_a_checked_commit_deploys_prod_and_says_so(clone, tmp_path):
     assert code == 0, out
     assert f"Check: ./check.sh was run and passed on commit {sha[:7]} (--checked-commit)." in out
     assert f"Commit {sha[:7]} is now live on prod." in out
-    # The protections still run, in order: migration, sign-in check, clean upload, build-off check, smoke test.
+    # The protections still run, in order: migration, sign-in check, clean upload, build-off check, post-deployment check.
     assert position(calls, "app.cli") < position(calls, "webapp deploy") < position(calls, "/healthz")
     assert calls_of(calls, "build_check") and calls_of(calls, "--clean true") and calls_of(calls, "/orders")
     assert calls_of(calls, "firewall-rule delete") and (tmp_path / "state" / f"build-{PROD_APP}").read_text() == sha + "\n"
@@ -306,7 +306,7 @@ def test_prod_is_the_only_environment(clone, tmp_path, environment):
     assert calls == []
 
 
-def test_the_smoke_test_needs_a_numeric_sync_age(clone, tmp_path):
+def test_post_deployment_check_requires_a_numeric_sync_age(clone, tmp_path):
     code, out, calls = deploy(clone, tmp_path, "prod", sync_age="null")
     assert code != 0 and "numeric sync_age_s" in out
     assert calls_of(calls, "webapp deploy") and "is now live" not in out
@@ -322,7 +322,7 @@ def test_a_deployment_runs_every_check_in_order(clone, tmp_path):
     assert first("firewall-rule delete") < first("webapp deploy"), "the rule is closed before the upload"
 
 
-def test_a_post_start_smoke_failure_stops_the_app_again(clone, tmp_path):
+def test_a_post_deployment_check_failure_stops_the_app_again(clone, tmp_path):
     sha = head(clone)
     code, out, calls = deploy(clone, tmp_path, "prod", "--stop-app", served_build="0123456789abcdef0123456789abcdef01234567")
     assert code != 0 and f"/healthz never reported version {sha[:7]}" in out
@@ -492,7 +492,7 @@ def test_the_upload_empties_the_web_root_and_no_setting_supplies_the_version(clo
     assert not [line for line in calls if "APP_VERSION" in line or "appsettings set" in line]
 
 
-def test_a_server_side_build_switched_on_stops_before_the_smoke_test(clone, tmp_path):
+def test_enabled_server_build_stops_before_post_deployment_check(clone, tmp_path):
     code, out, calls = deploy(clone, tmp_path, "prod", build_on=1)
     assert code != 0
     assert "oryx-manifest.toml" in out and "ignores the uploaded files" in out
@@ -545,8 +545,8 @@ def test_stop_app_stops_before_migrating_and_starts_after_the_upload(clone, tmp_
     sign_in = position(calls, "curl -s -o /dev/null")
     stop, migrate = position(calls, "webapp stop"), position(calls, "-m app.cli migrate")
     upload, start = position(calls, "webapp deploy"), position(calls, "webapp start")
-    smoke = [index for index, line in enumerate(calls) if "/healthz" in line]
-    assert sign_in < stop < migrate < upload < start < smoke[0], "sign-in check, stop, migrate, upload, start, smoke"
+    health_checks = [index for index, line in enumerate(calls) if "/healthz" in line]
+    assert sign_in < stop < migrate < upload < start < health_checks[0], "sign-in check, stop, migrate, upload, start, post-deployment check"
     assert "--restart false" in calls[upload]
     assert "--track-status false" in calls[upload]
     assert f"Commit {head(clone)[:7]} is now live on prod." in out
@@ -563,7 +563,7 @@ def test_stop_app_dry_run_shows_the_stop_and_the_start(clone, tmp_path):
     migrate = next(i for i, line in enumerate(lines) if "app.cli migrate" in line)
     upload = next(i for i, line in enumerate(lines) if "az webapp deploy" in line)
     assert stop < migrate < upload < start
-    assert any("poll /healthz" in line for line in lines[start:]), "the smoke test is unchanged and comes last"
+    assert any("poll /healthz" in line for line in lines[start:]), "post-deployment verification is unchanged and comes last"
 
 
 @pytest.mark.parametrize("prior_state,restart_expected", [("Running", True), ("Stopped", False)])

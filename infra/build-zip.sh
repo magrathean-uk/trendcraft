@@ -59,7 +59,7 @@ for needed in gunicorn uvicorn_worker uvicorn fastapi psycopg; do
 done
 
 # The running app reads this file once at start and reports it at /healthz (app/web/routes/health.py, BUILD_COMMIT), so the
-# deployment's smoke test proves which code runs. It exists only in the zip; git ignores it.
+# deployment's post-deployment check proves which code runs. It exists only in the zip; git ignores it.
 printf '%s\n' "$SHA" >"$STAGING/$COMMIT_FILE"
 echo "Adding the packages and $COMMIT_FILE (commit ${SHA:0:7}) to the zip"
 (cd "$STAGING" && zip -q -r "$OUTPUT" .python_packages "$COMMIT_FILE")

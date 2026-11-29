@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploys the commit at HEAD of a clean main to production from this Mac: pins that commit, exports its files, migrates and build-checks the database from them, checks sign-in, uploads the zip (which names its commit) so the web root holds only it, and smoke tests that commit.
+# Deploys the commit at HEAD of a clean main to production from this Mac: pins that commit, exports its files, migrates and build-checks the database from them, checks sign-in, uploads the zip (which names its commit) so the web root holds only it, and runs the post-deployment check against that commit.
 # Run by hand after ./check.sh passes on the commit, naming that commit with --checked-commit. Usage: deploy.sh [--dry-run] [--stop-app | --recover-stopped] --checked-commit FULL_SHA prod
 # Without it a deployment would be a dozen hand-typed az commands, and a forgotten firewall rule or a site with sign-in off could go unnoticed.
 set -euo pipefail
@@ -46,14 +46,14 @@ runs cannot change what is shipped. On production, in this order:
      in the web root that is not in the zip
   4. check the server-side build is still off (SCM_DO_BUILD_DURING_DEPLOYMENT and ENABLE_ORYX_BUILD false);
      a server-built copy (oryx-manifest.toml in the web root) makes App Service ignore the uploaded files
-  5. smoke test: wait until /healthz reports this commit, which the running code reads from its own
+  5. post-deployment check: wait until /healthz reports this commit, which the running code reads from its own
      build-commit.txt (no setting can supply it), then check status ok, a numeric sync_age_s, the version,
      and that /orders requires sign-in
 
 With --stop-app, for a release whose schema change the running code cannot live with (see infra/README.md,
 "Deploying a schema change"): sign-in is checked first, while the site still runs; then the web app is stopped
 before the migration, the zip is uploaded without a restart (tried up to three times, 30 seconds apart, as the
-deployment service restarts after a stop), the web app is started, and the same build-off check and smoke test
+deployment service restarts after a stop), the web app is started, and the same build configuration check and post-deployment verification
 follow. If migration fails, the old code restarts only when before and after ledger reads prove no migration
 committed; otherwise the app stays stopped.
 Use --recover-stopped to retry a stopped app: verify platform configuration and the owner secret reference,
@@ -97,11 +97,11 @@ done
 check_environment_name "$GIVEN_ENVIRONMENT"
 note "Deploy to ${ENVIRONMENT}: ./check.sh must have passed on this commit. This script does not run it."
 
-# The commit is pinned here, once; everything later (files, migration, zip, build-commit.txt, smoke test) uses it.
+# The commit is pinned here, once; everything later (files, migration, zip, build-commit.txt, post-deployment check) uses it.
 need_tool git
 SHA="$(git -C "$ROOT" rev-parse --verify 'HEAD^{commit}')"
 COMMIT="${SHA:0:7}"
-# The operator names the commit ./check.sh passed. Decided here, before any Azure call.
+# The user names the commit ./check.sh passed. Decided here, before any Azure call.
 [ "$DRY_RUN" = 1 ] || [ "$CHECKED_COMMIT_GIVEN" = 1 ] || fail "A real run needs --checked-commit FULL_SHA: the full commit ./check.sh passed (git rev-parse HEAD)."
 if [ "$CHECKED_COMMIT_GIVEN" = 1 ]; then
   [[ "$CHECKED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || fail "--checked-commit needs the full 40-character lower-case commit SHA."
@@ -144,7 +144,7 @@ fi
 APP="$(app_name_for "$ENVIRONMENT")"
 SERVER="$(server_name_for "$ENVIRONMENT")"
 HOST="${APP}.azurewebsites.net"
-BROWSER='Mozilla/5.0 (smoke test)'
+BROWSER='Mozilla/5.0 (post-deployment check)'
 
 # The flag is cleared only once the lock is really gone; a failed removal is reported by the caller.
 release_lock() {
@@ -218,7 +218,7 @@ start_app() {
   note "   Start the web app on ${ENVIRONMENT} with the new code"
   [ "$DRY_RUN" = 1 ] || touch "$WORKDIR/start-attempted"
   run az webapp start --resource-group "$PORTAL_RG" --name "$APP" --output none
-  # Keep cleanup armed until both the version and sign-in smoke checks pass.
+  # Keep cleanup armed until both the version and sign-in checks pass.
 }
 
 # mkdir either creates the folder or fails, so two runs cannot both get past here.
@@ -255,41 +255,41 @@ export_pinned_tree() {
   git -C "$ROOT" archive --format=tar "$SHA" | tar -x -C "$TREE" || fail "Could not export commit ${COMMIT}."
 }
 
-# The smoke check. /healthz must answer 200 with status ok, a numeric sync_age_s and this
-# commit's version, and /orders must require sign-in for an unauthenticated browser. On failure SMOKE_FAILURE says why
+# The post-deployment check. /healthz must answer 200 with status ok, a numeric sync_age_s and this
+# commit's version, and /orders must require sign-in for an unauthenticated browser. On failure DEPLOYMENT_CHECK_FAILURE says why
 # (never the host) and it returns 1.
-SMOKE_FAILURE=""
-site_passes_smoke_check() {
-  local health="$WORKDIR/smoke-health.json" code location=""
+DEPLOYMENT_CHECK_FAILURE=""
+site_passes_post_deployment_check() {
+  local health="$WORKDIR/deployment-health.json" code location=""
   code="$(fetch_health "$HOST" "$health")"
   if [ "$code" != 200 ]; then
-    SMOKE_FAILURE="/healthz answered status ${code}"
+    DEPLOYMENT_CHECK_FAILURE="/healthz answered status ${code}"
     return 1
   fi
   if ! jq -e --arg v "$COMMIT" '.status == "ok" and (.sync_age_s | type == "number") and .version == $v' "$health" >/dev/null 2>&1; then
-    SMOKE_FAILURE="/healthz did not report status ok, a numeric sync_age_s and version ${COMMIT} (it reported version $(jq -r '.version // "none"' "$health" 2>/dev/null | tr -cd 'A-Za-z0-9._-' | cut -c1-40))"
+    DEPLOYMENT_CHECK_FAILURE="/healthz did not report status ok, a numeric sync_age_s and version ${COMMIT} (it reported version $(jq -r '.version // "none"' "$health" 2>/dev/null | tr -cd 'A-Za-z0-9._-' | cut -c1-40))"
     return 1
   fi
   read -r code location < <(curl -s -o /dev/null -D "$WORKDIR/order-headers" -w '%{http_code} %{redirect_url}\n' --max-time 20 --user-agent "$BROWSER" "https://${HOST}/orders" || true) || true
   case "$code" in
     401)
       if has_owner_auth_marker "$WORKDIR/order-headers" && owner_auth_platform_ready "$APP"; then return 0; fi
-      SMOKE_FAILURE="/orders returned 401 without a verified portal sign-in boundary"
+      DEPLOYMENT_CHECK_FAILURE="/orders returned 401 without a verified portal sign-in boundary"
       return 1
       ;;
     301 | 302 | 303 | 307 | 308) ;;
     *)
-      SMOKE_FAILURE="/orders did not redirect an unauthenticated visitor (status ${code:-none})"
+      DEPLOYMENT_CHECK_FAILURE="/orders did not redirect an unauthenticated visitor (status ${code:-none})"
       return 1
       ;;
   esac
   if ! redirects_to_sign_in "$HOST" "$location"; then
-    SMOKE_FAILURE="/orders redirected, but not to the sign-in page"
+    DEPLOYMENT_CHECK_FAILURE="/orders redirected, but not to the sign-in page"
     return 1
   fi
 }
 
-# The operator's statement that ./check.sh passed on this commit; it is the only gate before production.
+# The user's statement that ./check.sh passed on this commit; it is the only gate before production.
 note_checked_commit() {
   if [ "$CHECKED_COMMIT_GIVEN" = 1 ]; then
     note "Check: ./check.sh was run and passed on commit ${COMMIT} (--checked-commit)."
@@ -476,8 +476,8 @@ check_no_server_build() {
   note "   Server-side build is off."
 }
 
-smoke_test() {
-  note "5. Smoke test"
+verify_deployment() {
+  note "5. Post-deployment check"
   if [ "$DRY_RUN" = 1 ]; then
     printf 'DRY-RUN  %s\n' "(poll /healthz on the ${ENVIRONMENT} site for up to ten minutes until its running code reports ${COMMIT} from build-commit.txt; then status ok, numeric sync_age_s, version, and /orders requires sign-in)"
     return 0
@@ -496,7 +496,7 @@ smoke_test() {
   # The version is read by the running code from its own build-commit.txt, so anything else means other code runs.
   [ "$code" = 200 ] && [ "$seen" = "$COMMIT" ] \
     || fail "/healthz never reported version ${COMMIT} (last status ${code}, last version ${seen:-none}). The version comes from build-commit.txt in the code that is running, so the site is not running the uploaded files. Most likely cause: oryx-manifest.toml in the web root (/home/site/wwwroot) makes App Service ignore the uploaded files and run an older server-built copy (output.tar.zst). Remove both files there (Kudu or SSH), restart the app and run this again."
-  site_passes_smoke_check || fail "Smoke test on ${ENVIRONMENT}: ${SMOKE_FAILURE}."
+  site_passes_post_deployment_check || fail "Post-deployment check on ${ENVIRONMENT}: ${DEPLOYMENT_CHECK_FAILURE}."
   note "   /healthz: 200 from the code of ${COMMIT} with status ok and a numeric sync_age_s; /orders requires sign-in."
 }
 
@@ -526,7 +526,7 @@ else
   upload
 fi
 check_no_server_build
-smoke_test
+verify_deployment
 APP_STATE=running
 
 note ""

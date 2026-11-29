@@ -20,7 +20,7 @@ A role is a database login or permission set.
 
 | Role | What it is | What it may do |
 |---|---|---|
-| `portal_owner` | Owns the tables. Used by `migrate`, `reset` and `grant-staff` from an operator's machine, by the migration and build-check steps of `infra/deploy.sh`, and by the tests and the build check locally. The running app never holds its password. | Change the schema. Even it sees no customer rows unless it deliberately switches to `portal_ops`; it can read the migration record. |
+| `portal_owner` | Owns the tables. Used by `migrate`, `reset` and `grant-staff` from a user's machine, by the migration and build-check steps of `infra/deploy.sh`, and by the tests and the build check locally. The running app never holds its password. | Change the schema. Even it sees no customer rows unless it deliberately switches to `portal_ops`; it can read the migration record. |
 | `portal_app` | The web app's login. Owns nothing, is not a superuser and cannot bypass row-level security. | Read customer tables (only the current customer's rows), read the sync stamp (never the counts or the list of changes), add audit rows (never read them), record its own sign-in, read its own memberships and change its own chosen customer (only to one of those memberships). It belongs to no role except `portal_ops`, and that one without its rights. |
 | `portal_ops` | Cannot log in. `portal_app` and `portal_owner` may switch to it for one transaction at a time, but never get its rights by default. | Read and write every customer's rows. Used by staff pages, the sync job and the reset. |
 
@@ -79,13 +79,13 @@ Each user row carries `app_users.kind`: `member` (the default, and what every us
 The mark grants nothing. It appears in no policy and no access decision; the customers a contractor sees are exactly their memberships, as for anyone else, and marking or unmarking someone changes no row they can read (a test compares every customer table, read through the person's own request, before and after).
 
 - `portal_app` reads its own mark through its own-row policy and never anyone else's. It holds no INSERT or UPDATE grant on `kind`, so it cannot set or change the mark, its own or anyone's; the build check's list of what `portal_app` may write is unchanged.
-- Only `portal_ops` sets it: staff on the Admin page (the Contractor tick box, saved with the customers) or an operator with `python -m app.cli mark-contractor` / `unmark-contractor`. Each change is a "contractor mark" audit row.
+- Only `portal_ops` sets it: staff on the Admin page (the Contractor tick box, saved with the customers) or a user running `python -m app.cli mark-contractor` / `unmark-contractor`. Each change is a "contractor mark" audit row.
 
 ## Directory names and portraits
 
 `migrations/0005_directory_profiles.sql` adds five columns to `people`: the directory tenant and object ID, the display name, and the portrait with its type. Checks in the database keep them consistent: the identity and name are set together or not at all, and a portrait needs an identity, is a JPEG or PNG and is at most 256 KB. `people` is a customer table, so the existing customer policy covers the new columns and a portrait is served only inside the customer's own request (`/people/{person_id}/photo`).
 
-The portal never calls the directory while serving a page. An operator copies the names and portraits from Microsoft Entra with `tools/directory_profiles.py` (`refresh`, then `import` as `portal_owner`; see [`infra/README.md`](../infra/README.md#people-directory-refresh)). Pages show the directory name where there is one and the fixture's name otherwise.
+The portal never calls the directory while serving a page. A user copies the names and portraits from Microsoft Entra with `tools/directory_profiles.py` (`refresh`, then `import` as `portal_owner`; see [`infra/README.md`](../infra/README.md#people-directory-refresh)). Pages show the directory name where there is one and the fixture's name otherwise.
 
 ## What happens on a customer request
 

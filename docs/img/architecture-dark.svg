@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 592" width="1200" height="592" role="img" aria-labelledby="title desc">
   <title id="title">TrendCraft architecture</title>
-  <desc id="desc">A browser reaches trendcraft.hu through the Cloudflare proxy. On Azure, App Service authentication handles Microsoft sign-in with Microsoft Entra ID and passes each request to the web app, which takes the caller from the identity header or from a password session. The web app reads PostgreSQL as the portal_app login under row-level security, takes the database address and sign-in secrets from Key Vault and asks Microsoft Graph for the caller's own photo. From the operator's Mac a release uploads a zip to the web app and smoke-tests it, and the database jobs (migrations with the build check, and the People directory copy) run against PostgreSQL.</desc>
+  <desc id="desc">A browser reaches trendcraft.hu through the Cloudflare proxy. On Azure, App Service authentication handles Microsoft sign-in with Microsoft Entra ID and passes each request to the web app, which takes the caller from the identity header or from a password session. The web app reads PostgreSQL as the portal_app login under row-level security, takes the database address and sign-in secrets from Key Vault and asks Microsoft Graph for the caller's own photo. From the release workstation a release uploads a zip to the web app and runs post-deployment checks, and the database jobs (migrations with the build check, and the People directory copy) run against PostgreSQL.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif; fill: #E9EDF2; }
     .t1 { font-size: 22px; }
@@ -84,10 +84,10 @@
     <text class="t1 b" x="760" y="475" text-anchor="middle">PostgreSQL</text>
     <text class="t2 ink-2" x="760" y="499" text-anchor="middle">Row-level security,</text>
     <text class="t2 ink-2" x="760" y="523" text-anchor="middle">portal_app login</text>
-    <text class="t2 b ink-2" x="968" y="267">Operator's Mac</text>
+    <text class="t2 b ink-2" x="968" y="267">Release workstation</text>
     <text class="t1 b" x="1060" y="323" text-anchor="middle">Release</text>
     <text class="t2 ink-2" x="1060" y="347" text-anchor="middle">Zip upload,</text>
-    <text class="t2 ink-2" x="1060" y="371" text-anchor="middle">smoke test</text>
+    <text class="t2 ink-2" x="1060" y="371" text-anchor="middle">post-deploy check</text>
     <text class="t1 b" x="1060" y="475" text-anchor="middle">Database jobs</text>
     <text class="t2 ink-2" x="1060" y="499" text-anchor="middle">Migrations,</text>
     <text class="t2 ink-2" x="1060" y="523" text-anchor="middle">directory copy</text>
