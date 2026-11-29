@@ -1,9 +1,11 @@
 # Optional owner credentials, and up to four extra password accounts, with signed sessions that last three hours.
 # Used by the public sign-in route and the existing request identity gate.
 # Without the configured secret, no owner session or login is accepted.
+import asyncio
 import base64
 import binascii
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import hmac
 import ipaddress
@@ -26,8 +28,9 @@ MAX_CLIENTS = 1024
 _attempts = {}
 _reservations = itertools.count(1)
 _attempts_lock = threading.Lock()
-_hash_slots = threading.BoundedSemaphore(2)
-HASH_WAIT = 2  # seconds an attempt waits for a free hash slot before it is refused
+HASH_SLOTS = 2  # password checks that may run at once in this process
+HASH_WAIT = 2  # seconds an attempt may wait for a free check before it is refused
+MAX_WAITING = 8  # attempts that may wait at once; one more is refused straight away
 
 # PORTAL_OWNER_AUTH holds one JSON object. The owner's six fields are required, exactly as before. An optional
 # "accounts" list adds up to MAX_EXTRA_ACCOUNTS people, each with ACCOUNT_FIELDS and no session key of their own:
@@ -77,7 +80,7 @@ def config():
     and the accounts, the owner first."""
     try:
         raw = os.environ.get("PORTAL_OWNER_AUTH", "")
-        if not raw or len(raw) > MAX_BODY:
+        if not raw or len(raw.encode("utf-8")) > MAX_BODY:
             return None
         def unique_object(pairs):
             result = {}
@@ -104,10 +107,10 @@ def config():
 
 
 def _signature(session_key, account, payload):
-    """The session signature binds one account: its username, identity, salt and hash. It is unchanged from the
-    single-owner version, so an owner session stays valid when accounts are added or removed."""
+    """The session signature binds one account: its username, identity, salt and hash, under a version label. Adding
+    or removing other accounts leaves it unchanged; a new label ends every session signed under the old one."""
     binding = b"\0".join((
-        b"portal-owner-v1", payload.encode("ascii"), account["username"].encode("utf-8"),
+        b"portal-owner-v2", payload.encode("ascii"), account["username"].encode("utf-8"),
         account["tenant_id"].encode("ascii"), account["object_id"].encode("ascii"),
         account["salt"], account["password_hash"],
     ))
@@ -207,20 +210,93 @@ def _username_tag(session_key, username):
 def account_for(settings, username, password):
     """The account these credentials belong to, or None. Every attempt compares the username with every account
     and hashes the password once, with the owner's salt when no username matches, so an unknown username costs the
-    same work and gets the same answer as a wrong password. With both hash slots busy it waits up to HASH_WAIT
-    seconds for one; the route runs it in a worker thread, so the wait never holds up other requests."""
-    if not _hash_slots.acquire(timeout=HASH_WAIT):
+    same work and gets the same answer as a wrong password. It blocks for the hash; check_password runs it."""
+    supplied = _username_tag(settings["session_key"], username)
+    matched = None
+    for account in settings["accounts"]:
+        if hmac.compare_digest(supplied, _username_tag(settings["session_key"], account["username"])):
+            matched = account
+    candidate = settings["accounts"][0] if matched is None else matched
+    digest = hashlib.scrypt(password.encode("utf-8"), salt=candidate["salt"], n=32768, r=8, p=1,
+                            dklen=32, maxmem=64 * 1024 * 1024)
+    password_matches = hmac.compare_digest(digest, candidate["password_hash"])
+    return matched if matched is not None and password_matches else None
+
+
+class HashSlots:
+    """At most `size` password checks at once in this process. An attempt that finds them all busy waits on its own
+    event loop, holding no thread, and is handed a slot in arrival order when one frees. Waiting stops after the
+    timeout, and with `max_waiting` attempts already waiting a new one is refused at once. A waiter that is cancelled
+    leaves the queue, or passes on a slot it was handed. A thread lock guards the count, so one instance serves every
+    event loop in the process and release may be called from any thread."""
+
+    def __init__(self, size, max_waiting):
+        self._lock = threading.Lock()
+        self._free = size
+        self._waiting = deque()
+        self._max_waiting = max_waiting
+
+    async def acquire(self, timeout):
+        """True once this caller holds a slot (it must call release), False when refused."""
+        loop = asyncio.get_running_loop()
+        with self._lock:
+            if self._free and not self._waiting:
+                self._free -= 1
+                return True
+            if len(self._waiting) >= self._max_waiting or timeout <= 0:
+                return False
+            ticket = (loop, loop.create_future())
+            self._waiting.append(ticket)
+        try:
+            await asyncio.wait_for(asyncio.shield(ticket[1]), timeout)
+        except asyncio.TimeoutError:
+            pass
+        except BaseException:
+            if not self._withdraw(ticket):
+                self.release()
+            raise
+        # Whether the slot was handed over is decided under the lock, so a timeout racing a release is settled here.
+        return not self._withdraw(ticket)
+
+    def _withdraw(self, ticket):
+        """Leave the queue; False when the ticket had already been handed a slot."""
+        with self._lock:
+            if ticket in self._waiting:
+                self._waiting.remove(ticket)
+                return True
+            return False
+
+    def release(self):
+        with self._lock:
+            while self._waiting:
+                loop, future = self._waiting.popleft()
+                try:
+                    loop.call_soon_threadsafe(lambda waiter=future: waiter.done() or waiter.set_result(None))
+                    return
+                except RuntimeError:
+                    continue  # that caller's event loop has closed; offer the slot to the next one
+            self._free += 1
+
+
+_hash_slots = HashSlots(HASH_SLOTS, MAX_WAITING)
+# Hashes run on threads of their own, never on the shared pool that blocking routes use.
+_hash_threads = ThreadPoolExecutor(max_workers=HASH_SLOTS, thread_name_prefix="password-check")
+
+
+async def check_password(settings, username, password):
+    """account_for with bounded hashing. The wait for a slot happens on the event loop and lasts at most HASH_WAIT
+    seconds from this call; only an attempt that holds a slot uses a thread, for the hash itself. A refused attempt
+    gets None, the same answer as a wrong password.
+    The slot belongs to the hash, not to this coroutine: it is freed when the hash returns or raises, so cancelling
+    the request (which cannot stop a running thread) never lets a third hash start beside it."""
+    slots = _hash_slots
+    if not await slots.acquire(HASH_WAIT):
         return None
     try:
-        supplied = _username_tag(settings["session_key"], username)
-        matched = None
-        for account in settings["accounts"]:
-            if hmac.compare_digest(supplied, _username_tag(settings["session_key"], account["username"])):
-                matched = account
-        candidate = settings["accounts"][0] if matched is None else matched
-        digest = hashlib.scrypt(password.encode("utf-8"), salt=candidate["salt"], n=32768, r=8, p=1,
-                                dklen=32, maxmem=64 * 1024 * 1024)
-        password_matches = hmac.compare_digest(digest, candidate["password_hash"])
-        return matched if matched is not None and password_matches else None
-    finally:
-        _hash_slots.release()
+        work = _hash_threads.submit(account_for, settings, username, password)
+    except BaseException:
+        slots.release()
+        raise
+    work.add_done_callback(lambda _: slots.release())
+    # The shield stops a cancelled request from cancelling the queued work, which would otherwise never run.
+    return await asyncio.shield(asyncio.wrap_future(work))

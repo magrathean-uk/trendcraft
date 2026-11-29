@@ -9,7 +9,6 @@ from urllib.parse import parse_qsl, quote
 
 from fastapi import Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
-from starlette.concurrency import run_in_threadpool
 
 from app import identity, owner_auth
 from app.dates import short_date
@@ -83,7 +82,7 @@ async def owner_sign_in(request: Request):
     except (UnicodeError, ValueError):
         return render_page(request, "system/owner_sign_in.html", status=400, page_title="Password sign-in", error=True)
     reservation = owner_auth.allow_attempt(address)
-    account = await run_in_threadpool(owner_auth.account_for, settings, username, password) if reservation else None
+    account = await owner_auth.check_password(settings, username, password) if reservation else None
     if account is None:
         return render_page(request, "system/owner_sign_in.html", status=401, page_title="Password sign-in", error=True)
     owner_auth.forgive_attempt(address, reservation)
