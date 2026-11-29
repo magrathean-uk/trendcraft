@@ -152,7 +152,7 @@ def test_every_existing_user_becomes_a_member(database_before_the_mark):
         for staff in (False, True, False):
             conn.execute("INSERT INTO app_users (tenant_id, object_id, is_staff) VALUES (%s, %s, %s)",
                          [uuid.uuid4(), uuid.uuid4(), staff])
-    assert cli.migrate(owner_url) == ["0004_contractor_mark.sql", "0005_directory_profiles.sql"]
+    assert cli.migrate(owner_url) == ["0004_contractor_mark.sql", "0005_directory_profiles.sql", "0006_user_status.sql"]
     with connect(owner_url) as conn, as_ops(conn):
         kinds = [r["kind"] for r in conn.execute("SELECT kind FROM app_users")]
     assert kinds == ["member"] * 3
