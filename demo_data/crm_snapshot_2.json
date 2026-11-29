@@ -19,7 +19,7 @@
         "manager_id": "50ab878d-cc73-4f07-942c-400c2fa35841",
         "full_name": "Priya Raman",
         "job_title": "Senior Account Manager",
-        "email": "priya.raman@training.example.invalid",
+        "email": "priya.raman@demo.example.invalid",
         "phone": "020 7946 0381"
       }
     },
@@ -35,7 +35,7 @@
         "manager_id": "aa8e5fcf-32e5-4a18-a889-4e0215de32c2",
         "full_name": "Owen Gallagher",
         "job_title": "Account Director",
-        "email": "owen.gallagher@training.example.invalid",
+        "email": "owen.gallagher@demo.example.invalid",
         "phone": "020 7946 0527"
       }
     },
@@ -51,7 +51,7 @@
         "manager_id": "41887b95-a815-4928-80ea-c30df015c4b4",
         "full_name": "Hannah Okafor",
         "job_title": "Account Manager",
-        "email": "hannah.okafor@training.example.invalid",
+        "email": "hannah.okafor@demo.example.invalid",
         "phone": "020 7946 0164"
       }
     }
