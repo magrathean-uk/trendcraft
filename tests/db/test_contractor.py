@@ -258,13 +258,13 @@ def test_admin_shows_the_word_for_contractors_and_a_tick_box_for_everyone(client
     tick = r'<input type="checkbox" name="kind" value="contractor"( checked)?>'
     contractor_detail = client.get(f"/admin/users/{contractor_id}", headers=staff).text
     member_detail = client.get(f"/admin/users/{member_id}", headers=staff).text
-    assert "Contractor" in register_row(page, contractor_id) and 'action="/admin/access"' not in page
+    assert "Contractor" not in register_row(page, contractor_id) and 'action="/admin/access"' not in page
     assert re.findall(tick, contractor_detail) == [" checked"]
-    assert "Contractor" not in register_row(page, member_id) and re.findall(tick, member_detail) == [""]
+    assert "Contractor" in contractor_detail and re.findall(tick, member_detail) == [""]
     ticked = set(re.findall(r'<input type="checkbox" name="customer_id" value="([^"]+)" checked>', contractor_detail))
     assert ticked == {str(customers["A"]), str(customers["B"])}
     waiting_row = register_row(page, user_id_of(owner_conn, waiting_object))
-    assert "Contractor" in waiting_row and "No organisations" in waiting_row
+    assert "Contractor" not in waiting_row and "No organisations" not in waiting_row
     with as_ops(owner_conn):
         contractors = owner_conn.execute("""SELECT count(*) AS n FROM app_users u WHERE kind = 'contractor'
                                             AND EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.user_id)""").fetchone()["n"]

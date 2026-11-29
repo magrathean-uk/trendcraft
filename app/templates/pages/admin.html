@@ -10,7 +10,7 @@
 <li>
   <a class="sheet-list-link" href="/admin/users/{{ person.user_id }}">
     <span class="sheet-row-title">{{ person.name }}</span>
-    <span class="sheet-row-sub">{{ person.identity_method }} · {{ person.role }} · {{ person.customer or "No organisations" }} · {{ "Disabled" if person.disabled else "Active" }}</span>
+    <span class="sheet-row-sub">{{ person.identity_method }} · {{ "Disabled" if person.disabled else "Active" }}</span>
   </a>
 </li>
 {% else %}<li class="empty">{{ sheet_empty("No users yet.") }}</li>{% endfor %}
