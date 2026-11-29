@@ -1,6 +1,8 @@
 {# Staff account settings, rendered by admin_user_page. Forms work without JavaScript. #}
 {% extends "base.html" %}
 {% from "partials/_parts.html" import page_head, sheet_section, status %}
+{# Account forms reload this document. Keep the replacement controls immediately interactive. #}
+{% block page_styles %}<style>@view-transition { navigation: none; }</style>{% endblock %}
 {% block band %}{{ page_head(person.name, parent="Admin") }}{% endblock %}
 {% block content %}
 <p><a href="/admin">Back to users</a></p>

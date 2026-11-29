@@ -54,6 +54,7 @@
 {%- endif %}
 {% with chrome = theme %}{% include "partials/_head.html" %}{% endwith %}
 <link rel="stylesheet" href="{{ stylesheet_url('portal.css') }}">
+{% block page_styles %}{% endblock %}
 <script src="{{ static_url('transitions.js') }}"></script>
 <script src="{{ static_url('app.js') }}" defer></script>
 </head>
