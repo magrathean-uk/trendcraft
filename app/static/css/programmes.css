@@ -1,0 +1,95 @@
+/* The programme page: the learner roster register (by status or by role), its views, group rows and attendance meters, and its phone layout.
+   Used by the programme page through base.html.
+   Without it the roster loses its columns, group labels and phone layout. */
+/* The programme's roster: one register; group rows (by status or by role) split it; the column labels stay in view
+   while the roster scrolls under them, so they are frosted. Columns: Learner, Role, Completed, Attendance (meter
+   and figure), Score, chevron. */
+.register-roster { --register-columns: minmax(0, 1fr) var(--col-role) var(--col-date) var(--col-meter) var(--col-score) var(--col-go); }
+/* By role the third column holds a status word with its mark ("In progress"), so it takes the status width. */
+.register-roster-roles { --register-columns: minmax(0, 1fr) var(--col-role) var(--col-status) var(--col-meter) var(--col-score) var(--col-go); }
+.roster-views { display: flex; gap: var(--s4); }
+.roster-views a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+}
+.roster-views [aria-current="page"] { color: var(--text); font-weight: var(--fw-semibold); }
+.roster-head {
+  position: sticky;
+  top: env(safe-area-inset-top);
+  z-index: 2;
+  background: var(--material);
+  -webkit-backdrop-filter: var(--material-filter);
+  backdrop-filter: var(--material-filter);
+  border-bottom: var(--hairline-w) solid var(--hairline);
+}
+.roster-group-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--s3);
+  scroll-margin-block-start: calc(var(--lh-caption) + var(--s4));
+}
+.roster-group-title:target { color: var(--accent); }
+.roster-group-facts { color: var(--text-2); font-weight: var(--fw-regular); }
+.roster-rows > li { position: relative; border-top: var(--hairline-w) solid var(--hairline); }
+.roster-rows > li:first-child { border-top: 0; }
+.register-roster .register-row {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: var(--register-columns);
+  align-items: start;
+  color: var(--text);
+  scroll-margin-block-start: calc(var(--lh-caption) + var(--s4) * 2);
+}
+.register-roster .register-row > * { min-width: 0; padding: var(--s3) var(--inset); overflow-wrap: anywhere; }
+.register-roster .register-row > .record-chevron {
+  justify-self: end;
+  box-sizing: content-box;
+  padding: calc(var(--s3) + (var(--lh-body) - var(--icon-sm)) / 2) var(--inset) 0 0;
+  color: var(--text-3);
+}
+.register-roster .register-row::after {
+  content: "";
+  position: absolute;
+  inset: 0 var(--cell-edge);
+  z-index: -1;
+  border-radius: var(--radius-hover);
+  background: var(--tint-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.register-roster .register-row:focus-visible::after { opacity: 1; }
+.roster-role, .roster-completed { color: var(--text-2); }
+.roster-attendance { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s2); }
+.roster-attendance .meter { grid-column: 1; }
+.roster-attendance .roster-figure { grid-column: 2; text-align: right; }
+.roster-attendance:not(:has(.meter)) .roster-figure { grid-column: 1 / -1; text-align: left; }
+.roster-score { text-align: right; }
+@media (hover: hover) and (pointer: fine) {
+  .register-roster .register-row:hover::after { opacity: 1; }
+  .roster-views a:hover { color: var(--text); }
+}
+/* Below 1024px a row stacks: name and chevron, then role and completion date, then attendance and score. The column
+   labels give way to the group row, which stays in view, and to the cells' own words (see the enrolments below). */
+@media (max-width: 1023px) {
+  .register-roster { --register-columns: minmax(0, 1fr) minmax(0, 1fr) var(--col-go); }
+  .roster-head { display: none; }
+  .register-roster .register-row > .roster-learner { grid-column: 1 / 3; grid-row: 1; padding-bottom: var(--s1); }
+  .register-roster .register-row > .roster-role { grid-column: 1; grid-row: 2; padding-block: 0; font-size: var(--fs-label); line-height: var(--lh-label); }
+  .register-roster .register-row > .roster-completed { grid-column: 2; grid-row: 2; padding-block: 0; text-align: right; font-size: var(--fs-label); line-height: var(--lh-label); }
+  .register-roster .register-row > .roster-attendance { grid-column: 1; grid-row: 3; padding-block: var(--s1) var(--s3); }
+  .register-roster .register-row > .roster-score { grid-column: 2; grid-row: 3; padding-block: var(--s1) var(--s3); }
+  .register-roster .register-row > .record-chevron { grid-column: 3; grid-row: 1; }
+  .roster-group-title {
+    position: sticky;
+    top: env(safe-area-inset-top);
+    z-index: 2;
+    background: var(--roster-header);
+  }
+}

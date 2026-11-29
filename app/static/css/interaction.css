@@ -1,0 +1,66 @@
+/* Pressable things: the press dimming, and the hover tint and keyboard focus ring painted behind rows, rail items, menu items and buttons.
+   Used by every page through base.html; pointer-feedback.css gives the same wash to a few other controls.
+   Without it rows and buttons give no press, hover or focus feedback. */
+/* ---------- Pressable things and the pointer hover tint ---------- */
+.press {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.press:active { opacity: var(--o-press); }
+.row, .register a.register-row, .overview-order, .nav-item, .menu-action,
+.account-button-wide, .button, .tab, .back-link { position: relative; }
+/* The wash is painted behind the contents, without moving the text or hit area. */
+a.row, .register a.register-row, .nav-item, .menu-head, .menu-action,
+.account-button-wide, .button { isolation: isolate; }
+a.row::after,
+.register a.register-row::after,
+.overview-order::after,
+.nav-item::after,
+.menu-head::after,
+.menu-action::after,
+.account-button-wide::after,
+.button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-hover);
+  background: var(--row-wash, var(--tint-hover));
+  opacity: 0;
+  pointer-events: none;
+}
+/* Extend the painted wash around flush rows without expanding their scrollable boxes. */
+a.row::after {
+  inset: var(--s3) 0;
+  border-radius: calc(var(--radius-hover) - var(--s2));
+  outline: var(--s2) solid var(--row-wash, var(--tint-hover));
+}
+a.row:focus-visible::after,
+.register a.register-row:focus-visible::after,
+.nav-item:focus-visible::after,
+.menu-head:focus-visible::after,
+.menu-action:focus-visible::after,
+.account-button-wide:focus-visible::after,
+.button:focus-visible::after { opacity: 1; }
+/* Keyboard focus on one of these is a ring drawn on the wash itself, with the wash's rounded corners, never a square
+   frame around a rounded fill. The element's own outline stays, transparent, so forced-colors mode still draws it. A
+   row whose wash reaches past it takes the ring at the wash's outer edge. A link's ring takes the same corners. */
+:is(a.row, .register a.register-row, .nav-item, .menu-head, .menu-action, .account-button-wide, .button):focus-visible { outline-color: transparent; }
+:is(.register a.register-row:not(.row), .nav-item, .menu-head, .menu-action, .account-button-wide, .button):focus-visible::after { box-shadow: inset 0 0 0 var(--focus-w) var(--focus-ring); }
+:is(.card.press, a.row):focus-visible::after {
+  outline: var(--focus-w) solid var(--focus-ring);
+  outline-offset: calc(var(--s2) - var(--focus-w));
+  box-shadow: 0 0 0 calc(var(--s2) - var(--focus-w)) var(--row-wash, var(--tint-hover));
+}
+a:is(.text-link, .sheet-link, .back-link, .figure-link):focus-visible { border-radius: var(--radius-hover); }
+@media (hover: hover) and (pointer: fine) {
+  a.row:hover::after,
+  .overview-order:hover::after,
+  .nav-item:hover::after,
+  .menu-head:hover::after,
+  .menu-action:hover::after,
+  .account-button-wide:hover::after,
+  .button:hover::after { opacity: 1; }
+  .text-link:hover,
+  .back-link:hover span { text-decoration: underline; }
+}

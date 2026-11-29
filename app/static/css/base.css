@@ -1,0 +1,99 @@
+/* The base of every signed-in page: the box-sizing reset, the page background, element defaults and the small helpers (dates, identifiers) that other rules assume.
+   Used by every page through base.html, directly after tokens.css.
+   Without it elements keep browser defaults and every later file's rules sit on the wrong footing. */
+/* ---------- Base ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html {
+  background-color: var(--bg);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-family: var(--font);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-regular);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+/* A customer page restored from the back/forward cache stays blank until a fresh request confirms it still belongs
+   to the customer being worked in (transitions.js sets and clears the class; without scripting it is never set). */
+:root.is-unconfirmed body { visibility: hidden; }
+/* One background for every page, fixed to the screen so it never moves during a transition. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--bg-fill);
+}
+h1, h2, h3, h4, p, dl, dt, dd, ul, ol { margin: 0; }
+h1, h2, h3, h4 { font-size: inherit; line-height: inherit; font-weight: inherit; }
+strong, b { font-weight: var(--fw-semibold); }
+ul, ol { padding: 0; list-style: none; }
+a { color: inherit; text-decoration: none; }
+button, input, select, textarea { font: inherit; }
+button { color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
+:focus-visible {
+  outline: var(--focus-w) solid var(--focus-ring);
+  outline-offset: var(--focus-w);
+}
+:is(input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"]), select, textarea):focus-visible {
+  outline-width: var(--rule-w);
+  outline-offset: calc(-1 * var(--rule-w));
+}
+.tabular { font-variant-numeric: tabular-nums; }
+/* A date never breaks inside itself: its words are joined by non-breaking spaces, and these refuse the emergency break
+   the registers allow in their cells. A range of dates breaks only at its "to". */
+.date, time:not(.age) { white-space: nowrap; overflow-wrap: normal; }
+.date-range.date-range { overflow-wrap: normal; }
+/* An identifier, always shown whole. It breaks after a hyphen (the templates mark those places), and anywhere
+   at all rather than overflow its box. */
+.id {
+  font-family: var(--font);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  overflow-wrap: anywhere;
+}
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.icon {
+  flex: none;
+  width: var(--icon);
+  height: var(--icon);
+  fill: currentColor;
+}
+.icon-lg { width: var(--icon-lg); height: var(--icon-lg); }
+.icon-sm { width: var(--icon-sm); height: var(--icon-sm); }
+.icon-xs { width: var(--icon-xs); height: var(--icon-xs); }
+.skip-link {
+  position: fixed;
+  left: var(--s4);
+  top: var(--s4);
+  z-index: 30;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: var(--fw-semibold);
+  clip-path: inset(50%);
+}
+.skip-link:focus { clip-path: none; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.tone-accent { color: var(--accent); }
+.tone-success { color: var(--success); }
+.tone-warning { color: var(--warning); }
+.tone-danger { color: var(--danger); }
+.tone-neutral { color: var(--text-2); }

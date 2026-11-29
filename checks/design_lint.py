@@ -3,7 +3,7 @@
 # Without it raw colours, sizes, speeds and stray hover rules creep in and the pages drift away from the design system.
 """Rules (from the design brief, "Enforcement"):
 
-Outside app/static/tokens.css no stylesheet, inline style, script or template may contain a colour literal, or a
+Outside app/static/css/tokens.css no stylesheet, inline style, script or template may contain a colour literal, or a
 corner radius, font size, font family, duration, delay, timing function or opacity that is not a token. Rectangular data marks use square corners. Icon drawings keep their own geometry. Also banned
 everywhere: the word `infinite`, `outline: none` with no focus-visible replacement, a `:hover` rule outside
 `@media (hover: hover) and (pointer: fine)`, `100vh`, emoji, and an exclamation mark in visible template text.
@@ -208,9 +208,9 @@ def check_page_formatting(text, report):
 def lint(root):
     root = pathlib.Path(root)
     static, templates = root / "app" / "static", root / "app" / "templates"
-    tokens_path = static / "tokens.css"
+    tokens_path = static / "css" / "tokens.css"
     tokens_text = tokens_path.read_text(encoding="utf-8") if tokens_path.exists() else ""
-    stylesheets = sorted(path for path in static.glob("*.css") if path.name != "tokens.css")
+    stylesheets = sorted(path for path in static.rglob("*.css") if path != tokens_path)
     all_css = "".join(path.read_text(encoding="utf-8") for path in stylesheets)
     has_focus_visible_outline = bool(re.search(r":focus-visible[^{]*\{[^}]*outline\s*:\s*(?!none)", all_css))
     failures = []
@@ -225,6 +225,10 @@ def lint(root):
     for path in stylesheets:
         text = path.read_text(encoding="utf-8")
         check_stylesheet(text, reporter(path, text), has_focus_visible_outline)
+    linking = "".join((templates / name).read_text(encoding="utf-8") for name in ("base.html", "landing.html") if (templates / name).exists())
+    for path in [tokens_path, *stylesheets]:
+        if path.exists() and linking and f"'{path.relative_to(static).as_posix()}'" not in linking:
+            failures.append(f"{path.relative_to(root)}: no link tag in base.html or landing.html (a stylesheet nothing loads does nothing)")
     for path in sorted(static.glob("*.js")):
         text = path.read_text(encoding="utf-8")
         check_script(text, reporter(path, text))

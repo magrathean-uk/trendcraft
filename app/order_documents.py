@@ -56,7 +56,7 @@ def light_token(name, css):
 
 
 REGULAR, SEMIBOLD = register_fonts()
-TOKENS = (APP / "static" / "tokens.css").read_text()
+TOKENS = (APP / "static" / "css" / "tokens.css").read_text()
 INK, SECONDARY, RULE = (light_token(name, TOKENS) for name in ("text", "text-2", "rule"))
 
 # One type scale and a 4pt grid: every leading and gap below is a multiple of four points.

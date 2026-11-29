@@ -1,0 +1,182 @@
+/* The organisation switcher: the disclosure in the rail and in the phone's account menu that lists the organisations a person can switch between.
+   Used by the rail and the account menu on a signed-in page when the person can see more than one organisation.
+   Without it the list of organisations would sit open in the flow of the page instead of floating over it. */
+/* ---------- Organisation switcher ----------
+   Only for a person with two or more customers, directly above the account button and built like it: one rail row,
+   an icon, the current organisation's name (a long one wraps to a second line, as the account button's name does:
+   text is never cut here, and the summary's label carries the name whole),
+   the up-down chevron, the same hover tint and focus ring. It is a native disclosure, so it works without JavaScript.
+   In the rail its list rises above it on the account menu's surface, exactly as wide as the rail's contents; in the
+   phone's account menu it opens in place. Each row has a square tick box, ticked on the current organisation. */
+.org-switch { position: relative; }
+/* Closed means gone: some engines still lay out an absolutely placed child of a closed disclosure. */
+.org-switch:not([open]) > .org-menu { display: none; }
+.org-button {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: var(--hit);
+  padding: 0 var(--s3);
+  border-radius: var(--radius-hover);
+  list-style: none;
+  cursor: pointer;
+}
+.org-button::-webkit-details-marker { display: none; }
+.org-button::marker { content: ""; }
+.org-text { flex: 1; min-width: 0; padding-block: var(--s1); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.org-chevron { flex: none; color: var(--text-2); }
+.org-option {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  min-height: var(--hit);
+  padding: 0 var(--s1);
+  border-radius: var(--radius-hover);
+  text-align: left;
+  cursor: pointer;
+}
+.org-button::after,
+.org-option::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-hover);
+  background: var(--tint-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.org-switch[open] > .org-button::after,
+.org-button:focus-visible::after,
+.org-option:focus-visible::after { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .org-button, .org-option { min-height: var(--rail-row-h); }
+  .org-button:hover::after,
+  .org-option:hover::after { opacity: 1; }
+}
+@media (any-pointer: coarse) {
+  .org-button, .org-option { min-height: var(--hit); }
+}
+.org-option-name { flex: 1; min-width: 0; padding-block: var(--s1); overflow-wrap: anywhere; }
+.org-menu-label {
+  padding: var(--s1) var(--s1) var(--s2);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+}
+.org-options { display: flex; flex-direction: column; gap: var(--stack-gap); }
+/* In the rail: the list rises just above the summary, over whatever is there, on the same surface, edge and shadow
+   as the account menu. */
+.org-switch-rail > .org-menu {
+  position: absolute;
+  left: 0;
+  width: max-content;
+  min-width: 100%;
+  max-width: calc(100% + var(--s10) * 2);
+  bottom: calc(100% + var(--s1));
+  z-index: 20;
+  padding: var(--s2) var(--s1);
+  border: var(--hairline-w) solid var(--border-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+.org-switch-rail .org-option { padding: 0 var(--s2); }
+.org-switch-rail .org-menu-label { padding-inline: var(--s2); }
+/* In the phone's account menu: the customer fact gives way to the switcher, which opens in place. Beside the
+   sidebar the rail has the switcher, so the menu keeps the plain fact. */
+.org-switch-menu { padding: var(--s2) var(--s1) 0; }
+/* The menu lists the organisations directly: the current one is the ticked row, so no second, filled button repeats it. */
+.org-switch-menu > .org-button { display: none; }
+.org-switch-menu > .org-menu { padding: var(--s1) 0 0; }
+.org-switch-menu .org-option { min-height: var(--hit); }
+@media (max-width: 767px) {
+  .menu-facts.menu-facts-switchable { display: none; }
+}
+@media (min-width: 768px) {
+  .org-switch-menu { display: none; }
+}
+/* The frosted phone navigation meets the window edges and clears the home indicator. */
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  padding: 0 max(var(--s1), env(safe-area-inset-right)) env(safe-area-inset-bottom) max(var(--s1), env(safe-area-inset-left));
+  border: 0;
+  border-radius: var(--radius-tabbar);
+  background: var(--tabbar-material);
+  -webkit-backdrop-filter: var(--material-filter);
+  backdrop-filter: var(--material-filter);
+}
+.tab {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s1);
+  color: var(--text-2);
+  font-size: var(--fs-nav);
+  line-height: var(--lh-nav);
+}
+.tab::before {
+  content: "";
+  position: absolute;
+  inset: var(--s1) var(--s1);
+  border-radius: var(--radius);
+  background: var(--tint-accent);
+  opacity: 0;
+  pointer-events: none;
+}
+.tab > .icon,
+.tab > span { position: relative; z-index: 1; }
+.tab[aria-current="page"]::before { opacity: 0; }
+.tab[aria-current="page"] { color: var(--nav-accent); font-weight: var(--fw-semibold); }
+@media (min-width: 768px) {
+  .tabbar { display: none; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .tabbar {
+    border-color: var(--border-strong);
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (prefers-contrast: more) {
+  .tab[aria-current="page"]::before {
+    inset: auto var(--s2) var(--s1);
+    border: 0;
+    border-bottom: var(--focus-w) solid currentColor;
+    background: transparent;
+    opacity: 1;
+  }
+}
+.page-title {
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-semibold);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--s1);
+  min-height: var(--hit);
+  margin: calc(var(--s3) * -1) 0 0 calc(var(--s1) * -1); /* the 12px chevron lines up with the page edge */
+  padding-right: var(--s2);
+  color: var(--accent);
+}
+.vt-title { display: inline-block; max-width: 100%; }
+.text-link { color: var(--accent); overflow-wrap: anywhere; }

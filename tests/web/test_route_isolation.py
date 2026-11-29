@@ -279,7 +279,7 @@ def test_staff_slash_variants_are_unknown(method, path, client, callers, not_fou
 
 
 def test_static_file_slash_variants_are_unknown(client, not_found_for):
-    path = "/static/tokens.css"
+    path = "/static/css/tokens.css"
     assert client.get(path).status_code == 200
     for suffix in ("/", "//"):
         reply = client.get(path + suffix, follow_redirects=False)

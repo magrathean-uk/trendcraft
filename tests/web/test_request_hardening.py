@@ -39,7 +39,7 @@ def test_every_kind_of_response_carries_the_security_headers(client):
     too_large = client.post("/switch", content=b"x" * (middleware.FORM_BODY_LIMIT + 1),
                             headers={"Content-Type": "application/x-www-form-urlencoded"})
     replies = [client.get("/faq"), client.get("/nowhere"), client.get("/orders"), client.get("/robots.txt"),
-               client.get("/static/app.css"), crashing.get("/boom"), too_large]
+               client.get("/static/css/base.css"), crashing.get("/boom"), too_large]
     assert [r.status_code for r in replies] == [200, 404, 401, 200, 200, 500, 413]
     for reply in replies:
         for name, value in middleware.SECURITY_HEADERS.items():
@@ -63,7 +63,7 @@ def test_the_templates_have_no_inline_script_or_event_handler_for_the_policy_to_
 
 
 def test_the_app_does_not_compress_its_own_responses(client):
-    for path in ("/faq", render.static_url("app.css")):
+    for path in ("/faq", render.static_url("css/base.css")):
         reply = client.get(path, headers={"Accept-Encoding": "gzip"})
         assert "content-encoding" not in reply.headers and "vary" not in reply.headers
 

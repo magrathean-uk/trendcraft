@@ -1,0 +1,59 @@
+/* Buttons (the filled button, the busy button with its activity bar) and the native select drawn to match.
+   Used by every form and action on the signed-in pages and by the owner sign-in form.
+   Without it buttons and selects fall back to browser defaults and lose their 44px height. */
+/* ---------- Buttons: as wide as their label, 44px tall, one filled button on a page ---------- */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-height: var(--hit);
+  padding: var(--s2) var(--s4);
+  border-radius: var(--radius);
+  font-weight: var(--fw-semibold);
+  text-align: center;
+}
+/* A busy button swaps its label for an activity bar in the same place, so it never changes size. */
+.button-busy { display: inline-grid; }
+.button-busy > .button-label,
+.button-busy > .activity { grid-area: 1 / 1; }
+.button-label { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); }
+.activity {
+  align-self: center;
+  justify-self: center;
+  width: 100%;
+  max-width: calc(var(--hit) * 2);
+  height: var(--activity-h);
+  border-radius: var(--radius-bar);
+  background: var(--track);
+  overflow: hidden;
+  opacity: 0;
+}
+.activity-fill {
+  display: block;
+  width: var(--activity-w);
+  height: 100%;
+  border-radius: var(--radius-bar);
+  background: currentColor;
+}
+.button-busy.is-busy > .button-label { opacity: 0; }
+.button-busy.is-busy > .activity { opacity: 1; }
+.button-busy.is-busy { pointer-events: none; }
+/* Native select, drawn as a control of the same height as the button beside it */
+.select {
+  min-height: var(--hit);
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 var(--s3);
+  border: 0;
+  border-bottom: var(--control-border-w) solid var(--border-neutral);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-body);
+}
+/* Touch screens: 16px, because iPhone Safari zooms the whole page when a smaller field takes focus. */
+@media (any-pointer: coarse) {
+  .select { font-size: var(--fs-input); }
+}

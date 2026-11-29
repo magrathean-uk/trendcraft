@@ -1,5 +1,5 @@
 /* Design tokens: every raw colour, size, radius, speed, curve and opacity the portal uses, and nothing else.
-   Used by app.css and motion.css, which refer to these names only; checks/design_lint.py fails on raw values anywhere else.
+   Used by every other stylesheet in app/static/css, which refer to these names only; checks/design_lint.py fails on raw values anywhere else.
    Without it every page loses its colours, type scale and motion, and the lint has nothing to enforce. */
 
 :root {

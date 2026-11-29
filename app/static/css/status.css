@@ -1,0 +1,31 @@
+/* Status: the word-and-mark pair in five tones (accent, success, warning, danger, neutral), and the meter and learner segment marks.
+   Used by every status word on the order, course, programme, person and Admin pages, and by the meters in figures and registers.
+   Without it a status shows as plain text with no colour or mark and meters show no fill. */
+/* ---------- Status: a word and a mark, never colour alone ---------- */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--status-dot);
+  font-size: var(--fs-label);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.status-accent { color: var(--info); }
+.status-success { color: var(--success); }
+.status-warning { color: var(--warning); }
+.status-danger { color: var(--danger); }
+.status-neutral { color: var(--text-2); }
+/* ---------- Marks: meter and learner segments ---------- */
+.meter { display: block; height: var(--meter-h); overflow: hidden; background: var(--track); }
+.meter-fill {
+  display: block;
+  width: calc(var(--meter) * 100%);
+  height: 100%;
+  background: var(--meter-ink, var(--series-progress));
+  transform-origin: left center;
+}
+.seg-marks { display: flex; gap: var(--stack-gap); height: var(--stack-h); }
+.seg-mark { flex: 1 1 0; min-width: 0; background: var(--series-progress); }
+.seg-mark-done { background: var(--success); }
+.seg-mark-out { background: var(--series-withdrawn); }

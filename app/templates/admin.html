@@ -145,7 +145,7 @@
       <div><dt>Last updated</dt><dd data-swap="sync-updated">{% if sync.updated %}<time class="tabular" datetime="{{ sync.updated.iso }}">{{ sync.updated.time_text }}</time>, <time class="age" datetime="{{ sync.updated.iso }}">{{ sync.updated.age_text }}</time>{% else %}never{% endif %}</dd></div>
     </dl>
     {#- What the last update changed, one row per record; the Changed figure gives the count, so an update that
-        changed nothing shows no list at all (app.css hides it while it has no rows). -#}
+        changed nothing shows no list at all (css/registers.css hides it while it has no rows). -#}
     <ul class="sheet-list sheet-list-static admin-changes" role="list" aria-label="Changed by the last update" data-live="sync-changes">
       {%- for change in sync.changes %}
       <li data-key="{{ change.key }}">
