@@ -1,6 +1,6 @@
 # Checks the downloadable order PDF itself: the TrendCraft head and contact, the heading each status prints, the dates,
 # the document's metadata, and that names outside Latin-1 print in the bundled font rather than as black squares.
-# The route's access and download headers are covered with the other routes in test_routes.py.
+# The route's access and download headers are covered with the other routes in tests/web/.
 import datetime
 import re
 

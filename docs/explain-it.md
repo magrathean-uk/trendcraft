@@ -22,7 +22,7 @@ Every per-table isolation test first proves, through the owner connection, that 
 Open:
 - `tests/test_db_isolation.py` lines 93-102 (`b_has_rows`, run before every per-table test).
 - `tests/test_build_check.py` lines 11-201 (`test_the_build_check_names_each_defect`, after the list of defects it runs).
-- `tests/test_routes.py` lines 380-393 (`test_route_is_public_or_isolated`: an uncovered route fails).
+- `tests/web/test_route_isolation.py` lines 100-113 (`test_route_is_public_or_isolated`: an uncovered route fails).
 
 ## 3. What happens on a pooled connection?
 
