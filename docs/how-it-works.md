@@ -14,25 +14,14 @@ TrendCraft is one website shared by several client firms. Each firm's people sig
 
 Microsoft handles work-account passwords through **App Service authentication**; the portal receives identity claims from it.
 
-```mermaid
-sequenceDiagram
-    participant B as Browser
-    participant P as App Service sign-in
-    participant E as Microsoft Entra ID
-    participant A as TrendCraft app
-    B->>A: Opens trendcraft.hu through App Service
-    A->>B: Shows the sign-in page
-    B->>P: Chooses Microsoft sign-in
-    P->>B: Redirects to Microsoft
-    B->>E: Work account and password
-    E->>B: Signed in, go back to the portal
-    B->>P: Arrives with proof of sign-in
-    P->>A: Passes the request on, with a sign-in header added
-    A->>A: Reads tenant ID and object ID from the header
-    A->>B: The page, or a refusal
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/sign-in-dark.svg">
+  <img src="img/sign-in.svg" width="100%" alt="Signing in, in ten steps between the browser, App Service authentication, Microsoft Entra ID and the TrendCraft app: open the site (a public page, let through while signed out), get the sign-in page, choose Microsoft, be redirected, sign in with a work account, return with proof of sign-in, and the request reaches the app with an identity header from which it reads the tenant ID and object ID before answering with the page or a refusal.">
+</picture>
 
-1. Someone opens https://trendcraft.hu, sees the public sign-in page and chooses Microsoft. Opening a protected page while signed out also leads to Microsoft (`infra/authsettings.json`).
+*The browser opens the site and gets the sign-in page, chooses Microsoft sign-in, is sent to Microsoft Entra ID and back with proof of sign-in, and from then on App Service authentication passes each request to the app with an identity header, from which the app reads the tenant ID and object ID and answers with the page or a refusal.*
+
+1. Someone opens https://trendcraft.hu, which reaches Azure through the Cloudflare proxy, sees the public sign-in page and chooses Microsoft. A protected page opened while signed out is sent to Microsoft by the platform (`infra/authsettings.json`), or, while the password accounts are in use, answered by the app with a sign-in-required page (status 401).
 2. They sign in with their work account. The portal asks for `openid`, `profile` and `email`, and the delegated `User.Read` for their own account photo.
 3. On every later request the platform adds an identity **header** holding the person's **claims**, facts Microsoft vouches for.
 4. The portal uses two claims for every access decision: the **tenant ID** (which organisation's directory the account lives in) and the **object ID** (which account within it). Both are permanent IDs that do not change when a name or email address does. The first name is read for display only (`app/identity.py`, `read_identity_from_header`).
@@ -40,7 +29,7 @@ sequenceDiagram
 
 **Why the header can be trusted.** Microsoft's App Service documentation ("Work with user identities in AuthN/AuthZ") says external requests cannot set these headers, so a visitor cannot send their own to pretend to be someone else. That is a property of the platform, not of this code.
 
-**Owner sign-in.** The owner can also sign in at `/owner/sign-in` with a separate password. The app checks it against a verifier kept in Key Vault and sets a signed session cookie (`app/owner_auth.py`). In this mode the platform lets requests through and the app itself refuses every protected page without a valid owner session or Microsoft identity; Microsoft sign-in still works alongside it.
+**Password accounts.** Staff can also sign in without Microsoft at `/owner/sign-in`. The form is off unless its setting, `PORTAL_OWNER_AUTH`, is present; that one Key Vault value holds the owner's account and, optionally, up to four more, each with its own tenant ID and object ID, so each is a separate person to the rest of the portal. The app checks the password against a scrypt verifier, allows five failed attempts per address in 15 minutes and sets a signed cookie that lasts 30 minutes (`app/owner_auth.py`). For the form to be reachable the platform must let requests through (`infra/sign-in.sh --owner-access`); the app itself then refuses every protected page without a valid password session or Microsoft identity, and Microsoft sign-in still works alongside it.
 
 **The account photo.** The server uses the sign-in session's delegated `User.Read` permission to ask for the caller's own 96x96 photo. `/me/photo` returns a checked JPEG or PNG of at most 256 KB. A photo with a mismatched declared length or a missing end marker returns an empty 404 and the initial stays visible. The page adds an opaque tag derived from the session credential so the browser can tell the cached images apart after an account switch. Only the current session's tagged address allows private caching for an hour, with `Vary: Cookie`. The access token and directory identifiers stay out of the photo address. A page restored with Back checks its photo address against a fresh page before showing it.
 
@@ -50,17 +39,12 @@ sequenceDiagram
 
 The app checks the identity, the organisation and the person's memberships, and sets one customer for the request's **transaction**; then the database itself, not the Python code, filters every row the page asks for.
 
-```mermaid
-flowchart TD
-    A["1. Identity: tenant ID and object ID from the sign-in header"] --> B{"2. Tenant on the allow-list?"}
-    B -- No --> R["Refusal page, 403, audit row"]
-    B -- Yes --> C{"3. Membership row for this person?"}
-    C -- No --> N["Not yet assigned page, audit row"]
-    C -- Yes --> D["4. Database setting: this customer, for this transaction only"]
-    D --> E["5. Row-level security: every customer table shows only that customer's rows"]
-    E --> P["The page"]
-```
-*A request that fails a step stops there. Staff pages need no membership: they check the staff flag instead.*
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/access-dark.svg">
+  <img src="img/access.svg" width="100%" alt="Five steps in order: the web app reads the identity from the sign-in header or a password session, checks the tenant is on the allow-list (if not, a refusal page with status 403 and an audit row), checks the person has a membership (if not, a not yet assigned page and an audit row), sets one customer for the transaction, and PostgreSQL row-level security shows only that customer's rows, which the web app returns as the page.">
+</picture>
+
+*The web app reads the identity (from the sign-in header or a password session), refuses a tenant that is not on the allow-list (403, audit row), shows a "not yet assigned" page to a person with no membership (audit row), and otherwise sets one customer for the transaction so that row-level security returns only that customer's rows. A request that fails a step stops there. Staff pages need no membership: they check the staff flag instead.*
 
 **Allowed organisations.** `PORTAL_ALLOWED_TENANTS` lists the organisations whose people may use the portal at all; empty means nobody. Anyone else gets the refusal page (403) and an audit row (`app/web/gate.py`, `signed_in_caller`). The list is an app setting set from the operator's own shell, never logged.
 
@@ -86,18 +70,12 @@ A failed order lookup writes a "detail not found" audit row with the address pat
 
 A real portal would copy data from a firm's sales system (a **CRM**) and its learning platform. Here those two systems are stood in for by four files of invented data, called **demo data**, in two versions called **snapshots**.
 
-```mermaid
-flowchart LR
-    F1["Demo data files, snapshot 1"] --> R["Reconcile"]
-    F2["Demo data files, snapshot 2"] --> R
-    S["Staff: stage next update"] -- "upstream is now snapshot 2" --> U["Sync status table"]
-    U -- "which snapshot to apply" --> R
-    T["Timer, every 30 minutes"] --> R
-    N["Staff: sync now"] --> R
-    R -- "insert, update, delete rows" --> C["Customer tables"]
-    R -- "time, counts, list of changes" --> U
-```
-*The reconcile makes the customer tables match whichever snapshot is current, and moves the "last synced" time.*
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/data-flow-dark.svg">
+  <img src="img/data-flow.svg" width="100%" alt="Data flow: two snapshots of demo data files ship in the release; the reconcile in the web app, started by a timer at start and every 30 minutes or by the staff Sync now button, makes the customer tables in PostgreSQL match the current snapshot and reads and writes the sync status table; the staff Stage next update button marks snapshot 2 as upstream in that table.">
+</picture>
+
+*The reconcile, started by the timer (at start and every 30 minutes) or by the staff "Sync now" button, reads from the sync status table which snapshot to apply, makes the customer tables match it and records the time and changes. The staff "Stage next update" button marks snapshot 2 as the upstream one.*
 
 - **The demo data.** `demo_data/crm_snapshot_1.json` and `demo_data/learning_snapshot_1.json` hold three invented firms (two active, one dormant), their account managers, contacts, products, orders, learners, programmes and enrolments. Snapshot 2 differs in three ways: a new order appears, one order changes status, and one learner's completion changes. Every record has a fixed ID, so a saved link still works after a reset.
 - **The reconcile** (`app/sync.py`, `reconcile`) reads one snapshot and makes the customer tables match it. It adds missing rows and updates changed ones parents first, and removes rows that are gone children first, so nothing ever points at a missing row. It records how many rows changed in each table, a short list of the changes, and the time. It runs as `portal_ops`, because it writes every customer's rows.
@@ -116,12 +94,12 @@ No customer page changes customer data. Each customer request records the person
 
 There is one environment on Azure, production, at https://trendcraft.hu. There is no pipeline: a push to `main` starts nothing. The operator runs the checks and the release by hand from the Mac.
 
-```mermaid
-flowchart TD
-    C["./check.sh: every check and test suite on a fresh local PostgreSQL, plus dry runs of the infra scripts"] --> M["Commit on main"]
-    M --> D["infra/deploy.sh --checked-commit: migrate, build check, sign-in check, clean upload, smoke test"]
-    D --> P["Production reports the new commit on /healthz"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/release-dark.svg">
+  <img src="img/release.svg" width="100%" alt="A release in six steps from the operator's Mac: check.sh passes, the checked commit on main is named to infra/deploy.sh, which migrates and build-checks the production database through a temporary firewall rule, checks sign-in is on, uploads a zip of exactly that commit into an emptied web root and smoke-tests /healthz and /orders on the web app.">
+</picture>
+
+*After `./check.sh` passes, the operator names the checked commit on `main` to `infra/deploy.sh`, which migrates and build-checks the production database, checks that sign-in is on, uploads a zip of exactly that commit and smoke-tests that `/healthz` reports the new commit and `/orders` requires sign-in.*
 
 1. **Check.** `./check.sh` builds a fresh database and runs the **build check** and every test suite on it, and dry-runs each infrastructure script. Nothing enforces running it; the operator states that it passed on the exact commit with `--checked-commit`.
 2. **Database first.** `infra/deploy.sh` opens a temporary firewall rule for the Mac, applies any new **migration** as the owner login, runs the build check on the migrated database and removes the rule however the script ends. The owner's connection string stays in Key Vault until that moment and never reaches the running app.

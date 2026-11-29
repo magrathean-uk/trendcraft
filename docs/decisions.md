@@ -4,7 +4,7 @@ The decisions that shape TrendCraft, each with its reason, grouped by area. A de
 
 ## Structure
 
-- **Flat layout** (`app/`, `migrations/`, `demo_data/`, `checks/`, `tests/`, `infra/`, `tools/`, `docs/`), and every source file opens with three lines on what it is for, what uses it and what breaks without it. A reader finds any file in two steps and knows why it exists.
+- **Top-level folders `app/`, `migrations/`, `demo_data/`, `checks/`, `tests/`, `infra/`, `tools/`, `docs/`, with one module per area under `app/web/routes`, one template folder per kind and one test folder per suite**, and every source file opens with three lines on what it is for, what uses it and what breaks without it. A reader finds any file in two or three steps and knows why it exists.
 - **Plain SQL migrations** applied in name order by `app/cli.py`, with no migration framework, and an applied file is never edited. Fewer moving parts to explain, and deployed databases depend on exactly what was applied.
 - **Pinned dependencies** in `requirements.txt`, test tools in `requirements-dev.txt`. Installs are reproducible.
 - **Gunicorn runs `uvicorn_worker.UvicornWorker`.** `uvicorn.workers` is deprecated in the pinned uvicorn.
@@ -35,7 +35,10 @@ The decisions that shape TrendCraft, each with its reason, grouped by area. A de
 - **Microsoft Graph permission IDs are read from Graph, and the registration script re-checks them on every run.** IDs written from memory were wrong once.
 - **The account photo uses delegated `User.Read`, not `ProfilePhoto.Read.All`.** It reads only the signed-in person's own photo; the route takes no parameter.
 - **The account photo uses an opaque address tag derived from the session credential.** Some browsers reuse decoded images across cookie changes, so each sign-in needs its own address. The bare address and failed requests use no-store.
-- **A separate owner password route at `/owner/sign-in`.** The verifier and session key live in Key Vault, credentials go only to this site in a form post, and without the configured secret no owner session is accepted.
+- **People portraits may stay in the browser for five minutes** (private, Vary: Cookie); misses and refusals stay no-store, so a refusal looks the same as an unknown person.
+- **A separate password route at `/owner/sign-in`, off unless configured.** Staff can get in without Microsoft sign-in. The verifiers and session key live in one Key Vault setting, credentials go only to this site in a form post, and without the setting no password session is accepted.
+- **The password setting may hold the owner's account and up to four more, each its own tenant ID and object ID, with no usernames in the repository.** Each person shows as a separate account on Admin, and a session is signed for one account only, so removing an account ends its sessions while the others stay signed in.
+- **The password form allows five failed attempts per address in 15 minutes and hashes each attempt exactly once, an unknown username included.** A wrong password and an unknown username cost the same and look the same.
 - **Public pages (`/`, the FAQ at `/faq` and `/how-it-works`, Privacy, signed out, static files and `/healthz`) are excluded from the sign-in redirect.** They must work before sign-in.
 - **The sign-in registration is named TrendCraft and found again by its tag; a new one is created by one Graph call carrying its tag, redirect, permissions and privacy address.** An interrupted run cannot leave an untagged registration that a retry would duplicate.
 - **Smoke tests send a browser user agent, and the sign-in scripts restart the app after changing settings.** App Service redirects only browsers, and applies new sign-in settings only after a restart.
@@ -87,7 +90,7 @@ The design system itself is in [`DESIGN.md`](../DESIGN.md); these are the choice
 - **Reports draws bars only.** The data has no time series, so a line chart would be decoration.
 - **Staff forms work without JavaScript; with it they post in the background, update the page in place and never resubmit after an uncertain outcome.** A save that may have committed is shown as saved, not sent twice.
 - **The audit list shows the newest 12 rows and asks for new ones every five seconds while the page is visible.** Staff see probes as they happen without the page growing.
-- **Dates are dd/MM/yy and times HH:mm everywhere.** One format on every page.
+- **Dates are written 15 Nov 2026 in registers and 15 November 2026 in sentences, times on the 24-hour clock.** One format on every page (app/dates.py).
 - **A page only ever shows one customer: every signed-in page carries its customer, a reply drawn for another reloads the page, and a switch never crossfades.** Two customers' data never share the screen, even for a moment.
 - **Help pages use made-up examples, checked against every customer's records.** A shared page must not show one customer's references.
 - **The public help page is the FAQ at `/faq`; `/how-it-works` still answers.** Old links keep working.
