@@ -145,7 +145,7 @@ def test_learner_review_follows_a_sync_to_the_completed_row(portal, browsers, ur
             assert page.evaluate("sessionStorage.getItem('portal-completion-check')") is None
 
         admin = staff.new_page()
-        admin.goto(base + "/admin")
+        admin.goto(base + "/admin/operations")
         admin.locator("form[action='/admin/simulate-change'] button").click()
         expect(admin.locator("[data-swap='sync-upstream']")).to_contain_text("2")
         admin.locator("form[action='/admin/sync'] button").click()
@@ -275,7 +275,7 @@ def test_report_check_compares_recorded_completion(portal, browsers, urls, engin
         finally:
             no_script.close()
         admin = staff.new_page()
-        admin.goto(base + "/admin")
+        admin.goto(base + "/admin/operations")
         admin.locator("form[action='/admin/simulate-change'] button").click()
         expect(admin.locator("[data-swap='sync-upstream']")).to_contain_text("2")
         admin.locator("form[action='/admin/sync'] button").click()

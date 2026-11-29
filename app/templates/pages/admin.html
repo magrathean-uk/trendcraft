@@ -1,14 +1,18 @@
 {# Staff user register, rendered by admin_page. Account settings are on each user's detail page. #}
 {% extends "base.html" %}
-{% from "partials/_parts.html" import page_head, sheet_section, sheet_empty, status %}
+{% from "partials/_parts.html" import page_head, sheet_section, sheet_empty %}
 {% block band %}{{ page_head("Admin", parent="Staff") }}{% endblock %}
 {% block content %}
-<p><a href="/admin/operations">Operations: audit and data sync</a></p>
+<p class="sheet-body"><a class="sheet-link" href="/admin/operations">Operations: audit and data sync</a></p>
 {% call sheet_section("Users", "users-heading", extra_class="admin-section") %}
 <ul class="sheet-list" role="list">
 {% for person in users %}
-<li><a class="sheet-row-title" href="/admin/users/{{ person.user_id }}">{{ person.name }}</a>
-<span class="sheet-row-sub">{{ person.identity_method }} · {{ person.role }} · {{ person.customer or "No organisations" }} · {{ "Disabled" if person.disabled else "Active" }}</span></li>
+<li>
+  <a class="sheet-list-link" href="/admin/users/{{ person.user_id }}">
+    <span class="sheet-row-title">{{ person.name }}</span>
+    <span class="sheet-row-sub">{{ person.identity_method }} · {{ person.role }} · {{ person.customer or "No organisations" }} · {{ "Disabled" if person.disabled else "Active" }}</span>
+  </a>
+</li>
 {% else %}<li class="empty">{{ sheet_empty("No users yet.") }}</li>{% endfor %}
 </ul>
 {% endcall %}

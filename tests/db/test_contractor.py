@@ -239,7 +239,7 @@ def test_a_cross_site_mark_is_refused_audited_and_changes_nothing(extra, client,
 
 
 def register_row(page, user_id):
-    rows = re.findall(rf'<li class="access-row" data-key="{user_id}">.*?</li>', page, re.S)
+    rows = re.findall(rf'<a class="sheet-list-link" href="/admin/users/{user_id}">.*?</a>', page, re.S)
     assert len(rows) == 1
     return rows[0]
 
@@ -256,20 +256,21 @@ def test_admin_shows_the_word_for_contractors_and_a_tick_box_for_everyone(client
     mark(owner_conn, user_id_of(owner_conn, waiting_object))
     page = client.get("/admin", headers=staff).text
     tick = r'<input type="checkbox" name="kind" value="contractor"( checked)?>'
-    contractor_row, member_row = register_row(page, contractor_id), register_row(page, member_id)
-    assert '<span class="access-kind">Contractor</span>' in contractor_row
-    assert re.findall(tick, contractor_row) == [" checked"]
-    assert "access-kind\">" not in member_row and re.findall(tick, member_row) == [""]
-    ticked = set(re.findall(r'<input type="checkbox" name="customer_id" value="([^"]+)" checked>', contractor_row))
-    assert ticked == {str(customers["A"]), str(customers["B"])}, "the row reads: a contractor with access to A and B, not C"
-    # Someone still waiting shows the word too, without a tick box (staff give access first).
+    contractor_detail = client.get(f"/admin/users/{contractor_id}", headers=staff).text
+    member_detail = client.get(f"/admin/users/{member_id}", headers=staff).text
+    assert "Contractor" in register_row(page, contractor_id) and 'action="/admin/access"' not in page
+    assert re.findall(tick, contractor_detail) == [" checked"]
+    assert "Contractor" not in register_row(page, member_id) and re.findall(tick, member_detail) == [""]
+    ticked = set(re.findall(r'<input type="checkbox" name="customer_id" value="([^"]+)" checked>', contractor_detail))
+    assert ticked == {str(customers["A"]), str(customers["B"])}
     waiting_row = register_row(page, user_id_of(owner_conn, waiting_object))
-    assert '<span class="access-kind">Contractor</span>' in waiting_row and 'name="kind"' not in waiting_row
+    assert "Contractor" in waiting_row and "No organisations" in waiting_row
     with as_ops(owner_conn):
         contractors = owner_conn.execute("""SELECT count(*) AS n FROM app_users u WHERE kind = 'contractor'
                                             AND EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.user_id)""").fetchone()["n"]
     assert contractors >= 1
     note = f"Including {contractors:,} contractor" + ("" if contractors == 1 else "s")
+    page = client.get("/admin/operations", headers=staff).text
     assert re.search(r'<dt class="figure-label"><svg[^>]*><use[^>]*/></svg><span>With access</span></dt>.*?' + re.escape(note), page, re.S)
     assert page.count('class="figure-label"') == 4, "the count fits the four figures; no fifth"
 
