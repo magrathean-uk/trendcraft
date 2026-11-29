@@ -6,11 +6,15 @@
 
 | File | What it holds |
 |---|---|
-| `app/static/tokens.css` | Every colour, size, radius, speed, curve and opacity. Nothing else may contain a raw value. |
-| `app/static/app.css` | Layout and components: the ruled sheet, band, head, figures, sections, registers, facts, actions, tick boxes, account menu and the register columns of every page. |
-| `app/static/learning.css` | What Reports, the programme page, People and the person page add: their register columns, the roster's frosted labels, the live search field. |
-| `app/static/sign-in.css` | The public sign-in page only. |
-| `app/static/motion.css` | Every animation and transition, including page-to-page crossfades. |
+| `app/static/css/tokens.css` | Every colour, size, radius, speed, curve and opacity. Nothing else may contain a raw value. |
+| `app/static/css/base.css`, `interaction.css`, `shell.css`, `organisation-switcher.css`, `page.css` | The base and element defaults, the press and hover wash, the ruled sheet with its rail and band, the organisation switcher, and the page head, figures, worksheet and sections. |
+| `app/static/css/tick-boxes-and-notes.css`, `sheet-content.css`, `status.css`, `registers.css`, `rows-and-sections.css`, `buttons.css`, `account-menu.css` | Components: tick boxes and notes, what goes inside a section, status and meter marks, the registers of every page, rows and empty states, buttons, the account menu. |
+| `app/static/css/live-rows.css`, `charts.css`, `orders.css`, `icons-and-facts.css`, `faq.css`, `pointer-feedback.css` | The digit roll and live rows, the monthly and course charts, the order pages, icons and facts, the FAQ questions, and the pointer feedback on the remaining controls. |
+| `app/static/css/reports.css`, `programmes.css`, `people.css` | What Reports, the programme page, People and the person page add: their register columns, the roster's frosted labels, the live search field. |
+| `app/static/css/sign-in.css` | The public sign-in page only. |
+| `app/static/css/motion.css` | Every animation and transition, including page-to-page crossfades. |
+
+base.html links the stylesheets in the order above (tokens first, motion last) and the order is the cascade; landing.html links only `tokens.css` and `sign-in.css`. A new file needs its link tag, which the lint checks for.
 | `app/static/transitions.js` | Runs before first paint, coordinates page arrival and restores focus to the selected record on return. |
 | `app/static/app.js` | Digit roll, account menu, the theme switch, sync ages, chart draw-in, the organisation switcher's keys and the live staff page. |
 | `app/templates/_parts.html` | The skeleton's shared macros: `page_head` (`alone=true` is the service band), `figures`, `sheet_section`, `sheet_action`, `sheet_empty`, `audit_row`, `status`, `meter`, `point_of_contact`, `theme_control`, and small pieces such as an identifier shown whole, a pound amount and the sync note. |
@@ -133,7 +137,7 @@ Three things keep rule 6 true: the lint refuses `text-overflow: ellipsis`, line 
 
 ## How the lint enforces it
 
-`python checks/design_lint.py` scans `app/static/*.css` (except `tokens.css`), `app/static/*.js`, every template, and
+`python checks/design_lint.py` scans every stylesheet under `app/static/css` (except `tokens.css`), `app/static/*.js`, every template, and
 the strings in `app/main.py` and `app/web`.
 It fails, naming the file and line, on:
 

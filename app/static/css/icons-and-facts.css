@@ -1,0 +1,30 @@
+/* Icons beside words, and the facts that carry an icon or an email address (the icon hangs in its own column; an email is never broken).
+   Used by links, figure labels and the facts lists on My account, Contact and the person page.
+   Without it icons sit hard against their words and long email addresses break across lines. */
+/* ---------- Icons beside words: an icon names a kind of thing or an action, always before (an arrow: after) its word,
+   never instead of it, in the colour of its text, 14px beside 13px text and 16px beside 15px. None adds height. ---------- */
+.icon-label { width: var(--icon-label); height: var(--icon-label); }
+.icon-link { display: inline-flex; align-items: center; gap: var(--icon-gap); }
+.sheet-link, .learning-status-recheck { gap: var(--icon-gap); }
+.figure-label { display: flex; align-items: center; gap: var(--icon-gap); }
+.catalogue-paid-spend .catalogue-paid-spend-sources li a.icon-link { display: inline-flex; }
+/* Facts: the icon hangs in its own 24px at the head of the label column, so the label keeps its full width. */
+.sheet-facts:has(dt > .icon) > div { grid-template-columns: calc(var(--def-label-w) + var(--icon-sm) + var(--s2)) minmax(0, 1fr); }
+.sheet-facts dt:has(> .icon) { display: flex; align-items: flex-start; gap: var(--s2); }
+.sheet-facts dt > .icon { margin-top: calc((var(--lh-body) - var(--icon-sm)) / 2); }
+/* An email address is never broken. It stays on one line, and among the facts it goes under its label when it does
+   not fit beside it. */
+.email { white-space: nowrap; }
+.sheet-facts > div:has(.email) { display: flex; flex-wrap: wrap; row-gap: 0; }
+.sheet-facts > div:has(.email) > dt { flex: none; width: var(--def-label-w); }
+.sheet-facts:has(dt > .icon) > div:has(.email) > dt { width: calc(var(--def-label-w) + var(--icon-sm) + var(--s2)); }
+.sheet-facts > div:has(.email) > dd { flex: 1 0 auto; }
+/* With an icon, a value that wraps under its label starts under the label's text, not under the icon; beside the
+   label it sits where every other value does. */
+.sheet-facts:has(dt > .icon) > div:has(.email) > dt { margin-inline-end: calc((var(--icon-sm) + var(--s2)) * -1); }
+.sheet-facts:has(dt > .icon) > div:has(.email) > dd { padding-inline-start: calc(var(--icon-sm) + var(--s2)); }
+@media (max-width: 359px) {
+  .email { white-space: normal; overflow-wrap: anywhere; }
+  .sheet-facts > div:has(.email) > dd { flex: 1 1 auto; min-width: 0; }
+}
+

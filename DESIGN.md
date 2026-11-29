@@ -5,7 +5,7 @@ TrendCraft is a workspace where a training provider's clients find their orders,
 ## Rules
 
 1. One skeleton: rail, band (head and four figures), worksheet (main column of 8, side column of 4), drawn as one ruled sheet. No boxes, no pills, no badges.
-2. Raw colours, sizes, durations and curves live only in [`app/static/tokens.css`](app/static/tokens.css); everything else uses their names.
+2. Raw colours, sizes, durations and curves live only in [`app/static/css/tokens.css`](app/static/css/tokens.css); everything else uses their names.
 3. Compact type, nothing below 12px, one font.
 4. Spacing only from the 4px scale; the same controls are the same size; edges line up.
 5. Labels are one to three words in sentence case (only the product name, people's names, job titles and course names keep their capitals); descriptions are one sentence. No exclamation marks, no "Welcome back", no "Oops", no "Please".

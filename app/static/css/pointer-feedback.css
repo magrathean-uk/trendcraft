@@ -1,0 +1,58 @@
+/* Pointer feedback for the controls outside the shared row wash: tabs, buttons, compact links and the search fields' corners, with their fade.
+   Used by every signed-in page; it loads after the other shared files.
+   Without it those controls give no hover tint. */
+/* Pointer feedback for controls outside the shared row wash. Keep the wash within each existing target. */
+.tab, .sheet-button, .account-button-compact { isolation: isolate; }
+.tab::after, .sheet-button::after, .account-button-compact::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-hover);
+  background: var(--tint-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.tab::after { inset: var(--s1); }
+/* Compact controls keep their full hit area while the tint stays close to their contents.
+   An outline adds visual room on the sides without increasing scroll width. */
+:where(.roster-views a, .people-views a, .sheet-link, .back-link, .sheet-control,
+       .catalogue-paid-spend-source, .catalogue-paid-spend-sources summary,
+       .people-search-submit, .learning-search-clear) {
+  position: relative;
+  isolation: isolate;
+}
+:where(.roster-views a, .people-views a, .sheet-link, .back-link, .sheet-control,
+       .catalogue-paid-spend-source, .catalogue-paid-spend-sources summary,
+       .people-search-submit, .learning-search-clear)::after {
+  content: "";
+  position: absolute;
+  inset: var(--s3) 0;
+  z-index: -1;
+  border-radius: calc(var(--radius-hover) - var(--s2));
+  background: var(--tint-hover);
+  outline: var(--s2) solid var(--tint-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.sheet-control::after { inset-block: var(--s2); }
+.sheet-button::after { inset-block: var(--s1); }
+:is(.select, .owner-sign-in-form input) { border-radius: var(--radius-hover); }
+@media (prefers-reduced-motion: no-preference) {
+  :where(.roster-views a, .people-views a, .sheet-link, .back-link, .sheet-control,
+         .catalogue-paid-spend-source, .catalogue-paid-spend-sources summary,
+         .people-search-submit, .learning-search-clear)::after {
+    transition: opacity var(--dur-ack) var(--ease-out);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.tab, .sheet-button:not(:disabled), .account-button-compact):hover::after,
+  .sheet-disclosure > summary:hover::after,
+  .course-decision-choice:hover::after,
+  :where(.roster-views a, .people-views a, .sheet-link, .back-link, .sheet-control:not(:has(:disabled)),
+         .catalogue-paid-spend-source, .catalogue-paid-spend-sources summary,
+         .people-search-submit, .learning-search-clear):not(:disabled):hover::after {
+    opacity: 1;
+  }
+  a.latest-completion-link:hover { text-decoration: underline; }
+}

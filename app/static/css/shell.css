@@ -1,0 +1,238 @@
+/* The shell: the ruled sheet every page fills, the rail with its brand row and foot, the account button and the phone's top band.
+   Used by every page through base.html, including the public status pages, which use the shell without the rail.
+   Without it there is no page frame, rail or band and the content falls out of the grid. */
+/* ---------- Shell: the one skeleton every page fills, drawn as one ruled sheet ----------
+   The rail and the header band share --frame and form one L around the worksheet. The band and the worksheet share
+   one centred wrap, the sheet: the 1128px grid (12 columns of 72px, 24px gutters) plus 12px each side to the two
+   outer lines, which run from the top of the page through the band to the foot of the worksheet. Text sits 24px
+   inside its cell, so it stays 12px inside the grid. Phones: no rail, a tab bar, the screen edges are the outer
+   lines and text sits 16px in. From 768px: a 176px rail; from 1024px: 240px. */
+.shell { min-height: 100dvh; }
+.page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100dvh;
+  background: var(--worksheet);
+}
+.has-nav .page { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
+.no-nav .page { padding-bottom: env(safe-area-inset-bottom); }
+.wrap { width: 100%; max-width: var(--sheet-max); margin: 0 auto; }
+/* Every page, with the rail or without it (public and refusal pages), is the same ruled sheet: the band, then the
+   worksheet. */
+.band {
+  padding: 0 env(safe-area-inset-right) var(--rule-w) env(safe-area-inset-left);
+  background: var(--frame);
+}
+.band > .wrap { position: relative; padding-top: max(var(--s4), env(safe-area-inset-top)); }
+/* The rule fills the strip below the sheet without crossing its outside gutters. */
+.band > .wrap::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 100%;
+  border-block-start: var(--rule-w) solid var(--edge);
+  pointer-events: none;
+}
+/* The service form of the band: the head alone, the band's edge directly under it, as far below the head as the
+   figures' rule is on a data page. */
+.band > .wrap:has(> .head-alone) { padding-bottom: var(--s5); }
+.worksheet {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.worksheet > .wrap { flex: 1; display: flex; flex-direction: column; }
+.sidebar { display: none; }
+@media (min-width: 768px) {
+  .has-nav .shell {
+    display: grid;
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+    background: var(--frame); /* the rail's colour continues below it on a long page */
+  }
+  /* The rail's edge continues down the page below the sticky rail, so a long page keeps the line between them. */
+  .has-nav .page { padding: 0; box-shadow: calc(var(--rule-w) * -1) 0 0 var(--edge); }
+  /* The two outer lines are drawn just outside the sheet, so they take no room from its cells and nothing inside a
+     cell (a group row's frame colour, a frosted label) can paint over them. */
+  .band, .worksheet { padding-inline: calc(var(--gutter) - var(--inset)); }
+  .wrap { box-shadow: calc(var(--rule-w) * -1) 0 0 var(--lattice), var(--rule-w) 0 0 var(--lattice); }
+  .band > .wrap { padding-top: var(--s5); }
+  .sidebar {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s1);
+    height: 100dvh;
+    padding: var(--s5) var(--s3);
+    background: var(--frame);
+    border-right: var(--rule-w) solid var(--edge);
+    overflow-y: auto;
+  }
+}
+/* Rail */
+.sidebar-list { display: flex; flex-direction: column; gap: var(--stack-gap); }
+.sidebar-heading {
+  margin: var(--s4) 0 var(--s1);
+  padding: 0 var(--s3);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: var(--hit);
+  padding: 0 var(--s3);
+  border-radius: var(--radius-hover);
+  font-size: var(--fs-nav);
+  line-height: var(--lh-nav);
+  font-weight: var(--fw-regular);
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav-item { min-height: var(--rail-row-h); }
+}
+@media (any-pointer: coarse) {
+  .nav-item { min-height: var(--hit); }
+}
+.nav-item .icon { color: var(--text-2); }
+.nav-item[aria-current="page"] {
+  color: var(--nav-accent);
+  font-weight: var(--fw-semibold);
+}
+.nav-item[aria-current="page"] .icon { color: var(--nav-accent); }
+/* The product's name heads the rail: one rail row, its mark in the icons' column, linking to Overview. */
+.rail-brand {
+  margin-bottom: var(--s4);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-section);
+}
+.brand-mark { display: block; flex: none; width: var(--icon); height: var(--icon); }
+.brand-mark-tile { fill: var(--brand-mark); }
+.brand-mark-lines { stroke: var(--brand-mark-ink); }
+/* The foot of the rail holds the organisation and account controls. */
+.rail-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin-top: auto;
+}
+/* The appearance setting on My account. */
+.theme-control { display: flex; align-items: center; gap: var(--s3); }
+.theme-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--theme-button-w);
+  min-height: var(--hit);
+  border-radius: var(--radius-hover);
+  color: var(--text-2);
+}
+.theme-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: var(--theme-button-w);
+  padding: var(--s1);
+  border: var(--control-border-w) solid var(--text-2);
+  border-radius: var(--radius-hover);
+}
+.theme-track .icon { position: relative; z-index: 1; width: var(--s3); height: var(--s3); }
+.theme-thumb {
+  position: absolute;
+  left: var(--s1);
+  width: var(--s3);
+  height: var(--s3);
+  border-radius: var(--radius-dot);
+  background: var(--text-2);
+}
+.theme-button[aria-checked="true"] .theme-thumb { left: auto; right: var(--s1); }
+.theme-button[aria-checked="false"] .theme-sun,
+.theme-button[aria-checked="true"] .theme-moon { color: var(--frame); }
+@media (hover: hover) and (pointer: fine) {
+  .theme-button:hover { background: var(--tint-hover); color: var(--text); }
+}
+/* Account button: at the foot of the rail from 768px, top right of the band below it */
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--avatar);
+  height: var(--avatar);
+  border-radius: var(--radius-avatar);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+}
+.account-button-wide {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  min-height: var(--hit);
+  padding: 0 var(--s3);
+  border-radius: var(--radius-hover);
+  text-align: left;
+}
+@media (hover: hover) and (pointer: fine) {
+  .account-button-wide { min-height: var(--rail-row-h); }
+}
+@media (any-pointer: coarse) {
+  .account-button-wide { min-height: var(--hit); }
+}
+/* In the rail the disc is 24px, hung over the 20px icon column so the name lines up with the nav labels. */
+.account-button-wide .avatar { width: var(--icon-lg); height: var(--icon-lg); margin-inline: calc((var(--icon) - var(--icon-lg)) / 2); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+/* The Microsoft photo, once loaded (app.js), fills the same disc the initial used. */
+.account-avatar { overflow: hidden; }
+.account-avatar-photo { display: block; width: 100%; height: 100%; object-fit: cover; }
+.account-avatar-photo[hidden] { display: none; }
+.account-text { flex: 1; min-width: 0; font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.account-chevron { color: var(--text-2); }
+.account-button-compact {
+  position: absolute;
+  top: max(var(--s1), env(safe-area-inset-top));
+  right: max(var(--s1), env(safe-area-inset-right));
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  border-radius: var(--radius);
+}
+/* Phones: the mark mirrors the account button at the top left of the band, and the head starts below them both. */
+.brand-compact {
+  position: absolute;
+  top: max(var(--s1), env(safe-area-inset-top));
+  left: max(var(--s1), env(safe-area-inset-left));
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+}
+@media (max-width: 767px) {
+  .has-nav .band > .wrap { padding-top: calc(max(var(--s1), env(safe-area-inset-top)) + var(--hit)); }
+}
+@media (min-width: 768px) {
+  .account-button-compact, .brand-compact { display: none; }
+}
+/* Pages without the rail (public, waiting and refusal pages) carry the rail's brand row at the top of the band
+   instead, at every width: the mark on the head's text edge, the name beside it, linking to the start. */
+.band-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: fit-content;
+  min-height: var(--hit);
+  margin: 0 var(--pad) var(--s2);
+  font-size: var(--fs-nav);
+  line-height: var(--lh-nav);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-section);
+}

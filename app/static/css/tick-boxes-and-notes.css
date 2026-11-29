@@ -1,0 +1,106 @@
+/* Square tick boxes for every radio and checkbox, the hatched cell for nothing recorded, notes, and the rule that keeps a name beside its amount whole.
+   Used by any page with a tick box, a note or a section with nothing recorded.
+   Without it radios and checkboxes show as browser defaults and notes and empty cells lose their look. */
+/* ---------- Choice controls: every radio and checkbox is a square tick box ----------
+   The native input stays (keyboard, arrow keys between radios, form value); only its drawing changes: a 16px square
+   with a 1.5px line and square corners, and when chosen the line and a drawn tick in the accent colour, so the state
+   is read from the tick, never from colour alone. The label around it is the 44px target. */
+input[type="checkbox"], .org-tick {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  width: var(--tick-box);
+  height: var(--tick-box);
+  margin: 0;
+  border: var(--tick-line-w) solid var(--tick-line);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+input[type="checkbox"]::before, .org-tick::before {
+  content: "";
+  width: var(--tick-mark);
+  height: var(--tick-mark);
+  background: currentColor;
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
+  visibility: hidden;
+}
+input[type="checkbox"]:checked, [aria-current="true"] > .org-tick { border-color: var(--accent); }
+input[type="checkbox"]:checked::before, [aria-current="true"] > .org-tick::before { visibility: visible; }
+@media (forced-colors: active) {
+  input[type="checkbox"], .org-tick {
+    forced-color-adjust: none;
+    border-color: var(--forced-tick-line);
+    background: var(--forced-tick-ground);
+    color: var(--forced-tick-on);
+  }
+  input[type="checkbox"]:checked, [aria-current="true"] > .org-tick { border-color: var(--forced-tick-on); }
+}
+.sheet-body { padding: var(--s4) var(--pad); }
+.sheet-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s1);
+  min-height: var(--hit);
+  padding: var(--s1) var(--pad);
+  border-top: var(--hairline-w) solid var(--hairline);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+}
+/* Nothing recorded: the section's content cell is hatched and carries one plain line on a solid patch of the
+   worksheet, so the line reads at full contrast. The hatch is used nowhere else. */
+.sheet-empty {
+  padding: var(--s5) var(--pad);
+  background: var(--hatch);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+.sheet-empty a {
+  display: inline-block;
+  padding-block: calc((var(--hit) - var(--lh-label)) / 2);
+  margin-block: calc((var(--lh-label) - var(--hit)) / 2);
+}
+.sheet-empty > span {
+  padding: var(--s1) var(--s2);
+  margin-inline: calc(var(--s2) * -1);
+  background: var(--worksheet);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+/* A note opens with its subject in ink and continues in grey, as one sentence. Its links keep a 44px target without
+   making the line taller. */
+.sheet-note { min-width: 0; overflow-wrap: anywhere; }
+.sheet-note-subject { color: var(--text); font-weight: var(--fw-semibold); }
+.sheet-foot .sheet-note a {
+  display: inline-block;
+  min-height: 0;
+  padding-block: calc((var(--hit) - var(--lh-label)) / 2);
+  margin-block: calc((var(--lh-label) - var(--hit)) / 2);
+}
+.sheet-foot a { display: inline-flex; align-items: center; min-height: var(--hit); }
+.sheet-contact-actions { flex-direction: column; align-items: flex-start; }
+.sheet-stack { display: flex; flex-direction: column; gap: var(--s3); }
+.sheet-stack > a { align-self: flex-start; }
+.sheet-split { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); }
+.sheet-split > * { min-width: 0; overflow-wrap: anywhere; }
+/* A figure beside a name never breaks: the name wraps, the amount stays whole ("£42,120", never "£42,12" / "0"). */
+.sheet-split > strong { flex: none; white-space: nowrap; overflow-wrap: normal; }
+.sheet-thirds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
+.sheet-thirds > :nth-child(2) { text-align: center; }
+.sheet-thirds > :nth-child(3) { text-align: right; }
+.programme-dates { margin-top: var(--s2); }
+.sheet-quiet { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
+.sheet-quiet strong { color: var(--text); font-weight: var(--fw-semibold); }
+.sheet-quiet a, a.sheet-quiet {
+  display: inline-block;
+  padding-block: calc((var(--hit) - var(--lh-label)) / 2);
+  margin-block: calc((var(--lh-label) - var(--hit)) / 2);
+}
+.sheet-row-title { display: block; color: var(--text); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.sheet-row-sub { display: block; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); overflow-wrap: anywhere; }

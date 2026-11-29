@@ -1,0 +1,28 @@
+/* The digit roll that counts figures, the flash on a live row that changes, and the tab bar's fallback where the browser cannot blur.
+   Used by the live counts and rows on Admin (app.js builds the digits and marks the rows) and by the tab bar on every page.
+   Without it live counts would show every digit at once and a changed row would not flash. */
+/* Digit roll structure (app.js builds it, motion.css moves it). Each digit is a one-line window onto a strip of digits. */
+.roll { display: inline-flex; }
+.roll-digit {
+  display: inline-flex;
+  flex-direction: column;
+  height: 1lh;
+  overflow: clip;
+}
+.roll-strip { display: flex; flex-direction: column; }
+.roll-strip > span { display: block; height: 1lh; }
+/* ---------- Admin: live rows ---------- */
+/* Live rows: a changed row flashes a 10% tint over itself, then the tint fades. */
+[data-live] > [data-key] { position: relative; }
+.live-flash::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--tint-flash);
+  opacity: 0;
+  pointer-events: none;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .tabbar { background: var(--surface); }
+}

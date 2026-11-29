@@ -1,5 +1,5 @@
 /* Design tokens: every raw colour, size, radius, speed, curve and opacity the portal uses, and nothing else.
-   Used by app.css and motion.css, which refer to these names only; checks/design_lint.py fails on raw values anywhere else.
+   Used by every other stylesheet in app/static/css, which refer to these names only; checks/design_lint.py fails on raw values anywhere else.
    Without it every page loses its colours, type scale and motion, and the lint has nothing to enforce. */
 
 :root {
@@ -9,7 +9,6 @@
   --bg: light-dark(#FFFFFF, #151922);
   --bg-fill: var(--bg);
   --surface: light-dark(#FFFFFF, #1C222D);
-  --surface-2: light-dark(#F6F8FA, #252D3A);
   --neutral: light-dark(#E5E9EF, #303A49);
   --hairline: light-dark(rgba(0, 0, 0, .08), rgba(255, 255, 255, .08));
   --text: light-dark(#202B3D, #F1F4F8);
@@ -27,8 +26,6 @@
   --material: light-dark(rgba(246, 249, 255, .84), rgba(30, 40, 57, .86));
   --roster-header: light-dark(#F6F9FF, #1E2839);
   --tabbar-material: light-dark(rgba(240, 246, 255, .985), rgba(33, 47, 66, .985));
-  --rail-material: light-dark(rgba(255, 255, 255, .97), rgba(28, 28, 30, .97));
-  --elevated: light-dark(#FFFFFF, #2C2C2E); /* the chart readout: opaque, above the page */
   --border-strong: light-dark(rgba(0, 0, 0, .14), rgba(255, 255, 255, .16)); /* the edge of a floating surface */
   --rule: var(--border-strong); /* the line that opens a section or a figure, on the grid */
   --frame: light-dark(#F2F8FA, #0E151A); /* the L: the rail and the header band are one material */
@@ -42,19 +39,8 @@
 
   /* Tints: a hue at 10% over whatever is beneath. Hover and selection use these. */
   --tint-accent: color-mix(in srgb, var(--accent) 10%, transparent);
-  --tint-success: color-mix(in srgb, var(--success) 10%, transparent);
-  --tint-warning: color-mix(in srgb, var(--warning) 10%, transparent);
-  --tint-danger: color-mix(in srgb, var(--danger) 10%, transparent);
-  --tint-neutral: color-mix(in srgb, var(--text-2) 10%, transparent);
   --tint-hover: color-mix(in srgb, var(--text) 6%, transparent);
-  --tint-accent-strong: color-mix(in srgb, var(--accent) 17%, transparent);
-  --border-accent: color-mix(in srgb, var(--accent) 24%, transparent);
-  --border-success: color-mix(in srgb, var(--success) 24%, transparent);
-  --border-warning: color-mix(in srgb, var(--warning) 24%, transparent);
-  --border-danger: color-mix(in srgb, var(--danger) 24%, transparent);
   --border-neutral: color-mix(in srgb, var(--text-2) 24%, transparent);
-  --border-segment: color-mix(in srgb, var(--accent) 30%, transparent);
-  --tint-on-accent: color-mix(in srgb, var(--on-accent) 10%, transparent); /* hover on a filled button */
   --tint-flash: color-mix(in srgb, var(--accent) 10%, transparent); /* a changed row flashes this, then fades */
   --focus-ring: var(--text-2);
   --tick-line: var(--text-2); /* an unticked box's line; a ticked box's line and tick are --accent */
@@ -65,9 +51,6 @@
 
   /* Charts: series bind to a role, never a hue. Grid is the secondary label at 18%. */
   --series-attendance: light-dark(#0086CC, #5DB9F0);
-  --series-score: light-dark(#813E64, #F1A9C9);
-  --series-completed: var(--success);
-  --series-bookings: light-dark(#C77700, #FFA603); /* orders and spend */
 
   --series-progress: light-dark(#2B7F97, #7CC7DC); /* in progress */
   --series-withdrawn: light-dark(#4F4F53, #77777D);
@@ -121,10 +104,8 @@
   --button-h: 48px;
   --row-min-h: 52px;
   --sidebar-w: 176px;
-  --nav-row-h: 30px; /* compact rail for fine pointers; touch retains --hit */
   --content-max: 1128px; /* 12 columns of 72px with 24px gutters; fills a 1440px window: 240 rail, 36, 1128, 36 */
   --gutter: 36px;    /* the page gutter either side of the worksheet from 1024px */
-  --grid-gap: 24px;  /* between grid columns, figures and the two worksheet columns */
   --inset: 12px;     /* the hover tint is this much wider than the words on each side */
   --pad: 24px;       /* text sits this far inside its cell: the lines are 12px outside the grid, text 12px inside it */
   --cell-edge: calc(var(--pad) - var(--inset)); /* a row's hover tint stops this far short of the lines */
@@ -154,15 +135,9 @@
   --col-audit-event: 12rem; /* an audit row's event and outcome: room for the longest word, never broken inside one */
   --col-audit-details: 420px; /* an audit row's labelled details: a label and an identifier whole on one line */
   --detail-max: 680px;
-  --roster-max: 880px;
-  --roster-metric-min: 5rem;
-  --roster-metric-max: 7.5rem;
-  --roster-title-viewport-max: 25svh;
   --order-date-w: 5rem;
-  --order-compact-date-w: 4rem;
   --order-total-w: 5rem;
   --def-label-w: 7.5rem;    /* the label column of a card of facts */
-  --def-label-phone-w: 5.5rem; /* the same on a phone, so an email address keeps its domain on one line */
   --def-compact-label-w: 5rem; /* the label column of the small facts in a staff row, the same on every row */
   --tabbar-h: 60px;
   --popover-w: 320px; /* phones */
@@ -181,7 +156,6 @@
   --rule-w: 1px;
   --stack-h: 12px;
   --stack-gap: 2px;
-  --progress-track-h: 6px;
   --activity-h: 4px;
   --activity-w: 30%;
   --activity-still-w: 48%; /* reduced motion: the activity bar holds still at this width */
@@ -196,11 +170,11 @@
   --fs-caption: .75rem;   --lh-caption: 1rem;    /* 12/16 */
   --fs-metric: 1.375rem;  --lh-metric: 1.75rem;  /* 22/28 */
   --fs-section: var(--fs-body); --lh-section: var(--lh-body);
-  --fs-row: var(--fs-body); --lh-row: var(--lh-body);
+  --lh-row: var(--lh-body);
   --fs-nav: var(--fs-body); --lh-nav: var(--lh-body);
   --fs-label: var(--fs-body); --lh-label: var(--lh-body);
   --fs-chart-figure: var(--fs-body);
-  --fs-hero: var(--fs-title); --lh-hero: var(--lh-title);
+  --lh-hero: var(--lh-title);
   --fs-input: 1rem; /* touch input prevents Safari from zooming the page on focus */
   --fw-regular: 400;
   --fw-semibold: 600;
@@ -224,8 +198,6 @@
 
   /* Opacity */
   --o-press: .8;
-  --o-disabled: .55;
-  --o-unselected: .78;
 }
 
 /* Anonymous sign-in page (sign-in.css only): a fixed dark scene whatever the theme, so these are plain values, except

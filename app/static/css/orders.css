@@ -1,0 +1,46 @@
+/* The Orders page and the order page: return targets, the order items, recorded unit prices and paid spend by course.
+   Used by Orders and an order page through base.html.
+   Without it order items lose their layout and unit prices and receipts show when they should be hidden. */
+/* ---------- Orders and the order page: return targets, the order items, recorded prices, paid spend ---------- */
+.record-return-target { scroll-margin-block-start: var(--s5); }
+.record-return-target:target::after {
+  --row-wash: var(--tint-accent);
+  opacity: 1;
+}
+.catalogue-receipt-section { container: receipt / inline-size; }
+.catalogue-paid-return { display: inline-flex; align-items: center; min-height: var(--hit); padding-inline: var(--s3); }
+a.catalogue-receipt-line {
+  grid-template-columns: minmax(0, 1fr) var(--order-date-w) var(--order-total-w) var(--icon-xs);
+  align-items: center;
+  column-gap: var(--s2);
+  row-gap: var(--s2);
+  padding: var(--s4) var(--s3);
+}
+.catalogue-line-amount { grid-column: 3; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.record-chevron { color: var(--text-3); flex: none; }
+a.row > .record-chevron { grid-row: 1; grid-column: -2; align-self: center; }
+a.catalogue-receipt-line > .record-chevron { grid-row: 1 / span 2; }
+a.catalogue-receipt-line > .record-chevron { grid-column: 4; }
+@container receipt (min-width: 30rem) {
+  .catalogue-receipt-lines { --receipt-columns: minmax(0, 1fr) calc(var(--order-date-w) * 2 + var(--s4)) var(--order-total-w) var(--icon-xs); }
+  a.catalogue-receipt-line {
+    display: grid;
+    grid-template-columns: var(--receipt-columns);
+    column-gap: var(--s2);
+    align-items: center;
+    padding: var(--s3);
+  }
+  .catalogue-line-amount { grid-column: 3; grid-row: 1 / 3; }
+}
+/* Recorded unit prices on paid orders: hidden until the register's toggle is on. */
+.catalogue-purchase-unit-price { display: none; color: var(--text-2); font-size: var(--fs-label); font-weight: var(--fw-regular); }
+.sheet-section:has(.catalogue-price-toggle:checked) .catalogue-purchase-unit-price { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-section:has(.catalogue-price-toggle:checked) .catalogue-purchase-unit-price { animation: paid-line-reveal var(--dur-reduce) var(--ease-out); }
+}
+@keyframes paid-line-reveal { from { opacity: var(--o-press); } }
+/* Paid spend by course (Orders side column): the receipt links and the fold for several receipts. */
+.catalogue-paid-spend-source, .catalogue-paid-spend-sources summary { display: inline-flex; align-items: center; align-self: flex-start; min-height: var(--hit); max-width: 100%; overflow-wrap: anywhere; }
+details.learning-role.catalogue-paid-spend-sources { background: transparent; }
+.catalogue-paid-spend-sources summary { color: var(--accent); cursor: pointer; }
+.catalogue-paid-spend-sources ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }

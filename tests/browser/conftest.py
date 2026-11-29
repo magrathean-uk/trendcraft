@@ -93,7 +93,7 @@ def start_app(extra_env, log_path):
     url = f"http://127.0.0.1:{port}"
     for _ in range(150):
         try:
-            urllib.request.urlopen(url + "/static/tokens.css", timeout=1)
+            urllib.request.urlopen(url + "/static/css/tokens.css", timeout=1)
             return server, url
         except OSError:
             time.sleep(0.1)

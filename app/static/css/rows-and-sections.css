@@ -1,0 +1,89 @@
+/* A line of short facts, section titles, the page content width, rows, the compact facts in a staff row, and empty states.
+   Used by every signed-in page through base.html.
+   Without it sections, rows and empty states lose their spacing and layout. */
+/* ---------- A line of short facts ----------
+   Each fact after the first on a line is led by a dot. The dot sits in the fact's own left padding, and the line
+   is pulled left by that padding and clipped there, so a fact that starts a new line never shows a stray dot. */
+.facts-line {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: calc(var(--s4) * -1);
+  clip-path: inset(0 0 0 var(--s4));
+}
+.facts-line > * {
+  position: relative;
+  min-width: 0;
+  padding-left: var(--s4);
+  overflow-wrap: anywhere;
+}
+.facts-line > *::before {
+  content: "·";
+  position: absolute;
+  left: 0;
+  width: var(--s4);
+  text-align: center;
+  color: var(--text-3);
+}
+/* ---------- Sections ---------- */
+.section-title {
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+  font-weight: var(--fw-semibold);
+}
+/* Every route uses the same content width, section rhythm and optional supporting column. */
+.portal-content {
+  --page-grid: minmax(0, 3fr) minmax(0, 2fr);
+  --page-gutter: var(--s8);
+  min-width: 0;
+  width: 100%;
+}
+/* Sync overdue: one plain line across the top of the worksheet, a row of the sheet with a hairline under it. */
+.sync-overdue, .admin-unconfirmed { margin: 0; padding: var(--s3) var(--pad); border-bottom: var(--hairline-w) solid var(--hairline); color: var(--text-2); }
+.chevron { color: var(--text-3); }
+/* ---------- Rows ----------
+   A row is two lines: its title with the main value beside it, then a line of facts. Nothing is repeated in the
+   markup and nothing is ever cut to fit. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--s4);
+  row-gap: var(--s1);
+  align-items: start;
+  min-height: var(--row-min-h);
+  padding: var(--s3) var(--s4);
+}
+a.row { grid-template-columns: minmax(0, 1fr) auto var(--icon-xs); }
+.cell-end {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  text-align: right;
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+.amount-sign { color: var(--text-2); }
+/* ---------- Facts: a label and its value, the value starting beside the label rather than across the card ---------- */
+/* The compact form, inside a staff row: small labels in one column of fixed width, so values line up from
+   row to row, and values in the next. */
+.def-compact {
+  display: grid;
+  grid-template-columns: var(--def-compact-label-w) minmax(0, 1fr);
+  column-gap: var(--s3);
+  row-gap: var(--s1);
+  align-items: baseline;
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+}
+.def-compact[hidden] { display: none; }
+.def-k { color: var(--text-2); }
+.def-v { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+/* On a phone the label sits above its value, so a whole identifier fits on one line instead of breaking in two. */
+@media (max-width: 479px) {
+  .def-compact { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+  .def-v + .def-k { margin-top: var(--s2); }
+}
+/* ---------- States ---------- */
+/* An empty list is a sentence on the page, never a card pretending to hold data. */
+.empty { display: flex; flex-direction: column; gap: var(--s1); max-width: var(--detail-max); }
+.empty-text { color: var(--text-2); text-wrap: pretty; }

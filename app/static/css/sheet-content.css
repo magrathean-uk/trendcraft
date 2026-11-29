@@ -1,0 +1,150 @@
+/* What goes inside a section: prose, action rows, plain buttons, disclosures, My account, Point of contact, side-column lists and facts.
+   Used by most signed-in pages through base.html.
+   Without it section text runs at full width and the lists, facts and disclosures lose their layout. */
+/* Prose in a cell: paragraphs at a readable measure, 24px inside the lines. */
+.sheet-prose { padding: var(--s4) var(--pad); }
+.sheet-prose > * { max-width: var(--measure); text-wrap: pretty; }
+.sheet-prose > * + * { margin-top: var(--s3); }
+.sheet-prose strong { font-weight: var(--fw-semibold); }
+.sheet-prose-after { border-top: var(--hairline-w) solid var(--hairline); }
+/* The public sign-in panel shares the portal's rules and spacing. */
+.landing-content { padding: var(--s8) var(--pad); }
+.landing-sign-in {
+  max-width: var(--measure);
+  padding: var(--s6);
+  border: var(--rule-w) solid var(--rule);
+}
+.landing-sign-in h2 { font-size: var(--fs-body); font-weight: var(--fw-semibold); }
+.landing-sign-in p { color: var(--text-2); }
+.landing-sign-in h2 + p { margin-top: var(--s3); }
+.landing-sign-in-button { margin-top: var(--s6); background: var(--accent); color: var(--on-accent); }
+.owner-sign-in-form { display: grid; gap: var(--s2); margin-top: var(--s6); }
+.owner-sign-in-form input { width: 100%; min-height: var(--hit); padding: var(--s2); border: var(--rule-w) solid var(--rule); background: var(--bg); color: var(--text); }
+@media (any-pointer: coarse) {
+  .owner-sign-in-form input { font-size: var(--fs-input); }
+}
+.owner-sign-in-form label:not(:first-child) { margin-top: var(--s3); }
+.owner-sign-in-form .button { justify-self: start; }
+/* A section's actions below its text: rows with a hairline above, the label in the accent colour. */
+.sheet-actions { border-top: var(--hairline-w) solid var(--hairline); }
+.sheet-list-link.sheet-action { flex-direction: row; align-items: center; justify-content: space-between; color: var(--accent); font-weight: var(--fw-semibold); }
+.sheet-action > .record-chevron { flex: none; color: var(--text-3); }
+/* A plain button on the heading line (How it works' Back and Next): no edge, a 44px target, the row's tint. */
+.sheet-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: var(--hit);
+  padding: 0 var(--s3);
+  border-radius: var(--radius-hover);
+  color: var(--accent);
+  font-weight: var(--fw-semibold);
+}
+.sheet-button:focus-visible { background: var(--tint-hover); }
+/* A disclosure inside a section (My account's support details, the prepared enquiry on Point of contact): a row with
+   a hairline above, its label in the accent colour and a chevron that turns when it opens. */
+.sheet-disclosure { border-top: var(--hairline-w) solid var(--hairline); }
+.sheet-disclosure > summary {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: var(--hit);
+  padding: var(--s3) var(--pad);
+  color: var(--accent);
+  font-weight: var(--fw-semibold);
+  list-style: none;
+  cursor: pointer;
+}
+.sheet-disclosure > summary::-webkit-details-marker { display: none; }
+.sheet-disclosure > summary::after {
+  content: "";
+  position: absolute;
+  inset: 0 var(--cell-edge);
+  z-index: -1;
+  border-radius: var(--radius-hover);
+  background: var(--tint-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.sheet-disclosure > summary:focus-visible::after { opacity: 1; }
+.sheet-disclosure > summary > .record-chevron { flex: none; color: var(--text-3); }
+.sheet-disclosure[open] > summary > .record-chevron { transform: rotate(90deg); }
+.sheet-disclosure > .sheet-facts, .sheet-disclosure > .sheet-actions, .sheet-disclosure > .sheet-prose { border-top: var(--hairline-w) solid var(--hairline); }
+/* A plain button inside a cell keeps its label on the text edge; its padding reaches into the cell. */
+.sheet-inline-button { margin-inline-start: calc(var(--s3) * -1); }
+/* My account */
+.account-name { display: flex; align-items: center; gap: var(--s2); }
+.account-name > .account-photo { width: var(--icon-lg); height: var(--icon-lg); }
+.account-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s3); padding: 0 var(--pad) var(--s3); }
+.account-copy > [data-copy-support-status]:empty { display: none; }
+/* Copy works only on the open details, so it is not there to press while they are closed. */
+.service-account-identifiers:not([open]) [data-copy-support] { display: none; }
+/* Point of contact */
+.contact-method .sheet-row-title { color: var(--accent); }
+.contact-method .sheet-row-sub { font-weight: var(--fw-regular); }
+.contact-reach { padding-bottom: 0; }
+.contact-draft-preview { white-space: pre-line; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
+/* Small lists in the side column. A linked row is tinted as wide as the column on hover. */
+.sheet-list > li { border-bottom: var(--hairline-w) solid var(--hairline); }
+.sheet-list > li:last-child { border-bottom: 0; }
+.sheet-list-link,
+.sheet-list-static > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-height: var(--hit);
+  padding: var(--s3) var(--pad);
+}
+.sheet-list-link { position: relative; isolation: isolate; color: var(--text); }
+.sheet-list-link > .sheet-row-sub { margin-top: calc(var(--s2) * -1); }
+.sheet-list-link::after {
+  content: "";
+  position: absolute;
+  inset: 0 var(--cell-edge);
+  z-index: -1;
+  border-radius: var(--radius-hover);
+  background: var(--tint-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.sheet-list-link:focus-visible::after { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .sheet-list-link:hover::after { opacity: 1; }
+  .sheet-link:hover, .sheet-foot a:hover, .sheet-quiet a:hover, a.sheet-quiet:hover { text-decoration: underline; }
+}
+/* Facts in the side column: a label column of fixed width, the value beside it. */
+.sheet-facts > div {
+  display: grid;
+  grid-template-columns: var(--def-label-w) minmax(0, 1fr);
+  gap: var(--s3);
+  padding: var(--s3) var(--pad);
+  border-bottom: var(--hairline-w) solid var(--hairline);
+}
+.sheet-facts > div:last-child { border-bottom: 0; }
+.sheet-facts dt { color: var(--text-2); }
+.sheet-facts dd { min-width: 0; overflow-wrap: anywhere; }
+.sheet-facts .id { font-size: inherit; line-height: inherit; }
+/* Every value among the facts is one size: an identifier or a status word takes the value's 15px, not its own. */
+.sheet-facts dd .status, .sheet-facts dd.status { font-size: inherit; }
+/* Receipt links under Paid spend by course are second lines: 13/18 like every other, with the 44px target reaching
+   into the space around them rather than spacing them out. */
+.catalogue-paid-spend .catalogue-paid-spend-source,
+.catalogue-paid-spend .catalogue-paid-spend-sources summary {
+  min-height: 0;
+  padding-block: calc((var(--hit) - var(--lh-label)) / 2);
+  margin-block: calc((var(--lh-label) - var(--hit)) / 2);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+}
+.catalogue-paid-spend .catalogue-paid-spend-sources li a { display: inline-block; }
+/* A link among the facts keeps a 44px target: it reaches into its row's 12px padding without making the row taller. */
+.sheet-facts dd a {
+  display: inline-block;
+  overflow-wrap: normal;
+  padding-block: var(--s3);
+  margin-block: calc(var(--s3) * -1);
+}

@@ -22,10 +22,11 @@ TEMPLATES.env.globals["product_name"] = PRODUCT_NAME
 
 
 # Content versions keep cached assets usable while making a changed file a new browser URL.
-# Only names discovered in the static directory can be requested from the template helper.
+# Only files discovered in the static directory can be requested from the template helper; the key is the path under
+# /static/ ("app.js", "css/base.css").
 STATIC_VERSIONS = {
-    path.name: hashlib.sha256(path.read_bytes()).hexdigest()[:16]
-    for path in STATIC_DIR.iterdir()
+    path.relative_to(STATIC_DIR).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    for path in sorted(STATIC_DIR.rglob("*"))
     if path.is_file() and path.suffix in {".css", ".js"}
 } if STATIC_DIR.is_dir() else {}
 

@@ -1,0 +1,110 @@
+/* Monthly bar charts and course colours: the bars, their labels and values, the stacked course parts and the legend.
+   Used by the Orders, Reports and programme pages through the chart templates.
+   Without it charts collapse to bare lists of numbers. */
+/* Monthly graphs share labels, baseline and series colours. */
+.activity-figure { container: activity / inline-size; min-width: 0; margin: 0; }
+.activity-attendance { --activity-ink: var(--series-attendance); }
+.activity-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s1) var(--s3);
+  padding-block-end: var(--s2);
+  border-bottom: var(--rule-w) solid var(--border-neutral);
+}
+.activity-period, .activity-description { color: var(--text-2); font-size: var(--fs-label); line-height: var(--lh-label); }
+.activity-description { flex-basis: 100%; }
+.activity-months {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  margin: var(--s3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* Twelve months are always one row. A narrow chart labels each month by its initial instead of wrapping. */
+.activity-month-initial { display: none; }
+@container activity (max-width: 29rem) {
+  .activity-month-name { display: none; }
+  .activity-month-initial { display: inline; }
+}
+/* Years under the months only where a column has room for four digits; the caption always gives the period. */
+@container activity (max-width: 40rem) {
+  .activity-year { display: none; }
+}
+/* Inside a worksheet section the section heading names the chart and carries its period. */
+.month-bars .activity-months { margin: 0; }
+.month-bars .activity-plot { height: var(--bars-h); border-bottom-color: var(--ref); isolation: isolate; }
+.month-bars-short .activity-plot { height: var(--bars-aside-h); }
+.month-bars .activity-year { display: none; }
+.month-bars .activity-column { width: min(64%, var(--chart-bar-w)); }
+/* No graph paper: each bar carries its value, so the plot keeps only its baseline. */
+.month-bars .activity-plot::before { content: none; }
+/* Course colours. Each course in the catalogue has one token (--course-1 to --course-6, then --course-other); a
+   stacked bar's parts, a meter's fill and the square mark in a legend take it as --course-ink. */
+.course-stack { display: flex; flex-direction: column-reverse; background: none; }
+.course-part { flex: var(--part) 1 0; min-height: var(--hairline-w); background: var(--course-ink); }
+.course-part + .course-part { border-bottom: var(--stack-gap) solid var(--worksheet); }
+.course-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  margin: var(--s4) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+}
+.course-legend li { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.month-bars-short .course-legend { flex-direction: column; }
+.course-mark { flex: none; width: var(--course-mark); height: var(--course-mark); background: var(--course-ink); }
+.month-bars .activity-month-label {
+  font-family: var(--font);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-regular);
+  letter-spacing: var(--track-kicker);
+  text-transform: uppercase;
+}
+.activity-month {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  text-align: center;
+}
+.activity-plot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: calc(var(--s10) * 2);
+  margin-block-end: var(--s1);
+  border-bottom: var(--rule-w) solid var(--border-neutral);
+}
+.activity-plot::before {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: var(--hairline-w) solid var(--hairline);
+}
+.activity-column {
+  position: relative;
+  flex: none;
+  width: min(64%, var(--s8));
+  height: calc((100% - var(--lh-label) - var(--s1)) * var(--activity-value) / var(--activity-peak));
+  background: var(--activity-ink);
+}
+/* The value sits above its bar as the plot's own line, so a bar narrower than its value never squeezes it. */
+.activity-value {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-label);
+  margin-bottom: var(--s1);
+}
+.activity-month-label, .activity-year {
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+}
+.activity-year { min-height: var(--lh-label); }

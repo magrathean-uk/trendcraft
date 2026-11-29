@@ -1,0 +1,174 @@
+/* Reports, with the small pieces the learning pages share (people count, search clear, freshness line): the update check, In progress by role, and Finished programmes.
+   Used by Reports, and by Overview, the programme page and People for the shared pieces, through base.html.
+   Without it the Reports registers, the data-freshness line and the update check lose their layout. */
+.learning-people-count { font-weight: var(--fw-regular); }
+.learning-search-clear {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--hit);
+  min-height: var(--hit);
+}
+.learning-role { border-radius: var(--radius-hover); }
+.learning-result-time {
+  display: inline-block;
+  padding-inline-start: var(--s2);
+  border-inline-start: var(--rule-w) solid var(--success);
+  color: var(--success);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.learning-review-return { grid-column: 1 / -1; }
+.learning-no-data { color: var(--text-2); font-weight: var(--fw-regular); }
+/* Portal-wide freshness accompanies the learner follow-up journey. */
+.learning-sync-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s2);
+  margin: var(--s3) 0 0;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+}
+.learning-sync-label { font-weight: var(--fw-semibold); }
+.learning-sync-time { color: var(--text); }
+.learning-sync-age::before { content: "· "; }
+.report-role-changes:not([hidden]) {
+  flex-basis: 100%;
+  width: 100%;
+  margin-block: var(--s2);
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.report-role-changes caption { padding-block: var(--s2); text-align: left; font-weight: var(--fw-semibold); color: var(--text); }
+.report-role-unit { margin-inline-start: var(--s2); color: var(--text-2); font-weight: var(--fw-regular); }
+.report-role-changes th, .report-role-changes td { padding: var(--s2) 0; border-top: var(--hairline-w) solid var(--hairline); vertical-align: top; }
+.report-role-changes thead th { color: var(--text-2); font-size: var(--fs-label); font-weight: var(--fw-regular); }
+.report-role-changes th:first-child { width: 50%; text-align: left; overflow-wrap: anywhere; }
+.report-role-changes th:not(:first-child), .report-role-changes td { text-align: right; }
+.report-role-changes tbody { font-size: var(--fs-chart-figure); }
+.report-role-changes tbody th { font-weight: var(--fw-regular); }
+.learning-status-recheck {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+}
+.latest-completion-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+  min-height: var(--hit);
+  overflow-wrap: anywhere;
+}
+.latest-completion-link > span { font-weight: var(--fw-semibold); }
+.latest-completion-link time { color: var(--text-2); font-size: var(--fs-chart-figure); }
+.latest-completion-link .learning-result-time { color: var(--success); }
+#attendance { scroll-margin-block-start: var(--s4); }
+/* ---------- Reports, programme, People and person on the skeleton ----------
+   Built from the shared pieces in the files that load before this one (sheet-section, register, facts, meter, status). Only what those pages
+   add lives here. */
+/* A link in the head's meta line keeps a 44px target without making the line taller. */
+.head-meta-link {
+  display: inline-block;
+  padding-block: calc((var(--hit) - var(--lh-body)) / 2);
+  margin-block: calc((var(--lh-body) - var(--hit)) / 2);
+}
+/* A programme section's foot (Overview and Reports) holds the latest completion and, once on Reports, the report check. */
+.programme-foot { justify-content: space-between; gap: 0 var(--s4); }
+.programme-latest { margin: 0; overflow-wrap: anywhere; }
+.programme-latest a {
+  display: inline-block;
+  padding-block: calc((var(--hit) - var(--lh-label)) / 2);
+  margin-block: calc((var(--lh-label) - var(--hit)) / 2);
+}
+.report-check-link { flex: none; }
+.report-opened { color: var(--warning); }
+.report-check-result {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0 var(--pad);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+}
+/* Empty until the check runs, so it adds no space; each result line keeps 8px below it once it has content. */
+.report-check-result > [data-report-check-status]:not(:empty),
+.report-check-result > span:has(> a:not([hidden])),
+.report-check-result > :is(table, a):not([hidden]) { margin-bottom: var(--s2); }
+.report-check-result a:not([hidden]) { display: inline-flex; align-items: center; min-height: var(--hit); }
+/* In progress by role: one register; a role opens its learners in place. */
+.register-roles { --register-columns: minmax(0, 1fr) var(--col-meter) var(--col-go); }
+.register-roles .register-row {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: var(--register-columns);
+  align-items: start;
+  padding: 0 var(--cell-edge);
+  color: var(--text);
+  cursor: pointer;
+  list-style: none;
+}
+.register-roles summary.register-row::-webkit-details-marker { display: none; }
+.register-roles .register-row > * { min-width: 0; padding: var(--s3) var(--inset); overflow-wrap: anywhere; }
+.register-roles .register-row > .record-chevron {
+  justify-self: end;
+  box-sizing: content-box;
+  padding: calc(var(--s3) + (var(--lh-body) - var(--icon-sm)) / 2) var(--inset) 0 0;
+  color: var(--text-3);
+}
+.register-roles .register-row::after {
+  content: "";
+  position: absolute;
+  inset: 0 var(--cell-edge);
+  z-index: -1;
+  border-radius: var(--radius-hover);
+  background: var(--tint-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.register-roles .register-row:focus-visible::after { opacity: 1; }
+.report-role-name { font-weight: var(--fw-semibold); }
+.register-roles .num strong { font-weight: var(--fw-semibold); }
+.register-roles .report-role-summary > .record-chevron {
+  padding: 0;
+  margin: calc(var(--s3) + (var(--lh-body) - var(--icon-sm)) / 2) var(--inset) 0 0;
+  transform: rotate(90deg);
+}
+.report-worklist-role:not([open]) > .report-role-summary > .record-chevron { transform: none; }
+.report-role-learners > li { border-top: var(--hairline-w) solid var(--hairline); }
+.report-worklist-role:not([open]) > .report-role-learners { display: none; }
+.register-roles a.report-worklist-person { min-height: var(--hit); font-size: var(--fs-label); line-height: var(--lh-label); }
+.report-worklist-person .num { color: var(--text-2); white-space: nowrap; }
+.report-worklist-person > .record-chevron { padding-top: calc(var(--s3) + (var(--lh-label) - var(--icon-sm)) / 2); }
+.report-learner-name { color: var(--accent); font-weight: var(--fw-semibold); }
+/* A role's learners sit one step in from the role, so the open group reads as the role's own rows. */
+.register-roles .report-worklist-person > .report-learner-name { padding-left: calc(var(--inset) + var(--s6)); }
+@media (hover: hover) and (pointer: fine) {
+  .register-roles .register-row:hover::after { opacity: 1; }
+}
+/* Finished programmes: one register, newest first. Programme (dates as the second line), Completed, Attendance (meter
+   and figure, as on the roster), Score, chevron. */
+.register-finished { --register-columns: minmax(0, 1fr) var(--col-date) var(--col-meter) var(--col-score) var(--col-go); }
+.register-finished .finished-completed { white-space: nowrap; }
+.register-finished .finished-attendance { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s2); }
+.register-finished .finished-attendance .meter { grid-column: 1; }
+.register-finished .finished-attendance .roster-figure { grid-column: 2; text-align: right; }
+.register-finished .finished-attendance:not(:has(.meter)) .roster-figure { grid-column: 1 / -1; text-align: left; }
+@media (min-width: 1024px) {
+  .register-finished .phone-word { display: none; }
+}
+@media (max-width: 1023px) {
+  .register-finished { --register-columns: minmax(0, 1fr) minmax(0, 1fr) var(--col-go); }
+  .register-finished a.register-row > .finished-programme { grid-column: 1 / 3; grid-row: 1; padding-bottom: var(--s1); }
+  .register-finished a.register-row > .finished-completed { grid-column: 1; grid-row: 2; padding-block: 0; white-space: normal; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
+  .register-finished a.register-row > .finished-score { grid-column: 2; grid-row: 2; padding-block: 0; font-size: var(--fs-label); line-height: var(--lh-label); }
+  .register-finished a.register-row > .finished-attendance { grid-column: 1 / 3; grid-row: 3; padding-block: var(--s1) var(--s3); font-size: var(--fs-label); line-height: var(--lh-label); }
+  .register-finished a.register-row > .record-chevron { grid-column: 3; grid-row: 1; }
+}
+.report-results { margin: 0; }

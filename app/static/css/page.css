@@ -1,0 +1,219 @@
+/* The page head, the strip of four figures, the worksheet's main and side cells, and the section frame (rule, heading line, content) that every page is built from.
+   Used by every page through base.html.
+   Without it pages lose their headings, figures and two-column worksheet layout. */
+/* ---------- The page head: always three lines ----------
+   Parent (customer name, or the link back), the h1, one line of meta. The band is therefore one height on every
+   page, and the figures and both worksheet columns start at the same y everywhere. */
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s2) var(--s6);
+  min-height: var(--head-min-h);
+  padding: 0 var(--pad);
+}
+.head-text { min-width: 0; }
+@media (min-width: 768px) {
+  .head:not(:has(.head-parent)) { align-items: center; }
+}
+/* The context line holds a link back or a short section label. */
+.head-parent {
+  display: flex;
+  align-items: center;
+  min-height: var(--lh-label);
+  font-family: var(--font);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-label);
+  font-weight: var(--fw-regular);
+  letter-spacing: var(--track-kicker);
+  text-transform: uppercase;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+/* The back link keeps a 44px target inside the 18px line, its chevron on the text edge. */
+.head-parent .back-link { margin: calc((var(--lh-label) - var(--hit)) / 2) 0 calc((var(--lh-label) - var(--hit)) / 2) calc(var(--s1) * -1); font-family: var(--font); font-size: var(--fs-label); font-weight: var(--fw-regular); letter-spacing: normal; text-transform: none; }
+.head-title {
+  margin: var(--s1) 0;
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-title);
+}
+.head-meta { color: var(--text-2); overflow-wrap: anywhere; }
+.nowrap, .head-ref { white-space: nowrap; } /* a reference in the meta line is never split at its hyphen */
+@media (max-width: 767px) {
+  .head { flex-direction: column; align-items: flex-start; }
+  .head:not(:has(.head-parent)) { justify-content: center; }
+}
+/* ---------- Figures: four equal cells in one row that share their dividers ----------
+   One rule above the row runs from line to line; the row ends on the band's bottom edge. Each divider belongs to the
+   cell on its left, so every figure's text stays where the grid puts it. Below 768px they are two by two with a
+   cross between them. */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: var(--s5) 0 0;
+  border-top: var(--rule-w) solid var(--rule);
+}
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stack-gap);
+  min-width: 0;
+  min-height: var(--figure-min-h);
+  padding: var(--s3) var(--pad) var(--s4);
+}
+.figure:not(:last-child) { border-right: var(--rule-w) solid var(--lattice); }
+.figure-label { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text-2); }
+.figure-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  font-size: var(--fs-metric);
+  line-height: var(--lh-metric);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-title);
+  overflow-wrap: anywhere;
+}
+.figure-sign { color: var(--text-2); }
+.figure-unit {
+  margin-left: var(--s1);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  font-weight: var(--fw-regular);
+  letter-spacing: 0;
+  color: var(--text-2);
+}
+.figure-note { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text-2); overflow-wrap: anywhere; }
+.figure-meter { margin-top: auto; }
+/* A figure that opens the page behind it: the whole figure is the link (laid over it, so every point of the figure
+   takes the click). Its tint has 10px corners and stops short of the lines like a row's; a 12px chevron beside the
+   label says it goes somewhere. */
+.figure-linked { position: relative; isolation: isolate; }
+.figure-linked .figure-label { padding-inline-end: calc(var(--icon-xs) + var(--s1)); }
+.figure-go { display: contents; }
+.figure-link {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding: calc(var(--s3) + (var(--lh-caption) - var(--icon-xs)) / 2) var(--pad) 0 0;
+  color: var(--text-3);
+}
+.figure-link::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--cell-edge);
+  z-index: -1;
+  border-radius: var(--radius-hover);
+  background: var(--tint-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.figure-link:focus-visible { outline-offset: calc(var(--focus-w) * -1); }
+@media (hover: hover) and (pointer: fine) {
+  .figure-link:hover::before { opacity: 1; }
+}
+@media (768px <= width < 1024px) {
+  .figure, .figure-link { padding-inline-end: var(--s3); }
+}
+/* In one row the four figures share three rows (label, value, then meter or note), so a label that wraps moves every
+   value down together and the values stay level. */
+@media (min-width: 768px) {
+  .figures { grid-template-rows: auto auto minmax(calc(var(--lh-caption) + var(--s4) + var(--rule-w)), 1fr); }
+  .figure { display: grid; grid-row: span 3; grid-template-rows: subgrid; }
+}
+@media (max-width: 767px) {
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: var(--s4); }
+  .figure:not(:last-child) { border-right: 0; }
+  .figure:nth-child(odd) { border-right: var(--rule-w) solid var(--lattice); }
+  .figure:nth-child(n + 3) { border-top: var(--rule-w) solid var(--lattice); }
+}
+/* ---------- Worksheet: two cells, main (8 columns) and side (4), divided by one line that runs to the foot ----------
+   The divider sits in the middle of the old 24px gutter and belongs to the main cell, so the side column's text
+   stays on its grid column. Below 1024px the cells stack and the side column is opened by a rule. */
+.sheet-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+}
+.sheet-main, .sheet-aside { display: flex; flex-direction: column; min-width: 0; padding-bottom: var(--s6); }
+.sheet-aside { border-top: var(--rule-w) solid var(--rule); }
+/* Stacked, the cells sit at the top and the white space gathers under the side column, never inside a section. */
+@media (max-width: 1023px) {
+  .sheet-grid { align-content: start; }
+}
+@media (min-width: 1024px) {
+  .sheet-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .sheet-main, .sheet-aside { padding-bottom: var(--s10); }
+  .sheet-main { grid-column: 1; border-right: var(--rule-w) solid var(--lattice); }
+  .sheet-aside { grid-column: 2; border-top: 0; }
+  /* A status page (signed out, not found, refused, an error) has one short cell and no side column, so the cell takes
+     the whole width and no divider runs down beside empty space. */
+  .sheet-grid-single { grid-template-columns: minmax(0, 1fr); }
+  .sheet-grid-single > .sheet-main { border-right: 0; }
+}
+/* A status page's sheet, band included, is as narrow as its prose and centred, so each action row ends beside its
+   label and the text, rather than across an empty full-width frame. */
+.page:has(.sheet-grid-single) > :is(.band, .worksheet) > .wrap { max-width: calc(var(--measure) + var(--pad) * 2); }
+/* Beside the rail the sheet sits on the same grid as every other page, not centred in the space that is left. */
+.has-nav .page:has(.sheet-grid-single) > :is(.band, .worksheet) > .wrap { max-width: var(--sheet-max); }
+/* ---------- Section: a rule on the grid, a 48px heading line, a hairline, then content. No box. ---------- */
+/* Sections stack with no gap between them: the white space belongs to the section, under its content. The first
+   section of each column is opened by the band's edge (or, stacked, by the side column's own rule). */
+.sheet-section { min-width: 0; padding-bottom: var(--s8); border-top: var(--rule-w) solid var(--rule); }
+.sheet-section:last-child { padding-bottom: 0; }
+:is(.sheet-main, .sheet-aside) > .sheet-section:first-child { border-top: 0; }
+.sheet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--s3);
+  min-height: var(--section-head-h);
+  padding: 0 var(--pad);
+  border-bottom: var(--hairline-w) solid var(--hairline);
+}
+.sheet-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-width: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-section);
+  overflow-wrap: anywhere;
+}
+.sheet-title > .icon { order: -1; color: var(--text-2); flex: none; }
+.sheet-count { letter-spacing: 0; }
+/* Stacked, a heading line that wraps (title, then its action) keeps a little space above and below. */
+@media (max-width: 1023px) {
+  .sheet-head { padding-block: var(--s1); }
+}
+.sheet-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-width: 0; }
+.sheet-count { color: var(--text-2); font-weight: var(--fw-regular); }
+/* What a section covers, after its title in the same quiet weight as a count: "In progress by role  Valuation". */
+.sheet-scope { color: var(--text-2); font-weight: var(--fw-regular); letter-spacing: 0; }
+/* A heading that names its scope may wrap to two lines inside the ordinary heading height, so the heading lines of the two
+   columns stay level. */
+.sheet-head:has(.sheet-scope) { padding-block: 0; }
+.sheet-title:has(.sheet-scope) { row-gap: 0; }
+.sheet-scope-line { padding: var(--s2) var(--pad); }
+.sheet-meta { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
+.sheet-link { display: inline-flex; align-items: center; flex: none; min-height: var(--hit); }
+.sheet-control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--hit);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.sheet-control input { margin: 0; }
