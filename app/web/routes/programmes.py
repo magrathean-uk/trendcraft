@@ -309,7 +309,7 @@ def programme_page(request: Request, programme_id: str):
         raise NotFound()
     active_nav = origin["section"] if origin else source
     today = datetime.datetime.now(UK_TIME).date()
-    return render_page(request, "programme_detail.html",
+    return render_page(request, "pages/programme_detail.html",
                        **signed_in_values(caller, user, page["customer"], active_nav, programme["name"]),
                        crumbs=programme_crumbs(programme, source, origin, course_entry),
                        sync_overdue=overdue_values(stamp), figures=programme_figures(programme, programme["roster"], today),

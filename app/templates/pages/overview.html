@@ -1,18 +1,18 @@
 {#- The account overview: the running programmes, recent orders, follow-up by role and contact.
-    Rendered by overview_page in app/main.py with values already limited to the signed-in customer.
+    Rendered by overview_page in app/web/routes/overview.py with values already limited to the signed-in customer.
     Without it a customer would have no landing page and no single view of what needs following up.
 
     Context it expects, on top of base.html's:
-      figures, head_meta  the four figures (across the running programmes) and the head's meta line (see app/main.py)
+      figures, head_meta  the four figures (across the running programmes) and the head's meta line (see overview_meta in app/web/routes/overview.py)
       running_programmes  rows from overview_programmes, in programme_end_order: name, href, counts, role_coverage,
                           latest_completion, handover (dates and elapsed share, or None), dates_text, attendance, score
-      lead              the programme whose roles are followed up (lead_programme in app/main.py), or None
-      recent_orders     three order dicts (order_row in app/main.py)
+      lead              the programme whose roles are followed up (lead_programme in app/web/routes/programmes.py), or None
+      recent_orders     three order dicts (order_row in app/web/formatting.py)
       next_session      None, or dict: title and optional when_text
       contact           None, or dict: name, role, email, phone, phone_href and href -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, programme_progress, latest_completion, icon %}
-{% from "_record_rows.html" import order_register %}
+{% from "partials/_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, programme_progress, latest_completion, icon %}
+{% from "partials/_record_rows.html" import order_register %}
 
 {% block sheet_class %}{% endblock %}
 

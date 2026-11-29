@@ -53,7 +53,7 @@ def test_every_kind_of_response_carries_the_security_headers(client):
 
 def test_the_templates_have_no_inline_script_or_event_handler_for_the_policy_to_block():
     import re
-    for path in paths.APP_DIR.joinpath("templates").glob("*.html"):
+    for path in paths.APP_DIR.joinpath("templates").rglob("*.html"):
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"<script(?![^>]*\ssrc=)", text), path.name
         assert not re.search(r"\son[a-z]+\s*=|javascript:", text), path.name

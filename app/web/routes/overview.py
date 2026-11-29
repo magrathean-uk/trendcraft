@@ -90,7 +90,7 @@ def overview_page(request: Request):
     # The root is also the public front door. A present header still goes through the usual sign-in gate.
     if (identity.PRINCIPAL_HEADER not in request.headers and not identity.shim_is_enabled()
             and owner_auth.session_identity(request.cookies) is None):
-        return render_page(request, "landing.html", page_title="Sign in")
+        return render_page(request, "system/sign_in.html", page_title="Sign in")
     def read(conn):
         page = queries.read_overview_page(conn)
         page["running"] = overview_programmes(page["programmes"])
@@ -101,7 +101,7 @@ def overview_page(request: Request):
     next_session = os.environ.get("PORTAL_NEXT_SESSION", "").strip()
     running = page["running"]
     return render_page(
-        request, "overview.html", **signed_in_values(caller, user, page["customer"], "overview", "Overview"),
+        request, "pages/overview.html", **signed_in_values(caller, user, page["customer"], "overview", "Overview"),
         sync_overdue=overdue_values(stamp),
         figures=overview_figures(running, page["attendance"]), head_meta=overview_meta(running),
         recent_orders=[order_row(o) for o in page["recent_orders"]],

@@ -1,5 +1,5 @@
 {#- The page skeleton every screen extends: rail, header band, worksheet, tab bar and account menu.
-    Rendered through render_page in app/main.py; pages fill the band block (page head and figures) and the content block.
+    Rendered through render_page in app/web/render.py; pages fill the band block (page head and figures) and the content block.
     Without it no page would have navigation, a theme, or the one grid every page shares.
 
     Context it reads: user (signed-in shell or none), active_nav, page_title, theme ("light" or "dark", from the
@@ -40,7 +40,7 @@
 {%- else -%}
   {%- set help_back = none -%}
 {%- endif -%}
-{%- from "_parts.html" import account_avatar, brand_mark, sync_overdue_line, organisation_switcher -%}
+{%- from "partials/_parts.html" import account_avatar, brand_mark, sync_overdue_line, organisation_switcher -%}
 <!doctype html>
 <html lang="en-GB" class="skip-entrance" data-theme="{{ theme }}">
 <head>
@@ -52,7 +52,7 @@
   html { color-scheme: dark; background-color: Canvas; color: CanvasText; }
 </style>
 {%- endif %}
-{% with chrome = theme %}{% include "_head.html" %}{% endwith %}
+{% with chrome = theme %}{% include "partials/_head.html" %}{% endwith %}
 <link rel="stylesheet" href="{{ static_url('css/tokens.css') }}">
 <link rel="stylesheet" href="{{ static_url('css/base.css') }}">
 <link rel="stylesheet" href="{{ static_url('css/interaction.css') }}">
@@ -80,7 +80,7 @@
 <script src="{{ static_url('app.js') }}" defer></script>
 </head>
 <body class="{% if user %}has-nav{% else %}no-nav{% endif %}"{% if user and user.customer_id %} data-customer="{{ user.customer_id }}"{% endif %}>
-{% include "_icons.html" %}
+{% include "partials/_icons.html" %}
 <a class="skip-link" href="#content">Skip to content</a>
 <div class="shell">
   {%- if user %}

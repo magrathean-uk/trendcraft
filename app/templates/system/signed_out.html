@@ -1,8 +1,8 @@
 {#- The page after sign-out; the address can also be visited directly.
-    Rendered by signed_out_page in app/main.py, with no user.
+    Rendered by signed_out_page in app/web/routes/public.py, with no user.
     Without it signing out would end on the platform's bare page, with no way back in. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_action %}
+{% from "partials/_parts.html" import page_head, sheet_action %}
 
 {% block band %}
 {{ page_head("Signed out", meta="You can sign in again with your work account", alone=true) }}

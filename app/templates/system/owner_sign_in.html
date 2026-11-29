@@ -2,7 +2,7 @@
     Credentials are submitted only to this site and never placed in a URL.
     Without it an owner cannot use the separately configured sign-in. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head %}
+{% from "partials/_parts.html" import page_head %}
 
 {% block band %}
 {{ page_head("Owner sign-in", alone=true) }}

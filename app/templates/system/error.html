@@ -1,10 +1,10 @@
 {#- The page for an unexpected failure: no detail, one sentence, one way back.
-    Rendered by generic_server_error in app/main.py (status 500); the error itself goes to the server log only.
+    Rendered by generic_server_error in app/web/errors.py (status 500); the error itself goes to the server log only.
     Without it a crash would show a bare page in a different style.
 
     Context it expects: only base.html's, with no user. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_action %}
+{% from "partials/_parts.html" import page_head, sheet_action %}
 
 {% block band %}
 {{ page_head("Page unavailable", meta=product_name ~ " could not finish this request", alone=true) }}

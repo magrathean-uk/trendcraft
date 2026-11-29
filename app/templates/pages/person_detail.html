@@ -1,9 +1,9 @@
 {#- One person: a learner's enrolments as one register, with the programme they were opened from, their details and
     who to ask; or an organisation contact's details and who to ask, under a head alone (a contact has no figures).
-    Rendered by person_page in app/main.py inside the customer's own transaction.
+    Rendered by person_page in app/web/routes/people.py inside the customer's own transaction.
     Without it a roster row or a People row would lead nowhere. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, id_text, icon, point_of_contact, programme_name %}
+{% from "partials/_parts.html" import page_head, figures as figures_strip, sheet_section, status, meter, id_text, icon, point_of_contact, programme_name %}
 
 {% block sheet_class %}{% endblock %}
 

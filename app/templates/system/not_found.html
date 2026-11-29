@@ -1,13 +1,13 @@
 {#- The one "not found" page, used for every missing, malformed or other customer's address, and for staff
     addresses asked for by anyone who is not staff.
-    Rendered by show_not_found in app/main.py.
+    Rendered by show_not_found in app/web/errors.py.
     Without it a wrong address would show the framework's bare error text in a different style.
 
     Context it expects: base.html's. A signed-in person with a customer keeps their own shell (built only from who
     asks); anyone else gets no user. Nothing on it depends on the address asked for, so for one person the page is
     byte for byte the same whatever they requested. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_action %}
+{% from "partials/_parts.html" import page_head, sheet_action %}
 
 {% block band %}
 {{ page_head("Page not found", meta="This address does not match a page you can open", alone=true) }}

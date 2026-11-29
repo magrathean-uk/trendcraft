@@ -27,7 +27,7 @@ def who_am_i_page(request: Request):
     if source not in ("overview", "orders", "products", "people", "reports", "admin") or (
             source == "admin" and not user.is_staff):
         source = None
-    return render_page(request, "me.html",
+    return render_page(request, "pages/account.html",
                        **signed_in_values(caller, user, page["customer"], source, "My account"),
                        learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"])
                        if stamp else None)

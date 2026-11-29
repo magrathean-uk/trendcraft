@@ -1,8 +1,8 @@
 {#- The refusal page for someone who signed in from an organisation that is not set up for TrendCraft.
-    Rendered by show_refusal in app/main.py (status 403); the visit is written to the audit log.
+    Rendered by show_refusal in app/web/errors.py (status 403); the visit is written to the audit log.
     Without it a refused person would see an error instead of a plain explanation. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, sheet_action %}
+{% from "partials/_parts.html" import page_head, sheet_action %}
 
 {% block band %}
 {{ page_head("Not available", meta=product_name ~ " is not available to your organisation", alone=true) }}

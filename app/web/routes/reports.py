@@ -104,7 +104,7 @@ def reports_page(request: Request):
 
     caller, user, ((page, values), stamp) = run_customer_request(
         request, lambda conn: read_consistent_learning(conn, read))
-    return render_page(request, "reports.html",
+    return render_page(request, "pages/reports.html",
                        training=training_values(page, today),
                        **signed_in_values(caller, user, page["customer"], "reports", "Reports"),
                        learning_sync=updated_values(stamp["synced_at"], stamp["age_seconds"]),

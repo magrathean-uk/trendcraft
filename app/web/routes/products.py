@@ -71,7 +71,7 @@ def products_page(request: Request):
         figure("List prices", pounds_text(prices[0]) if prices else MISSING, f"to £{pounds_text(prices[-1])}" if len(prices) > 1 else None,
                sign="£" if prices else None, note=None if len(prices) > 1 else "Per learner"),
     ]
-    return render_page(request, "products.html",
+    return render_page(request, "pages/products.html",
                        **signed_in_values(caller, user, page["customer"], "products", "Courses"),
                        sync_overdue=overdue_values(stamp), figures=figures,
                        products=[product_row(product) for product in products],
@@ -99,7 +99,7 @@ def product_page(request: Request, product_id: str):
         crumbs = [SECTION_CRUMBS[active_nav], (origin["href"], origin["reference"])]
     else:
         crumbs = [(f"/products#{product_view['target']}", "Courses")]
-    return render_page(request, "product_detail.html",
+    return render_page(request, "pages/product_detail.html",
                        **signed_in_values(caller, user, page["customer"], active_nav, product["name"]),
                        crumbs=crumbs, product=product_view, booking=origin,
                        sync_overdue=overdue_values(stamp), figures=product_figures(product),

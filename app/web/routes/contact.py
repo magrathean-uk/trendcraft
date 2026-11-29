@@ -72,7 +72,7 @@ def contact_page(request: Request):
                 draft_lines.append(f"Records last updated: {synced}")
             draft_body = "\n".join(draft_lines + ["", "Thank you"])
             draft_href = contact_email_href + "&body=" + quote(draft_body.replace("\n", "\r\n"), safe="")
-    return render_page(request, "contact.html",
+    return render_page(request, "pages/contact.html",
                        **signed_in_values(caller, user, page["customer"], active_nav,
                                           contact["name"] if contact else "Point of contact"),
                        crumbs=crumbs, contact=contact, contact_email_href=contact_email_href,

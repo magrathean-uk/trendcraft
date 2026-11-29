@@ -3,7 +3,7 @@ https://github.com/google/material-design-icons
 Upstream commit: 10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7 (2026-10-23)
 Purpose: locally inlined portal icon sprite. SVG paths and viewBoxes are preserved;
 the upstream SVGs are wrapped as symbols and mapped to stable portal icon IDs
-with source names recorded in app/templates/_icons.html.
+with source names recorded in app/templates/partials/_icons.html.
 
 
                                  Apache License

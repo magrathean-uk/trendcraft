@@ -1,8 +1,8 @@
 {#- One order in full: its course lines with the order document, the programmes run on those courses, and who to
-    ask about it. Rendered by order_page in app/main.py; the order is read inside the customer's own transaction.
+    ask about it. Rendered by order_page in app/web/routes/orders.py; the order is read inside the customer's own transaction.
     The figures carry the total, date, status and units, so the page below states each of them nowhere else. -#}
 {% extends "base.html" %}
-{% from "_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_action, sheet_empty, id_text, pounds, point_of_contact, status, programme_name %}
+{% from "partials/_parts.html" import page_head, figures as figures_strip, sheet_section, sheet_action, sheet_empty, id_text, pounds, point_of_contact, status, programme_name %}
 
 {% block sheet_class %}{% endblock %}
 

@@ -195,7 +195,7 @@ def admin_page(request: Request):
         {**figure("Waiting", number_text(len(values["pending"])), note="Signed in, not yet assigned"), "swap": "figure-pending"},
         {**figure("Changed", number_text(values["sync"]["changed_total"]), ), "swap": "figure-changes"},
     ]
-    return render_page(request, "admin.html", **signed_in_values(caller, user, own_customer, "admin", "Admin"),
+    return render_page(request, "pages/admin.html", **signed_in_values(caller, user, own_customer, "admin", "Admin"),
                        figures=figures,
                        **values)
 
