@@ -18,8 +18,6 @@
 }
 .learning-review-return { grid-column: 1 / -1; }
 .learning-no-data { color: var(--text-2); font-weight: var(--fw-regular); }
-/* Working surfaces share the workspace width; photography supports the task. */
-:is(.overview-hero, .annual-masthead--people, .annual-masthead--roster) > :is(.page-head, .overview-hero-copy, .annual-masthead-copy) { grid-area: auto; }
 /* Portal-wide freshness accompanies the learner follow-up journey. */
 .learning-sync-status {
   display: flex;

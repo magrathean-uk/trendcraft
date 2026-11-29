@@ -103,12 +103,11 @@ button { color: inherit; background: none; border: 0; padding: 0; margin: 0; cur
   touch-action: manipulation;
 }
 .press:active { opacity: var(--o-press); }
-.card, .row, .register a.register-row, .overview-order, .nav-item, .menu-action,
+.row, .register a.register-row, .overview-order, .nav-item, .menu-action,
 .account-button-wide, .button, .tab, .back-link { position: relative; }
 /* The wash is painted behind the contents, without moving the text or hit area. */
-.card.press, a.row, .register a.register-row, .nav-item, .menu-head, .menu-action,
+a.row, .register a.register-row, .nav-item, .menu-head, .menu-action,
 .account-button-wide, .button { isolation: isolate; }
-.card.press::after,
 a.row::after,
 .register a.register-row::after,
 .overview-order::after,
@@ -127,13 +126,11 @@ a.row::after,
   pointer-events: none;
 }
 /* Extend the painted wash around flush rows without expanding their scrollable boxes. */
-.card.press::after,
 a.row::after {
   inset: var(--s3) 0;
   border-radius: calc(var(--radius-hover) - var(--s2));
   outline: var(--s2) solid var(--row-wash, var(--tint-hover));
 }
-.card.press:focus-visible::after,
 a.row:focus-visible::after,
 .register a.register-row:focus-visible::after,
 .nav-item:focus-visible::after,
@@ -144,7 +141,7 @@ a.row:focus-visible::after,
 /* Keyboard focus on one of these is a ring drawn on the wash itself, with the wash's rounded corners, never a square
    frame around a rounded fill. The element's own outline stays, transparent, so forced-colors mode still draws it. A
    row whose wash reaches past it takes the ring at the wash's outer edge. A link's ring takes the same corners. */
-:is(.card.press, a.row, .register a.register-row, .nav-item, .menu-head, .menu-action, .account-button-wide, .button):focus-visible { outline-color: transparent; }
+:is(a.row, .register a.register-row, .nav-item, .menu-head, .menu-action, .account-button-wide, .button):focus-visible { outline-color: transparent; }
 :is(.register a.register-row:not(.row), .nav-item, .menu-head, .menu-action, .account-button-wide, .button):focus-visible::after { box-shadow: inset 0 0 0 var(--focus-w) var(--focus-ring); }
 :is(.card.press, a.row):focus-visible::after {
   outline: var(--focus-w) solid var(--focus-ring);
@@ -153,7 +150,6 @@ a.row:focus-visible::after,
 }
 a:is(.text-link, .sheet-link, .back-link, .figure-link):focus-visible { border-radius: var(--radius-hover); }
 @media (hover: hover) and (pointer: fine) {
-  .card.press:hover::after,
   a.row:hover::after,
   .overview-order:hover::after,
   .nav-item:hover::after,
@@ -576,8 +572,6 @@ a:is(.text-link, .sheet-link, .back-link, .figure-link):focus-visible { border-r
   padding-right: var(--s2);
   color: var(--accent);
 }
-/* Detail pages read better in a narrower column, hung from the same left edge as every other page */
-.narrow { width: 100%; max-width: var(--detail-max); }
 .vt-title { display: inline-block; max-width: 100%; }
 .text-link { color: var(--accent); overflow-wrap: anywhere; }
 /* ---------- The page head: always three lines ----------
@@ -916,7 +910,6 @@ input[type="checkbox"]:checked::before, [aria-current="true"] > .org-tick::befor
 .landing-sign-in p { color: var(--text-2); }
 .landing-sign-in h2 + p { margin-top: var(--s3); }
 .landing-sign-in-button { margin-top: var(--s6); background: var(--accent); color: var(--on-accent); }
-.landing-owner { margin-top: auto; padding: var(--s8) var(--pad); color: var(--text-2); }
 .owner-sign-in-form { display: grid; gap: var(--s2); margin-top: var(--s6); }
 .owner-sign-in-form input { width: 100%; min-height: var(--hit); padding: var(--s2); border: var(--rule-w) solid var(--rule); background: var(--bg); color: var(--text); }
 @media (any-pointer: coarse) {
@@ -924,8 +917,6 @@ input[type="checkbox"]:checked::before, [aria-current="true"] > .org-tick::befor
 }
 .owner-sign-in-form label:not(:first-child) { margin-top: var(--s3); }
 .owner-sign-in-form .button { justify-self: start; }
-/* A list of statements (a title, then one sentence): the sentence keeps the prose measure. */
-.sheet-statements .sheet-row-sub { max-width: var(--measure); }
 /* A section's actions below its text: rows with a hairline above, the label in the accent colour. */
 .sheet-actions { border-top: var(--hairline-w) solid var(--hairline); }
 .sheet-list-link.sheet-action { flex-direction: row; align-items: center; justify-content: space-between; color: var(--accent); font-weight: var(--fw-semibold); }
@@ -989,16 +980,6 @@ input[type="checkbox"]:checked::before, [aria-current="true"] > .org-tick::befor
 .contact-method .sheet-row-sub { font-weight: var(--fw-regular); }
 .contact-reach { padding-bottom: 0; }
 .contact-draft-preview { white-space: pre-line; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text-2); }
-.register-guide { --register-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr) var(--col-go); }
-.register-guide .guide-where { color: var(--text-2); }
-.register-guide .guide-example { font-size: var(--fs-label); line-height: var(--lh-body); }
-@media (max-width: 767px) {
-  .register-guide { --register-columns: minmax(0, 1fr) var(--col-go); }
-  .register-guide a.register-row > .sheet-row-title { grid-column: 1; grid-row: 1; padding-bottom: var(--s1); }
-  .register-guide a.register-row > .guide-where { grid-column: 1; grid-row: 2; padding-block: 0; font-size: var(--fs-label); line-height: var(--lh-label); }
-  .register-guide a.register-row > .guide-example { grid-column: 1; grid-row: 3; padding-top: var(--s1); }
-  .register-guide a.register-row > .record-chevron { grid-column: 2; grid-row: 1; }
-}
 /* Small lists in the side column. A linked row is tinted as wide as the column on hover. */
 .sheet-list > li { border-bottom: var(--hairline-w) solid var(--hairline); }
 .sheet-list > li:last-child { border-bottom: 0; }
@@ -1109,7 +1090,6 @@ input[type="checkbox"]:checked::before, [aria-current="true"] > .org-tick::befor
   padding: 0 var(--cell-edge);
 }
 .register-head > span,
-.register-table thead th,
 .register-group {
   font-family: var(--font);
   font-size: var(--fs-caption);
@@ -1245,9 +1225,7 @@ input[type="checkbox"]:checked::before, [aria-current="true"] > .org-tick::befor
   .course-decision:has(.course-decision-choice:nth-of-type(1) input:checked) #handoff-result-1,
   .course-decision:has(.course-decision-choice:nth-of-type(2) input:checked) #handoff-result-2 { display: block; }
 }
-/* A register of rows that open nothing (How it works' outcomes and messages, the audit log): the same columns and
-   hairlines, no tint. */
-.register-outcomes, .register-messages { --register-columns: minmax(0, 2fr) minmax(0, 3fr); }
+/* A register of rows that open nothing (the audit log): the same columns and hairlines, no tint. */
 /* The event keeps room for its words (it never breaks inside one); the details take what is left, up to their width. */
 .register-audit, .register-audit-wrap { --register-columns: var(--col-when) minmax(var(--col-audit-event), 1fr) minmax(0, var(--col-audit-details)); }
 /* The audit log's column labels sit outside the live list, so rows that arrive are added under them. */
@@ -1321,7 +1299,6 @@ input[type="checkbox"]:checked::before, [aria-current="true"] > .org-tick::befor
 .admin-changes { border-top: var(--hairline-w) solid var(--hairline); }
 .admin-changes:not(:has(> li)) { display: none; }
 .sync-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: var(--s1) var(--pad); border-top: var(--hairline-w) solid var(--hairline); }
-.sheet-button-danger { color: var(--danger); }
 .sheet-button[hidden] { display: none; }
 .change-values { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s1); }
 .change-old { text-decoration: line-through; }
@@ -1336,9 +1313,7 @@ input[type="checkbox"]:checked::before, [aria-current="true"] > .org-tick::befor
 .register > li.register-line > *,
 .register > li.audit-row > * { min-width: 0; padding: var(--s3) var(--inset); overflow-wrap: anywhere; }
 .register > li.register-line:target { background: var(--tint-accent); }
-.register-messages .register-line > :last-child, .register-outcomes .register-line > :last-child { color: var(--text-2); }
 @media (max-width: 767px) {
-  .register-outcomes, .register-messages { --register-columns: minmax(0, 1fr); }
   .register > li.register-line > * + * { padding-top: 0; }
 }
 /* The audit log stacks one step earlier: its details column is wide, and beside it the event's words would be squeezed. */
@@ -1403,36 +1378,12 @@ input[type="checkbox"]:checked::before, [aria-current="true"] > .org-tick::befor
   text-align: center;
   color: var(--text-3);
 }
-/* ---------- Sections and cards ---------- */
-.section { margin-top: var(--s8); }
-.section:first-child { margin-top: 0; }
+/* ---------- Sections ---------- */
 .section-title {
   font-size: var(--fs-section);
   line-height: var(--lh-section);
   font-weight: var(--fw-semibold);
 }
-.card {
-  display: block;
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius);
-}
-.badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-bar); /* the small radius: at this height the 10px one would make a pill */
-  font-size: var(--fs-caption);
-  line-height: var(--lh-caption);
-  font-weight: var(--fw-semibold);
-}
-.badge[hidden] { display: none; }
-.badge.tone-accent { background: transparent; border: 0; }
-.badge.tone-success { background: transparent; border: 0; }
-.badge.tone-warning { background: transparent; border: 0; }
-.badge.tone-danger { background: transparent; border: 0; }
-.badge.tone-neutral { background: transparent; border: 0; }
 /* Every route uses the same content width, section rhythm and optional supporting column. */
 .portal-content {
   --page-grid: minmax(0, 3fr) minmax(0, 2fr);
@@ -1440,29 +1391,12 @@ input[type="checkbox"]:checked::before, [aria-current="true"] > .org-tick::befor
   min-width: 0;
   width: 100%;
 }
-.portal-content > .narrow { max-width: none; }
 /* Sync overdue: one plain line across the top of the worksheet, a row of the sheet with a hairline under it. */
 .sync-overdue, .admin-unconfirmed { margin: 0; padding: var(--s3) var(--pad); border-bottom: var(--hairline-w) solid var(--hairline); color: var(--text-2); }
-.contact {
-  display: grid;
-  min-height: var(--hit);
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: var(--s3);
-  padding: 0;
-}
-.overview-contact .contact > .avatar { display: none; }
 .chevron { color: var(--text-3); }
-/* ---------- Lists ----------
-   A list is one card with a hairline between rows. Below 1200px a row is two lines: its title with the main
-   value beside it, then a line of facts. From 1200px, where every column fits on one line, a list marked
-   "table" puts the same cells on shared columns under a header row. Nothing is repeated in the markup and
-   nothing is ever cut to fit. */
-/* Each row is its own positioning box at all times, not only while it rises into place: its hairline is then
-   always measured the same way and the row's contents are never read as having moved when the rise ends. */
-.list > li { position: relative; }
-.list > li + li { border-top: var(--hairline-w) solid var(--hairline); }
-/* the header row is hidden here, so the row after it is the first */
+/* ---------- Rows ----------
+   A row is two lines: its title with the main value beside it, then a line of facts. Nothing is repeated in the
+   markup and nothing is ever cut to fit. */
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1473,10 +1407,6 @@ input[type="checkbox"]:checked::before, [aria-current="true"] > .org-tick::befor
   padding: var(--s3) var(--s4);
 }
 a.row { grid-template-columns: minmax(0, 1fr) auto var(--icon-xs); }
-/* The first and last rows carry the card's corners, so the hover tint never pokes out of them. */
-.list > li:first-child > a.row { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
-.list > li:last-child > a.row { border-bottom-left-radius: var(--radius); border-bottom-right-radius: var(--radius); }
-.cell { min-width: 0; overflow-wrap: anywhere; }
 .cell-end {
   grid-column: 2;
   grid-row: 1;
@@ -1486,51 +1416,8 @@ a.row { grid-template-columns: minmax(0, 1fr) auto var(--icon-xs); }
   font-variant-numeric: tabular-nums;
 }
 a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
-.row:not(:has(.cell-sub)) > .chevron { grid-row: 1; margin-top: calc((var(--lh-row) - var(--icon-xs)) / 2); align-self: start; }
 .amount-sign { color: var(--text-2); }
-@media (min-width: 1200px) {
-  .table {
-    display: grid;
-    column-gap: var(--s6);
-  }
-  .table > li,
-  .table > li > a.row {
-    display: grid;
-    grid-template-columns: subgrid;
-    grid-column: 1 / -1;
-  }
-  .table .row {
-    align-items: center;
-    column-gap: var(--s6); /* the same gap as the table, or a row's cells sit a few pixels off its header's */
-    padding: var(--s3) var(--s4);
-  }
-  .table > li > a.row { min-height: var(--row-min-h); }
-  .table .cell-end,
-  .table a.row > .chevron { grid-column: auto; grid-row: auto; margin-top: 0; align-self: center; }
-  .table .num { justify-self: end; text-align: right; }
-}
 /* ---------- Facts: a label and its value, the value starting beside the label rather than across the card ---------- */
-.def > div {
-  display: grid;
-  grid-template-columns: var(--def-label-phone-w) minmax(0, 1fr);
-  column-gap: var(--s4);
-  align-items: baseline;
-  min-height: var(--hit);
-  padding: var(--s3) var(--s4);
-}
-.def > div:nth-child(even) { background: var(--surface-2); }
-@media (min-width: 768px) {
-  .def > div { grid-template-columns: var(--def-label-w) minmax(0, 1fr); }
-}
-.def dt { color: var(--text-2); }
-.def dd { min-width: 0; overflow-wrap: anywhere; }
-/* A value that is a link fills the row's height, so the whole 44px is its target. */
-.def dd > a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--hit);
-  margin: calc(var(--s3) * -1) 0;
-}
 /* The compact form, inside a staff row: small labels in one column of fixed width, so values line up from
    row to row, and values in the next. */
 .def-compact {
@@ -1551,16 +1438,6 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
   .def-v + .def-k { margin-top: var(--s2); }
 }
 /* ---------- States ---------- */
-.state {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s3);
-  padding-top: var(--s6);
-}
-@media (min-width: 768px) {
-  .state { padding-top: var(--s10); }
-}
 /* An empty list is a sentence on the page, never a card pretending to hold data. */
 .empty { display: flex; flex-direction: column; gap: var(--s1); max-width: var(--detail-max); }
 .empty-text { color: var(--text-2); text-wrap: pretty; }
@@ -1703,13 +1580,6 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
 }
 .roll-strip { display: flex; flex-direction: column; }
 .roll-strip > span { display: block; height: 1lh; }
-/* Privacy: a card of plain statements, each a title and one sentence */
-.statements > li {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s1);
-  padding: var(--s3) var(--s4);
-}
 /* ---------- Admin: live rows ---------- */
 /* Live rows: a changed row flashes a 10% tint over itself, then the tint fades. */
 [data-live] > [data-key] { position: relative; }
@@ -1725,12 +1595,9 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .tabbar { background: var(--surface); }
 }
-/* Monthly and ranked graphs share labels, baseline and series colours. */
+/* Monthly graphs share labels, baseline and series colours. */
 .activity-figure { container: activity / inline-size; min-width: 0; margin: 0; }
-.activity-completion { --activity-ink: var(--series-completed); }
 .activity-attendance { --activity-ink: var(--series-attendance); }
-.activity-bookings { --activity-ink: var(--series-bookings); }
-.activity-people { --activity-ink: var(--series-score); }
 .activity-caption {
   display: flex;
   flex-wrap: wrap;
@@ -1835,22 +1702,6 @@ a.row > .chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
   line-height: var(--lh-label);
 }
 .activity-year { min-height: var(--lh-label); }
-.activity-ranked { margin: 0; padding: 0; list-style: none; }
-.activity-ranked > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--s2) var(--s3);
-  padding-block: var(--s3);
-}
-.activity-ranked > li + li { border-top: var(--hairline-w) solid var(--hairline); }
-.activity-ranked > li > span:first-child { overflow-wrap: anywhere; }
-.activity-track { grid-column: 1 / -1; height: var(--s1); background: var(--track); }
-.activity-track > span {
-  display: block;
-  width: calc(100% * var(--activity-value) / var(--activity-peak));
-  height: 100%;
-  background: var(--activity-ink);
-}
 /* ---------- Orders and the order page: return targets, the order items, recorded prices, paid spend ---------- */
 .record-return-target { scroll-margin-block-start: var(--s5); }
 .record-return-target:target::after {
@@ -1981,5 +1832,5 @@ details.learning-role.catalogue-paid-spend-sources { background: transparent; }
          .people-search-submit, .learning-search-clear):not(:disabled):hover::after {
     opacity: 1;
   }
-  :is(.latest-completion-link, .landing-owner a):hover { text-decoration: underline; }
+  a.latest-completion-link:hover { text-decoration: underline; }
 }

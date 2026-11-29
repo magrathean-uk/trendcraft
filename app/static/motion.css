@@ -18,16 +18,12 @@
 ::view-transition-group(sidebar),
 ::view-transition-group(tabbar) { z-index: 2; }
 ::view-transition-group(popover) { z-index: 5; }
-::view-transition-group(theme-thumb) { z-index: 6; }
 /* Keyframes use transform and opacity. */
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(var(--rise)); } }
-@keyframes settle-course-preview { from { transform: translateY(var(--s1)) scale(.985); } }
 @keyframes settle-detail { from { transform: translateY(var(--s1)); } }
 @keyframes disclosure-in { from { opacity: 0; transform: translateY(calc(var(--s1) * -1)); } }
-@keyframes progress-fill { from { transform: scaleX(0); } }
-@keyframes register-mark-in { from { transform: scaleY(0); } }
 @media (prefers-reduced-motion: no-preference) {
   /* Browsers without a cross-document transition still reveal Orders as one completed page. */
   :root.orders-fade-in #content { animation: fade-in var(--dur-swap) var(--ease-out) both; }
@@ -41,11 +37,6 @@
   /* The sidebar and tab bar only acknowledge the new selection. */
   ::view-transition-old(sidebar), ::view-transition-old(tabbar) { animation: var(--dur-ack) var(--ease-out) both fade-out; }
   ::view-transition-new(sidebar), ::view-transition-new(tabbar) { animation: var(--dur-ack) var(--ease-out) both fade-in; }
-  /* The theme control's highlight slides at value speed while the page crossfades. */
-  ::view-transition-group(theme-thumb) {
-    animation-duration: var(--dur-value);
-    animation-timing-function: var(--ease-snappy);
-  }
   /* Arrival: tiles, rows and blocks rise 8px and fade in, 30ms apart; the ninth onwards arrive with the eighth. */
   .rise {
     animation: rise var(--dur-swap) var(--ease-out) backwards;
@@ -54,17 +45,15 @@
   /* Let a few related pieces settle together, without moving the link or delaying its contents. */
   .catalogue-receipt-lines > li.rise { animation: none; }
   .catalogue-order-row :is(.catalogue-order-date, .catalogue-order-amount),
-  .catalogue-receipt-line :is(.catalogue-line-cover, .catalogue-line-amount, .catalogue-line-title > [data-vt-title]),
-  .learning-selected-enrolment :is(.record-name, .record-status, .record-subtitle) { animation: settle-detail var(--dur-value) var(--ease-out); }
+  .catalogue-receipt-line .catalogue-line-amount,
+  .learning-selected-enrolment .record-status { animation: settle-detail var(--dur-value) var(--ease-out); }
   /* Portal links use only the document transition, or an immediate native load. */
-  :root.skip-entrance :is(.catalogue-product-sample, .catalogue-product-illustration),
   :root.skip-entrance .rise { animation: none; }
   :root.skip-entrance .catalogue-order-row :is(.catalogue-order-date, .catalogue-order-amount),
-  :root.skip-entrance .catalogue-receipt-line :is(.catalogue-line-cover, .catalogue-line-amount, .catalogue-line-title > [data-vt-title]),
-  :root.skip-entrance .learning-selected-enrolment :is(.record-name, .record-status, .record-subtitle) { animation: none; }
+  :root.skip-entrance .catalogue-receipt-line .catalogue-line-amount,
+  :root.skip-entrance .learning-selected-enrolment .record-status { animation: none; }
   /* Acknowledge: press dims, pointer hover tints. */
   .press,
-  .card.press::after,
   a.row::after,
   .register a.register-row::after,
   .overview-order::after,
@@ -87,10 +76,6 @@
   a.row:focus-visible > .record-chevron > use { transform: translateX(calc(var(--s1) / 2)); }
   /* Native details remains usable without scripts and the support information eases into view. */
   .service-account-identifiers[open] > :not(summary) { animation: disclosure-in var(--dur-swap) var(--ease-out) both; }
-  .learning-role[open] .list > li {
-    animation: disclosure-in var(--dur-swap) var(--ease-out) backwards;
-    animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
-  }
   @supports selector(details::details-content) and (interpolate-size: allow-keywords) {
     /* Keep the native summary and fold only its short, read-only contents. */
     .service-account-identifiers::details-content {
@@ -126,9 +111,8 @@
   ::view-transition-old(*) { animation: var(--dur-reduce) var(--ease-out) both fade-out; }
   ::view-transition-new(*) { animation: var(--dur-reduce) var(--ease-out) both fade-in; }
   .rise { animation: fade-in var(--dur-reduce) var(--ease-out) backwards; }
-  :root.skip-entrance :is(.rise, .programme-progress-fill) { animation: none; }
+  :root.skip-entrance .rise { animation: none; }
   .press,
-  .card.press::after,
   a.row::after,
   .register a.register-row::after,
   .overview-order::after,
