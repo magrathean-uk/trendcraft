@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-labelledby="title desc">
+  <title id="title">Where the data comes from</title>
+  <desc id="desc">Two snapshots of demo data files ship in the release. The reconcile in the web app, started by a timer at start and every 30 minutes or by the staff Sync now button, makes the customer tables in PostgreSQL match the current snapshot and records the time, counts and changes in the sync status table. The staff Stage next update button marks snapshot 2 as the upstream one in that table, which the reconcile reads to know which snapshot to apply.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif; fill: #E9EDF2; }
+    .t1 { font-size: 18px; }
+    .t2 { font-size: 15px; }
+    .b { font-weight: 600; }
+    .ink-2 { fill: #A3AEBC; }
+    .on { fill: #06210F; }
+    .panel { fill: #161B22; stroke: #272E38; stroke-width: 1; }
+    .box { fill: #262E3A; stroke: #434D5B; stroke-width: 1; }
+    .box.accent { fill: #1C3A2A; stroke: #5BD88A; stroke-width: 1.25; }
+    .line { fill: none; stroke: #8490A0; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+    .line.accent { stroke: #5BD88A; }
+    .head { fill: #8490A0; stroke: #8490A0; stroke-width: 2; stroke-linejoin: round; }
+    .head.accent { fill: #5BD88A; stroke: #5BD88A; }
+  </style>
+  <!-- Regions -->
+  <g>
+    <rect class="panel" x="24" y="24" width="256" height="304" rx="16"/>
+    <rect class="panel" x="328" y="24" width="544" height="304" rx="16"/>
+    <rect class="panel" x="328" y="376" width="544" height="160" rx="16"/>
+    <rect class="panel" x="920" y="168" width="256" height="368" rx="16"/>
+  </g>
+  <!-- Boxes -->
+  <g>
+    <rect class="box" x="48" y="64" width="208" height="96" rx="14"/>
+    <rect class="box" x="48" y="208" width="208" height="96" rx="14"/>
+    <rect class="box" x="480" y="64" width="240" height="96" rx="14"/>
+    <rect class="box accent" x="352" y="208" width="496" height="96" rx="14"/>
+    <rect class="box" x="352" y="416" width="240" height="96" rx="14"/>
+    <rect class="box" x="608" y="416" width="240" height="96" rx="14"/>
+    <rect class="box" x="944" y="208" width="208" height="96" rx="14"/>
+    <rect class="box" x="944" y="416" width="208" height="96" rx="14"/>
+  </g>
+  <!-- Connectors -->
+  <g>
+    <path class="line accent" d="M256 112L294 112Q304 112 304 122L304 256"/>
+    <path class="line accent" d="M256 256L347 256"/>
+    <path class="head accent" d="M351 256L344 252.5L344 259.5Z"/>
+    <path class="line" d="M600 160L600 203"/>
+    <path class="head" d="M600 207L603.5 200L596.5 200Z"/>
+    <path class="line accent" d="M472 304L472 411"/>
+    <path class="head accent" d="M472 415L475.5 408L468.5 408Z"/>
+    <path class="line accent" d="M728 309L728 411"/>
+    <path class="head accent" d="M728 415L731.5 408L724.5 408Z"/>
+    <path class="head accent" d="M728 305L724.5 312L731.5 312Z"/>
+    <path class="line" d="M944 256L853 256"/>
+    <path class="head" d="M849 256L856 259.5L856 252.5Z"/>
+    <path class="line" d="M944 464L853 464"/>
+    <path class="head" d="M849 464L856 467.5L856 460.5Z"/>
+  </g>
+  <!-- Text -->
+  <g>
+    <text class="t2 b ink-2" x="40" y="50">Demo data in the release</text>
+    <text class="t1 b" x="152" y="107" text-anchor="middle">Snapshot 1</text>
+    <text class="t2 ink-2" x="152" y="128" text-anchor="middle">CRM and learning files</text>
+    <text class="t1 b" x="152" y="251" text-anchor="middle">Snapshot 2</text>
+    <text class="t2 ink-2" x="152" y="272" text-anchor="middle">CRM and learning files</text>
+    <text class="t2 b ink-2" x="344" y="50">Web app</text>
+    <text class="t1 b" x="600" y="97" text-anchor="middle">Timer</text>
+    <text class="t2 ink-2" x="600" y="118" text-anchor="middle">At start, then every</text>
+    <text class="t2 ink-2" x="600" y="138" text-anchor="middle">30 minutes</text>
+    <text class="t1 b" x="600" y="241" text-anchor="middle">Reconcile</text>
+    <text class="t2 ink-2" x="600" y="262" text-anchor="middle">Makes the customer tables match the current snapshot,</text>
+    <text class="t2 ink-2" x="600" y="282" text-anchor="middle">one run at a time under an advisory lock</text>
+    <text class="t2 b ink-2" x="344" y="402">PostgreSQL</text>
+    <text class="t1 b" x="472" y="449" text-anchor="middle">Customer tables</text>
+    <text class="t2 ink-2" x="472" y="470" text-anchor="middle">Rows inserted, updated</text>
+    <text class="t2 ink-2" x="472" y="490" text-anchor="middle">and deleted</text>
+    <text class="t1 b" x="728" y="449" text-anchor="middle">Sync status</text>
+    <text class="t2 ink-2" x="728" y="470" text-anchor="middle">Which snapshot to apply,</text>
+    <text class="t2 ink-2" x="728" y="490" text-anchor="middle">last sync time and changes</text>
+    <text class="t2 b ink-2" x="936" y="194">Staff, on the Admin page</text>
+    <text class="t1 b" x="1048" y="251" text-anchor="middle">Sync now</text>
+    <text class="t2 ink-2" x="1048" y="272" text-anchor="middle">Runs the reconcile</text>
+    <text class="t1 b" x="1048" y="449" text-anchor="middle">Stage next update</text>
+    <text class="t2 ink-2" x="1048" y="470" text-anchor="middle">Upstream is now</text>
+    <text class="t2 ink-2" x="1048" y="490" text-anchor="middle">snapshot 2</text>
+  </g>
+</svg>

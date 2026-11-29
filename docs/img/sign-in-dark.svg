@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 792" width="1200" height="792" role="img" aria-labelledby="title desc">
+  <title id="title">Signing in with a Microsoft work account</title>
+  <desc id="desc">Ten steps between the browser, App Service authentication, Microsoft Entra ID and the TrendCraft app: the browser opens trendcraft.hu and gets the sign-in page, chooses Microsoft sign-in, is redirected to Microsoft, signs in with a work account, returns with proof of sign-in, and App Service passes the request on with an identity header from which the app reads the tenant ID and object ID before answering with the page or a refusal.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif; fill: #E9EDF2; }
+    .t1 { font-size: 18px; }
+    .t2 { font-size: 15px; }
+    .b { font-weight: 600; }
+    .ink-2 { fill: #A3AEBC; }
+    .on { fill: #06210F; }
+    .panel { fill: #161B22; stroke: #272E38; stroke-width: 1; }
+    .box { fill: #262E3A; stroke: #434D5B; stroke-width: 1; }
+    .box.accent { fill: #1C3A2A; stroke: #5BD88A; stroke-width: 1.25; }
+    .line { fill: none; stroke: #8490A0; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+    .line.accent { stroke: #5BD88A; }
+    .head { fill: #8490A0; stroke: #8490A0; stroke-width: 2; stroke-linejoin: round; }
+    .head.accent { fill: #5BD88A; stroke: #5BD88A; }
+    .life { fill: none; stroke: #39424F; stroke-width: 1; stroke-dasharray: 2 5; stroke-linecap: round; }
+    .badge { fill: #5BD88A; }
+  </style>
+  <!-- Regions -->
+  <g>
+    <rect class="panel" x="24" y="24" width="256" height="136" rx="16"/>
+    <rect class="panel" x="608" y="24" width="568" height="136" rx="16"/>
+  </g>
+  <!-- Lifelines -->
+  <g>
+    <path class="life" d="M152 136V768"/>
+    <path class="life" d="M440 136V768"/>
+    <path class="life" d="M736 136V768"/>
+    <path class="life" d="M1032 136V768"/>
+  </g>
+  <!-- Boxes -->
+  <g>
+    <rect class="box" x="40" y="64" width="224" height="72" rx="14"/>
+    <rect class="box" x="328" y="64" width="224" height="72" rx="14"/>
+    <rect class="box" x="624" y="64" width="224" height="72" rx="14"/>
+    <rect class="box accent" x="920" y="64" width="240" height="72" rx="14"/>
+    <rect class="box" x="912" y="640" width="240" height="64" rx="14"/>
+  </g>
+  <!-- Connectors -->
+  <g>
+    <path class="line" d="M440 216L1027 216"/>
+    <path class="head" d="M1031 216L1024 212.5L1024 219.5Z"/>
+    <path class="line" d="M1032 272L445 272"/>
+    <path class="head" d="M441 272L448 275.5L448 268.5Z"/>
+    <path class="line" d="M440 328L731 328"/>
+    <path class="head" d="M735 328L728 324.5L728 331.5Z"/>
+    <path class="line" d="M736 384L445 384"/>
+    <path class="head" d="M441 384L448 387.5L448 380.5Z"/>
+    <path class="line" d="M440 440L157 440"/>
+    <path class="head" d="M153 440L160 443.5L160 436.5Z"/>
+    <path class="line" d="M152 496L435 496"/>
+    <path class="head" d="M439 496L432 492.5L432 499.5Z"/>
+    <path class="line" d="M440 552L731 552"/>
+    <path class="head" d="M735 552L728 548.5L728 555.5Z"/>
+    <path class="line" d="M736 608L1027 608"/>
+    <path class="head" d="M1031 608L1024 604.5L1024 611.5Z"/>
+    <path class="line" d="M1032 744L445 744"/>
+    <path class="head" d="M441 744L448 747.5L448 740.5Z"/>
+  </g>
+  <!-- Step numbers -->
+  <g>
+    <circle class="badge" cx="468" cy="216" r="12"/>
+    <text class="t2 b on" x="468" y="221" text-anchor="middle">1</text>
+    <circle class="badge" cx="1004" cy="272" r="12"/>
+    <text class="t2 b on" x="1004" y="277" text-anchor="middle">2</text>
+    <circle class="badge" cx="468" cy="328" r="12"/>
+    <text class="t2 b on" x="468" y="333" text-anchor="middle">3</text>
+    <circle class="badge" cx="708" cy="384" r="12"/>
+    <text class="t2 b on" x="708" y="389" text-anchor="middle">4</text>
+    <circle class="badge" cx="412" cy="440" r="12"/>
+    <text class="t2 b on" x="412" y="445" text-anchor="middle">5</text>
+    <circle class="badge" cx="180" cy="496" r="12"/>
+    <text class="t2 b on" x="180" y="501" text-anchor="middle">6</text>
+    <circle class="badge" cx="468" cy="552" r="12"/>
+    <text class="t2 b on" x="468" y="557" text-anchor="middle">7</text>
+    <circle class="badge" cx="764" cy="608" r="12"/>
+    <text class="t2 b on" x="764" y="613" text-anchor="middle">8</text>
+    <circle class="badge" cx="912" cy="672" r="12"/>
+    <text class="t2 b on" x="912" y="677" text-anchor="middle">9</text>
+    <circle class="badge" cx="1004" cy="744" r="12"/>
+    <text class="t2 b on" x="1004" y="749" text-anchor="middle">10</text>
+  </g>
+  <!-- Text -->
+  <g>
+    <text class="t2 b ink-2" x="40" y="50">Microsoft</text>
+    <text class="t1 b" x="152" y="95" text-anchor="middle">Microsoft Entra ID</text>
+    <text class="t2 ink-2" x="152" y="116" text-anchor="middle">Work accounts</text>
+    <text class="t1 b" x="440" y="95" text-anchor="middle">Browser</text>
+    <text class="t2 ink-2" x="440" y="116" text-anchor="middle">trendcraft.hu</text>
+    <text class="t2 b ink-2" x="624" y="50">Azure App Service</text>
+    <text class="t1 b" x="736" y="95" text-anchor="middle">Authentication</text>
+    <text class="t2 ink-2" x="736" y="116" text-anchor="middle">The platform's sign-in layer</text>
+    <text class="t1 b" x="1040" y="95" text-anchor="middle">TrendCraft app</text>
+    <text class="t2 ink-2" x="1040" y="116" text-anchor="middle">Python and FastAPI</text>
+    <text class="t2" x="490" y="206">Opens trendcraft.hu</text>
+    <text class="t2" x="982" y="262" text-anchor="end">Sign-in page</text>
+    <text class="t2" x="490" y="318">Chooses Microsoft sign-in</text>
+    <text class="t2" x="686" y="374" text-anchor="end">Redirect to Microsoft</text>
+    <text class="t2" x="390" y="430" text-anchor="end">Work account and password</text>
+    <text class="t2" x="202" y="486">Signed in, back to the portal</text>
+    <text class="t2" x="490" y="542">Arrives with proof of sign-in</text>
+    <text class="t2" x="786" y="598">Request with identity header</text>
+    <text class="t2 ink-2" x="1032" y="666" text-anchor="middle">Reads tenant ID and</text>
+    <text class="t2 ink-2" x="1032" y="687" text-anchor="middle">object ID from the header</text>
+    <text class="t2" x="982" y="734" text-anchor="end">The page, or a refusal</text>
+  </g>
+</svg>
