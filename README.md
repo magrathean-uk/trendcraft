@@ -12,7 +12,7 @@ TrendCraft is a training portal for corporate clients. Users sign in with a Micr
 - **Customer isolation.** PostgreSQL row-level security enforces customer scope for each transaction. The application derives that scope from the user's memberships, and its database role cannot bypass the policies.
 - **Isolation testing.** Integration tests verify that another customer has records before checking those records are inaccessible. The build check validates database policy configuration. Route tests require every new route to be public or covered by an isolation case.
 - **Multi-organisation sign-in.** Azure App Service handles Microsoft Entra ID authentication. TrendCraft identifies each user by tenant ID and object ID, then checks tenant eligibility and customer memberships. When password access is configured, the home page also offers **Admin sign in**.
-- **Customer and staff access.** Users with several memberships can switch between assigned organisations, one at a time. Staff manage memberships and review access events from the Admin page.
+- **Customer and staff access.** Users with several memberships can switch between assigned organisations, one at a time. Staff manage customer assignments and account status in Admin. Operations contains the audit log and data synchronisation controls.
 
 ## Architecture
 

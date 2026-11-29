@@ -58,7 +58,7 @@ flowchart TD
 
 **Allowed organisations.** `PORTAL_ALLOWED_TENANTS` lists the organisations whose people may use the portal at all; empty means nobody. Anyone else gets the refusal page (403) and an audit row (`app/web/gate.py`, `signed_in_caller`). The list is an app setting set from a shell, never logged.
 
-**Memberships.** Staff assign users to customers on the Admin page. Each assignment creates a membership. Users without a membership see the "not yet assigned" page on customer routes. Staff routes check the staff flag separately.
+**Memberships.** Staff open a user in Admin to manage customer memberships and account status. Users without a membership see the "not yet assigned" page on customer routes. Disabled accounts are refused access to protected pages. Staff routes also check the staff flag.
 
 **One customer at a time.** A person with several customers, such as an adviser who works for two firms, still sees one at a time. Which one is stored on their own row in the database, never in a cookie, header or form, and a foreign key lets it name only one of their own memberships. They switch with the organisation switcher in the rail (in the account menu on a phone); the server stores the new choice only if it is one of their memberships and writes an audit row either way. A page only ever shows one customer: a live update drawn for another customer, after a switch in another tab, reloads the whole page instead of mixing the two.
 
@@ -74,7 +74,7 @@ A failed order lookup writes a "detail not found" audit row with the address pat
 
 **Staff.** Staff are people whose user row has the **staff flag**, set only by a command (`python -m app.cli grant-staff`), never through the website. For one transaction at a time, staff pages switch to a database role that may read every customer (`app/db.py`, `switch_to_ops_role`). Anyone else who opens a staff address gets the same "not found" page as for a missing record, and the attempt is audited. Staff forms sent from another website are refused.
 
-**The audit log** records refusals, unassigned visits, failed lookups, staff changes, switches and syncs, without names, email or internet addresses; the event list is in [`database.md`](database.md#the-audit-log). Staff see the newest rows on the Admin page.
+**The audit log** records refusals, unassigned visits, failed lookups, staff changes, switches and syncs, without names, email or internet addresses. Staff see the newest rows in Operations. See [The audit log](database.md#the-audit-log) for the event list.
 
 ## 3. Where the data comes from
 

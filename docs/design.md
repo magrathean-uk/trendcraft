@@ -86,11 +86,9 @@ Point of contact and Programmes.
 
 **Point of contact and My account.** Point of contact returns to the page and link that opened it. Its heading is the contact's name, followed by their role. Get in touch shows Email and Call as action rows. A learner completion enquiry includes the selected record and a prepared email. What to share describes which reference helps the training contact. My account is headed “My account”, with the current organisation where applicable. Account details contains the user's name, access and Support details. Appearance holds Dark mode, Session holds Sign out, and Help and privacy links keep the visitor's origin.
 
-**Admin.** The staff page has the data band; its sync time is in the side column's Data sync section. Main: Waiting for access and With access as
-registers (when the account was seen, an expandable Details link for both identifiers, and the access controls), then the Audit log as one
-register: When, Action (event, outcome, classification), Details (page or starter, record, tenant, object, customer,
-each labelled, identifiers whole). Side: Data sync (state, upstream, portal, synced, the two actions), Records in the
-portal, Changed by the last sync. Every fact, form, live region and permission check is as before.
+**Admin.** The user register links to each user's settings, showing their access status in the list. The detail page contains their customer
+memberships, account status and support identifiers. Staff can disable access and re-enable it from that page.
+**Operations.** This staff page contains the audit log, data synchronisation controls, record counts and the most recent changes.
 
 **The FAQ, Privacy and the system pages.** Signed-in help uses the portal rail. Public help and signed-out pages use the centred sheet. The FAQ groups questions under Signing in and access, Finding records, and Privacy and security. Its help panel offers Email IT helpdesk when an address is configured and Open email draft otherwise. Privacy explains the account and audit data stored, where it appears and when it is deleted. The signed-out and refusal pages give a short explanation and the next action.
 
