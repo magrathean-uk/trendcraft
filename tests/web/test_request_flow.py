@@ -3,6 +3,7 @@
 # What would break without it: the sign-in gate, the audit trail or the staff actions could quietly stop working before the demo.
 import asyncio
 import base64
+import hashlib
 import json
 import os
 import threading
@@ -453,6 +454,94 @@ def test_healthz_reports_the_running_codes_build_file_over_app_version(client, m
     monkeypatch.setattr(health, "BUILD_COMMIT", "0123456789abcdef0123456789abcdef01234567")
     body = client.get("/healthz").json()
     assert list(body) == ["status", "sync_age_s", "version"] and body["version"] == "0123456"
+
+
+def _owner_config():
+    # Synthetic values only; the hash is random bytes, as nothing here signs in.
+    def b64(size):
+        return base64.b64encode(os.urandom(size)).decode()
+    return {"username": "ünï-owner", "salt": b64(16), "password_hash": b64(32), "session_key": b64(32),
+            "tenant_id": str(uuid.uuid4()), "object_id": str(uuid.uuid4())}
+
+
+def _digest(value):
+    canonical = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def _loaded(monkeypatch, raw, marker):
+    monkeypatch.setenv("PORTAL_OWNER_AUTH", raw)
+    if marker is None:
+        monkeypatch.delenv("PORTAL_OWNER_AUTH_REVISION", raising=False)
+    else:
+        monkeypatch.setenv("PORTAL_OWNER_AUTH_REVISION", marker)
+
+
+def test_healthz_confirms_the_loaded_password_configuration_by_nonce(client, monkeypatch):
+    config = _owner_config()
+    digest = _digest(config)
+    reordered = json.dumps(dict(reversed(list(config.items()))))
+    pretty = json.dumps(config, indent=2, ensure_ascii=False)
+    for raw in (json.dumps(config), reordered, pretty):
+        _loaded(monkeypatch, raw, "nonce-1:" + digest)
+        reply = client.get("/healthz")
+        assert reply.status_code == 200
+        assert list(reply.json()) == ["status", "sync_age_s", "version", "password_config_revision"]
+        assert reply.json()["password_config_revision"] == "nonce-1"
+        assert digest not in reply.text
+    # The longest nonce is allowed.
+    _loaded(monkeypatch, json.dumps(config), "a" * 64 + ":" + digest)
+    assert client.get("/healthz").json()["password_config_revision"] == "a" * 64
+
+
+def test_healthz_gives_no_revision_for_stale_invalid_or_legacy_markers(client, monkeypatch):
+    config = _owner_config()
+    stale = dict(config, username="another-owner")
+    digest = _digest(config)
+    cases = [
+        (json.dumps(stale), "n1:" + digest),                       # stale content loaded
+        (json.dumps(config), "n1:" + _digest(stale)),               # expected digest differs
+        (json.dumps(config), digest),                               # legacy bare value
+        (json.dumps(config), "n1"),                                 # no digest
+        (json.dumps(config), "n1:" + digest.upper()),               # digest must be lowercase
+        (json.dumps(config), "n1:" + digest + "0"),
+        (json.dumps(config), "n1:" + digest + "\n"),
+        (json.dumps(config), "a" * 65 + ":" + digest),              # nonce too long
+        (json.dumps(config), ":" + digest),                         # nonce empty
+        (json.dumps(config), "n_1:" + digest),                      # nonce character outside the set
+        (json.dumps(config), "nö1:" + digest),                      # non-ASCII nonce
+        (json.dumps(config), "n1:" + digest.replace(digest[0], "٣", 1)),  # non-ASCII digit
+        (json.dumps(dict(config, extra="x")), "n1:" + _digest(dict(config, extra="x"))),  # matching but invalid config
+        ('{"username": "\\ud800"', "n1:" + digest),                  # malformed JSON
+        ("", "n1:" + digest),
+        (json.dumps(config), ""),
+    ]
+    for raw, marker in cases:
+        _loaded(monkeypatch, raw, marker)
+        reply = client.get("/healthz")
+        assert reply.status_code == 200, marker
+        assert list(reply.json()) == ["status", "sync_age_s", "version"], marker
+    _loaded(monkeypatch, json.dumps(config), None)
+    assert list(client.get("/healthz").json()) == ["status", "sync_age_s", "version"]
+
+
+def test_healthz_never_computes_the_proof_without_the_marker(client, monkeypatch):
+    _loaded(monkeypatch, json.dumps(_owner_config()), None)
+    monkeypatch.setattr(health.owner_auth, "config", lambda: pytest.fail("config read without a marker"))
+    assert client.get("/healthz").status_code == 200
+
+
+def test_healthz_unhealthy_answer_carries_no_revision(client, owner_conn, monkeypatch):
+    config = _owner_config()
+    _loaded(monkeypatch, json.dumps(config), "n1:" + _digest(config))
+    with as_ops(owner_conn):
+        owner_conn.execute("UPDATE sync_status SET synced_at = now() - interval '3 hours'")
+    try:
+        reply = client.get("/healthz")
+        assert (reply.status_code, reply.text) == (503, '{"status":"degraded"}')
+    finally:
+        with as_ops(owner_conn):
+            owner_conn.execute("UPDATE sync_status SET synced_at = now()")
 
 
 def test_the_build_file_is_read_strictly(tmp_path):
