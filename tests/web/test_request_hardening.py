@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app import db, main
 from app.main import create_app
-from tests.test_request_flow import ALLOWED_TENANT, header_for
+from tests.web.test_request_flow import ALLOWED_TENANT, header_for
 
 
 @pytest.fixture

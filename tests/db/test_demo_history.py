@@ -11,7 +11,7 @@ from pathlib import Path
 
 from app.demo_history import LAST_COMPLETION, MONTHS, populate_history
 
-FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
+FIXTURES = Path(__file__).resolve().parent.parent.parent / "fixtures"
 # sha256 of the sorted customer, account manager, person and product identifiers and references, both snapshots with
 # the generated year added. The live database pairs people with directory profiles and portraits by these.
 PEOPLE_SHA256 = "741ebefde9f4d3fedbb379a408bd22ef0f698018b60267d3db11e187370560c0"

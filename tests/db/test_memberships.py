@@ -14,7 +14,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from app import cli, db
 from tests.conftest import as_ops, connect
-from tests.test_db_isolation import customer_tables_from_catalogue
+from tests.db.test_db_isolation import customer_tables_from_catalogue
 
 
 @pytest.fixture

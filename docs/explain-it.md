@@ -20,8 +20,8 @@ Open:
 Every per-table isolation test first proves, through the owner connection, that customer B really has rows in that table, so "A sees none of B's rows" can never pass on an empty table. The build check's 18 rules face 66 deliberately broken copies of the database (a dropped policy, an open policy through an inherited role, a widened expression, a stray grant and so on), and the suite fails unless the check names each one. The route test reads the app's live list of routes, and any route that is neither on the public list nor covered by an isolation case fails the build.
 
 Open:
-- `tests/test_db_isolation.py` lines 93-102 (`b_has_rows`, run before every per-table test).
-- `tests/test_build_check.py` lines 11-201 (`test_the_build_check_names_each_defect`, after the list of defects it runs).
+- `tests/db/test_db_isolation.py` lines 93-102 (`b_has_rows`, run before every per-table test).
+- `tests/db/test_build_check.py` lines 11-201 (`test_the_build_check_names_each_defect`, after the list of defects it runs).
 - `tests/web/test_route_isolation.py` lines 100-113 (`test_route_is_public_or_isolated`: an uncovered route fails).
 
 ## 3. What happens on a pooled connection?
@@ -31,7 +31,7 @@ Both request settings are made "for this transaction only", so they vanish when 
 Open:
 - `migrations/0002_isolation.sql` lines 5-12 (`nullif`, and why it is there).
 - `app/db.py` lines 63-72 (`reset_connection_on_return`).
-- `tests/test_db_isolation.py` lines 289-308 (`test_unassigned_user_after_a_member_on_the_same_pooled_connection_sees_nothing`) and lines 336-356 (`test_the_pool_hands_back_plain_portal_app_connections`).
+- `tests/db/test_db_isolation.py` lines 289-308 (`test_unassigned_user_after_a_member_on_the_same_pooled_connection_sees_nothing`) and lines 336-356 (`test_the_pool_hands_back_plain_portal_app_connections`).
 
 ## 4. Why not filter in the application?
 
@@ -39,7 +39,7 @@ Filtering in the application means every query, now and in future, must remember
 
 Open:
 - `app/data.py` lines 5-7 (`never filter on customer_id`) and lines 63-96 (`_read_orders_with_product_names` joins each order to its own lines and products using customer keys).
-- `tests/test_db_isolation.py` lines 104-116 (`test_customer_a_reads_none_of_customer_bs_rows`).
+- `tests/db/test_db_isolation.py` lines 104-116 (`test_customer_a_reads_none_of_customer_bs_rows`).
 
 ## 5. What if someone adds a table and forgets the policy?
 
@@ -47,7 +47,7 @@ The build check treats every table in every user schema as a customer table unle
 
 Open:
 - `checks/build_check.py` lines 12-17 (`ALLOW_LIST` and the pinned expression), lines 92-95 (`customer_tables`) and lines 136-158 (`every_customer_table_has_the_customer_policy_for_portal_app`, after the forced and any-policy rules).
-- `tests/test_db_isolation.py` lines 18-28 (`customer_tables_from_catalogue`).
+- `tests/db/test_db_isolation.py` lines 18-28 (`customer_tables_from_catalogue`).
 - `check.sh` line 88 (`checks.build_check`, on a fresh database) and line 94 (`pytest`, every suite but the browser one).
 
 ## 6. How does staff see everything without BYPASSRLS?
@@ -68,7 +68,7 @@ Open:
 - `docs/database.md`, section "The audit log".
 - `migrations/0001_tables.sql` lines 137-148 (`CREATE TABLE audit`: no name, email or address column).
 - `app/db.py` lines 228-248 (`write_audit` and `insert_audit`) and lines 260-269 (`classify_not_found`, for staff).
-- `tests/test_audit.py` lines 28-55 (`test_audit_row_survives_a_rolled_back_request_transaction`, then the control case that loses it) and lines 76-80 (`test_audit_keeps_no_names_emails_or_addresses`).
+- `tests/db/test_audit.py` lines 28-55 (`test_audit_row_survives_a_rolled_back_request_transaction`, then the control case that loses it) and lines 76-80 (`test_audit_keeps_no_names_emails_or_addresses`).
 
 ## 8. How are secrets handled?
 
