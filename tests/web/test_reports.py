@@ -9,6 +9,7 @@ import pytest
 
 from app import cli, data, db
 from app.web import charts, formatting, render
+from app.web.routes import reports as reports_module
 from tests.conftest import as_ops, connect, patch_render_page
 from tests.web.conftest import first_id
 
@@ -301,7 +302,7 @@ def test_reports_always_has_the_attendance_section(client, callers, monkeypatch)
     def no_monthly_attendance(page, today):
         return {**real(page, today), "attendance": None}
 
-    monkeypatch.setattr(main, "training_values", no_monthly_attendance)
+    monkeypatch.setattr(reports_module, "training_values", no_monthly_attendance)
     reports = client.get("/reports", headers=callers["A"]).text
     section = reports.split('id="attendance"', 1)[1].split("</section>", 1)[0]
     assert 'class="sheet-empty empty-text"' in section and "No dated completions" in section
