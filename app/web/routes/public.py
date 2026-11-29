@@ -9,7 +9,6 @@ from urllib.parse import parse_qsl, quote
 
 from fastapi import Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
-from starlette.concurrency import run_in_threadpool
 
 from app import identity, owner_auth
 from app.dates import short_date
@@ -31,7 +30,7 @@ def privacy_page(request: Request):
                        **not_found_shell(request))
 
 
-def how_it_works_page(request: Request):
+def faq_page(request: Request):
     helpdesk_email = os.environ.get("PORTAL_HELPDESK_EMAIL", "").strip()
     helpdesk_href = email_action(helpdesk_email)
     if not helpdesk_href:
@@ -52,7 +51,7 @@ def signed_out_page(request: Request):
 def owner_sign_in_page(request: Request):
     if not owner_auth.config():
         raise NotFound()
-    return render_page(request, "system/owner_sign_in.html", page_title="Owner sign-in")
+    return render_page(request, "system/owner_sign_in.html", page_title="Password sign-in")
 
 
 async def owner_sign_in(request: Request):
@@ -62,11 +61,11 @@ async def owner_sign_in(request: Request):
     if not is_same_origin(request):
         raise CrossSiteRequest()
     if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/x-www-form-urlencoded":
-        return render_page(request, "system/owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
+        return render_page(request, "system/owner_sign_in.html", status=400, page_title="Password sign-in", error=True)
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > owner_auth.MAX_BODY:
-            return render_page(request, "system/owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
+            return render_page(request, "system/owner_sign_in.html", status=400, page_title="Password sign-in", error=True)
         body.extend(chunk)
     address = owner_auth.client_address(request)
     try:
@@ -81,13 +80,14 @@ async def owner_sign_in(request: Request):
         if not 1 <= len(username.encode("utf-8")) <= 128 or not 1 <= len(password.encode("utf-8")) <= 1024:
             raise ValueError("Invalid form")
     except (UnicodeError, ValueError):
-        return render_page(request, "system/owner_sign_in.html", status=400, page_title="Owner sign-in", error=True)
+        return render_page(request, "system/owner_sign_in.html", status=400, page_title="Password sign-in", error=True)
     reservation = owner_auth.allow_attempt(address)
-    if not reservation or not await run_in_threadpool(owner_auth.credentials_match, settings, username, password):
-        return render_page(request, "system/owner_sign_in.html", status=401, page_title="Owner sign-in", error=True)
+    account = await owner_auth.check_password(settings, username, password) if reservation else None
+    if account is None:
+        return render_page(request, "system/owner_sign_in.html", status=401, page_title="Password sign-in", error=True)
     owner_auth.forgive_attempt(address, reservation)
     response = RedirectResponse("/", status_code=303, headers=NO_STORE)
-    response.set_cookie(owner_auth.COOKIE, owner_auth.make_session(settings), max_age=owner_auth.LIFETIME,
+    response.set_cookie(owner_auth.COOKIE, owner_auth.make_session(settings, account), max_age=owner_auth.LIFETIME,
                         secure=True, httponly=True, samesite="strict", path="/")
     return response
 

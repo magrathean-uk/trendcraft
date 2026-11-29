@@ -1,7 +1,6 @@
 /* The questions on the FAQ page: they open independently and keep their answers close to their labels.
-   Used by the FAQ page (how_it_works.html).
+   Used by the FAQ page (templates/pages/faq.html).
    Without it the questions lose their spacing and the arrow of an open question does not turn. */
-/* FAQ questions keep the answers close to their labels and open independently. */
 .faq-section .sheet-title { display: flex; align-items: center; gap: var(--s2); }
 .faq-questions > .sheet-disclosure:first-child { border-top: 0; }
 .faq-question > summary { color: var(--text); }

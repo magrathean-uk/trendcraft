@@ -2,13 +2,16 @@
 # What uses it: the platform's health probe and infra/ scripts (/healthz), and the request-flow tests.
 # What would break without it: the platform could not tell a working app from a broken one, and a deploy could not confirm which commit is running.
 
+import hashlib
+import hmac
+import json
 import logging
 import os
 import re
 
 from fastapi.responses import JSONResponse
 
-from app import db
+from app import db, owner_auth
 from app.paths import REPO_ROOT
 from app.web.render import NO_STORE
 
@@ -45,8 +48,30 @@ def app_version():
     return (os.environ.get("APP_VERSION", "") or "unknown")[:7]
 
 
+REVISION_PATTERN = re.compile(r"([A-Za-z0-9-]{1,64}):([0-9a-f]{64})")
+
+
+def password_config_revision():
+    """The nonce of PORTAL_OWNER_AUTH_REVISION ('<nonce>:<SHA-256>') when the sign-in configuration this process
+    actually loaded is valid and its canonical JSON hashes to that digest; otherwise None. The digest never leaves."""
+    marker = os.environ.get("PORTAL_OWNER_AUTH_REVISION")
+    if not marker:
+        return None
+    try:
+        found = REVISION_PATTERN.fullmatch(marker)
+        if found is None or owner_auth.config() is None:
+            return None
+        canonical = json.dumps(json.loads(os.environ["PORTAL_OWNER_AUTH"]), sort_keys=True,
+                               separators=(",", ":"), ensure_ascii=True).encode("ascii")
+        actual = hashlib.sha256(canonical).hexdigest().encode("ascii")
+        return found.group(1) if hmac.compare_digest(actual, found.group(2).encode("ascii")) else None
+    except Exception:  # whatever is wrong with the setting, health must still answer
+        return None
+
+
 def healthz():
-    """200 only when the database answers within 3 seconds and the last sync is under 2 hours old."""
+    """200 only when the database answers within 3 seconds and the last sync is under 2 hours old. A healthy answer also
+    names the confirmed password configuration revision when the loaded configuration matches the private digest."""
     try:
         age = db.read_sync_age_seconds()
     except Exception as problem:  # a missing setting or a pool that cannot open is just "degraded"
@@ -54,4 +79,8 @@ def healthz():
         age = None
     if age is None or age >= HEALTHY_SYNC_AGE_SECONDS:
         return JSONResponse({"status": "degraded"}, status_code=503, headers=NO_STORE)
-    return JSONResponse({"status": "ok", "sync_age_s": age, "version": app_version()}, headers=NO_STORE)
+    body = {"status": "ok", "sync_age_s": age, "version": app_version()}
+    revision = password_config_revision()
+    if revision is not None:
+        body["password_config_revision"] = revision
+    return JSONResponse(body, headers=NO_STORE)

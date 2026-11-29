@@ -13,31 +13,41 @@
 | `app/static/css/reports.css`, `programmes.css`, `people.css` | What Reports, the programme page, People and the person page add: their register columns, the roster's frosted labels, the live search field. |
 | `app/static/css/sign-in.css` | The public sign-in page only. |
 | `app/static/css/motion.css` | Every animation and transition, including page-to-page crossfades. |
-
-base.html links the stylesheets in the order above (tokens first, motion last) and the order is the cascade; system/sign_in.html links only `tokens.css` and `sign-in.css`. A new file needs its link tag, which the lint checks for.
+| `app/web/stylesheets.py` | The one ordered list of those files (`BUNDLES`) and the two bundles built from it when the app starts. |
 | `app/static/transitions.js` | Runs before first paint, coordinates page arrival and restores focus to the selected record on return. |
 | `app/static/app.js` | Digit roll, account menu, the theme switch, sync ages, chart draw-in, the organisation switcher's keys and the live staff page. |
 | `app/templates/partials/_parts.html` | The skeleton's shared macros: `page_head` (`alone=true` is the service band), `figures`, `sheet_section`, `sheet_action`, `sheet_empty`, `audit_row`, `status`, `meter`, `point_of_contact`, `theme_control`, and small pieces such as an identifier shown whole, a pound amount and the sync note. |
 | `app/templates/partials/_record_rows.html` | The order register shared by Overview and Orders. |
 | `app/templates/partials/_activity.html` | The twelve-month chart shared by Overview, Orders and Reports. |
 | `app/templates/partials/_icons.html` | The icon set as an inline SVG sprite (licence in `app/static/icons-licence.txt`). |
+| `app/templates/partials/_head.html` | The head tags both page skeletons share: title, description, `theme-color` and icons. |
 | `app/templates/base.html` | The skeleton every signed-in page extends: rail, band, worksheet, tab bar, account menu. |
 | `app/templates/system/sign_in.html` | The public sign-in page, which does not extend `base.html`. |
 
-Values arrive from the page modules in `app/web` already formatted (see `app/web/formatting.py`) (dates as dd/MM/yy, pounds, labels in sentence case), so the templates only lay them out.
+The stylesheets are served as two bundles, each one request with a fingerprinted address: `portal.css` joins the files in the order above (tokens first, motion last), which is the cascade, and `sign-in.css` joins only `tokens.css` and `sign-in.css`. A new stylesheet is added to `BUNDLES` and nowhere else; the lint fails if a file under `app/static/css` is in no bundle.
+
+Values arrive from the page modules in `app/web` already formatted (`app/web/formatting.py`, dates as 15 Nov 2026, pounds, labels in sentence case), so the templates only lay them out.
 
 ## What each page holds
 
+<img src="img/screens/orders.png" width="100%" alt="Orders: the list of orders with course, reference, date, status and total, beside a chart of orders placed by month and course.">
+
+<img src="img/screens/people.png" width="100%" alt="People: search, organisation contacts and learners grouped by role, beside a count of learners by role.">
+
+<img src="img/screens/reports.png" width="100%" alt="Reports: the two running programmes with completions, days left, attendance and score, beside completions across programmes by month and average attendance by completion month.">
+
+*Orders, People and Reports below the band, for the invented customer Larkspur & Vane LLP: the main column of 8 and the side column of 4, ruled from line to line.*
+
 **Figures.** Overview: In progress, Completed (n of n), Average attendance, Days left. Orders: Orders, Open, Total value, Paid.
-  An order: Order total, Ordered, Order items, Booked units. Reports: Programmes, Enrolments, Completion, Learners.
+  An order: Order total, Ordered, Status, Booked units. Reports: Programmes, Enrolments, Completion, Learners.
   People: People, Contacts, Learners, Roles across the organisation. A programme: Enrolled, Completed (n of n), Average attendance, then Days
   left while it runs or Average score once it has finished. A learner: Enrolments, Completed (n of n), Average
   attendance, Average score; an organisation contact has no enrolments, so the same four read 0 and "-" with "Not
   recorded" rather than invent a number. Courses: Courses, Booked units, Programmes, List prices. A course: List
-  price, Booked units (orders not cancelled), Orders, Programmes. Admin: Customers, With access, Waiting, Changed by
-  the last sync (the last three are replaced in place as the staff page brings itself up to date). Overview's Average attendance opens `/reports#attendance`.
+  price, Booked units (orders not cancelled), Orders, Programmes. Admin: Customers, With access, Waiting, Changed
+  (by the last sync; the last three are replaced in place as the staff page brings itself up to date). Overview's Average attendance opens `/reports#attendance`.
 
-**Registers.** Orders and Overview's recent orders share fixed widths: Course, Reference 120px, Booked 96px, Status 108px, Total 88px, chevron 40px. Orders is one register with "Open n" and "Closed n" group rows. Below 1024px a row stacks into course, then reference and date on the left with total and status on the right. The training pages use the same widths where a value repeats:
+**Registers.** Every list of orders shares fixed widths: Course, Reference 120px, Ordered 120px, Status 108px, Total 88px, chevron 40px. Orders is one register with "Open" and "Closed" group rows; the counts are in the figures. Below 1024px a row stacks into course, then reference and date on the left with total and status on the right. The training pages use the same widths where a value repeats:
 
 - Programme roster: flexible Learner and Role columns beside fixed space for completion or status, attendance and score.
   Group rows show either the status or the role with its counts. When the register has room for columns, its frosted
@@ -115,7 +125,7 @@ The speeds are the ladder in [`DESIGN.md`](../DESIGN.md#motion).
   "Waiting for access" and arrives in "With access"; a person whose ticks change elsewhere flashes), new rows slide in at the top, changed rows flash a 10% tint, and the sync
   time is replaced with a short fade. The audit list keeps the newest 12 rows; it asks for new ones every five
   seconds while the page is visible, and they slide in at the top on their own. Under reduced motion a row that
-  changes place fades in where it now is. Every sync age (here, and on the "Sync overdue" line) is replaced with the same short
+  changes place fades in where it now is. Every sync age (here, and on the overdue line) is replaced with the same short
   fade when it ticks over, never rewritten in place. The record counts roll like every other stat value. Without JavaScript the same forms post and the page reloads.
 
 Motion uses `transform` and `opacity` apart from the short native Support details fold and browser-managed title
@@ -146,9 +156,11 @@ It fails, naming the file and line, on:
 - a `:hover` rule outside `@media (hover: hover) and (pointer: fine)`;
 - `100vh` (use `dvh`);
 - emoji anywhere, and an exclamation mark in visible template text (including `title`, `alt` and `aria-label`);
-- a `theme-color` meta whose colour is not `--chrome-light` or `--chrome-dark` from `tokens.css`
+- a `theme-color` meta whose colour is not one of the `--chrome-` tokens in `tokens.css`
   (the browser cannot read a CSS variable there, so this is the one place a template names a colour);
-- an SVG corner radius (`rx`, `ry`) other than the radius tokens (icon drawings excepted);
+- a rounded SVG data mark (`rx` or `ry` other than 0; icon drawings excepted);
+- an animation started from a script (all motion lives in `motion.css`);
+- a stylesheet under `app/static/css` that is in no bundle, or a bundle that does not start with `tokens.css`;
 - `text-overflow: ellipsis`, a line clamp, or an ellipsis typed into a template, a script or a value formatted in
   `app/web`;
 - anything in `tokens.css` that is not a token definition.
@@ -156,9 +168,10 @@ It fails, naming the file and line, on:
 ## What the browser suite checks
 
 `tests/browser/` starts the real app with the local identity shim and a throwaway test database. It opens every
-page as the appropriate customer, staff user or signed-out visitor. The page sweep uses seven layout cases per page
-across Chromium, WebKit and Firefox, covering 390, 820 and 1440px in both light and dark. It uses five first-click
-cases per page and checks reduced motion on all three engines. Use `pytest -k` to run just the matching cases.
+page as the appropriate customer, staff user or signed-out visitor. The page sweep checks each page in a chosen set of
+engine, width and theme combinations across Chromium, WebKit and Firefox at 390, 820 and 1440px, so that every engine
+sees both themes and every width is checked in both; it also checks first clicks on a set of engines and widths, and
+reduced motion on all three engines (`tests/browser/test_page_sweep.py`). Use `pytest -k` to run just the matching cases.
 
 The browser suite checks for sideways scroll, clipped or shortened
 text, no console or network error, no layout shift after load, text contrast, clickable targets and response to the first
@@ -170,11 +183,11 @@ of the lines, every twelve-month chart in one row), the small capitals reach 4.5
 page transitions run in both directions, the charts draw in once, and the staff
 page updates in place. The page sweep runs one browser per thread.
 
-The clipped-text check (`CLIPPED_TEXT` in that file) fails a page if the document scrolls sideways, or if any visible
+The clipped-text check (`CLIPPED_TEXT` in `tests/browser/probes.py`) fails a page if the document scrolls sideways, or if any visible
 element holding text is wider than its box (`scrollWidth > clientWidth + 1`), is taller than a box that clips
 downwards, has `text-overflow: ellipsis` or a line clamp, or has an ellipsis in its text. It also runs with the
 account menu open and on the staff page after a sync, at 1440px and at 390px.
 
 ## Seeing it
 
-Run the portal locally as the [README](../README.md#click-through-it) describes. Use `/local/switch/client` and `/local/switch/staff` to switch users and the Dark mode switch in My account to change theme. `./check.sh` saves screenshots to `artifacts/screenshots` (set `DESIGN_SCREENSHOTS` to put them elsewhere).
+Run the portal locally as the [README](../README.md#run-it-locally) describes. Use `/local/switch/client` and `/local/switch/staff` to switch users and the Dark mode switch in My account to change theme. `./check.sh` saves screenshots to `artifacts/screenshots` (set `DESIGN_SCREENSHOTS` to put them elsewhere).

@@ -4,7 +4,7 @@ The decisions that shape TrendCraft, each with its reason, grouped by area. A de
 
 ## Structure
 
-- **Flat layout** (`app/`, `migrations/`, `demo_data/`, `checks/`, `tests/`, `infra/`, `tools/`, `docs/`), and every source file opens with three lines on what it is for, what uses it and what breaks without it. A reader finds any file in two steps and knows why it exists.
+- **Top-level folders `app/`, `migrations/`, `demo_data/`, `checks/`, `tests/`, `infra/`, `tools/`, `docs/`, with one module per area under `app/web/routes`, one template folder per kind and one test folder per suite**, and every source file opens with three lines on what it is for, what uses it and what breaks without it. A reader finds any file in two or three steps and knows why it exists.
 - **Plain SQL migrations** applied in name order by `app/cli.py`, with no migration framework, and an applied file is never edited. Fewer moving parts to explain, and deployed databases depend on exactly what was applied.
 - **Pinned dependencies** in `requirements.txt`, test tools in `requirements-dev.txt`. Installs are reproducible.
 - **Gunicorn runs `uvicorn_worker.UvicornWorker`.** `uvicorn.workers` is deprecated in the pinned uvicorn.
@@ -35,7 +35,12 @@ The decisions that shape TrendCraft, each with its reason, grouped by area. A de
 - **Microsoft Graph permission IDs are read from Graph, and the registration script re-checks them on every run.** IDs written from memory were wrong once.
 - **The account photo uses delegated `User.Read`, not `ProfilePhoto.Read.All`.** It reads only the signed-in person's own photo; the route takes no parameter.
 - **The account photo uses an opaque address tag derived from the session credential.** Some browsers reuse decoded images across cookie changes, so each sign-in needs its own address. The bare address and failed requests use no-store.
-- **A separate owner password route at `/owner/sign-in`.** The verifier and session key live in Key Vault, credentials go only to this site in a form post, and without the configured secret no owner session is accepted.
+- **People portraits may stay in the browser for five minutes** (private, Vary: Cookie); misses and refusals stay no-store, so a refusal looks the same as an unknown person.
+- **A separate password route at `/owner/sign-in`, off unless configured.** Staff can get in without Microsoft sign-in. The verifiers and session key live in one Key Vault setting, credentials go only to this site in a form post, and without the setting no password session is accepted.
+- **The password setting may hold the owner's account and up to four more, each its own tenant ID and object ID, with no usernames in the repository.** Each person shows as a separate account on Admin, and a session is signed for one account only, so removing an account ends its sessions while the others stay signed in.
+- **The password form limits attempts to five per address in 15 minutes.** Requests that reach a verifier run one hash, even when the username is unknown. Two verifications can run at once and up to eight requests can wait on the event loop.
+- **Password sessions last up to three hours.** A change to the session signature version requires password users to sign in again.
+- **Password setup waits for confirmation from the running app.** The health response can include a per-run revision only after the intended, valid password settings have loaded.
 - **Public pages (`/`, the FAQ at `/faq` and `/how-it-works`, Privacy, signed out, static files and `/healthz`) are excluded from the sign-in redirect.** They must work before sign-in.
 - **The sign-in registration is named TrendCraft and found again by its tag; a new one is created by one Graph call carrying its tag, redirect, permissions and privacy address.** An interrupted run cannot leave an untagged registration that a retry would duplicate.
 - **Smoke tests send a browser user agent, and the sign-in scripts restart the app after changing settings.** App Service redirects only browsers, and applies new sign-in settings only after a restart.
@@ -46,11 +51,11 @@ The decisions that shape TrendCraft, each with its reason, grouped by area. A de
 - **With no stored choice, the earliest granted membership is used.** Every person lands where they did before the switcher existed.
 - **Switching is a form post checked like the staff forms; a refused switch gets the not-found page and an audit row.** The browser can ask, never decide.
 - **A staff change to a person's access locks that person's user row first and writes its audit rows in the same transaction.** A removal waits for a page already being built, and a change and its record commit together.
-- **Migrations from `0003` lock their tables in a live request's order, with a five-second lock timeout.** An upgrade waits for running requests instead of deadlocking, and fails cleanly if a lock is held too long.
+- **Migrations from `0003` on run with a five-second lock timeout; those that touch the access tables (`0003`, `0004`) lock them first in a live request's order.** An upgrade waits for running requests instead of deadlocking, and fails cleanly if a lock is held too long.
 - **The contractor mark is a label on the user row that grants nothing and appears in no policy.** Staff can see who is external without a second access model.
 - **The staff flag is set only by an operator command.** Nobody can make themselves staff through the website.
 - **Staff routes check staff first (404 to everyone else), then the cross-site rule (403); a staff post needs `Sec-Fetch-Site: same-origin` or a matching Origin.** A non-staff caller learns nothing, and another website cannot submit staff forms.
-- **Another customer's record and a missing one give the same not-found page, byte for byte, and the not-found page has no navigation.** Probing reveals nothing; the staff audit page classifies each attempt instead.
+- **Another customer's record and a missing one give the same not-found page, byte for byte for the same person; a signed-in person keeps their own rail, built only from who is asking, and the organisation switcher is left out.** Probing reveals nothing; the staff audit page classifies each attempt instead.
 - **Refusal and "not yet assigned" pages are shown in place at the address asked for.** There is nothing to redirect around.
 
 ## Data and sync
@@ -87,10 +92,10 @@ The design system itself is in [`DESIGN.md`](../DESIGN.md); these are the choice
 - **Reports draws bars only.** The data has no time series, so a line chart would be decoration.
 - **Staff forms work without JavaScript; with it they post in the background, update the page in place and never resubmit after an uncertain outcome.** A save that may have committed is shown as saved, not sent twice.
 - **The audit list shows the newest 12 rows and asks for new ones every five seconds while the page is visible.** Staff see probes as they happen without the page growing.
-- **Dates are dd/MM/yy and times HH:mm everywhere.** One format on every page.
+- **Dates are written 15 Nov 2026 in registers and 15 November 2026 in sentences, times on the 24-hour clock.** One format on every page (app/dates.py).
 - **A page only ever shows one customer: every signed-in page carries its customer, a reply drawn for another reloads the page, and a switch never crossfades.** Two customers' data never share the screen, even for a moment.
 - **Help pages use made-up examples, checked against every customer's records.** A shared page must not show one customer's references.
 - **The public help page is the FAQ at `/faq`; `/how-it-works` still answers.** Old links keep working.
-- **When the last sync is more than two hours old, one "Sync overdue" line runs across the top of the worksheet.** A stamp on every page head repeated itself; the warning appears only when it matters.
+- **When the last sync is more than two hours old, one plain "Records may be out of date" line runs across the top of the worksheet.** A stamp on every page head repeated itself; the warning appears only when it matters.
 - **Use representative browser combinations for the page sweep.** Every page still gets layout, first-click and reduced-motion checks across all three engines. Run focused tests during a fix and `./check.sh` for a release.
 - **Use title-only headers for the five main sections and keep actions and status with the records they describe.** People search distinguishes pointer and keyboard focus, and record returns restore the originating page, controls and filters.

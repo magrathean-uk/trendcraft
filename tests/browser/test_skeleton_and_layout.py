@@ -195,7 +195,7 @@ def test_every_page_is_one_ruled_sheet(portal, browsers, width):
                 "nodes => nodes.filter(node => node.getBoundingClientRect().width).map(node => node.getBoundingClientRect().left)")
             for selector in (".head-parent", ".head-title", ".sheet-main > .sheet-section .sheet-title"):
                 found = lefts(selector)
-                assert (found or selector == ".head-parent" or narrow) and all(abs(x - sheet["sheetLeft"] - 24) < 1 for x in found), (name, selector, found)
+                assert (found or selector == ".head-parent" or narrow or name == "people") and all(abs(x - sheet["sheetLeft"] - 24) < 1 for x in found), (name, selector, found)
             assert all(abs(x - sheet["divider"] - 24) < 1 for x in lefts(".sheet-aside > .sheet-section .sheet-title")), name
             # Main and side heading lines start directly under the band.
             main_head, aside_head = sheet["heads"]

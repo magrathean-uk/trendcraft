@@ -1,6 +1,6 @@
-{#- Explains what TrendCraft records about an account and when it is deleted.
+{#- Explains what TrendCraft records about an account, the photos, cookies and providers it uses, and when data is deleted.
     Rendered by privacy_page, with an optional return link to the visitor's account.
-    Without it visitors could not see what account information the portal keeps. -#}
+    Without it visitors could not see what account information the portal keeps or who handles it. -#}
 {% extends "base.html" %}
 {% from "partials/_parts.html" import page_head, sheet_section, sheet_action %}
 
@@ -13,18 +13,34 @@
 <div class="sheet-main">
   {% call sheet_section("What we store", "privacy-stored", section_id="stored") %}
     <div class="sheet-prose">
-      <p>{{ product_name }} stores your Organisation ID and Account ID from your Microsoft sign-in. It also stores your first and last visit, whether you are staff and the client organisations you can access.</p>
-      <p id="audit-entry">The audit log records refused access, unavailable pages, staff actions and data updates. An entry can include the two IDs, the page address and the time.</p>
+      <p>{{ product_name }} stores your Organisation ID and Account ID, taken from your Microsoft sign-in or, for a password account, from its configuration. It also stores your first and last visit, whether you are staff, whether staff have marked you as a contractor, the client organisations you can access and the one you are working in.</p>
+      <p id="audit-entry">The audit log records refused access, visits before access is assigned, records not found, staff actions, organisation switches and data updates. An entry can include the two IDs, the organisation you were working in, the kind of page, the record ID asked for and the time.</p>
     </div>
   {% endcall %}
   {% call sheet_section("What we do not store", "privacy-not-stored", section_id="not-stored") %}
     <div class="sheet-prose">
-      <p>The name from your sign-in is shown on screen but not saved in your account or the audit log. Your sign-in email address is not stored either, and does not decide what you can access. {{ product_name }} does not store your IP address. Contact and learner records can include their own names and email addresses.</p>
+      <p>The name from your sign-in is shown on screen but not saved in your account or the audit log. Your sign-in email address is not stored either, and does not decide what you can access. The password form uses a 15-minute window to limit sign-in attempts by IP address. {{ product_name }} keeps this data in memory only. Contact and learner records can include their own names and email addresses.</p>
+      <p>If you use Microsoft sign-in, the hosting platform keeps the sign-in tokens issued for your session while you are signed in, which include your name and email address. {{ product_name }} uses them only to fetch your account photo. A password account involves no Microsoft token or photo.</p>
     </div>
   {% endcall %}
   {% call sheet_section("Where it appears", "privacy-where", section_id="where") %}
     <div class="sheet-prose">
       <p>Your two IDs are under Support details in My account. Staff can see account access and audit entries in Admin.</p>
+    </div>
+  {% endcall %}
+  {% call sheet_section("Photos", "privacy-photos", section_id="photos") %}
+    <div class="sheet-prose">
+      <p>With Microsoft sign-in, your account photo is fetched from Microsoft when a page needs it and is not stored by {{ product_name }}. Your browser may keep it for up to an hour. The portraits on People belong to the invented learners and contacts, and are stored with their records.</p>
+    </div>
+  {% endcall %}
+  {% call sheet_section("Cookies", "privacy-cookies", section_id="cookies") %}
+    <div class="sheet-prose">
+      <p>Microsoft sign-in sets the cookies that keep you signed in. The password sign-in, used only by accounts set up for it, sets one cookie that lasts three hours. If you choose light or dark mode, a theme cookie keeps that choice for a year. {{ product_name }} sets no other cookies and uses no analytics or advertising. Some pages remember a view choice in your browser tab until you close it.</p>
+    </div>
+  {% endcall %}
+  {% call sheet_section("Who handles it", "privacy-providers", section_id="providers") %}
+    <div class="sheet-prose">
+      <p>{{ product_name }} runs on Microsoft Azure in the UK West region, where its database and secrets are kept. Microsoft also handles sign-in and supplies your account photo. Visits to trendcraft.hu pass through Cloudflare, which passes them on to Azure.</p>
     </div>
   {% endcall %}
   {% call sheet_section("Deletion", "privacy-deleted", section_id="deletion") %}

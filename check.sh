@@ -100,8 +100,9 @@ design_lint() {
 }
 
 explain_it_pointers() {
-  step "Explain-it pointers: each cited line range still holds what it names"
+  step "Explain-it and security pointers: each cited line range still holds what it names"
   "$PYTHON" -m checks.explain_it_pointers
+  "$PYTHON" -m checks.explain_it_pointers docs/security.md
 }
 
 design_browser_suite() {
