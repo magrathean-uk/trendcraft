@@ -8,7 +8,7 @@ import uuid
 from html import unescape
 
 from app import data, db
-from app.main import orders_values
+from app.web.routes.orders import orders_values
 from tests.conftest import as_ops, connect
 from tests.web.conftest import ALLOWED_TENANT, first_id, header_for, object_id_in
 
