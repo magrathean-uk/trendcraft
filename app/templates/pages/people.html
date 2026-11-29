@@ -1,6 +1,8 @@
 {#- People: the customer's organisation contacts and learners as one register with a live search, and learners by
     role in the side column. Rendered by people_page in app/web/routes/people.py with the customer's own people only.
-    app.js replaces the four data-people regions as the visitor types; without JavaScript the form submits as usual.
+    app.js narrows the rows already on the page the moment the visitor types (each row's data-search holds the name and
+    role it matches on), then replaces the data-people regions with the server's own rendering; without JavaScript the
+    form submits as usual.
     The figures carry the totals; the tabs and groups count people only while a search narrows them, and a group the
     search empties is left out. Inside a role group the group row names the role, so the rows do not repeat it and,
     at full width, the register has no Role column; a contact's role is the second line under their name. -#}
@@ -36,7 +38,7 @@
       <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
       <input id="people-search" type="search" name="q" value="{{ query }}" placeholder="Search by name or role" autocomplete="off">
       <span class="people-search-clear" data-people-clear{% if not (query or role) %} hidden{% endif %}>
-        {%- if query or role %}<a class="text-link press learning-search-clear" href="{{ clear_href }}">Clear</a>{% endif %}
+        <a class="text-link press learning-search-clear" href="{{ clear_href }}">Clear</a>
       </span>
       <button class="text-link press people-search-submit" type="submit">Search</button>
       {%- if view != "all" %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
@@ -46,7 +48,7 @@
     <div class="people-filters" data-people-filters{% if not role %} hidden{% endif %}>
       {%- if role %}<p class="sheet-quiet people-role-filter"><strong>{{ role_count }}</strong> with role {{ role }}</p>{% endif %}
     </div>
-    <div data-people-results>
+    <div data-people-results data-people-empty="{{ 'people' if view == 'all' else sections[0].title | lower }}">
       {%- if query and not shown %}
       <p class="sheet-empty empty-text"><span>No matching {{ "people" if view == "all" else sections[0].title | lower }}.</span></p>
       {%- else %}
@@ -60,7 +62,7 @@
           {%- if section.people %}
           <ul class="people-rows" role="list">
             {%- for person in section.people %}
-            <li><a class="register-row learning-person-row press record-return-target" href="{{ person.href }}" id="{{ person.target }}">
+            <li><a class="register-row learning-person-row press record-return-target" href="{{ person.href }}" data-search="{{ person.name }} {{ person.job_title or '' }}" id="{{ person.target }}">
               <span class="people-name">{% if portraits %}<span class="people-portrait" aria-hidden="true">{% if person.portrait %}<img class="people-portrait-photo" src="{{ person.portrait }}" alt="" width="32" height="32" loading="lazy">{% endif %}</span>{% endif %}<span class="sheet-row-title vt-title" data-vt-title>{{ person.name }}</span></span>
               {%- set in_role_group = section.role_group and view == "all" %}
               {%- if in_role_group %}

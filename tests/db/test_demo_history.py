@@ -76,7 +76,7 @@ def test_generated_learners_have_distinct_ordinary_names():
             assert max(first_names.values()) <= 2, first_names.most_common(2)
         for person in added["learners"]:
             first, last = person["full_name"].lower().split(" ", 1)
-            assert person["email"] == f"{first}.{last}@training.example.invalid"
+            assert person["email"] == f"{first}.{last}@demo.example.invalid"
 
 
 def by_customer(crm, added):

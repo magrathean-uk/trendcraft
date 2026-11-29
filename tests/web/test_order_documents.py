@@ -42,11 +42,11 @@ def test_heading_and_title_follow_the_status(status, heading):
 
 def test_the_head_names_the_account_manager_when_one_is_recorded():
     manager = {"full_name": "Priya Raman", "job_title": "Senior Account Manager",
-               "email": "priya.raman@training.example.invalid", "phone": "020 7946 0381"}
+               "email": "priya.raman@demo.example.invalid", "phone": "020 7946 0381"}
     wordmark, contact = order_documents.supplier(manager)
     assert wordmark.getPlainText() == "TrendCraft"
     assert [line.getPlainText() for line in contact] == [
-        "Priya Raman, Senior Account Manager", "priya.raman@training.example.invalid", "020 7946 0381"]
+        "Priya Raman, Senior Account Manager", "priya.raman@demo.example.invalid", "020 7946 0381"]
     assert order_documents.supplier(None)[1] == []
     assert order_documents.supplier({**manager, "job_title": "", "phone": None})[1][0].getPlainText() == "Priya Raman"
     pdf = order_documents.render_order_document({"name": "Larkspur and Vane LLP", "city": "Leeds"},

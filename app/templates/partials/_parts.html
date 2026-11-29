@@ -63,17 +63,17 @@
 {%- endmacro %}
 
 {#- The page head holds the title, meta and an optional context line. On a record page, pass back=(href, label)
-    or crumbs for the link back. The caller, if any, is the meta line.
+    or crumbs for the link back; back_icon=true shows that link as its chevron alone. The caller, if any, is the meta line.
     The band has two forms and only two: a data page follows the head with the four figures; a service page (My
     account, Point of contact, How it works, Privacy, the signed-out and refusal pages) passes alone=true, and the
     band ends on its edge directly under the head. -#}
-{% macro page_head(title, parent=none, back=none, crumbs=none, transition=false, meta=none, alone=false, parent_link=none) -%}
+{% macro page_head(title, parent=none, back=none, crumbs=none, transition=false, meta=none, alone=false, parent_link=none, back_icon=false) -%}
 <header class="head{% if alone %} head-alone{% endif %}" data-page-header>
   <div class="head-text">
     {%- if crumbs or back or parent or parent_link %}
     <p class="head-parent">
-      {%- if crumbs %}{{ back_link(crumbs[-1][0], crumbs[-1][1]) }}
-      {%- elif back %}{{ back_link(back[0], back[1]) }}
+      {%- if crumbs %}{{ back_link(crumbs[-1][0], crumbs[-1][1], back_icon) }}
+      {%- elif back %}{{ back_link(back[0], back[1], back_icon) }}
       {%- else %}<span>{{ parent }}</span>{% endif -%}
       {%- if parent_link %}<span aria-hidden="true">&nbsp;·&nbsp;</span><a class="text-link press head-meta-link" href="{{ parent_link[0] }}"><span class="visually-hidden">Course </span>{{ parent_link[1] }}</a>{% endif -%}
     </p>
@@ -280,9 +280,11 @@
 {{ parts[0] }}{% if parts | length > 1 %}&nbsp;· <span class="nowrap">{{ parts[1] }}</span>{% endif %}
 {%- endmacro %}
 
-{#- The back link at the top of a detail page; its label names the page it returns to. -#}
-{% macro back_link(href, label) -%}
-<a class="back-link press" href="{{ href }}"><svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>{{ label }}</span></a>
+{#- The back link at the top of a detail page; its label names the page it returns to. icon_only keeps the chevron
+    and the 44px target and leaves the label to assistive technology (the link's accessible name), for a page
+    whose own title already says where the reader is. -#}
+{% macro back_link(href, label, icon_only=false) -%}
+<a class="back-link press" href="{{ href }}"{% if icon_only %} style="min-width: var(--hit)"{% endif %}><svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-left"/></svg><span{% if icon_only %} class="visually-hidden"{% endif %}>{{ label }}</span></a>
 {%- endmacro %}
 
 {#- Records may be stale: one plain line at the top of the worksheet, shown only when the last sync is more than two

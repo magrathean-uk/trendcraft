@@ -4,6 +4,7 @@
 
 import json
 import os
+import re
 import uuid
 from datetime import date
 from decimal import Decimal
@@ -17,6 +18,13 @@ DEMO_DATA_DIR = REPO_ROOT / "demo_data"
 SNAPSHOTS = (1, 2)
 SYNC_LOCK_ID = 7_301_126  # any fixed number; every reconcile takes this advisory lock
 LONGEST_DIFF_KEPT = 40
+DEMO_EMAIL_DOMAIN_SETTING = "PORTAL_DEMO_EMAIL_DOMAIN"
+PLACEHOLDER_LABEL = "Placeholder address"
+DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+# Domains reserved for documentation and testing (RFC 2606, RFC 6761): what the demo files held before re-homing.
+RESERVED_DOMAINS = ("example.com", "example.net", "example.org")
+RESERVED_SUFFIXES = (".example", ".invalid", ".test", ".localhost", *("." + d for d in RESERVED_DOMAINS))
+EMAIL_TABLES = ("account_managers", "people")
 
 # Parents before children, so inserts never point at a missing row.
 TABLE_ORDER = ("customers", "account_managers", "people", "products", "orders", "order_lines", "programmes", "enrolments")
@@ -51,6 +59,40 @@ def load_snapshot(number):
     return crm, learning
 
 
+class DemoEmailDomainError(ValueError):
+    """PORTAL_DEMO_EMAIL_DOMAIN is set but is not a domain name. The message never holds the value."""
+
+
+def demo_email_domain():
+    """The optional private domain for invented demo addresses, from PORTAL_DEMO_EMAIL_DOMAIN: None when unset
+    or blank, otherwise a lower-case DNS name of at least two letter-digit-hyphen labels. Anything else stops
+    the run, and the error does not repeat the value."""
+    value = os.environ.get(DEMO_EMAIL_DOMAIN_SETTING, "").strip()
+    if not value:
+        return None
+    domain = value.lower()
+    labels = domain.split(".")
+    if (len(domain) > 253 or len(labels) < 2 or not all(DNS_LABEL.fullmatch(label) for label in labels)
+            or labels[-1].isdigit()):
+        raise DemoEmailDomainError(f"{DEMO_EMAIL_DOMAIN_SETTING} is not a valid domain name")
+    return domain
+
+
+def rehome_email(email, domain):
+    """An invented address at the tenant domain, with its local part kept. Empty values, values with no
+    local part or no @, and every value when no domain is set are returned as they were."""
+    if domain is None or not email or not email.strip():
+        return email
+    local, at, _old_domain = email.strip().rpartition("@")
+    return f"{local}@{domain}" if at and local else email
+
+
+def is_placeholder_address(email):
+    """True for an address at one of the reserved documentation or testing domains."""
+    domain = (email or "").strip().rpartition("@")[2].lower()
+    return domain in RESERVED_DOMAINS or domain.endswith(RESERVED_SUFFIXES)
+
+
 def pounds_to_pence(text):
     return int(Decimal(text) * 100)
 
@@ -62,6 +104,7 @@ def day_or_none(text):
 def rows_from_snapshot(crm, learning):
     """Turn the two exports into rows shaped exactly like the database tables."""
     U = uuid.UUID
+    domain = demo_email_domain()  # checked first, so a bad setting stops the run before any row is built
     rows = {table: [] for table in TABLE_ORDER}
     for a in crm["accounts"]:
         rows["customers"].append({
@@ -71,12 +114,13 @@ def rows_from_snapshot(crm, learning):
         m = a["account_manager"]
         rows["account_managers"].append({
             "manager_id": U(m["manager_id"]), "customer_id": U(a["account_id"]), "full_name": m["full_name"],
-            "job_title": m["job_title"], "email": m["email"], "phone": m["phone"],
+            "job_title": m["job_title"], "email": rehome_email(m["email"], domain), "phone": m["phone"],
         })
     for c in crm["contacts"]:
         rows["people"].append({
             "person_id": U(c["contact_id"]), "customer_id": U(c["account_id"]), "reference": c["reference"],
-            "full_name": c["full_name"], "email": c["email"], "job_title": c["job_title"], "kind": "contact",
+            "full_name": c["full_name"], "email": rehome_email(c["email"], domain), "job_title": c["job_title"],
+            "kind": "contact",
         })
     for p in crm["products"]:
         rows["products"].append({
@@ -97,7 +141,8 @@ def rows_from_snapshot(crm, learning):
     for person in learning["learners"]:
         rows["people"].append({
             "person_id": U(person["learner_id"]), "customer_id": U(person["account_id"]), "reference": person["reference"],
-            "full_name": person["full_name"], "email": person["email"], "job_title": person["job_title"], "kind": "learner",
+            "full_name": person["full_name"], "email": rehome_email(person["email"], domain),
+            "job_title": person["job_title"], "kind": "learner",
         })
     for p in learning["programmes"]:
         rows["programmes"].append({
@@ -154,6 +199,16 @@ def stored_value(value):
     return None if value is None else str(value)
 
 
+def reported_old_value(table, field, old, domain):
+    """The old value as the change report shows it. While demo addresses are being re-homed, a legacy reserved
+    placeholder address on a demo person or account manager reads "Placeholder address"; nothing else is
+    changed, and the audit log and earlier change reports are not rewritten."""
+    if (domain and field == "email" and table in EMAIL_TABLES and is_placeholder_address(old)
+            and not old.strip().lower().endswith("@" + domain)):
+        return PLACEHOLDER_LABEL
+    return old
+
+
 def change_entry(kind, table, row, names, fields=()):
     """One record in the list of changes, with every field that changed on it grouped together."""
     return {"kind": kind, "table": table, "record": describe(table, row, names),
@@ -196,6 +251,7 @@ def reconcile(conn, *, reset=False):
 def apply_snapshot(conn, snapshot):
     """Match the locked snapshot and report the counts and changed records."""
     wanted = rows_from_snapshot(*load_snapshot(snapshot))
+    domain = demo_email_domain()
     names = names_by_id(wanted)
     counts, diff, existing_by_table = {}, [], {}
     for table in TABLE_ORDER:
@@ -215,7 +271,7 @@ def apply_snapshot(conn, snapshot):
             if changed:
                 update_row(conn, table, row, changed)
                 counts[table]["updated"] += 1
-                diff.append(change_entry("changed", table, row, names, [(c, old[c], row[c]) for c in changed]))
+                diff.append(change_entry("changed", table, row, names, [(c, reported_old_value(table, c, old[c], domain), row[c]) for c in changed]))
     # A removed record is named from what the database held, since it is gone from the snapshot.
     names = {**names_by_id({t: list(rows.values()) for t, rows in existing_by_table.items()}), **names}
     for table in reversed(TABLE_ORDER):

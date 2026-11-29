@@ -67,6 +67,13 @@ trap 'rm -rf "$WORKDIR"; firewall_rule_cleanup_on_exit' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
+if [ "$COMMAND" = reset ]; then
+  # Reset uses the same fictional email domain as the running app.
+  capture PORTAL_DEMO_EMAIL_DOMAIN '' az webapp config appsettings list --resource-group "$PORTAL_RG" \
+    --name "$(app_name_for "$ENVIRONMENT")" --query "[?name=='PORTAL_DEMO_EMAIL_DOMAIN'].value | [0] || ''" --output tsv
+  export PORTAL_DEMO_EMAIL_DOMAIN
+fi
+
 SERVER="$(server_name_for "$ENVIRONMENT")"
 note "1. Open the ${ENVIRONMENT} database firewall for this machine (temporary rule)"
 open_database_for_this_machine "$SERVER"

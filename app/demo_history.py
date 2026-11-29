@@ -107,7 +107,7 @@ def populate_history(crm, learning):
                 "learner_id": demo_id(account, "learner", i), "account_id": account,
                 "reference": f"PN-H{account_index + 1}{index + 1:03}",
                 "full_name": f"{first} {last}",
-                "email": f"{first.lower()}.{last.lower()}@training.example.invalid",
+                "email": f"{first.lower()}.{last.lower()}@demo.example.invalid",
                 "job_title": roles[index % len(roles)] if roles else None,
             }
             learning["learners"].append(learner)
