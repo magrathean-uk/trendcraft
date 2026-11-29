@@ -680,6 +680,10 @@ def check_reduced_motion(browser, portal, name, engine):
             page.wait_for_timeout(300)
             page.keyboard.press("Escape")
         if name in MAIN_CONTROL:
+            if name == "admin":
+                page.locator('a[href="/admin/operations"]').click()
+                page.wait_for_url(base + "/admin/operations")
+                settle(page)
             page.evaluate("window.__watchMore(3000)")
             page.locator(MAIN_CONTROL[name]).first.click()
             page.wait_for_timeout(900)

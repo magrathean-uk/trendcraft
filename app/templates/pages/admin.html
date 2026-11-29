@@ -1,9 +1,10 @@
 {# Staff user register, rendered by admin_page. Account settings are on each user's detail page. #}
 {% extends "base.html" %}
 {% from "partials/_parts.html" import page_head, sheet_section, sheet_empty %}
-{% block band %}{{ page_head("Admin", parent="Staff") }}{% endblock %}
+{% block band %}{{ page_head("Admin", alone=true) }}{% endblock %}
 {% block content %}
-<p class="sheet-body"><a class="sheet-link" href="/admin/operations">Operations: audit and data sync</a></p>
+<div class="sheet-grid sheet-grid-single">
+<div class="sheet-main">
 {% call sheet_section("Users", "users-heading", extra_class="admin-section") %}
 <ul class="sheet-list" role="list">
 {% for person in users %}
@@ -16,4 +17,7 @@
 {% else %}<li class="empty">{{ sheet_empty("No users yet.") }}</li>{% endfor %}
 </ul>
 {% endcall %}
+<p class="sheet-body"><a class="sheet-link" href="/admin/operations">Operations: audit and data sync</a></p>
+</div>
+</div>
 {% endblock %}

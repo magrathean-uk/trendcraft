@@ -378,7 +378,8 @@ def test_interactive_surfaces_share_the_hover_feedback(portal, browsers, engine)
     try:
         page = context.new_page()
         probes = {
-            "/admin": ('.nav-item[href="/orders"]', ".access-details > summary", ".access-choice", ".sheet-button"),
+            "/admin": ('.nav-item[href="/orders"]', ".sheet-list-link", ".sheet-link"),
+            "/admin/operations": (".sheet-button",),
             "/people": (".people-view", ".register-people .register-row"),
             "/products": (".register-products a.register-row",),
             portal["programme"]: (".roster-views a",),

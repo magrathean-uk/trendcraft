@@ -3,9 +3,10 @@
 {% from "partials/_parts.html" import page_head, sheet_section, status %}
 {# Account forms reload this document. Keep the replacement controls immediately interactive. #}
 {% block page_styles %}<style>@view-transition { navigation: none; }</style>{% endblock %}
-{% block band %}{{ page_head(person.name, parent="Admin") }}{% endblock %}
+{% block band %}{{ page_head(person.name, back=("/admin", "Back to users"), alone=true) }}{% endblock %}
 {% block content %}
-<p><a href="/admin">Back to users</a></p>
+<div class="sheet-grid sheet-grid-single">
+<div class="sheet-main">
 {% call sheet_section("Account", "account-heading", extra_class="admin-section") %}
 <div class="sheet-body"><p>{{ status("Disabled" if person.disabled else "Active", "warning" if person.disabled else "success") }}</p>
 <p>{{ person.identity_method }} · {{ person.role }}</p><p>Last seen: {{ person.last_seen }}</p>
@@ -23,4 +24,6 @@
 <label class="sheet-control"><input type="checkbox" name="kind" value="contractor"{% if person.is_contractor %} checked{% endif %}><span>Contractor</span></label>
 <button class="sheet-button press" type="submit">Save memberships</button></form>
 {% endcall %}
+</div>
+</div>
 {% endblock %}

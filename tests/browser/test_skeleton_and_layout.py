@@ -147,7 +147,7 @@ def test_skeleton_holds_every_page_on_one_grid(portal, browsers, width):
 # The two band forms. Data pages carry the head and four figures; service pages carry the head alone.
 # An organisation contact's profile is the person page without figures: a contact is not in training.
 DATA_PAGES = ("overview", "overview-two-customers", "orders", "order-detail", "learner-detail", "programme-detail",
-              "course-detail", "products", "people", "reports", "admin")
+              "course-detail", "products", "people", "reports")
 SERVICE_PAGES = tuple(name for name in PAGES if name not in DATA_PAGES)
 
 
