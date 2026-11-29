@@ -209,3 +209,14 @@ def test_privacy_matches_the_cookie_and_photo_lifetimes_the_code_sets(client):
     assert owner_auth.LIFETIME == 3 * 60 * 60 and "lasts three hours" in text
     assert OWN_PHOTO_HEADERS["Cache-Control"] == "private, max-age=3600" and "up to an hour" in text
     assert "max-age=31536000" in (pathlib.Path(__file__).resolve().parents[2] / "app/static/app.js").read_text() and "for a year" in text
+
+
+def test_privacy_matches_what_the_password_sign_in_keeps(client):
+    """The password form's attempt limiter keeps addresses in memory for its window, and a password account's IDs
+    come from configuration rather than Microsoft; the page must say both."""
+    text = page_text(client.get("/privacy").text)
+    assert owner_auth.ATTEMPT_WINDOW == 15 * 60
+    assert "uses a 15-minute window to limit sign-in attempts by IP address" in text
+    assert "keeps this data in memory only" in text
+    assert "for a password account, from its configuration" in text
+    assert "A password account involves no Microsoft token or photo" in text

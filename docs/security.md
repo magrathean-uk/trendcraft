@@ -78,22 +78,22 @@ Where to look:
 
 ## 5. Optional password accounts
 
-Besides Microsoft sign-in, the portal can accept password accounts at `/owner/sign-in`. They are off unless configured: without a valid `PORTAL_OWNER_AUTH` setting the form answers not found and no session cookie is accepted. The setting is a Key Vault reference, so the account definitions live only in the vault. It holds a 32-byte session-signing key and one or more accounts, each with a username, a 16-byte salt, a 32-byte scrypt hash of the password and the organisation and account IDs the account acts as. A setting with a missing, extra, repeated or malformed field is treated as no setting.
+Besides Microsoft sign-in, the portal can accept password accounts at `/owner/sign-in`. They are off unless configured: without a valid `PORTAL_OWNER_AUTH` setting the form answers not found and no session cookie is accepted. The setting is a Key Vault reference, so the account definitions live only in the vault. It holds a shared 32-byte session-signing key and one or more accounts, each with a username, a 16-byte salt, a 32-byte scrypt hash of the password and the organisation and account IDs the account acts as. A setting with a missing, extra, repeated or malformed field is treated as no setting.
 
 A password account is not a back door. Once signed in, it is an ordinary portal identity made of those two IDs, and it passes through the same allow-list, membership and staff checks as a Microsoft sign-in. It gets no Microsoft account photo. The same rules apply to every configured account.
 
 Sign-in checks:
 
 - the form must come from the same origin, be `application/x-www-form-urlencoded`, be at most 4,096 bytes and hold exactly a username and a password of bounded length;
-- the password is checked with scrypt (N = 32768, r = 8, p = 1), comparing username and hash in constant time, with at most two checks running at once. A third attempt waits up to two seconds for a free check; if none frees, it is refused and counted exactly like a wrong password;
+- the password is checked with scrypt (N = 32768, r = 8, p = 1), comparing username and hash in constant time, with at most two checks running at once. An attempt that finds both busy waits for a free one on the event loop, holding no worker thread, for up to about two seconds; if none frees in that time, or eight attempts are already waiting, it is refused and counted exactly like a wrong password;
 - an attempt limiter allows 5 attempts per address in 15 minutes; a successful sign-in does not count. On App Service the address is taken from the platform's `Client-IP` header, never from forwarded headers.
 
-The session is a cookie named `__Host-portal-owner`: `Secure`, `HttpOnly`, `SameSite=Strict`, path `/`, valid for three hours from sign-in and never renewed. Its value is an issue time, a random nonce and an HMAC-SHA256 signature over them that is also bound to the account's username, IDs, salt and password hash, so changing the password or the signing key ends every session issued before. A cookie that is tampered with, expired, dated in the future or signed for another configuration is ignored. Three hours covers a working session without signing in again, with the `Secure`, `HttpOnly` and `SameSite=Strict` flags above; signing out deletes the cookie.
+The session is a cookie named `__Host-portal-owner`: `Secure`, `HttpOnly`, `SameSite=Strict`, path `/`, valid for up to three hours from sign-in and never renewed. Its HMAC-SHA256 signature binds the issue time and a random nonce to the account's username, IDs, salt and password hash. Changing a password ends that account's sessions. Changing the shared key or deploying a new signature version ends all earlier password sessions. The app ignores cookies that are tampered with, expired, dated in the future or signed for another configuration. Signing out deletes the cookie.
 
 Where to look:
 
-- `app/owner_auth.py` lines 20-30 (`LIFETIME`, `ATTEMPT_LIMIT`, `_hash_slots`, `HASH_WAIT`), lines 75-103 (`config`), lines 106-114 (`_signature`), lines 122-139 (`session_identity`), lines 142-168 (`client_address`), lines 171-188 (`allow_attempt`) and lines 207-226 (`account_for`).
-- `app/web/routes/public.py` lines 52-55 (`owner_sign_in_page`), lines 58-92 (`owner_sign_in`) and line 48 (`delete_cookie`).
+- `app/owner_auth.py` lines 23-33 (`LIFETIME`, `ATTEMPT_LIMIT`, `HASH_SLOTS`, `HASH_WAIT`, `MAX_WAITING`), lines 78-106 (`config`), lines 109-117 (`_signature`), lines 125-142 (`session_identity`), lines 145-171 (`client_address`), lines 174-191 (`allow_attempt`), lines 210-223 (`account_for`), lines 226-278 (`HashSlots`) and lines 286-302 (`check_password`).
+- `app/web/routes/public.py` lines 51-54 (`owner_sign_in_page`), lines 57-92 (`owner_sign_in`) and line 47 (`delete_cookie`).
 - `app/web/gate.py` line 34 (`session_identity`).
 - `infra/sign-in.sh` lines 62-72 (`check_owner_reference`).
 - `tests/auth/test_owner_auth.py` line 38 (`test_owner_sign_in_is_opt_in_and_same_origin`), line 52 (`test_invalid_configuration_keeps_owner_sign_in_disabled`), line 75 (`test_login_issues_secure_cookie_and_logout_removes_it`), line 92 (`test_tampered_expired_and_reconfigured_cookies_are_rejected`), line 124 (`test_owner_login_keeps_membership_and_staff_checks`), line 151 (`test_limiter_refuses_repeated_password_attempts`) and line 158 (`test_azure_rate_limit_uses_client_ip_and_ignores_forwarded_addresses`).
@@ -172,7 +172,7 @@ The public address, https://trendcraft.hu, is served through the Cloudflare prox
 Where to look:
 
 - `infra/README.md`, section "Custom domain and certificate", which describes the proxy and the direct App Service address.
-- `app/owner_auth.py` lines 142-148 (`client_address`).
+- `app/owner_auth.py` lines 145-151 (`client_address`).
 - `tests/auth/test_owner_auth.py` line 158 (`test_azure_rate_limit_uses_client_ip_and_ignores_forwarded_addresses`).
 
 ## 11. Dependencies
@@ -191,7 +191,7 @@ These are true of the current system and are not hidden by anything above.
 - **The App Service address answers directly.** Anyone who knows the `azurewebsites.net` name can reach the web app without passing through Cloudflare. Restricting the origin to Cloudflare, with authenticated origin pulls, is not built.
 - **The app trusts the platform's sign-in header.** It does not verify a Microsoft token itself; it relies on App Service authentication being switched on in front of it. The settings that switch it on are in `infra/authsettings.json` and `infra/sign-in.sh`.
 - **The staff switch is checked in application code.** `portal_app` is allowed to switch to `portal_ops`, and the app does so only after checking the staff flag. A flaw that let someone run their own SQL as `portal_app` could make that switch. The build check keeps the grant exactly as narrow as described, but cannot remove this.
-- **Password sessions cannot be revoked one at a time.** The session is a signed cookie with no server-side record. Signing out deletes it from that browser, but a copy stays valid until three hours after it was issued. Changing the account's password or signing key ends all of that account's sessions.
+- **Password sessions cannot be revoked one at a time.** The session is a signed cookie with no server-side record. Signing out deletes it from that browser, but a copy stays valid for up to three hours after it was issued. Changing the account's password or signing key ends all of that account's sessions.
 - **The attempt limiter is simple.** It is held in the memory of the one web worker, so it resets when the app restarts, and behind Cloudflare it counts per Cloudflare address. Password accounts have no second factor. Microsoft sign-in uses whatever multi-factor policy the person's own organisation sets.
 - **The audit log has no automatic expiry.** Nothing in the code deletes old rows. The owner role, which runs migrations, could still change the table.
 - **The database connection is encrypted but the server certificate is not verified.** The connection strings use `sslmode=require` (`infra/environments.sh`, `store_database_urls_once`), not `verify-full`.

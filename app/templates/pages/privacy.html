@@ -13,14 +13,14 @@
 <div class="sheet-main">
   {% call sheet_section("What we store", "privacy-stored", section_id="stored") %}
     <div class="sheet-prose">
-      <p>{{ product_name }} stores your Organisation ID and Account ID from your Microsoft sign-in. It also stores your first and last visit, whether you are staff, whether staff have marked you as a contractor, the client organisations you can access and the one you are working in.</p>
+      <p>{{ product_name }} stores your Organisation ID and Account ID, taken from your Microsoft sign-in or, for a password account, from its configuration. It also stores your first and last visit, whether you are staff, whether staff have marked you as a contractor, the client organisations you can access and the one you are working in.</p>
       <p id="audit-entry">The audit log records refused access, visits before access is assigned, records not found, staff actions, organisation switches and data updates. An entry can include the two IDs, the organisation you were working in, the kind of page, the record ID asked for and the time.</p>
     </div>
   {% endcall %}
   {% call sheet_section("What we do not store", "privacy-not-stored", section_id="not-stored") %}
     <div class="sheet-prose">
-      <p>The name from your sign-in is shown on screen but not saved in your account or the audit log. Your sign-in email address is not stored either, and does not decide what you can access. {{ product_name }} does not store your IP address. Contact and learner records can include their own names and email addresses.</p>
-      <p>While you are signed in, Microsoft sign-in on the hosting platform keeps the sign-in tokens issued for your session, which include your name and email address. {{ product_name }} uses them only to fetch your account photo.</p>
+      <p>The name from your sign-in is shown on screen but not saved in your account or the audit log. Your sign-in email address is not stored either, and does not decide what you can access. The password form uses a 15-minute window to limit sign-in attempts by IP address. {{ product_name }} keeps this data in memory only. Contact and learner records can include their own names and email addresses.</p>
+      <p>If you use Microsoft sign-in, the hosting platform keeps the sign-in tokens issued for your session while you are signed in, which include your name and email address. {{ product_name }} uses them only to fetch your account photo. A password account involves no Microsoft token or photo.</p>
     </div>
   {% endcall %}
   {% call sheet_section("Where it appears", "privacy-where", section_id="where") %}
@@ -30,7 +30,7 @@
   {% endcall %}
   {% call sheet_section("Photos", "privacy-photos", section_id="photos") %}
     <div class="sheet-prose">
-      <p>Your account photo is fetched from Microsoft when a page needs it and is not stored by {{ product_name }}. Your browser may keep it for up to an hour. The portraits on People belong to the invented learners and contacts, and are stored with their records.</p>
+      <p>With Microsoft sign-in, your account photo is fetched from Microsoft when a page needs it and is not stored by {{ product_name }}. Your browser may keep it for up to an hour. The portraits on People belong to the invented learners and contacts, and are stored with their records.</p>
     </div>
   {% endcall %}
   {% call sheet_section("Cookies", "privacy-cookies", section_id="cookies") %}
