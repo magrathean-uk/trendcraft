@@ -8,6 +8,7 @@ import uuid
 from html import unescape
 
 from app import db, queries
+from app.web.charts import orders_by_course, month_start
 from app.web.routes.orders import orders_values
 from tests.conftest import as_ops, connect
 from tests.web.conftest import ALLOWED_TENANT, first_id, header_for, object_id_in
@@ -149,6 +150,16 @@ def test_paid_spend_groups_recorded_lines_and_excludes_unpaid_orders():
     older["reference"] = "SO-OLD"
     other_source = orders_values([leaders, newer, older])["paid_spend"][-1]["sources"]
     assert [source["reference"] for source in other_source] == ["SO-NEW", "SO-OLD"]
+
+
+def test_orders_by_course_counts_an_order_under_the_course_the_list_shows_first():
+    today = datetime.date(2026, 11, 20)
+    first, second = str(uuid.uuid4()), str(uuid.uuid4())
+    order = {"ordered_on": today, "purchase_lines": [
+        {"product_id": first, "quantity": 1, "unit_price_pence": 1000},
+        {"product_id": second, "quantity": 5, "unit_price_pence": 9000}]}
+    counts = orders_by_course([order], [{"product_id": second}, {"product_id": first}], today)
+    assert counts[month_start(today)] == {first: 1}
 
 
 # ---------------------------------------------------------------------------
