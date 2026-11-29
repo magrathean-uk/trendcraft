@@ -18,6 +18,7 @@
   <!-- Regions -->
   <g>
     <rect class="panel" x="368" y="24" width="528" height="160" rx="16"/>
+    <rect class="panel" x="24" y="232" width="296" height="336" rx="16"/>
     <rect class="panel" x="368" y="232" width="528" height="336" rx="16"/>
     <rect class="panel" x="944" y="232" width="232" height="336" rx="16"/>
   </g>
@@ -25,8 +26,8 @@
   <g>
     <rect class="box" x="392" y="80" width="224" height="80" rx="14"/>
     <rect class="box" x="648" y="80" width="224" height="80" rx="14"/>
-    <rect class="box" x="24" y="288" width="132" height="104" rx="14"/>
-    <rect class="box" x="188" y="288" width="132" height="104" rx="14"/>
+    <rect class="box" x="48" y="288" width="248" height="104" rx="14"/>
+    <rect class="box" x="48" y="440" width="248" height="104" rx="14"/>
     <rect class="box" x="392" y="288" width="224" height="104" rx="14"/>
     <rect class="box accent" x="648" y="288" width="224" height="104" rx="14"/>
     <rect class="box" x="392" y="440" width="224" height="104" rx="14"/>
@@ -36,9 +37,9 @@
   </g>
   <!-- Connectors -->
   <g>
-    <path class="line accent" d="M156 340L183 340"/>
-    <path class="head accent" d="M187 340L180 336.5L180 343.5Z"/>
-    <path class="line accent" d="M320 340L387 340"/>
+    <path class="line accent" d="M172 392L172 435"/>
+    <path class="head accent" d="M172 439L175.5 432L168.5 432Z"/>
+    <path class="line accent" d="M296 492L334 492Q344 492 344 482L344 350Q344 340 354 340L387 340"/>
     <path class="head accent" d="M391 340L384 336.5L384 343.5Z"/>
     <path class="line accent" d="M616 340L643 340"/>
     <path class="head accent" d="M647 340L640 336.5L640 343.5Z"/>
@@ -49,8 +50,8 @@
     <path class="head" d="M504 161L500.5 168L507.5 168Z"/>
     <path class="line" d="M760 288L760 165"/>
     <path class="head" d="M760 161L756.5 168L763.5 168Z"/>
-    <path class="line" d="M504 440L504 426Q504 416 514 416L694.5 416Q704 416 704 406.5L704 397"/>
-    <path class="head" d="M704 393L700.5 400L707.5 400Z"/>
+    <path class="line" d="M704 392L704 406Q704 416 694 416L513.5 416Q504 416 504 425.5L504 435"/>
+    <path class="head" d="M504 439L507.5 432L500.5 432Z"/>
     <path class="line" d="M968 340L877 340"/>
     <path class="head" d="M873 340L880 343.5L880 336.5Z"/>
     <path class="line" d="M968 492L877 492"/>
@@ -63,10 +64,13 @@
     <text class="t2 ink-2" x="504" y="139" text-anchor="middle">Work-account sign-in</text>
     <text class="t1 b" x="760" y="115" text-anchor="middle">Graph</text>
     <text class="t2 ink-2" x="760" y="139" text-anchor="middle">The caller's own photo</text>
-    <text class="t1 b" x="90" y="335" text-anchor="middle">Browser</text>
-    <text class="t2 ink-2" x="90" y="359" text-anchor="middle">trendcraft.hu</text>
-    <text class="t1 b" x="254" y="335" text-anchor="middle">Cloudflare</text>
-    <text class="t2 ink-2" x="254" y="359" text-anchor="middle">Proxy</text>
+    <text class="t2 b ink-2" x="48" y="267">Public internet</text>
+    <text class="t1 b" x="172" y="323" text-anchor="middle">Browser</text>
+    <text class="t2 ink-2" x="172" y="347" text-anchor="middle">A person visiting</text>
+    <text class="t2 ink-2" x="172" y="371" text-anchor="middle">trendcraft.hu</text>
+    <text class="t1 b" x="172" y="475" text-anchor="middle">Cloudflare</text>
+    <text class="t2 ink-2" x="172" y="499" text-anchor="middle">Proxy in front of</text>
+    <text class="t2 ink-2" x="172" y="523" text-anchor="middle">the public address</text>
     <text class="t2 b ink-2" x="392" y="267">Azure</text>
     <text class="t1 b" x="504" y="323" text-anchor="middle">Authentication</text>
     <text class="t2 ink-2" x="504" y="347" text-anchor="middle">App Service layer,</text>

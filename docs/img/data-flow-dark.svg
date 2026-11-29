@@ -17,10 +17,10 @@
   </style>
   <!-- Regions -->
   <g>
-    <rect class="panel" x="24" y="24" width="248" height="552" rx="16"/>
+    <rect class="panel" x="24" y="24" width="248" height="320" rx="16"/>
     <rect class="panel" x="320" y="24" width="528" height="320" rx="16"/>
     <rect class="panel" x="320" y="392" width="528" height="184" rx="16"/>
-    <rect class="panel" x="896" y="24" width="280" height="552" rx="16"/>
+    <rect class="panel" x="896" y="160" width="280" height="416" rx="16"/>
   </g>
   <!-- Boxes -->
   <g>
@@ -35,7 +35,8 @@
   </g>
   <!-- Connectors -->
   <g>
-    <path class="line accent" d="M248 132L286 132Q296 132 296 142L296 268"/>
+    <path class="line accent" d="M248 132L286 132Q296 132 296 142L296 230Q296 240 306 240L339 240"/>
+    <path class="head accent" d="M343 240L336 236.5L336 243.5Z"/>
     <path class="line accent" d="M248 268L339 268"/>
     <path class="head accent" d="M343 268L336 264.5L336 271.5Z"/>
     <path class="line" d="M584 184L584 211"/>
@@ -73,9 +74,10 @@
     <text class="t1 b" x="712" y="483" text-anchor="middle">Sync status</text>
     <text class="t2 ink-2" x="712" y="507" text-anchor="middle">Which snapshot,</text>
     <text class="t2 ink-2" x="712" y="531" text-anchor="middle">last sync, changes</text>
-    <text class="t2 b ink-2" x="920" y="59">Staff, Admin page</text>
-    <text class="t1 b" x="1036" y="263" text-anchor="middle">Sync now</text>
-    <text class="t2 ink-2" x="1036" y="287" text-anchor="middle">Runs the reconcile</text>
+    <text class="t2 b ink-2" x="920" y="195">Admin page (staff)</text>
+    <text class="t1 b" x="1036" y="251" text-anchor="middle">Sync now</text>
+    <text class="t2 ink-2" x="1036" y="275" text-anchor="middle">Runs the</text>
+    <text class="t2 ink-2" x="1036" y="299" text-anchor="middle">reconcile now</text>
     <text class="t1 b" x="1036" y="483" text-anchor="middle">Stage next update</text>
     <text class="t2 ink-2" x="1036" y="507" text-anchor="middle">Upstream is now</text>
     <text class="t2 ink-2" x="1036" y="531" text-anchor="middle">snapshot 2</text>

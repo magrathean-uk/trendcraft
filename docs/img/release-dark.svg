@@ -39,8 +39,8 @@
   <g>
     <path class="line accent" d="M584 140L611 140"/>
     <path class="head accent" d="M615 140L608 136.5L608 143.5Z"/>
-    <path class="line accent" d="M640 192L640 206Q640 216 630 216L274 216Q264 216 264 226L264 299"/>
-    <path class="head accent" d="M264 303L267.5 296L260.5 296Z"/>
+    <path class="line accent" d="M884 192L884 206Q884 216 874 216L202 216Q192 216 192 226L192 299"/>
+    <path class="head accent" d="M192 303L195.5 296L188.5 296Z"/>
     <path class="line accent" d="M312 368L339 368"/>
     <path class="head accent" d="M343 368L336 364.5L336 371.5Z"/>
     <path class="line accent" d="M584 368L611 368"/>
@@ -80,14 +80,15 @@
     <text class="t1 b" x="884" y="123" text-anchor="middle">Commit on main</text>
     <text class="t2 ink-2" x="884" y="147" text-anchor="middle">The exact commit that passed,</text>
     <text class="t2 ink-2" x="884" y="171" text-anchor="middle">named with --checked-commit</text>
-    <text class="t2 b ink-2" x="72" y="275">infra/deploy.sh</text>
+    <text class="t2 b ink-2" x="72" y="275">deploy.sh</text>
     <text class="t1 b" x="192" y="339" text-anchor="middle">Database first</text>
     <text class="t2 ink-2" x="192" y="363" text-anchor="middle">Migrate, build check,</text>
     <text class="t2 ink-2" x="192" y="387" text-anchor="middle">through a temporary</text>
     <text class="t2 ink-2" x="192" y="411" text-anchor="middle">firewall rule</text>
-    <text class="t1 b" x="464" y="351" text-anchor="middle">Sign-in check</text>
-    <text class="t2 ink-2" x="464" y="375" text-anchor="middle">Nothing is uploaded</text>
-    <text class="t2 ink-2" x="464" y="399" text-anchor="middle">unless sign-in is on</text>
+    <text class="t1 b" x="464" y="339" text-anchor="middle">Sign-in check</text>
+    <text class="t2 ink-2" x="464" y="363" text-anchor="middle">Sign-in must be on</text>
+    <text class="t2 ink-2" x="464" y="387" text-anchor="middle">and required, or</text>
+    <text class="t2 ink-2" x="464" y="411" text-anchor="middle">nothing is uploaded</text>
     <text class="t1 b" x="736" y="339" text-anchor="middle">Upload</text>
     <text class="t2 ink-2" x="736" y="363" text-anchor="middle">A zip of that commit,</text>
     <text class="t2 ink-2" x="736" y="387" text-anchor="middle">into an emptied</text>

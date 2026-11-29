@@ -22,7 +22,7 @@
   <!-- Regions -->
   <g>
     <rect class="panel" x="24" y="24" width="256" height="160" rx="16"/>
-    <rect class="panel" x="616" y="24" width="560" height="160" rx="16"/>
+    <rect class="panel" x="616" y="24" width="552" height="160" rx="16"/>
   </g>
   <!-- Lifelines -->
   <g>
@@ -34,10 +34,10 @@
   <!-- Boxes -->
   <g>
     <rect class="box" x="48" y="80" width="208" height="80" rx="14"/>
-    <rect class="box" x="328" y="80" width="240" height="80" rx="14"/>
+    <rect class="box" x="344" y="80" width="208" height="80" rx="14"/>
     <rect class="box" x="640" y="80" width="208" height="80" rx="14"/>
-    <rect class="box accent" x="928" y="80" width="224" height="80" rx="14"/>
-    <rect class="box" x="928" y="664" width="224" height="80" rx="14"/>
+    <rect class="box accent" x="936" y="80" width="208" height="80" rx="14"/>
+    <rect class="box" x="936" y="664" width="208" height="80" rx="14"/>
   </g>
   <!-- Connectors -->
   <g>
@@ -80,8 +80,8 @@
     <text class="t2 b on" x="476" y="582.5" text-anchor="middle">7</text>
     <circle class="badge" cx="772" cy="632" r="16"/>
     <text class="t2 b on" x="772" y="638.5" text-anchor="middle">8</text>
-    <circle class="badge" cx="928" cy="704" r="16"/>
-    <text class="t2 b on" x="928" y="710.5" text-anchor="middle">9</text>
+    <circle class="badge" cx="940" cy="668" r="16"/>
+    <text class="t2 b on" x="940" y="674.5" text-anchor="middle">9</text>
     <circle class="badge" cx="1012" cy="800" r="16"/>
     <text class="t2 b on" x="1012" y="806.5" text-anchor="middle">10</text>
     <circle class="ring" cx="744" cy="800" r="5"/>
