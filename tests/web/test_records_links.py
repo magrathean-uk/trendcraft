@@ -268,11 +268,11 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     report = client.get(path + "?from=overview", headers=headers)
     assert report.status_code == 200
     assert 'class="back-link press" href="/"' in report.text
-    assert f'href="{course_href}"' in report.text
-    # The head states the programme's course, dates, reference and status once; no details card repeats them.
+    # The head states the programme's dates, reference and status once; no details card repeats them, and it
+    # carries no course link or breadcrumb text (see test_programme_head_shows_only_the_back_icon).
     header = report.text.split('<header class="head"', 1)[1].split("</header>", 1)[0]
     head = header.split('<p class="head-meta">', 1)[1].split("</p>", 1)[0]
-    assert f'href="{course_href}"' in header and "12\u00a0Jan\u00a02026" in head and "18\u00a0Dec\u00a02026" in head
+    assert f'href="{course_href}"' not in header and "12\u00a0Jan\u00a02026" in head and "18\u00a0Dec\u00a02026" in head
     assert programme["reference"] in head and 'class="status status-' in head
     assert report.text.count("12\u00a0Jan\u00a02026") == 1 and "Programme details" not in report.text
     profile_href = f"{person_href}?programme={programme['programme_id']}&from=overview"
@@ -337,6 +337,44 @@ def test_customer_can_follow_learning_records(client, callers, customers, owner_
     assert "<span>Role</span>" not in profile.text
     # A learner's attendance and scores are the Enrolments register's alone.
     assert "Attendance by programme" not in profile.text and "Assessment results" not in profile.text
+
+
+def test_programme_head_shows_only_the_back_icon(client, callers, customers, owner_conn):
+    """Programme detail names no Reports, Overview or course text in its head; Back stays a labelled chevron link."""
+    headers = callers["A"]
+    with as_ops(owner_conn):
+        programme = owner_conn.execute(
+            """SELECT programme_id, product_id, name, reference FROM programmes
+               WHERE customer_id = %s ORDER BY reference LIMIT 1""", [customers["A"]]).fetchone()
+    path = f"/programmes/{programme['programme_id']}"
+    course = f"/products/{programme['product_id']}"
+    anchor = quote("programme-" + programme["reference"], safe="")
+    cases = [
+        (path, f'href="/reports#{anchor}"', "Reports"),
+        (path + "?from=overview", 'href="/"', "Overview"),
+        (path + "?from=products", f'href="{course}#', None),
+    ]
+    for url, back_href, section in cases:
+        page = client.get(url, headers=headers)
+        assert page.status_code == 200, url
+        header = page.text.split('<header class="head"', 1)[1].split("</header>", 1)[0]
+        parent = header.split('<p class="head-parent">', 1)[1].split("</p>", 1)[0]
+        link = re.fullmatch(r'\s*<a class="back-link press" (href="[^"]+") style="min-width: var\(--hit\)">'
+                            r'<svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron-left"/></svg>'
+                            r'<span class="visually-hidden">([^<]+)</span></a>\s*', parent)
+        assert link, (url, parent)
+        assert back_href in link[1], (url, link[1])
+        label = unescape(link[2])
+        # The label survives for assistive technology only: nothing else in the head says it.
+        text_outside_title = re.sub(r"<[^>]+>", " ", header.replace(parent, ""))
+        assert label not in text_outside_title and programme["name"] in header
+        assert "Course" not in text_outside_title and 'head-meta-link' not in header
+        assert f'href="{course}"' not in header
+        assert section is None or section in label
+        assert programme["reference"] in header and 'class="status status-' in header
+    # Other pages keep the visible label and the course link on the profile heading.
+    profile = client.get(f"/products/{programme['product_id']}", headers=headers)
+    assert re.search(r'class="back-link press" href="[^"]+"><svg[^>]*>.*?</svg><span>[^<]+</span></a>', profile.text)
 
 
 def test_training_provider_returns_to_the_people_view_that_opened_it(client, callers, customers, owner_conn, monkeypatch):
