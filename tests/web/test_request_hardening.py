@@ -7,7 +7,7 @@ import psycopg_pool
 import pytest
 from fastapi.testclient import TestClient
 
-from app import db, main
+from app import db, main, paths
 from app.main import create_app
 from tests.web.test_request_flow import ALLOWED_TENANT, header_for
 
@@ -52,7 +52,7 @@ def test_every_kind_of_response_carries_the_security_headers(client):
 
 def test_the_templates_have_no_inline_script_or_event_handler_for_the_policy_to_block():
     import re
-    for path in main.APP_DIR.joinpath("templates").glob("*.html"):
+    for path in paths.APP_DIR.joinpath("templates").glob("*.html"):
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"<script(?![^>]*\ssrc=)", text), path.name
         assert not re.search(r"\son[a-z]+\s*=|javascript:", text), path.name

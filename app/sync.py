@@ -7,13 +7,13 @@ import os
 import uuid
 from datetime import date
 from decimal import Decimal
-from pathlib import Path
 
 from psycopg.types.json import Jsonb
 
 from app import db, demo_history
+from app.paths import REPO_ROOT
 
-FIXTURES_DIR = Path(__file__).resolve().parent.parent / "fixtures"
+FIXTURES_DIR = REPO_ROOT / "fixtures"
 SNAPSHOTS = (1, 2)
 SYNC_LOCK_ID = 7_301_126  # any fixed number; every reconcile takes this advisory lock
 LONGEST_DIFF_KEPT = 40

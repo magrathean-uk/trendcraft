@@ -22,7 +22,6 @@ import sys
 import threading
 import zoneinfo
 from contextlib import asynccontextmanager
-from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from fastapi import FastAPI, Form, Request
@@ -38,13 +37,12 @@ import psycopg
 
 from app import activity, data, db, identity, order_documents, owner_auth, photo, sync
 from app.dates import MISSING, long_date, short_date, short_date_clock
+from app.paths import APP_DIR, REPO_ROOT, STATIC_DIR, TEMPLATES_DIR
 
 log = logging.getLogger("portal")
 
 NO_STORE = {"Cache-Control": "private, no-store"}
-APP_DIR = Path(__file__).resolve().parent
-STATIC_DIR = APP_DIR / "static"
-TEMPLATES = Jinja2Templates(directory=str(APP_DIR / "templates"))
+TEMPLATES = Jinja2Templates(directory=str(TEMPLATES_DIR))
 # The product's name wherever a person sees it: tab titles, the rail, the sign-in page, help e-mails and order PDFs.
 PRODUCT_NAME = order_documents.SUPPLIER  # defined once, in the order PDF module, which cannot import this one
 TEMPLATES.env.globals["product_name"] = PRODUCT_NAME
@@ -272,7 +270,7 @@ def create_app():
 # infra/build-zip.sh writes the full commit SHA of the files it packs here, inside the zip only (git ignores it).
 # It is read once, at start: the version /healthz reports then comes from the code that is actually running,
 # so no app setting can make old code look new.
-BUILD_COMMIT_FILE = APP_DIR.parent / "build-commit.txt"
+BUILD_COMMIT_FILE = REPO_ROOT / "build-commit.txt"
 
 
 def read_build_commit(path):

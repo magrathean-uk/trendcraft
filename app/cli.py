@@ -6,7 +6,6 @@ import os
 import sys
 import time
 import uuid
-from pathlib import Path
 
 import psycopg
 from psycopg import sql
@@ -14,8 +13,9 @@ from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 
 from app import db, sync
+from app.paths import REPO_ROOT
 
-MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
+MIGRATIONS_DIR = REPO_ROOT / "migrations"
 USAGE = ("usage: python -m app.cli bootstrap | migrate | reset | grant-staff | grant-access"
          " | mark-contractor | unmark-contractor")
 
