@@ -130,6 +130,7 @@ def test_people_with_a_year_of_records(history_portal, browsers, width):
         shape = page.evaluate(PEOPLE_SHAPE)
         assert shape["scroll"] <= 0, shape["scroll"]
         assert shape["groups"][0] == "Organisation contacts", shape["groups"]
+        contact_name = page.locator("[data-people-key=contacts] .people-name .sheet-row-title").first.inner_text()
         roles = shape["groups"][1:]
         assert len(roles) >= 5 and roles == sorted(roles, key=str.casefold), roles
         assert all(shape["heads"]), shape["heads"]
@@ -140,5 +141,11 @@ def test_people_with_a_year_of_records(history_portal, browsers, width):
                                ".map(n => n.firstChild.textContent.trim()).join('|') === name",
                                arg=roles[0])  # the contacts group has no row for a role, so it goes too
         assert page.evaluate(PEOPLE_SHAPE)["rows"] >= 1
+        search = page.locator("#people-search")
+        search.fill(contact_name)
+        page.locator(".register-people:not(.register-people-grouped) .people-group-title").wait_for()
+        assert page.locator(".people-group-title").all_text_contents()[0].startswith("Organisation contacts")
+        search.fill("")
+        assert page.locator(".register-people-grouped").count() == 1
     finally:
         context.close()

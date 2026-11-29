@@ -90,7 +90,9 @@
       const shell = /** @type {HTMLElement} */ (register.cloneNode(false));
       const head = register.querySelector(":scope > .register-head");
       if (head) shell.append(head.cloneNode(true));
-      known.shell = shell;
+      // A contacts-only reply has no learner groups. Keep the grouped layout for cached learners on backspace.
+      if (!known.shell?.classList.contains("register-people-grouped") || !terms.length ||
+          shell.classList.contains("register-people-grouped")) known.shell = shell;
       /** @type {Map<string, PeopleGroup>} */
       const fresh = new Map();
       const freshIds = new Set();
