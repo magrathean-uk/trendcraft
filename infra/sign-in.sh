@@ -80,19 +80,19 @@ fi
 DISPLAY_NAME="TrendCraft"
 
 sign_in() {
-  local app registration host secret_name vault_id principal client_id auth_file dry_flag=()
+  local app registration host secret_name vault_id principal client_id auth_file
   app="$(app_name_for "$ENVIRONMENT")"
   registration="${PREFIX}-${ENVIRONMENT}-signin"
   secret_name="${ENVIRONMENT}-signin-client-secret"
-  if [ "$DRY_RUN" = 1 ]; then dry_flag=(--dry-run); fi
   # The public domain's callback is always asked for, even when PORTAL_CUSTOM_DOMAIN names another domain.
   local registration_flags=(--extra-host "$DEFAULT_CUSTOM_DOMAIN")
+  if [ "$DRY_RUN" = 1 ]; then registration_flags+=(--dry-run); fi
   if [ "$CUSTOM_DOMAIN" != "$DEFAULT_CUSTOM_DOMAIN" ]; then registration_flags+=(--extra-host "$CUSTOM_DOMAIN"); fi
   if [ "$PRUNE_CALLBACKS" = 1 ]; then registration_flags+=(--prune-callbacks); fi
 
   note "1. App registration '${DISPLAY_NAME}' (work accounts from any organisation, openid profile email User.Read only, admin consent)"
   capture host "${app}.azurewebsites.net" az webapp show --resource-group "$PORTAL_RG" --name "$app" --query defaultHostName --output tsv
-  INFRA_NESTED=1 "$HERE/app-registration.sh" "${dry_flag[@]}" --webapp-rg "$PORTAL_RG" --webapp "$app" \
+  INFRA_NESTED=1 "$HERE/app-registration.sh" --webapp-rg "$PORTAL_RG" --webapp "$app" \
     --key-vault "$PORTAL_VAULT" --secret-name "$secret_name" --registration-key "${PREFIX}-${ENVIRONMENT}" --legacy-name "$registration" \
     "${registration_flags[@]}" "$DISPLAY_NAME" "$host"
 
