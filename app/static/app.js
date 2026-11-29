@@ -29,6 +29,7 @@
   if (peopleInput instanceof HTMLInputElement && peopleInput.form && isHtmlElement(peopleStatus)) {
     const form = peopleInput.form;
     const status = peopleStatus;
+    const field = peopleInput;
     peopleInput.addEventListener("pointerdown", () => { form.dataset.pointerFocus = ""; });
     peopleInput.addEventListener("blur", () => { delete form.dataset.pointerFocus; });
     document.addEventListener("keydown", event => {
@@ -39,13 +40,182 @@
     /** @type {AbortController | undefined} */
     let request;
 
-    async function updatePeople() {
-      const controller = new AbortController();
-      request = controller;
+    // The rows this page has been shown, kept so the search can narrow them with no wait: the server's own rows from
+    // the page and from every reply, in the server's order, with each group's heading and the register's head. They
+    // belong to this page's customer and to nothing else: a reply for another customer reloads the page before
+    // anything of it is kept, and nothing is written to browser storage.
+    /** @typedef {{ id: string, text: string, item: HTMLElement }} PersonRow */
+    /** @typedef {{ shell: HTMLElement, list: HTMLElement | null, empty: HTMLElement | null, rows: PersonRow[] }} PeopleGroup */
+    /** @type {{ shell: HTMLElement | null, groups: Map<string, PeopleGroup>, order: string[] }} */
+    const known = { shell: null, groups: new Map(), order: [] };
+    const results = document.querySelector("[data-people-results]");
+
+    /** @param {string} text */
+    function termsOf(text) {
+      return text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    }
+
+    /** The server's rule: every word of the search is somewhere in the name and role, ignoring case.
+     * @param {string} text @param {string[]} terms */
+    function matches(text, terms) {
+      return terms.every(term => text.includes(term));
+    }
+
+    /** Both lists are in the server's order, so a row only the older one holds goes where it stood beside the rows
+     * both hold. A row the older list holds that the reply should have held, or that the reply moved, is gone.
+     * @param {PersonRow[]} old @param {PersonRow[]} fresh @param {(row: PersonRow) => boolean} gone */
+    function mergeRows(old, fresh, gone) {
+      const at = new Map(old.map((row, index) => [row.id, index]));
+      /** @type {PersonRow[]} */
+      const merged = [];
+      let next = 0;
+      /** @param {number} end */
+      const keepUntil = end => {
+        for (; next < end; next++) if (!gone(old[next])) merged.push(old[next]);
+      };
+      for (const row of fresh) {
+        const index = at.get(row.id);
+        if (index !== undefined) keepUntil(index);
+        merged.push(row);
+      }
+      keepUntil(old.length);
+      return merged;
+    }
+
+    /** Learn the rows in a rendering of the register that answered the search for terms.
+     * @param {Element} region @param {string[]} terms */
+    function learnRows(region, terms) {
+      const register = region.querySelector(".register");
+      if (!(register instanceof HTMLElement)) return;
+      const shell = /** @type {HTMLElement} */ (register.cloneNode(false));
+      const head = register.querySelector(":scope > .register-head");
+      if (head) shell.append(head.cloneNode(true));
+      known.shell = shell;
+      /** @type {Map<string, PeopleGroup>} */
+      const fresh = new Map();
+      const freshIds = new Set();
+      for (const section of register.querySelectorAll(":scope > .people-group")) {
+        const key = section instanceof HTMLElement ? section.dataset.peopleKey : "";
+        if (!key || !(section instanceof HTMLElement)) continue;
+        /** @type {PersonRow[]} */
+        const rows = [];
+        for (const item of section.querySelectorAll(":scope > .people-rows > li")) {
+          const link = item.querySelector(".learning-person-row");
+          if (!(item instanceof HTMLElement) || !(link instanceof HTMLElement) || !link.id) continue;
+          rows.push({ id: link.id, text: (link.dataset.search || "").toLowerCase(), item });
+          freshIds.add(link.id);
+        }
+        const list = section.querySelector(":scope > .people-rows");
+        const empty = section.querySelector(":scope > .sheet-empty");
+        const copy = /** @type {HTMLElement} */ (section.cloneNode(true));
+        copy.querySelectorAll(".people-rows, .sheet-empty, .sheet-count").forEach(part => part.remove());
+        [copy, ...copy.querySelectorAll(".rise")].forEach(part => part.classList.remove("rise"));
+        fresh.set(key, { shell: copy, list: list ? /** @type {HTMLElement} */ (list.cloneNode(false)) : null,
+          empty: empty ? /** @type {HTMLElement} */ (empty.cloneNode(true)) : null, rows });
+      }
+      /** @param {PersonRow} row */
+      const gone = row => freshIds.has(row.id) || matches(row.text, terms);
+      for (const key of new Set([...known.groups.keys(), ...fresh.keys()])) {
+        const older = known.groups.get(key);
+        const newer = fresh.get(key);
+        const rows = mergeRows(older?.rows ?? [], newer?.rows ?? [], gone);
+        const group = newer ?? older;
+        if (group) known.groups.set(key, { shell: group.shell, list: newer?.list ?? older?.list ?? null,
+          empty: group.empty, rows });
+      }
+      // The groups too, each once: one the reply holds goes where the reply puts it.
+      const order = (/** @type {string[]} */ keys) => keys.map(key => ({ id: key, text: "", item: register }));
+      known.order = mergeRows(order(known.order), order([...fresh.keys()]), entry => fresh.has(entry.id))
+        .map(entry => entry.id);
+    }
+
+    /** Draw the known rows that match, as the server would draw them. Returns how many, or null when it cannot
+     * tell (nothing known yet, or no search and nothing to show), leaving the page as it is.
+     * @param {string[]} terms */
+    function showKnownRows(terms) {
+      if (!known.shell || !(results instanceof HTMLElement)) return null;
+      const register = /** @type {HTMLElement} */ (known.shell.cloneNode(true));
+      let total = 0;
+      for (const key of known.order) {
+        const group = known.groups.get(key);
+        if (!group) continue;
+        const rows = group.rows.filter(row => matches(row.text, terms));
+        total += rows.length;
+        if (!rows.length && !(terms.length === 0 && group.empty)) continue;
+        const section = /** @type {HTMLElement} */ (group.shell.cloneNode(true));
+        const title = section.querySelector(".people-group-title");
+        if (title && terms.length) {
+          const count = document.createElement("span");
+          count.className = "sheet-count tabular";
+          count.textContent = String(rows.length);
+          title.append(" ", count);
+        }
+        if (rows.length) {
+          const list = group.list ? /** @type {HTMLElement} */ (group.list.cloneNode(false)) : document.createElement("ul");
+          if (!group.list) { list.className = "people-rows"; list.setAttribute("role", "list"); }
+          list.append(...rows.map(row => row.item));
+          section.append(list);
+        } else if (group.empty) {
+          section.append(group.empty.cloneNode(true));
+        }
+        register.append(section);
+      }
+      if (total) {
+        results.replaceChildren(register);
+      } else if (terms.length) {
+        const none = document.createElement("p");
+        none.className = "sheet-empty empty-text";
+        none.append(Object.assign(document.createElement("span"),
+          { textContent: "No matching " + (results.dataset.peopleEmpty || "people") + "." }));
+        results.replaceChildren(none);
+      } else {
+        return null;
+      }
+      return total;
+    }
+
+    /** The links on the page carry the search, so one followed before the server answers returns to it.
+     * @param {string} href @param {string} query */
+    function withQuery(href, query) {
+      const url = new URL(href, location.origin);
+      if (query) url.searchParams.set("q", query); else url.searchParams.delete("q");
+      return url.pathname + url.search + url.hash;
+    }
+
+    /** @param {number} count */
+    function resultsText(count) {
+      return count === 1 ? "1 result" : count + " results";
+    }
+
+    function searchUrl() {
       const url = new URL(form.action);
       for (const [name, value] of new FormData(form)) {
         if (typeof value === "string" && value.trim()) url.searchParams.set(name, value.trim());
       }
+      return url;
+    }
+
+    // No wait: the rows already known narrow to the search as it is typed, and the server's reply, when it comes,
+    // replaces them with its own rendering (the tab and role counts, rules and rows it alone can know).
+    function narrowPeople() {
+      const query = field.value.trim();
+      const count = showKnownRows(termsOf(query));
+      if (count === null) return;
+      document.querySelectorAll("[data-people-views] a[href], [data-people-roles] a[href], .learning-person-row")
+        .forEach(link => link.setAttribute("href", withQuery(link.getAttribute("href") || "", query)));
+      const role = form.elements.namedItem("role");
+      document.querySelector("[data-people-clear]")
+        ?.toggleAttribute("hidden", !query && !(role instanceof HTMLInputElement && role.value));
+      // A failure notice stays until a reply clears it: the quick rows are only the ones already loaded.
+      if (status.classList.contains("visually-hidden")) status.textContent = resultsText(count);
+    }
+
+    async function updatePeople() {
+      const controller = new AbortController();
+      request = controller;
+      const url = searchUrl();
+      // The address follows the pause in typing, not each key: browsers refuse a page that rewrites it too often.
+      try { history.replaceState(history.state, "", url); } catch (_) { /* the box still holds the search */ }
       try {
         const response = await fetch(url, { signal: controller.signal, redirect: "error" });
         if (!response.ok) throw new Error("Directory search failed");
@@ -59,6 +229,7 @@
         if (nextRegions.some(region => !region)) throw new Error("Directory search returned an unexpected page");
         // Counted before the swap below moves the rows out of the fetched page.
         const count = html.querySelectorAll(".learning-person-row").length;
+        const terms = termsOf(url.searchParams.get("q") || "");
 
         regions.forEach((selector, index) => {
           const current = document.querySelector(selector);
@@ -68,9 +239,9 @@
           current.replaceChildren(...Array.from(next.childNodes));
           current.toggleAttribute("hidden", next.hasAttribute("hidden"));
         });
-        history.replaceState(history.state, "", url);
+        if (results) learnRows(results, terms);
         status.classList.add("visually-hidden");
-        status.textContent = count === 1 ? "1 result" : count + " results";
+        status.textContent = resultsText(count);
       } catch (error) {
         if (controller.signal.aborted) return;
         status.classList.remove("visually-hidden");
@@ -78,12 +249,21 @@
       }
     }
 
+    // Half-composed text (an input method's own letters) matches no one, so nothing changes until it is committed.
+    function searchAsTyped() {
+      request?.abort();
+      window.clearTimeout(pending);
+      narrowPeople();
+      pending = window.setTimeout(updatePeople, 180);
+    }
     peopleInput.addEventListener("input", event => {
       request?.abort();
       window.clearTimeout(pending);
       if (event instanceof InputEvent && event.isComposing) return;
-      pending = window.setTimeout(updatePeople, 180);
+      searchAsTyped();
     });
+    peopleInput.addEventListener("compositionend", searchAsTyped);
+    if (results) learnRows(results, termsOf(new URLSearchParams(location.search).get("q") || ""));
     window.addEventListener("pagehide", () => {
       request?.abort();
       window.clearTimeout(pending);

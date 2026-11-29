@@ -12,6 +12,7 @@
 """
 
 import re
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from playwright.sync_api import expect
@@ -210,6 +211,145 @@ def test_people_search_focus_and_empty_results_keep_their_context(portal, browse
         expect(page.get_by_role("link", name="Clear", exact=True)).to_be_visible()
         expect(page.get_by_text("Organisation totals")).to_be_visible()
         expect(search).to_be_focused()
+    finally:
+        context.close()
+
+
+PEOPLE_ROWS = """() => [...document.querySelectorAll('.learning-person-row')].map(row => {
+    const role = row.querySelector('.people-role, .visually-hidden');
+    const text = role ? role.textContent.trim().replace(/^Role\\s+/, '') : '';
+    return { name: row.querySelector('.sheet-row-title').textContent.trim(),
+             role: text === 'No role recorded' ? '' : text, href: row.getAttribute('href') };
+})"""
+
+
+PEOPLE_GROUPS = """() => [...document.querySelectorAll('.people-group')].map(group => [
+    group.dataset.peopleKey, group.querySelector('.sheet-count')?.textContent ?? null,
+    group.querySelectorAll('.learning-person-row').length])"""
+
+
+def matching_people(rows, query):
+    """The rows the server's own rule keeps: every word of the search in the name and role, ignoring case."""
+    terms = query.casefold().split()
+    return [row for row in rows if all(term in f"{row['name']} {row['role']}".casefold() for term in terms)]
+
+
+def shown_people(page):
+    return [{key: row[key] for key in ("name", "role")} for row in page.evaluate(PEOPLE_ROWS)]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_people_search_narrows_and_restores_rows_before_the_server_replies(portal, browsers, engine):
+    """Typing narrows the rows already on the page by name and role, and emptying the box brings them back, while
+    every search request is held unanswered and while the browser is offline."""
+    context, base = new_context(browsers(engine), portal, "a", 1440, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        page.goto(base + "/people")
+        settle(page)
+        everyone = shown_people(page)
+        groups_at_first = page.evaluate(PEOPLE_GROUPS)
+        with_role = next(row for row in everyone if row["role"])
+        name_search = everyone[-1]["name"]
+        role_search = with_role["role"]
+        both_search = f"{with_role['name'].split()[0]} {with_role['role']}"
+        searches = [name_search, role_search, both_search]
+        for query in searches:
+            assert 0 < len(matching_people(everyone, query)) < len(everyone), query
+        held = []
+        page.route(re.compile(r"/people\?.*\bq="), lambda route: held.append(route))
+        search = page.locator("#people-search")
+        rows = page.locator(".learning-person-row")
+        status = page.locator("[data-people-search-status]")
+        search.click()
+        for query in searches:
+            expected = matching_people(everyone, query)
+            search.press_sequentially(query)
+            expect(rows).to_have_count(len(expected), timeout=1500)
+            assert shown_people(page) == [{"name": r["name"], "role": r["role"]} for r in expected]
+            page.wait_for_timeout(400)  # past the 180 ms wait: the request is out, and still unanswered
+            assert held, "the search never asked the server"
+            assert len(rows.all()) == len(expected)
+            expect(status).to_have_text(f"{len(expected)} result" + ("" if len(expected) == 1 else "s"))
+            assert f"q={query.replace(' ', '+')}" in page.url
+            assert all(parse_qs(urlsplit(row["href"]).query)["q"] == [query] for row in page.evaluate(PEOPLE_ROWS))
+            expect(page.get_by_role("link", name="Clear", exact=True)).to_be_visible()
+            search.fill("")
+            expect(rows).to_have_count(len(everyone), timeout=1500)
+            assert shown_people(page) == everyone
+            expect(page.get_by_role("link", name="Clear", exact=True)).to_be_hidden()
+            expect(page).not_to_have_url(re.compile(r"[?&]q="))  # the address follows the pause in typing
+        nobody = "no matching person xyz"
+        search.press_sequentially(nobody)
+        expect(page.get_by_text("No matching people.")).to_be_visible(timeout=1500)
+        expect(rows).to_have_count(0)
+        for _ in nobody:  # backspace, key by key
+            search.press("Backspace")
+        expect(rows).to_have_count(len(everyone), timeout=1500)
+        expect(search).to_be_focused()
+        # The last answer still wins: the server's rows replace the quick ones.
+        search.fill(role_search)
+        expected = matching_people(everyone, role_search)
+        expect(rows).to_have_count(len(expected), timeout=1500)
+        page.wait_for_timeout(400)
+        try:
+            held[-1].continue_()
+        except Exception:
+            pass  # a request the search had already given up on
+        expect(status).to_have_text(f"{len(expected)} result" + ("" if len(expected) == 1 else "s"))
+        assert shown_people(page) == [{"name": r["name"], "role": r["role"]} for r in expected]
+        # After two completed refreshes the quick rows are still drawn once: each group once, its count its rows.
+        page.unroute_all(behavior="ignoreErrors")
+        search.fill("")
+        expect(page.locator(".learning-people-count")).to_have_count(0)
+        for query in (name_search, role_search):
+            search.fill(query)
+            expect(page.locator(".learning-people-count").first).to_be_visible()  # the server's reply is drawn
+            search.fill("")
+            expect(page.locator(".learning-people-count")).to_have_count(0)  # and its reply to no search
+            assert page.evaluate(PEOPLE_GROUPS) == groups_at_first
+        for query in (role_search, both_search):
+            search.fill(query)
+            groups = page.evaluate(PEOPLE_GROUPS)
+            assert len({group[0] for group in groups}) == len(groups), groups
+            assert all(count in (None, str(rows)) and rows for _, count, rows in groups), groups
+        search.fill("")
+        expect(page.locator(".learning-people-count")).to_have_count(0)
+        # Offline: the quick rows still narrow and restore; the status says the live search is down.
+        context.set_offline(True)
+        search.fill(name_search)
+        expect(rows).to_have_count(len(matching_people(everyone, name_search)), timeout=1500)
+        expect(status).to_contain_text("Live search is unavailable")
+        search.fill("")
+        expect(rows).to_have_count(len(everyone), timeout=1500)
+        context.set_offline(False)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_people_search_leaves_rows_alone_until_an_input_method_composition_ends(portal, browsers, engine):
+    context, base = new_context(browsers(engine), portal, "a", 1440, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        page.goto(base + "/people")
+        settle(page)
+        everyone = shown_people(page)
+        query = everyone[-1]["name"]
+        page.route(re.compile(r"/people\?.*\bq="), lambda route: None)
+        rows = page.locator(".learning-person-row")
+        page.locator("#people-search").evaluate("""(field, text) => {
+            field.focus();
+            field.dispatchEvent(new CompositionEvent('compositionstart'));
+            field.value = text;
+            field.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true, data: text, inputType: 'insertCompositionText' }));
+        }""", query)
+        page.wait_for_timeout(400)
+        assert len(rows.all()) == len(everyone), "half-typed composition text filtered the rows"
+        page.locator("#people-search").evaluate("field => field.dispatchEvent(new CompositionEvent('compositionend', { data: field.value }))")
+        expected = matching_people(everyone, query)
+        expect(rows).to_have_count(len(expected), timeout=1500)
+        assert shown_people(page) == [{"name": r["name"], "role": r["role"]} for r in expected]
     finally:
         context.close()
 
